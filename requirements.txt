@@ -1,0 +1,15 @@
+pandas
+numpy
+matplotlib
+scikit-learn
+fastapi
+uvicorn
+sqlalchemy
+asyncpg
+alembic
+python-jose
+pydantic-settings
+python-multipart
+passlib[bcrypt]
+
+
