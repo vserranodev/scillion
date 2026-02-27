@@ -5,8 +5,8 @@ from enum import Enum
 import math
 
 class Element:
-    def __init__(self, data, operands: tuple = (), operation: str = None, label=""):
-        self.data = data
+    def __init__(self, value, operands: tuple = (), operation: str = None, label=""):
+        self.value = value
         self.operands = tuple(operands)
         self.operation = operation
         self.gradient = 0.0
@@ -16,7 +16,7 @@ class Element:
     def __add__(self, other):
         other = other if isinstance(other, Element) else Element(other)
         output = Element(
-            self.data + other.data, 
+            self.value + other.value, 
             operands=(self, other), 
             operation="+", 
             label=f"{self.label} + {other.label}"
@@ -35,15 +35,15 @@ class Element:
     def __mul__(self, other):
         other = other if isinstance(other, Element) else Element(other)
         output = Element(
-            self.data * other.data,
+            self.value * other.value,
             operands=(self, other),
             operation="*",
             label=f"{self.label} * {other.label}"
         )
 
         def backward():
-            self.gradient += other.data * output.gradient
-            other.gradient += self.data * output.gradient
+            self.gradient += other.value * output.gradient
+            other.gradient += self.value * output.gradient
 
         output.backpropagation = backward
         return output
@@ -54,7 +54,7 @@ class Element:
     def __sub__(self, other):
         other = other if isinstance(other, Element) else Element(other)
         output = Element(
-            self.data - other.data,
+            self.value - other.value,
             operands=(self, other),
             operation="-",
             label=f"{self.label} - {other.label}"
@@ -72,15 +72,15 @@ class Element:
     def __truediv__(self, other):
         other = other if isinstance(other, Element) else Element(other)
         output = Element(
-            self.data / other.data,
+            self.value / other.value,
             operands=(self, other),
             operation="/",
             label=f"{self.label} / {other.label}"
         )
 
         def backward():
-            self.gradient += 1/other.data * output.gradient
-            other.gradient += (-self.data/(other.data**2)) * output.gradient
+            self.gradient += 1/other.value * output.gradient
+            other.gradient += (-self.value/(other.value**2)) * output.gradient
 
         output.backpropagation = backward
         return output
@@ -88,21 +88,21 @@ class Element:
     def __pow__(self, other):
         other = other if isinstance(other, Element) else Element(other)
         output = Element(
-            self.data**other.data,
+            self.value**other.value,
             operands=(self, other),
             operation="**",
             label=f"{self.label} ** {other.label}"
         )
         def backward():
-            self.gradient += other.data * self.data**(other.data-1) * output.gradient
-            if self.data > 0:
-                other.gradient += output.data * math.log(self.data) * output.gradient
+            self.gradient += other.value * self.value**(other.value-1) * output.gradient
+            if self.value > 0:
+                other.gradient += output.value * math.log(self.value) * output.gradient
 
         output.backpropagation = backward
         return output
 
     def tanh(self):
-        function = math.tanh(self.data)
+        function = math.tanh(self.value)
         output = Element(function, operands=(self, ), label="tanh")
 
         def backward():
@@ -132,7 +132,7 @@ class Element:
             node.backpropagation()
 
     def __repr__(self):
-        result = f"Label: {self.label}, Value: {self.data}"
+        result = f"Label: {self.label}, Value: {self.value}"
         if self.operands:
             result += f", Operands: {self.operands}"
         if self.operation is not None:
@@ -141,7 +141,7 @@ class Element:
 
 class Variable:
     """In system dynamics, this is an AUXILIARY VARIABLE"""
-    def __init__(self, name: str, operation: callable, operands):
+    def __init__(self, name: str, operands, operation: callable):
         self.id = uuid4()
         self.name = name
         self.operation = operation
@@ -157,7 +157,7 @@ class Variable:
     def update(self, operands=None):
 
         if self.operation is None:
-            return 
+            return
 
         if operands is not None:
             self.operands = operands if isinstance(operands, (list, tuple)) else [operands]
@@ -168,45 +168,42 @@ class Variable:
         self.value = value if isinstance(value, Element) else Element(value, label=self.name)
 
     @property
-    def data(self):
-        return self.value.data
-
-    @property
     def gradient(self):
         return self.value.gradient
 
-class Operation():
-    def __init__(self, operands: list[Variable.value]):
-        self.operands: operands
-        pass
+
+class Flow(Variable):
+    """Specific type of variable that represents a rate of change that affects the value of the Dimension class"""
+    #We call the initialization method of the Variable class to access the Flows attributes
+    def __init__(self, name: str, operation: callable, operands, target: Dimension):
+        super().__init__(name=name, operation=operation, operands=operands)
+        self.target: Dimension = target
+
 
 class Dimension:
     """In system dynamics, this is a STOCK"""
-    def __init__(self, name, value: float = 0.0):
-        self.id = uuid4()
+    def __init__(self, name, flows, value):
         self.name = name
-        self.value = value
-        self.flows = list[Flow]
+        self.value = value if isinstance(value, Element) else Element(value, label=name)
+        self.flows = flows if isinstance(flows, list) else ([flows] if flows else [])
 
-class Flow:
-    """In system dynamics, this is a FLOW, which is constituted by auxiliary variables
-     that interact with each other in a certain way"""
-    def __init__(self, dimensions: list[Dimension], operation: callable, operands: list):
-        self.operands = operands
-        self.operation = operation
+    def integrate(self, dt= 1.0):
+        if not self.flows: 
+            return 
+        self.value = self.value + sum(flow.value * dt for flow in self.flows)
+
 
 class State:
-    def __init__(
-        self, 
-        dimensions: list[Dimension], 
-        #relations: list[Relation] = None, 
-        ):
-        self.id = uuid4()
-        self.dimensions = dimensions
-        #self.relations = relations if relations else []
+    def __init__(self, dimensions, variables):
+        self.dimensions = dimensions if isinstance(dimensions, list) else [dimensions]
+        self.variables = variables if isinstance(variables, list) else [variables]
 
-    def step(self):
-        pass
+    def step(self, dt=1.0):
+        for variable in self.variables:
+            variable.update()
+        for dimension in self.dimensions:
+            dimension.integrate(dt)
+        
 
 
 if __name__ == "__main__":
