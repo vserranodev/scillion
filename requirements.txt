@@ -11,5 +11,7 @@ python-jose
 pydantic-settings
 python-multipart
 passlib[bcrypt]
+networkx
+
 
 

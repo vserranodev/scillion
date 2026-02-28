@@ -1,17 +1,49 @@
 from __future__ import annotations
 from uuid import uuid4
-from datetime import datetime
-from enum import Enum
 import math
+import numpy as np
+from visualizer import visualize_system
 
 class Element:
     def __init__(self, value, operands: tuple = (), operation: str = None, label=""):
-        self.value = value
+        self.value = np.asarray(value, dtype=np.float64)
         self.operands = tuple(operands)
         self.operation = operation
-        self.gradient = 0.0
+        self.gradient = np.zeros_like(self.value, dtype=np.float64)
         self.backpropagation = lambda: None
         self.label = label
+
+    @staticmethod
+    def shape_gradient(gradient, target_shape):
+        """
+        Reshape a backward gradient to match the original operand shape.
+
+        Why is this function needed?
+        - In forward pass, NumPy broadcasting can expand an operand.
+        - In backward pass, the gradient arriving from the output may therefore
+          have a larger shape than the original operand.
+        - This method "undoes" that expansion by summing the broadcasted axes.
+
+        Example:
+        - Original operand shape: ()
+        - Upstream gradient shape: (3,)
+        - Result after shaping: () with value equal to the sum of 3 entries.
+        """
+        gradient = np.asarray(gradient, dtype=np.float64)
+
+        # If gradient has extra leading dimensions, collapse them first.
+        # This handles cases like grad=(2, 3, 4) for target=(3, 4).
+        while gradient.ndim > len(target_shape):
+            gradient = gradient.sum(axis=0)
+
+        # 2) For axes where original target had size 1, sum that axis back.
+        #    This is how we reverse NumPy broadcasting along singleton axes.
+        for axis, size in enumerate(target_shape):
+            if size == 1 and gradient.shape[axis] != 1:
+                gradient = gradient.sum(axis=axis, keepdims=True)
+
+        # 3) Return with the exact target shape expected by the operand.
+        return gradient.reshape(target_shape)
 
     def __add__(self, other):
         other = other if isinstance(other, Element) else Element(other)
@@ -23,8 +55,8 @@ class Element:
             )
 
         def backward():
-            self.gradient += 1.0 * output.gradient
-            other.gradient += 1.0 * output.gradient
+            self.gradient += Element.shape_gradient(output.gradient, self.value.shape)
+            other.gradient += Element.shape_gradient(output.gradient, other.value.shape)
 
         output.backpropagation = backward
         return output
@@ -42,8 +74,10 @@ class Element:
         )
 
         def backward():
-            self.gradient += other.value * output.gradient
-            other.gradient += self.value * output.gradient
+            grad_self = other.value * output.gradient
+            grad_other = self.value * output.gradient
+            self.gradient += Element.shape_gradient(grad_self, self.value.shape)
+            other.gradient += Element.shape_gradient(grad_other, other.value.shape)
 
         output.backpropagation = backward
         return output
@@ -60,14 +94,28 @@ class Element:
             label=f"{self.label} - {other.label}"
         )
         def backward():
-            self.gradient += 1.0 * output.gradient
-            other.gradient += -1.0 * output.gradient
+            self.gradient += Element.shape_gradient(output.gradient, self.value.shape)
+            other.gradient += Element.shape_gradient(-output.gradient, other.value.shape)
 
         output.backpropagation = backward
         return output
 
     def __rsub__(self, other):
         return Element(other) - self
+
+    def __neg__(self):
+        output = Element(
+            -self.value,
+            operands=(self,),
+            operation="neg",
+            label=f"-{self.label}"
+        )
+
+        def backward():
+            self.gradient += Element.shape_gradient(-output.gradient, self.value.shape)
+
+        output.backpropagation = backward
+        return output
 
     def __truediv__(self, other):
         other = other if isinstance(other, Element) else Element(other)
@@ -79,8 +127,10 @@ class Element:
         )
 
         def backward():
-            self.gradient += 1/other.value * output.gradient
-            other.gradient += (-self.value/(other.value**2)) * output.gradient
+            grad_self = output.gradient / other.value
+            grad_other = (-self.value / (other.value**2)) * output.gradient
+            self.gradient += Element.shape_gradient(grad_self, self.value.shape)
+            other.gradient += Element.shape_gradient(grad_other, other.value.shape)
 
         output.backpropagation = backward
         return output
@@ -94,19 +144,23 @@ class Element:
             label=f"{self.label} ** {other.label}"
         )
         def backward():
-            self.gradient += other.value * self.value**(other.value-1) * output.gradient
-            if self.value > 0:
-                other.gradient += output.value * math.log(self.value) * output.gradient
+            grad_self = other.value * (self.value ** (other.value - 1)) * output.gradient
+            self.gradient += Element.shape_gradient(grad_self, self.value.shape)
+
+            valid_base = self.value > 0
+            other_grad = np.where(valid_base, output.value * np.log(self.value) * output.gradient, 0.0)
+            other.gradient += Element.shape_gradient(other_grad, other.value.shape)
 
         output.backpropagation = backward
         return output
 
     def tanh(self):
-        function = math.tanh(self.value)
+        function = np.tanh(self.value)
         output = Element(function, operands=(self, ), label="tanh")
 
         def backward():
-            self.gradient += (1-function**2) * output.gradient
+            grad_self = (1 - function**2) * output.gradient
+            self.gradient += Element.shape_gradient(grad_self, self.value.shape)
 
         output.backpropagation = backward
         return output
@@ -124,9 +178,9 @@ class Element:
 
         computational_graph(self)
         for node in graph:
-            node.gradient = 0.0
+            node.gradient = np.zeros_like(node.value, dtype=np.float64)
 
-        self.gradient = 1.0
+        self.gradient = np.ones_like(self.value, dtype=np.float64)
         
         for node in reversed(graph):
             node.backpropagation()
@@ -138,6 +192,12 @@ class Element:
         if self.operation is not None:
             result += f", Operation: {self.operation}"
         return result
+
+    def display_scalar(value):
+        array = np.asarray(value, dtype=np.float64)
+        if array.size == 1:
+            return float(array.reshape(-1)[0])
+        return float(array.mean())
 
 class Variable:
     """In system dynamics, this is an AUXILIARY VARIABLE"""
@@ -162,7 +222,11 @@ class Variable:
         if operands is not None:
             self.operands = operands if isinstance(operands, (list, tuple)) else [operands]
 
-        values = [operand.value if hasattr(operand, "value") else operand for operand in self.operands]
+        values = [
+            operand if isinstance(operand, Element) 
+            else (operand.value if hasattr(operand, "value") else operand) 
+            for operand in self.operands
+        ]
 
         value = self.operation(*values)
         self.value = value if isinstance(value, Element) else Element(value, label=self.name)
@@ -207,19 +271,4 @@ class State:
 
 
 if __name__ == "__main__":
-    def hours_of_sleep(x):
-        return x
-
-    sleep = Variable("Sleep", hours_of_sleep, 10)
-
-    def hours_study(x):
-        return x
-    
-    study = Variable("Study", hours_study, 4)
-
-    def grade(x, y):
-        return x * y
-
-    grade = Variable("Grade", grade, hours_of_sleep(sleep.value), hours_study(study.value))
-
-    print(grade.value)
+    pass
