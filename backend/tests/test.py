@@ -1,171 +1,64 @@
-from src.state import *
+from pathlib import Path
+import sys
+import importlib
+from ..src.state import *
 
 if __name__ == "__main__":
-    # Lightweight defaults for local runs. You can tune these values as needed.
-    months = 4
-    enable_visualization = True
-    lite_mode = False
-
-    # =========================
-    # 1. PARÁMETROS OPTIMIZABLES
-    # =========================
-
-    marketing_spend = Element(2000.0, label="Marketing Spend")
-    conversion_efficiency = Element(0.02, label="Conversion Rate")
-    churn_rate = Element(0.05, label="Churn Rate")
-
-    price = Element(50.0, label="Price per Customer")
-    cost_per_customer = Element(10.0, label="Cost per Customer")
-
-    fixed_cost = Element(3000.0, label="Fixed Costs")
-
-    print("Building model...")
-    # =========================
-    # 2. STOCKS (DIMENSIONS)
-    # =========================
-
-    customers = Dimension(
-        name="Customers",
-        flows=[],
-        value=100.0
-    )
-
-    cash = Dimension(
-        name="Cash",
-        flows=[],
-        value=20000.0
-    )
-
-
-    # =========================
-    # 3. FLOWS
-    # =========================
-
-    # Customer acquisition
-    acquisition = Flow(
-        name="Acquisition",
-        operands=[marketing_spend, conversion_efficiency],
-        operation=lambda m, c: m * c,
-        target=customers
-    )
-
-
-    # Customer churn
-    churn = Flow(
-        name="Churn",
-        operands=[customers, churn_rate],
-        operation=lambda cust, rate: -cust * rate,
-        target=customers
-    )
-
-
-    # Revenue
-    revenue = Flow(
-        name="Revenue",
-        operands=[customers, price],
-        operation=lambda cust, p: cust * p,
-        target=cash
-    )
-
-
-    # Variable costs
-    variable_costs = Flow(
-        name="Variable Costs",
-        operands=[customers, cost_per_customer],
-        operation=lambda cust, c: -cust * c,
-        target=cash
-    )
-
-
-    # Marketing costs
-    marketing_costs = Flow(
-        name="Marketing Costs",
-        operands=[marketing_spend],
-        operation=lambda m: -m,
-        target=cash
-    )
-
-
-    # Fixed costs
-    fixed_costs_flow = Flow(
-        name="Fixed Costs",
-        operands=[fixed_cost],
-        operation=lambda f: -f,
-        target=cash
-    )
-
-
-    # Attach flows
-    customers.flows = [
-        acquisition,
-        churn
-    ]
-
-    if lite_mode:
-        # Keep only the most representative flows to reduce graph size.
-        cash.flows = [revenue, fixed_costs_flow]
-    else:
-        cash.flows = [
-            revenue,
-            variable_costs,
-            marketing_costs,
-            fixed_costs_flow
-        ]
-
-    print("Model built")
-
-    # =========================
-    # 4. STATE ENGINE
-    # =========================
-
+    # 1. ENTRY 
+    # We do not instantiate Element() directly here; AuxiliaryVariable handles it.
+    # We use an array to test 3 marketing budget scenarios at once.
+    marketing_spend = AuxiliaryVariable("Marketing Spend", [1000.0, 2000.0, 5000.0], operation=None)
+    
+    # Market constants
+    conversion_efficiency = AuxiliaryVariable("Conv. Rate", 0.02, operation=None)
+    churn_rate = AuxiliaryVariable("Churn Rate", 0.05, operation=None)
+    price = AuxiliaryVariable("Price", 50.0, operation=None)
+    fixed_cost = AuxiliaryVariable("Fixed Costs", 3000.0, operation=None)
+    
+    # 2. INITIAL STATES (Stocks)
+    # Define initial values. "reset" will restore these values.
+    customers = Stock(name="Customers", value=100.0, flows=[])
+    cash = Stock(name="Cash", value=20000.0, flows=[])
+    
+    # 3. BUSINESS LOGIC (Flows)
+    # Lambdas receive values extracted automatically by AuxiliaryVariable.update().
+    acquisition = Flow("Acquisition", lambda m, c: m * c, [marketing_spend, conversion_efficiency], customers)
+    churn = Flow("Churn", lambda cust, rate: -cust * rate, [customers, churn_rate], customers)
+    
+    revenue = Flow("Revenue", lambda cust, p: cust * p, [customers, price], cash)
+    mkt_costs = Flow("Marketing Costs", lambda m: -m, [marketing_spend], cash)
+    fix_costs = Flow("Fixed Costs", lambda f: -f, [fixed_cost], cash)
+    
+    # Attach flows to stocks
+    customers.flows = [acquisition, churn]
+    cash.flows = [revenue, mkt_costs, fix_costs]
+    
+    # 4. ENGINE (State)
+    # Group everything for the simulation
     state = State(
-        dimensions=[customers, cash],
-        variables=customers.flows + cash.flows
+        stocks=[customers, cash], 
+        variables=[acquisition, churn, revenue, mkt_costs, fix_costs]
     )
-
-    print("Simulating...")
-
-
-    # =========================
+    
     # 5. SIMULATION
-    # =========================
-
+    months = 4
     for t in range(months):
         state.step()
-
-    print("Simulation done")
-
-
-    # =========================
-    # 6. RESULTADOS
-    # =========================
-
-    final_cash = cash.value
-
-    print("---- RESULTADOS ----")
-    print(f"Clientes finales: {Element.display_scalar(customers.value.value):.2f}")
-    print(f"Caja final: {Element.display_scalar(final_cash.value):.2f}")
-
-
-    # =========================
-    # 7. BACKPROP
-    # =========================
-
-    final_cash.backprop()
-
-    print("\n---- SENSIBILIDADES ----")
-
-    print(f"dCash/dMarketing = {Element.display_scalar(marketing_spend.gradient):.2f}")
-    print(f"dCash/dPrice = {Element.display_scalar(price.gradient):.2f}")
-    print(f"dCash/dChurn = {Element.display_scalar(churn_rate.gradient):.2f}")
-
-
-    # =========================
-    # 8. VISUALIZACIÓN
-    # =========================
-
-    if enable_visualization:
-        visualize_system(final_cash)
-    else:
-        print("Visualization disabled for faster local execution.")
-        print("Set enable_visualization=True to render the graph.")
+        
+    # 6. RESULTS
+    # We access .value.value because:
+    # stock.value is an Element, and element.value is the NumPy array.
+    print("\n" + "="*40)
+    print("       RESULTADOS DE DOTVECTOR")
+    print("="*40)
+    print(f"Marketing inicial (escenarios): {marketing_spend.value.value}")
+    print(f"Caja Final (escenarios):        {cash.value.value}")
+    
+    # 7. OPTIMIZATION / SENSITIVITY
+    # Compute gradients from Final Cash
+    cash.value.backprop()
+    
+    print("-" * 40)
+    print("ANÁLISIS DE SENSIBILIDAD (Gradientes):")
+    print(f"Si subo 1€ en Marketing, la Caja cambia en: {marketing_spend.gradient}")
+    print("="*40)
