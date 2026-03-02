@@ -30,6 +30,20 @@ class Element:
     def __radd__(self, other):
         return self + other
 
+    #iadd dunder method MUST BE USED ONLY FOR OPTIMIZATION, NOT FOR EQUATIONS, because it 
+    # doesn't create a new Element object, it modifies the existing one. AND IF USED IN EQUATIONS
+    # WE MIGHT LOSE TRACK OF THE COMPUTATIONAL GRAPH.
+    
+    def __iadd__(self, other):
+        other_value = other.value if isinstance(other, Element) else other
+        
+        self.value += np.asarray(other_value, dtype=np.float64)
+        
+        self.operands = ()
+        self.operation = None
+        
+        return self 
+
     def __mul__(self, other):
         other = other if isinstance(other, Element) else Element(other)
         output = Element(
@@ -70,12 +84,7 @@ class Element:
         return Element(other) - self
 
     def __neg__(self):
-        output = Element(
-            -self.value,
-            operands=(self,),
-            operation="neg",
-            label=f"-{self.label}"
-        )
+        output = Element(-self.value, operands=(self,), operation="neg", label=f"-{self.label}")
 
         def backward():
             self.gradient += Element.shape_gradient(-output.gradient, self.value.shape)
@@ -191,19 +200,20 @@ class Element:
             result += f", Operation: {self.operation}"
         return result
 
-
 class AuxiliaryVariable:
     """In system dynamics, this is an AUXILIARY VARIABLE"""
-    def __init__(self, name: str, operands, operation: callable):
+    def __init__(self, name: str, operands, operation: callable=None):
         self.name = name
         self.operation = operation
         self.operands = operands if isinstance(operands, (list,tuple)) else [operands]
 
         if operation is None:
-            value = operands[0] if operands and len(operands) > 0 else operands
-            self.value = value if isinstance(value, Element) else Element(value, label=name)
-
-        self.update()
+            if not self.operands or self.operands[0] is None:
+                raise ValueError("AuxiliaryVariable requires at least one operand.")
+            value = self.operands[0]
+            self.value = value if isinstance(value, Element) else Element(value, label=self.name)
+        else:
+            self.update()
 
     def update(self, operands=None):
 
@@ -226,14 +236,11 @@ class AuxiliaryVariable:
     def gradient(self):
         return self.value.gradient
 
-
 class Flow(AuxiliaryVariable):
     """Specific type of variable that represents a rate of change that affects the value of the Stock class"""
-    #We call the initialization method of the Variable class to access the Flows attributes
-    def __init__(self, name: str, operation: callable, operands, target: Stock):
+    # We call the initialization method of the Variable class to access the Flows attributes
+    def __init__(self, name: str, operation: callable, operands):
         super().__init__(name=name, operation=operation, operands=operands)
-        self.target: Stock = target
-
 
 class Stock:
     """In system dynamics, this is a STOCK"""
@@ -253,15 +260,23 @@ class Stock:
         initial value to prepare it for a new simulation"""
         self.value = self.initial_value
 
-
 class State:
     def __init__(self, stocks, variables):
         self.stocks = stocks if isinstance(stocks, list) else [stocks]
         self.variables = variables if isinstance(variables, list) else [variables]
 
+    @property
+    def flows(self):
+        return [flow for stock in self.stocks for flow in stock.flows]
+
     def step(self, dt=1.0):
         for variable in self.variables:
             variable.update()
+        
+        for stock in self.stocks:
+            for flow in stock.flows:
+                flow.update()
+
         for stock in self.stocks:
             stock.integrate(dt)
 
@@ -278,9 +293,11 @@ class State:
             target_stock.value.backprop()
 
             for parameter in parameters:
+                #iadd MUST BE USED ONLY FOR OPTIMIZATION, NOT FOR EQUATIONS
                 parameter.value += direction * learning_rate * parameter.gradient
 
             print(f"Epoch {epoch}: {target_stock.name} = {display_scalar(target_stock.value.value):.2f}")
+
 
 def display_scalar(value):
     array = np.asarray(value, dtype=np.float64)

@@ -1,0 +1,24 @@
+from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey
+from sqlalchemy.orm import relationship
+from backend.database import Base
+from sqlalchemy.sql import func
+
+class Stock(Base):
+
+    __tablename__ = "stocks"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String(120), nullable=False)
+    description = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    initial_value = Column(Float, nullable=False, default=0.0)
+
+    # Relationships
+    state_id = Column(Integer, ForeignKey("states.id"), nullable=False)
+    state = relationship("State", back_populates="stocks")
+    flows = relationship("Flow", back_populates="stock", cascade="all, delete-orphan")
+    flow_links = relationship("FlowOperand", back_populates="stock", cascade="all, delete-orphan")
+
+    def __repr__(self):
+        return f"<Stock(id={self.id}, name='{self.name}', description='{self.description}', created_at='{self.created_at}')>"
+

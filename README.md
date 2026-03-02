@@ -20,11 +20,17 @@ DotVector is a framework that combines **automatic differentiation (autograd)** 
 ```
 dotvector/
 ├── backend/
-│   ├── src/
-│   │   ├── config.py       # Configuration via Pydantic Settings
-│   │   ├── database.py     # Async PostgreSQL connection with SQLAlchemy
-│   │   ├── main.py         # FastAPI entry point
-│   │   └── state.py        # Autograd engine & system dynamics
+│   ├── api/
+│   │   └── api.py          # FastAPI routes
+│   ├── backend/
+│   │   ├── config.py       # Settings
+│   │   ├── database.py     # SQLAlchemy base/session
+│   │   ├── engine.py       # Autograd engine & system dynamics runtime
+│   │   └── visualizer.py   # Graph visualization
+│   ├── models/             # SQLAlchemy ORM models
+│   ├── schemas/            # Pydantic API schemas
+│   └── tests/
+│       └── test.py
 │   └── utils/
 │       └── utils.py        # Utilities
 ├── Makefile                # Install, test, format & lint commands
@@ -76,7 +82,7 @@ Important implementation details:
 - `gradient` is initialized with `np.zeros_like(value)` (same shape as `value`).
 - `backprop()` seeds the output with `np.ones_like(value)` and runs through the graph in reverse order. --> It goes from the output backwards and flows through the inputs.
 - `shape_gradient(...)` fixes gradient shape after broadcasting.
-- `display_scalar(...)` is a just helper function in `state.py` (outside the class) for readable printing.
+- `display_scalar(...)` is a helper function in `backend/backend/engine.py` (outside the class) for readable printing.
 
 #### `AuxiliaryVariable` (auxiliary variable)
 
@@ -172,7 +178,7 @@ The goal here is to explain it in plain words first, then connect each step to t
 
    - In code, `Stock.__init__` stores both `initial_value` and `value`.
    - *Concept:* Stocks are things that accumulate over time. Think of your Bank Account (`Cash`) or your User Base (`Customers`).
-   - *In code:* The declaration is made with a starting value (e.g., `Dimension("Cash", 20000)`)
+   - *In code:* The declaration is made with a starting value (e.g., `Stock("Cash", 20000, flows=[])`)
 3. Defining business dynamics as `Flow` objects.
 
    - A `Flow` is just an `AuxiliaryVariable` with "rate of change" meaning.
@@ -371,14 +377,14 @@ This supports decisions like:
 
 `optimize(...)` is a simple gradient-based loop that updates selected parameters to improve a target stock.
 
-Current signature in `state.py`:
+Current signature in `backend/backend/engine.py`:
 
-- `optimize(self, steps, target_dimension, parameters, mode, learning_rate=0.01, epochs=20)`
+- `optimize(self, steps, target_stock, parameters, mode, learning_rate=0.01, epochs=20)`
 
 What each argument means:
 
 - `steps`: how many simulation steps are run inside each epoch
-- `target_dimension`: target stock object used as optimization goal (name kept as in code signature)
+- `target_stock`: target stock object used as optimization goal
 - `parameters`: list of parameter objects exposing `.value` and `.gradient` (for example auxiliary variables wrapping marketing/price)
 - `mode`: optimization direction (`"maximize"` or any other string)
 - `learning_rate`: update size
@@ -390,9 +396,9 @@ What happens internally, exactly:
    - `+1.0` if `mode == "maximize"`
    - `-1.0` otherwise
 2. For each epoch:
-   - it resets every stock with `dimension.reset()`
+   - it resets every stock with `stock.reset()`
    - it simulates `steps` times with `self.step()`
-   - it runs `target_dimension.value.backprop()`
+   - it runs `target_stock.value.backprop()`
    - it updates each parameter:
      - `parameter.value += direction * learning_rate * parameter.gradient`
    - it prints the current target value
@@ -400,6 +406,6 @@ What happens internally, exactly:
 Important implementation note:
 
 - With the current code, any `mode` different from `"maximize"` behaves as minimize (because of the ternary expression).
-- The current implementation assumes `target_dimension` exposes:
+- The current implementation assumes `target_stock` exposes:
   - `name`
-  - nested value access compatible with `target_dimension.value.value` for reporting.
+  - nested value access compatible with `target_stock.value.value` for reporting.
