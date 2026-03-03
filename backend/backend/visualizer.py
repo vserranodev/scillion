@@ -2,7 +2,6 @@ import networkx as nx
 import matplotlib.pyplot as plt
 import numpy as np
 
-
 def format(value):
     """Return a compact string for scalar or tensor values."""
     array = np.asarray(value, dtype=np.float64)

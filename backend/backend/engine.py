@@ -213,6 +213,14 @@ class AuxiliaryVariable:
             value = self.operands[0]
             self.value = value if isinstance(value, Element) else Element(value, label=self.name)
         else:
+            self.operands = [
+                operand if isinstance(operand, AuxiliaryVariable) or (
+                    hasattr(operand, "value") and not isinstance(operand, Element)
+                )
+                else AuxiliaryVariable(name=f"{self.name}_operand_{index}", operands=[operand], operation=None)
+                for index, operand in enumerate(self.operands)
+            ]
+            
             self.update()
 
     def update(self, operands=None):
@@ -221,7 +229,14 @@ class AuxiliaryVariable:
             return
 
         if operands is not None:
-            self.operands = operands if isinstance(operands, (list, tuple)) else [operands]
+            updated_operands = operands if isinstance(operands, (list, tuple)) else [operands]
+            self.operands = [
+                operand if isinstance(operand, AuxiliaryVariable) or (
+                    hasattr(operand, "value") and not isinstance(operand, Element)
+                )
+                else AuxiliaryVariable(name=f"{self.name}_operand_{index}", operands=[operand], operation=None)
+                for index, operand in enumerate(updated_operands)
+            ]
 
         values = [
             operand if isinstance(operand, Element) 

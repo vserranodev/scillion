@@ -17,7 +17,12 @@ class Stock(Base):
     state_id = Column(Integer, ForeignKey("states.id"), nullable=False)
     state = relationship("State", back_populates="stocks")
     flows = relationship("Flow", back_populates="stock", cascade="all, delete-orphan")
-    flow_links = relationship("FlowOperand", back_populates="stock", cascade="all, delete-orphan")
+    flow_links = relationship("FlowOperand", back_populates="operand_stock", cascade="all, delete-orphan")
+    operand_links = relationship(
+        "AuxiliaryVariableOperand",
+        back_populates="operand_stock",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self):
         return f"<Stock(id={self.id}, name='{self.name}', description='{self.description}', created_at='{self.created_at}')>"

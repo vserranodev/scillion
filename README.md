@@ -12,7 +12,7 @@ DotVector is a framework that combines **automatic differentiation (autograd)** 
   Element is just the mathematical layer from which the computations of the model are made. The intention is to not have to interact with this class, just interact with the "Business" classes (Aux.Variable, Stock, Flows and State) in order to make the model declaration logical from a Business perspective.
 - **`AuxiliaryVariable`** — Auxiliary variable in system dynamics. Wraps an operation over operands and updates dynamically.
 - **`Stock`** — Stock in system dynamics. Represents an accumulated quantity that changes through flows.
-- **`Flow`** — Flow in system dynamics. Composed of auxiliary variables that interact with each other.
+- **`Flow`** — Flow in system dynamics. Represents a rate of change and can consume ordered operands (auxiliary variables or stocks).
 - **`State`** — System state, made up of a set of stocks.
 
 ## Project Structure
@@ -21,17 +21,29 @@ DotVector is a framework that combines **automatic differentiation (autograd)** 
 dotvector/
 ├── backend/
 │   ├── api/
-│   │   └── api.py          # FastAPI routes
+│   │   ├── api.py          # FastAPI app entry + router registration
+│   │   └── routers/        # Entity and simulation routers
 │   ├── backend/
 │   │   ├── config.py       # Settings
 │   │   ├── database.py     # SQLAlchemy base/session
 │   │   ├── engine.py       # Autograd engine & system dynamics runtime
 │   │   └── visualizer.py   # Graph visualization
 │   ├── models/             # SQLAlchemy ORM models
+│   │   ├── state.py
+│   │   ├── stock.py
+│   │   ├── flow.py
+│   │   ├── auxiliary_variable.py
+│   │   └── crud/           # Async CRUD data-access functions by entity
+│   │       └── operations_parsing/  # Safe operation parsing/building helpers
 │   ├── schemas/            # Pydantic API schemas
+│   │   ├── state.py
+│   │   ├── stock.py
+│   │   ├── flow.py
+│   │   ├── auxiliary_variable.py
+│   │   └── simulation.py
 │   └── tests/
 │       └── test.py
-│   └── utils/
+│   ├── utils/
 │       └── utils.py        # Utilities
 ├── Makefile                # Install, test, format & lint commands
 ├── requirements.txt        # Project dependencies
@@ -86,16 +98,18 @@ Important implementation details:
 
 #### `AuxiliaryVariable` (auxiliary variable)
 
-`AuxiliaryVariable` is a named formula node in the business model.
-It receives operands and a callable operation, then recomputes its current value through `update()`.
+`AuxiliaryVariable` supports two runtime modes in the business model:
 
-Example:
+- **leaf variable**: fixed value, no operation (`operation=None`)
+- **formula variable**: computed from ordered operands + operation
+
+Examples:
 
 - `acquisition = marketing_spend * conversion_rate`
 - `gross_margin = price - variable_cost`
 
-It does not accumulate by itself. It just evaluates the current formula output as an `Element`,
-which means its gradient *(the derivative, the influence of an input to an output)* can be traced automatically.
+It does not accumulate by itself. It evaluates current output as an `Element`,
+so its gradient *(the derivative, the influence of an input to an output)* can be traced automatically.
 
 #### `Flow` (rate of change)
 
@@ -107,6 +121,8 @@ Example:
 - customer churn flow (outflow)
 
 A flow answers: "how much should this stock change per time step?"
+
+Flow formulas consume ordered operands (auxiliary variables and/or stocks).
 
 Concrete example:
 
@@ -163,7 +179,6 @@ How gradients are used in practice:
 
 This is the full runtime lifecycle, from model declaration to final sensitivity outputs.
 The goal here is to explain it in plain words first, then connect each step to the exact function that runs in code.
-
 
 #### Phase A: Model definition
 
@@ -273,7 +288,7 @@ What backprop does internally:
      - Setting target gradient to 1 means: "measure how every input changes this exact output."
 4. **Reverse execution**
    - The graph is travelled in reverse order, from the outputs back through the inputs (`for node in reversed(graph)`).
-   - Each node runs its local `backpropagation` function, which applies the derivative rule for its operation (`+`, `*`, `/`, `**`, etc.). 
+   - Each node runs its local `backpropagation` function, which applies the derivative rule for its operation (`+`, `*`, `/`, `**`, etc.).
    - Why reverse order:
      - A node can only send gradient to its parents after it has received gradient from its children.
      - Reverse topological order guarantees the correct dependency order.

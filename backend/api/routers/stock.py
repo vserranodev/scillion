@@ -1,0 +1,54 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.backend.database import get_db
+from backend.models.crud.stock import (
+    create_stock,
+    delete_stock,
+    get_all_stocks_from_state,
+    get_stock,
+    update_stock,
+)
+from backend.schemas.stock import StockCreate, StockRead, StockUpdate
+
+router = APIRouter(prefix="/stocks", tags=["stocks"])
+
+@router.post("", response_model=StockRead, status_code=status.HTTP_201_CREATED)
+async def create_stock_endpoint(
+    stock_schema: StockCreate, db_session: AsyncSession = Depends(get_db)
+):
+    return await create_stock(db_session, stock_schema)
+
+@router.get("", response_model=list[StockRead])
+async def get_all_stocks_endpoint(
+    state_id: int = Query(...),
+    db_session: AsyncSession = Depends(get_db),
+):
+    return await get_all_stocks_from_state(db_session, state_id)
+
+@router.get("/{stock_id}", response_model=StockRead)
+async def get_stock_endpoint(stock_id: int, db_session: AsyncSession = Depends(get_db)):
+    db_object = await get_stock(db_session, stock_id)
+    if not db_object:
+        raise HTTPException(status_code=404, detail="Stock not found")
+    return db_object
+
+
+@router.patch("/{stock_id}", response_model=StockRead)
+async def update_stock_endpoint(
+    stock_id: int,
+    stock_schema: StockUpdate,
+    db_session: AsyncSession = Depends(get_db),
+):
+    db_object = await update_stock(db_session, stock_id, stock_schema)
+    if not db_object:
+        raise HTTPException(status_code=404, detail="Stock not found")
+    return db_object
+
+
+@router.delete("/{stock_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_stock_endpoint(stock_id: int, db_session: AsyncSession = Depends(get_db)):
+    deleted = await delete_stock(db_session, stock_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Stock not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

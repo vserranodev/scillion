@@ -1,0 +1,144 @@
+import ast
+
+"""
+Utilities to parse and safely evaluate flow operation expressions.
+
+Why this module exists:
+- Formulas are stored as strings in DATABASE (for example: "x0 * x1 - 10").
+- Using eval() directly on string expressions is risky in API/backoffice systems:
+  even with restrictions, it executes Python source dynamically and is harder to
+  audit and constrain long-term.
+- AST means "Abstract Syntax Tree": Python converts expression text into a tree
+  of nodes (operators, variables, constants). We can inspect this tree and only
+  allow a small safe subset for our domain.
+- Flow in this module:
+  1) parse expression text -> AST
+  2) validate every AST node is allowed
+  3) evaluate the validated AST against runtime values (x0, x1, x2, ...)
+"""
+
+
+_BINARY_OPERATIONS: dict[type[ast.AST], callable] = {
+    ast.Add: lambda a, b: a + b,
+    ast.Sub: lambda a, b: a - b,
+    ast.Mult: lambda a, b: a * b,
+    ast.Div: lambda a, b: a / b,
+    ast.Pow: lambda a, b: a**b,
+}
+
+_UNARY_OPERATIONS: dict[type[ast.AST], callable] = {
+    ast.UAdd: lambda a: a,
+    ast.USub: lambda a: -a,
+}
+
+
+def _validate_operation_node(node: ast.AST):
+    """
+    Validate one AST node recursively against the allowed grammar.
+
+    Allowed expression language:
+    - binary ops: +, -, *, /, **
+    - unary ops: +x, -x
+    - variable names: x0, x1, x2, ...
+    - numeric constants: int/float
+
+    Everything else (calls, attributes, indexing, comprehensions, etc.) is
+    rejected to keep formulas deterministic and safe.
+    """
+    if isinstance(node, ast.Expression):
+        _validate_operation_node(node.body)
+        return
+
+    if isinstance(node, ast.BinOp):
+        if type(node.op) not in _BINARY_OPERATIONS:
+            raise ValueError("Unsupported operator in operation expression.")
+        _validate_operation_node(node.left)
+        _validate_operation_node(node.right)
+        return
+
+    if isinstance(node, ast.UnaryOp):
+        if type(node.op) not in _UNARY_OPERATIONS:
+            raise ValueError("Unsupported unary operator in operation expression.")
+        _validate_operation_node(node.operand)
+        return
+
+    if isinstance(node, ast.Name):
+        if not node.id.startswith("x") or not node.id[1:].isdigit():
+            raise ValueError("Variables must follow x0, x1, x2, ... format.")
+        return
+
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return
+
+    raise ValueError("Invalid token in operation expression.")
+
+
+def parse_operation(operation_expression: str) -> ast.Expression:
+    """
+    Parse formula text and return a validated AST expression.
+
+    - ast.parse(..., mode="eval") ensures we parse only a single expression, not full Python statements.
+    - Then _validate_node(...) enforces our allowed subset.
+    - If syntax or tokens are invalid, ValueError is raised with a clear message.
+    """
+    try:
+        parsed_expression = ast.parse(operation_expression, mode="eval")
+    except SyntaxError as exc:
+        raise ValueError("Operation expression has invalid syntax.") from exc
+
+    _validate_operation_node(parsed_expression)
+    return parsed_expression
+
+
+def _evaluate_expression(parsed_operation: ast.AST, local_scope: dict[str, object]):
+    """
+    Evaluate a previously validated AST tree using runtime variable bindings.
+
+    local_scope maps expression symbols to values, for example:
+    {"x0": 10.0, "x1": 2.5}
+
+    Because evaluation is tree-based and constrained to allowed node types,
+    execution stays within the intended math subset.
+    """
+    if isinstance(parsed_operation, ast.Expression):
+        return _evaluate_expression(parsed_operation.body, local_scope)
+
+    if isinstance(parsed_operation, ast.BinOp):
+        left_value = _evaluate_expression(parsed_operation.left, local_scope)
+        right_value = _evaluate_expression(parsed_operation.right, local_scope)
+        return _BINARY_OPERATIONS[type(parsed_operation.op)](left_value, right_value)
+
+    if isinstance(parsed_operation, ast.UnaryOp):
+        operand_value = _evaluate_expression(parsed_operation.operand, local_scope)
+        return _UNARY_OPERATIONS[type(parsed_operation.op)](operand_value)
+
+    if isinstance(parsed_operation, ast.Name):
+        if parsed_operation.id not in local_scope:
+            raise ValueError(f"Unknown variable {parsed_operation.id} in operation expression.")
+        return local_scope[parsed_operation.id]
+
+    if isinstance(parsed_operation, ast.Constant):
+        return parsed_operation.value
+
+    raise ValueError("Invalid operation expression.")
+
+
+def build_operation(operation_expr: str):
+    """
+    Compile expression text into a callable used by the simulation engine.
+
+    Example:
+    - operation_expr = "x0 * x1 - 10"
+    - operation = build_operation(operation_expr)
+    - operation(3, 4) -> 2
+
+    The expression is parsed/validated once, then reused for each call.
+    """
+    parsed_expression = parse_operation(operation_expr)
+
+    def operation(*values):
+        # Map positional operands to expression variable names.
+        local_scope = {f"x{i}": value for i, value in enumerate(values)}
+        return _evaluate_expression(parsed_expression, local_scope)
+
+    return operation

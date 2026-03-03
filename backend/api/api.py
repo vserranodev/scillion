@@ -1,6 +1,9 @@
 from fastapi import FastAPI
-from ..backend.engine import * 
-from fastapi import Request
+from backend.api.routers.auxiliary_variable import router as auxiliary_variable_router
+from backend.api.routers.flow import router as flow_router
+from backend.api.routers.simulation import router as simulation_router
+from backend.api.routers.state import router as state_router
+from backend.api.routers.stock import router as stock_router
 
 app = FastAPI(title="DotVector")
 
@@ -14,8 +17,8 @@ def health():
 
     return status
 
-@app.post("/api/v1/simulate")
-def simulate():
-    State.step()
-    State.optimize()
-    return State
+app.include_router(state_router, prefix="/api/v1")
+app.include_router(stock_router, prefix="/api/v1")
+app.include_router(auxiliary_variable_router, prefix="/api/v1")
+app.include_router(flow_router, prefix="/api/v1")
+app.include_router(simulation_router, prefix="/api/v1")
