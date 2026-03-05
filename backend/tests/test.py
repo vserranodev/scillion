@@ -37,7 +37,7 @@ if __name__ == "__main__":
     # Group everything for the simulation
     state = State(
         stocks=[customers, cash], 
-        variables=[acquisition, churn, revenue, mkt_costs, fix_costs]
+        auxiliary_variables=[acquisition, churn, revenue, mkt_costs, fix_costs]
     )
     
     # 5. SIMULATION

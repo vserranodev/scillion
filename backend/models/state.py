@@ -1,6 +1,6 @@
 from sqlalchemy import Column, Integer, String, DateTime
 from sqlalchemy.orm import relationship
-from backend.database import Base
+from backend.backend.database import Base
 from sqlalchemy.sql import func
 
 class State(Base):
@@ -15,6 +15,8 @@ class State(Base):
     auxiliary_variables = relationship("AuxiliaryVariable", back_populates="state")
     flows = relationship("Flow", back_populates="state")
     stocks = relationship("Stock", back_populates="state")
+    simulations = relationship("Simulation", back_populates="state")
+    optimizations = relationship("Optimization", back_populates="state")
 
     def __repr__(self):
         return f"<State(id={self.id}, name='{self.name}', description='{self.description}', created_at='{self.created_at}')>"

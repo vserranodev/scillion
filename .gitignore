@@ -8,6 +8,11 @@ __pycache__/
 venv/
 env/
 
+
+# Frontend
+/frontend
+/frontend/
+
 # Engine
 .engine
 
@@ -38,5 +43,7 @@ claude.md
 
 # Make
 Makefile
+
+/alembic
 
 

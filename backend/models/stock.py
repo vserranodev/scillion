@@ -1,6 +1,6 @@
 from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey
 from sqlalchemy.orm import relationship
-from backend.database import Base
+from backend.backend.database import Base
 from sqlalchemy.sql import func
 
 class Stock(Base):
@@ -23,6 +23,7 @@ class Stock(Base):
         back_populates="operand_stock",
         cascade="all, delete-orphan",
     )
+    optimizations = relationship("Optimization", back_populates="target_stock")
 
     def __repr__(self):
         return f"<Stock(id={self.id}, name='{self.name}', description='{self.description}', created_at='{self.created_at}')>"

@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,15 +15,22 @@ from backend.backend.engine import (
 )
 
 from backend.models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
+from backend.models.crud.simulation import (
+    create_optimization,
+    create_optimization_parameter,
+    create_simulation,
+)
 from backend.models.flow import Flow as flow_model
 from backend.models.crud.operations_parsing.operations import build_operation
 from backend.models.state import State as state_model
 
 from backend.schemas.simulation import (
-    OptimizeRequest_schema,
-    OptimizeResponse_schema,
-    SimulateRequest_schema,
-    SimulateResponse_schema,
+    OptimizationCreate,
+    OptimizationExecutionRequest,
+    OptimizationExecutionResponse,
+    SimulationCreate,
+    SimulationExecutionRequest,
+    SimulationExecutionResponse,
 )
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
@@ -157,7 +166,7 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int):
         # Phase 4: assemble the runtime state object consumed by simulate/optimize endpoints.
         simulation_state = engine_state(
             stocks=list(simulation_stocks_by_id.values()),
-            variables=list(simulation_variables_by_id.values()),
+            auxiliary_variables=list(simulation_variables_by_id.values()),
         )
 
         return simulation_state, simulation_stocks_by_id, simulation_variables_by_id
@@ -194,77 +203,162 @@ def _get_simulation_parameters(
     return parameter_variables
 
 
-@router.post("/simulate", response_model=SimulateResponse_schema)
+@router.post(
+    "/simulate",
+    response_model=SimulationExecutionResponse,
+    summary="simulate_state",
+    operation_id="simulate_state",
+)
 async def simulate_endpoint(
-    request: SimulateRequest_schema,
+    request: SimulationExecutionRequest,
     db_session: AsyncSession = Depends(get_db),
 ):
-    simulation_state, simulation_stocks_by_id, simulation_variables_by_id = (
-        await _build_state_from_db(db_session, request.state_id)
-    )
-
-    for _ in range(request.steps):
-        simulation_state.step(request.dt)
-
-    target_stock = _get_simulation_target_stock(
-        simulation_stocks_by_id,
-        request.target_stock_id,
-    )
-
-    target_stock.value.backprop()
-
-    return SimulateResponse_schema(
+    simulation_create_schema = SimulationCreate(
         state_id=request.state_id,
-        target_stock_id=next(
-            stock_id for stock_id, stock in simulation_stocks_by_id.items() if stock is target_stock
-        ),
-        target_stock_name=target_stock.name,
-        target_value=display_scalar(target_stock.value.value),
-        final_stocks={
-            stock.name: display_scalar(stock.value.value)
-            for stock in simulation_stocks_by_id.values()
-        },
-        gradients={
-            variable.name: display_scalar(variable.gradient)
-            for variable in simulation_variables_by_id.values()
-        },
+        steps=request.steps,
+        dt=request.dt,
+    )
+    db_simulation = await create_simulation(
+        db_session,
+        simulation_create_schema,
+        persist=False,
     )
 
+    try:
+        simulation_state, simulation_stocks_by_id, simulation_variables_by_id = (
+            await _build_state_from_db(db_session, request.state_id)
+        )
 
-@router.post("/optimize", response_model=OptimizeResponse_schema)
+        simulation_state.simulate(request.steps, request.dt)
+
+        target_stock = _get_simulation_target_stock(
+            simulation_stocks_by_id,
+            request.target_stock_id,
+        )
+
+        target_stock.value.backprop()
+
+        simulation_response = SimulationExecutionResponse(
+            state_id=request.state_id,
+            target_stock_id=next(
+                stock_id for stock_id, stock in simulation_stocks_by_id.items() if stock is target_stock
+            ),
+            target_stock_name=target_stock.name,
+            target_value=display_scalar(target_stock.value.value),
+            final_stocks={
+                stock.name: display_scalar(stock.value.value)
+                for stock in simulation_stocks_by_id.values()
+            },
+            gradients={
+                variable.name: display_scalar(variable.gradient)
+                for variable in simulation_variables_by_id.values()
+            },
+        )
+
+        db_simulation.status = "completed"
+        db_simulation.results = simulation_response.model_dump()
+        db_simulation.finished_at = datetime.now(timezone.utc)
+        await db_session.commit()
+
+        return simulation_response
+    except HTTPException as exc:
+        db_simulation.status = "failed"
+        db_simulation.results = {"error": str(exc.detail)}
+        db_simulation.finished_at = datetime.now(timezone.utc)
+        await db_session.commit()
+        raise
+    except Exception as exc:
+        db_simulation.status = "failed"
+        db_simulation.results = {"error": str(exc)}
+        db_simulation.finished_at = datetime.now(timezone.utc)
+        await db_session.commit()
+        raise
+
+
+@router.post(
+    "/optimize",
+    response_model=OptimizationExecutionResponse,
+    summary="optimize_state",
+    operation_id="optimize_state",
+)
 async def optimize_endpoint(
-    request: OptimizeRequest_schema,
+    request: OptimizationExecutionRequest,
     db_session: AsyncSession = Depends(get_db),
 ):
-    simulation_state, simulation_stocks_by_id, simulation_variables_by_id = (
-        await _build_state_from_db(db_session, request.state_id)
-    )
-
-    target_stock = _get_simulation_target_stock(
-        simulation_stocks_by_id,
-        request.target_stock_id,
-    )
-    parameter_variables = _get_simulation_parameters(
-        simulation_variables_by_id,
-        request.parameter_variable_ids,
-    )
-
-    simulation_state.optimize(
+    optimization_create_schema = OptimizationCreate(
+        state_id=request.state_id,
+        target_stock_id=request.target_stock_id,
+        simulation_id=None,
         steps=request.steps,
-        target_stock=target_stock,
-        parameters=parameter_variables,
+        dt=1.0,
         mode=request.mode,
         learning_rate=request.learning_rate,
         epochs=request.epochs,
     )
+    db_optimization = await create_optimization(
+        db_session,
+        optimization_create_schema,
+        persist=False,
+    )
 
-    return OptimizeResponse_schema(
-        state_id=request.state_id,
-        target_stock_id=request.target_stock_id,
-        target_stock_name=target_stock.name,
-        target_value=display_scalar(target_stock.value.value),
-        optimized_parameters={
+    try:
+        simulation_state, simulation_stocks_by_id, simulation_variables_by_id = (
+            await _build_state_from_db(db_session, request.state_id)
+        )
+
+        target_stock = _get_simulation_target_stock(
+            simulation_stocks_by_id,
+            request.target_stock_id,
+        )
+        parameter_variables = _get_simulation_parameters(
+            simulation_variables_by_id,
+            request.parameter_variable_ids,
+        )
+
+        for parameter_id in request.parameter_variable_ids:
+            await create_optimization_parameter(
+                db_session=db_session,
+                optimization_id=db_optimization.id,
+                optimization_parameter_id=parameter_id,
+                persist=False,
+            )
+
+        simulation_state.optimize(
+            steps=request.steps,
+            target_stock=target_stock,
+            parameters=parameter_variables,
+            mode=request.mode,
+            learning_rate=request.learning_rate,
+            epochs=request.epochs,
+        )
+
+        optimized_parameters = {
             variable.name: display_scalar(variable.value.value)
             for variable in parameter_variables
-        },
-    )
+        }
+        optimization_response = OptimizationExecutionResponse(
+            state_id=request.state_id,
+            target_stock_id=request.target_stock_id,
+            target_stock_name=target_stock.name,
+            target_value=display_scalar(target_stock.value.value),
+            optimized_parameters=optimized_parameters,
+        )
+
+        db_optimization.status = "completed"
+        db_optimization.optimized_values = optimization_response.model_dump()
+        db_optimization.finished_at = datetime.now(timezone.utc)
+        await db_session.commit()
+
+        return optimization_response
+    except HTTPException as exc:
+        db_optimization.status = "failed"
+        db_optimization.optimized_values = {"error": str(exc.detail)}
+        db_optimization.finished_at = datetime.now(timezone.utc)
+        await db_session.commit()
+        raise
+    except Exception as exc:
+        db_optimization.status = "failed"
+        db_optimization.optimized_values = {"error": str(exc)}
+        db_optimization.finished_at = datetime.now(timezone.utc)
+        await db_session.commit()
+        raise

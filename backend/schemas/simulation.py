@@ -1,14 +1,75 @@
+from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-class SimulateRequest_schema(BaseModel):
+class SimulationCreate(BaseModel):
+    state_id: int
+    steps: int = Field(default=12, ge=1)
+    dt: float = Field(default=1.0, gt=0)
+
+
+class SimulationRead(BaseModel):
+    id: int
+    state_id: int
+    steps: int
+    dt: float
+    status: str
+    results: dict | None = None
+    created_at: datetime | None = None
+    finished_at: datetime | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class OptimizationCreate(BaseModel):
+    state_id: int
+    target_stock_id: int
+    simulation_id: int | None = None
+    steps: int = Field(default=12, ge=1)
+    dt: float = Field(default=1.0, gt=0)
+    mode: Literal["maximize", "minimize"] = "maximize"
+    learning_rate: float = Field(default=0.01, gt=0)
+    epochs: int = Field(default=20, ge=1)
+
+
+class OptimizationRead(BaseModel):
+    id: int
+    state_id: int
+    target_stock_id: int
+    simulation_id: int | None
+    steps: int
+    dt: float
+    mode: str
+    learning_rate: float
+    epochs: int
+    status: str
+    optimized_values: dict | None = None
+    created_at: datetime | None = None
+    finished_at: datetime | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class OptimizationParameterCreate(BaseModel):
+    optimization_id: int
+    optimization_parameter_id: int
+
+
+class OptimizationParameterRead(BaseModel):
+    id: int
+    optimization_id: int
+    optimization_parameter_id: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+class SimulationExecutionRequest(BaseModel):
     state_id: int
     steps: int = Field(default=12, ge=1)
     dt: float = Field(default=1.0, gt=0)
     target_stock_id: int
 
 
-class SimulateResponse_schema(BaseModel):
+class SimulationExecutionResponse(BaseModel):
     state_id: int
     target_stock_id: int
     target_stock_name: str
@@ -17,7 +78,7 @@ class SimulateResponse_schema(BaseModel):
     gradients: dict[str, float]
 
 
-class OptimizeRequest_schema(BaseModel):
+class OptimizationExecutionRequest(BaseModel):
     state_id: int
     target_stock_id: int
     parameter_variable_ids: list[int] = Field(min_length=1)
@@ -27,9 +88,10 @@ class OptimizeRequest_schema(BaseModel):
     mode: Literal["maximize", "minimize"] = "maximize"
 
 
-class OptimizeResponse_schema(BaseModel):
+class OptimizationExecutionResponse(BaseModel):
     state_id: int
     target_stock_id: int
     target_stock_name: str
     target_value: float
     optimized_parameters: dict[str, float]
+

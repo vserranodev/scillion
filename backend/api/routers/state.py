@@ -15,13 +15,24 @@ from backend.schemas.state import StateCreate, StateRead, StateUpdate
 router = APIRouter(prefix="/states", tags=["states"])
 
 
-@router.post("", response_model=StateRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=StateRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="create_state",
+    operation_id="create_state",
+)
 async def create_state_endpoint(state_schema: StateCreate, db_session: AsyncSession = Depends(get_db)):
     
     return await create_state(db_session, state_schema)
 
 
-@router.get("/{state_id}", response_model=StateRead)
+@router.get(
+    "/{state_id}",
+    response_model=StateRead,
+    summary="get_state",
+    operation_id="get_state",
+)
 async def get_state_endpoint(state_id: int, db_session: AsyncSession = Depends(get_db)):
 
     db_object = await get_state(db_session, state_id)
@@ -30,12 +41,22 @@ async def get_state_endpoint(state_id: int, db_session: AsyncSession = Depends(g
     return db_object
 
 
-@router.get("", response_model=list[StateRead])
-async def list_states_endpoint(db_session: AsyncSession = Depends(get_db)):
+@router.get(
+    "",
+    response_model=list[StateRead],
+    summary="get_states",
+    operation_id="get_states",
+)
+async def get_states_endpoint(db_session: AsyncSession = Depends(get_db)):
     return await get_states(db_session)
 
 
-@router.patch("/{state_id}", response_model=StateRead)
+@router.patch(
+    "/{state_id}",
+    response_model=StateRead,
+    summary="update_state",
+    operation_id="update_state",
+)
 async def update_state_endpoint(
     state_id: int,
     state_schema: StateUpdate,
@@ -47,7 +68,12 @@ async def update_state_endpoint(
     return db_object
 
 
-@router.delete("/{state_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{state_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="delete_state",
+    operation_id="delete_state",
+)
 async def delete_state_endpoint(state_id: int, db_session: AsyncSession = Depends(get_db)):
 
     deleted = await delete_state(db_session, state_id)

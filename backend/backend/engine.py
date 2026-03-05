@@ -276,17 +276,17 @@ class Stock:
         self.value = self.initial_value
 
 class State:
-    def __init__(self, stocks, variables):
+    def __init__(self, stocks, auxiliary_variables):
         self.stocks = stocks if isinstance(stocks, list) else [stocks]
-        self.variables = variables if isinstance(variables, list) else [variables]
+        self.auxiliary_variables = auxiliary_variables if isinstance(auxiliary_variables, list) else [auxiliary_variables]
 
     @property
     def flows(self):
         return [flow for stock in self.stocks for flow in stock.flows]
 
     def step(self, dt=1.0):
-        for variable in self.variables:
-            variable.update()
+        for aux_variable in self.auxiliary_variables:
+            aux_variable.update()
         
         for stock in self.stocks:
             for flow in stock.flows:
@@ -295,6 +295,10 @@ class State:
         for stock in self.stocks:
             stock.integrate(dt)
 
+    def simulate(self, steps, dt=1.0):
+        for _ in range(steps):
+            self.step(dt)
+
     def optimize(self, steps, target_stock, parameters, mode, learning_rate=0.01, epochs=20):
 
         direction = 1.0 if mode=="maximize" else -1.0
@@ -302,8 +306,7 @@ class State:
             for stock in self.stocks:
                 stock.reset()
 
-            for _ in range(steps):
-                self.step()
+            self.simulate(steps=steps)
 
             target_stock.value.backprop()
 
@@ -315,6 +318,8 @@ class State:
 
 
 def display_scalar(value):
+    if value is None:
+        return 0.0
     array = np.asarray(value, dtype=np.float64)
     if array.size == 1:
         return float(array.reshape(-1)[0])

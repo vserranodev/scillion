@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey, CheckConstraint
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
-from backend.database import Base
+from backend.backend.database import Base
 
 class AuxiliaryVariable(Base):
 
@@ -34,6 +34,12 @@ class AuxiliaryVariable(Base):
         back_populates="operand_auxiliary_variable",
         cascade="all, delete-orphan",
     )
+    optimization_links = relationship(
+        "OptimizationParameter",
+        foreign_keys="OptimizationParameter.optimization_parameter_id",
+        back_populates="optimization_parameter",
+        cascade="all, delete-orphan",
+    )
 
     def __repr__(self):
         return f"<Variable(id={self.id}, name='{self.name}', description='{self.description}')>"
@@ -57,11 +63,6 @@ class AuxiliaryVariableOperand(Base):
     position = Column(Integer, nullable=False)
 
     # Relationships
-    output_auxiliary_variable = relationship(
-        "AuxiliaryVariable",
-        foreign_keys=[auxiliary_variable_id],
-        back_populates="output_operand_links",
-    )
 
     operand_auxiliary_variable = relationship(
         "AuxiliaryVariable",
@@ -69,3 +70,8 @@ class AuxiliaryVariableOperand(Base):
         back_populates="operand_links",
     )
     operand_stock = relationship("Stock", back_populates="operand_links")
+    output_auxiliary_variable = relationship(
+        "AuxiliaryVariable",
+        foreign_keys=[auxiliary_variable_id],
+        back_populates="output_operand_links",
+    )

@@ -13,20 +13,36 @@ from backend.schemas.stock import StockCreate, StockRead, StockUpdate
 
 router = APIRouter(prefix="/stocks", tags=["stocks"])
 
-@router.post("", response_model=StockRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=StockRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="create_stock",
+    operation_id="create_stock",
+)
 async def create_stock_endpoint(
     stock_schema: StockCreate, db_session: AsyncSession = Depends(get_db)
 ):
     return await create_stock(db_session, stock_schema)
 
-@router.get("", response_model=list[StockRead])
-async def get_all_stocks_endpoint(
+@router.get(
+    "",
+    response_model=list[StockRead],
+    summary="get_stocks",
+    operation_id="get_stocks",
+)
+async def get_stocks_from_state_endpoint(
     state_id: int = Query(...),
     db_session: AsyncSession = Depends(get_db),
 ):
     return await get_all_stocks_from_state(db_session, state_id)
 
-@router.get("/{stock_id}", response_model=StockRead)
+@router.get(
+    "/{stock_id}",
+    response_model=StockRead,
+    summary="get_stock",
+    operation_id="get_stock",
+)
 async def get_stock_endpoint(stock_id: int, db_session: AsyncSession = Depends(get_db)):
     db_object = await get_stock(db_session, stock_id)
     if not db_object:
@@ -34,7 +50,12 @@ async def get_stock_endpoint(stock_id: int, db_session: AsyncSession = Depends(g
     return db_object
 
 
-@router.patch("/{stock_id}", response_model=StockRead)
+@router.patch(
+    "/{stock_id}",
+    response_model=StockRead,
+    summary="update_stock",
+    operation_id="update_stock",
+)
 async def update_stock_endpoint(
     stock_id: int,
     stock_schema: StockUpdate,
@@ -46,7 +67,12 @@ async def update_stock_endpoint(
     return db_object
 
 
-@router.delete("/{stock_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{stock_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="delete_stock",
+    operation_id="delete_stock",
+)
 async def delete_stock_endpoint(stock_id: int, db_session: AsyncSession = Depends(get_db)):
     deleted = await delete_stock(db_session, stock_id)
     if not deleted:

@@ -5,13 +5,12 @@ scikit-learn
 fastapi
 uvicorn
 sqlalchemy
+greenlet
 asyncpg
 alembic
 python-jose
+pydantic
 pydantic-settings
 python-multipart
 passlib[bcrypt]
 networkx
-
-
-

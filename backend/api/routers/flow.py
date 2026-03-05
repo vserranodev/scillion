@@ -26,12 +26,24 @@ from backend.schemas.flow import (
 router = APIRouter(prefix="/flows", tags=["flows"])
 
 
-@router.post("", response_model=FlowRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=FlowRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="create_flow",
+    operation_id="create_flow",
+)
 async def create_flow_endpoint(flow_schema: FlowCreate, db_session: AsyncSession = Depends(get_db)):
 
     return await create_flow(db_session, flow_schema)
 
-@router.post("/{flow_id}/operands", response_model=FlowOperandRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{flow_id}/operands",
+    response_model=FlowOperandRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="create_flow_operand",
+    operation_id="create_flow_operand",
+)
 async def create_flow_operand_endpoint(
     flow_id: int,
     operand_schema: FlowOperandCreate,
@@ -41,7 +53,12 @@ async def create_flow_operand_endpoint(
     return await create_flow_operand(db_session, payload)
 
 
-@router.get("/{flow_id}", response_model=FlowRead)
+@router.get(
+    "/{flow_id}",
+    response_model=FlowRead,
+    summary="get_flow",
+    operation_id="get_flow",
+)
 async def get_flow_endpoint(flow_id: int, db_session: AsyncSession = Depends(get_db)):
 
     db_object = await get_flow(db_session, flow_id)
@@ -50,7 +67,12 @@ async def get_flow_endpoint(flow_id: int, db_session: AsyncSession = Depends(get
     return db_object
 
 
-@router.get("/operands/{operand_id}", response_model=FlowOperandRead)
+@router.get(
+    "/operands/{operand_id}",
+    response_model=FlowOperandRead,
+    summary="get_flow_operand",
+    operation_id="get_flow_operand",
+)
 async def get_flow_operand_endpoint(operand_id: int, db_session: AsyncSession = Depends(get_db)):
 
     db_object = await get_flow_operand(db_session, operand_id)
@@ -59,19 +81,34 @@ async def get_flow_operand_endpoint(operand_id: int, db_session: AsyncSession = 
     return db_object
 
 
-@router.get("", response_model=list[FlowRead])
+@router.get(
+    "",
+    response_model=list[FlowRead],
+    summary="get_flows",
+    operation_id="get_flows",
+)
 async def get_flows_endpoint(state_id: int = Query(...),db_session: AsyncSession = Depends(get_db)):
 
     return await get_flows_by_state(db_session, state_id)
 
 
-@router.get("/{flow_id}/operands", response_model=list[FlowOperandRead])
+@router.get(
+    "/{flow_id}/operands",
+    response_model=list[FlowOperandRead],
+    summary="get_flow_operands",
+    operation_id="get_flow_operands",
+)
 async def get_flow_operands_endpoint(flow_id: int, db_session: AsyncSession = Depends(get_db)):
 
     return await get_operands_by_flow(db_session, flow_id)
 
 
-@router.patch("/{flow_id}", response_model=FlowRead)
+@router.patch(
+    "/{flow_id}",
+    response_model=FlowRead,
+    summary="update_flow",
+    operation_id="update_flow",
+)
 async def update_flow_endpoint(flow_id: int, flow_schema: FlowUpdate, 
     db_session: AsyncSession = Depends(get_db)):
 
@@ -81,7 +118,12 @@ async def update_flow_endpoint(flow_id: int, flow_schema: FlowUpdate,
     return db_object
 
 
-@router.patch("/operands/{operand_id}", response_model=FlowOperandRead)
+@router.patch(
+    "/operands/{operand_id}",
+    response_model=FlowOperandRead,
+    summary="update_flow_operand",
+    operation_id="update_flow_operand",
+)
 async def update_flow_operand_endpoint(operand_id: int, operand_schema: FlowOperandUpdate,
     db_session: AsyncSession = Depends(get_db)):
 
@@ -91,7 +133,12 @@ async def update_flow_operand_endpoint(operand_id: int, operand_schema: FlowOper
     return db_object
 
 
-@router.delete("/{flow_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{flow_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="delete_flow",
+    operation_id="delete_flow",
+)
 async def delete_flow_endpoint(flow_id: int, db_session: AsyncSession = Depends(get_db)):
 
     deleted = await delete_flow(db_session, flow_id)
@@ -100,7 +147,12 @@ async def delete_flow_endpoint(flow_id: int, db_session: AsyncSession = Depends(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.delete("/operands/{operand_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/operands/{operand_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="delete_flow_operand",
+    operation_id="delete_flow_operand",
+)
 async def delete_flow_operand_endpoint(operand_id: int, db_session: AsyncSession = Depends(get_db)):
 
     deleted = await delete_flow_operand(db_session, operand_id)
