@@ -8,14 +8,6 @@ __pycache__/
 venv/
 env/
 
-
-# Frontend
-/frontend
-/frontend/
-
-# Engine
-.engine
-
 # Environment variables
 .env
 .env.*
@@ -41,9 +33,6 @@ build/
 # Cursor
 claude.md
 
-# Make
-Makefile
 
-/alembic
 
 
