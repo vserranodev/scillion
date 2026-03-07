@@ -14,7 +14,7 @@ from backend.schemas.auxiliary_variable import (
 async def create_auxiliary_variable(db_session: AsyncSession, variable_schema: AuxiliaryVariableCreate):
     db_object = AuxiliaryVariable(**variable_schema.model_dump())
     db_session.add(db_object)
-    await db_session.commit()
+    await db_session.flush()
     await db_session.refresh(db_object)
     return db_object
 
@@ -36,7 +36,7 @@ async def update_auxiliary_variable(db_session: AsyncSession, variable_id: int, 
         object_data = variable_schema.model_dump(exclude_unset=True)
         for key, value in object_data.items():
             setattr(db_object, key, value)
-        await db_session.commit()
+        await db_session.flush()
         await db_session.refresh(db_object)
     return db_object
 
@@ -44,7 +44,6 @@ async def delete_auxiliary_variable(db_session: AsyncSession, variable_id: int):
     db_object = await get_auxiliary_variable(db_session, variable_id)
     if db_object:
         await db_session.delete(db_object)
-        await db_session.commit()
         return True
     return False
 
@@ -90,7 +89,7 @@ async def create_auxiliary_variable_operand(
 
     db_object = AuxiliaryVariableOperand(**operand_schema.model_dump())
     db_session.add(db_object)
-    await db_session.commit()
+    await db_session.flush()
     await db_session.refresh(db_object)
     return db_object
 
@@ -160,7 +159,7 @@ async def update_auxiliary_variable_operand(
 
         for key, value in object_data.items():
             setattr(db_object, key, value)
-        await db_session.commit()
+        await db_session.flush()
         await db_session.refresh(db_object)
     return db_object
 
@@ -169,6 +168,5 @@ async def delete_auxiliary_variable_operand(db_session: AsyncSession, operand_id
     db_object = await get_auxiliary_variable_operand(db_session, operand_id)
     if db_object:
         await db_session.delete(db_object)
-        await db_session.commit()
         return True
     return False

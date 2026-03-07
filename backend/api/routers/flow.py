@@ -33,9 +33,10 @@ router = APIRouter(prefix="/flows", tags=["flows"])
     summary="create_flow",
     operation_id="create_flow",
 )
-async def create_flow_endpoint(flow_schema: FlowCreate, db_session: AsyncSession = Depends(get_db)):
-
-    return await create_flow(db_session, flow_schema)
+async def create_flow_endpoint(schema: FlowCreate, db_session: AsyncSession = Depends(get_db)):
+    db_object = await create_flow(db_session, schema)
+    await db_session.commit()
+    return db_object
 
 @router.post(
     "/{flow_id}/operands",
@@ -46,11 +47,13 @@ async def create_flow_endpoint(flow_schema: FlowCreate, db_session: AsyncSession
 )
 async def create_flow_operand_endpoint(
     flow_id: int,
-    operand_schema: FlowOperandCreate,
+    schema: FlowOperandCreate,
     db_session: AsyncSession = Depends(get_db)):
 
-    payload = operand_schema.model_copy(update={"flow_id": flow_id})
-    return await create_flow_operand(db_session, payload)
+    db_schema = schema.model_copy(update={"flow_id": flow_id})
+    db_object = await create_flow_operand(db_session, db_schema)
+    await db_session.commit()
+    return db_object
 
 
 @router.get(
@@ -109,12 +112,13 @@ async def get_flow_operands_endpoint(flow_id: int, db_session: AsyncSession = De
     summary="update_flow",
     operation_id="update_flow",
 )
-async def update_flow_endpoint(flow_id: int, flow_schema: FlowUpdate, 
+async def update_flow_endpoint(flow_id: int, schema: FlowUpdate, 
     db_session: AsyncSession = Depends(get_db)):
 
-    db_object = await update_flow(db_session, flow_id, flow_schema)
+    db_object = await update_flow(db_session, flow_id, schema)
     if not db_object:
         raise HTTPException(status_code=404, detail="Flow not found")
+    await db_session.commit()
     return db_object
 
 
@@ -124,12 +128,13 @@ async def update_flow_endpoint(flow_id: int, flow_schema: FlowUpdate,
     summary="update_flow_operand",
     operation_id="update_flow_operand",
 )
-async def update_flow_operand_endpoint(operand_id: int, operand_schema: FlowOperandUpdate,
+async def update_flow_operand_endpoint(operand_id: int, schema: FlowOperandUpdate,
     db_session: AsyncSession = Depends(get_db)):
 
-    db_object = await update_flow_operand(db_session, operand_id, operand_schema)
+    db_object = await update_flow_operand(db_session, operand_id, schema)
     if not db_object:
         raise HTTPException(status_code=404, detail="Flow operand not found")
+    await db_session.commit()
     return db_object
 
 
@@ -144,6 +149,7 @@ async def delete_flow_endpoint(flow_id: int, db_session: AsyncSession = Depends(
     deleted = await delete_flow(db_session, flow_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Flow not found")
+    await db_session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -158,4 +164,5 @@ async def delete_flow_operand_endpoint(operand_id: int, db_session: AsyncSession
     deleted = await delete_flow_operand(db_session, operand_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Flow operand not found")
+    await db_session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

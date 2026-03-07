@@ -33,6 +33,7 @@ dotvector/
 │   │   ├── stock.py
 │   │   ├── flow.py
 │   │   ├── auxiliary_variable.py
+│   │   ├── simulation.py
 │   │   └── crud/           # Async CRUD data-access functions by entity
 │   │       └── operations_parsing/  # Safe operation parsing/building helpers
 │   ├── schemas/            # Pydantic API schemas
@@ -41,18 +42,26 @@ dotvector/
 │   │   ├── flow.py
 │   │   ├── auxiliary_variable.py
 │   │   └── simulation.py
+│   ├── requirements.txt    # Backend dependencies
 │   └── tests/
 │       └── test.py
-│   ├── utils/
+│   └── utils/
 │       └── utils.py        # Utilities
+├── frontend/
+│   ├── src/
+│   │   ├── app/
+│   │   └── lib/
+│   │       └── api/        # Hey API generated client/types
+│   ├── package.json
+│   └── openapi-ts.config.ts
 ├── Makefile                # Install, test, format & lint commands
-├── requirements.txt        # Project dependencies
+├── claude.md               # Internal technical notes / status
 └── README.md
 ```
 
 ## Technical Implementation
 
-### 1) One-sentence overview
+### 1) Overview
 
 DotVector simulates a dynamic system (for example, customers and cash over time) and then reports which inputs have the strongest effect on the final outcome.
 
@@ -299,7 +308,7 @@ What backprop does internally:
      - If one input affects the target through multiple paths, all path contributions are added.
      - Example: if `marketing_spend` influences both acquisition and marketing_costs, final `marketing_spend.gradient` is the sum of both effects.
 
-Other nterpretation:
+Other interpretation:
 
 - forward pass computes values
 - backward pass distributes responsibility for the final result to every input
@@ -420,7 +429,148 @@ What happens internally, exactly:
 
 Important implementation note:
 
-- With the current code, any `mode` different from `"maximize"` behaves as minimize (because of the ternary expression).
+- In `engine.py`, any `mode` different from `"maximize"` behaves as minimize (ternary branch).
+- In the API layer, `OptimizationExecutionRequest.mode` is restricted to `"maximize" | "minimize"` by schema validation.
 - The current implementation assumes `target_stock` exposes:
   - `name`
   - nested value access compatible with `target_stock.value.value` for reporting.
+
+---
+
+# CLEAN ARCHITECTURE PATTERNS, GOOD PRACTICES AND CONVENTIONS
+
+## MODELS, CRUD, SCHEMAS, ROUTERS
+
+This section defines the non-negotiable project conventions.
+If everyone follows these rules, the code stays predictable, testable, and safe.
+
+## Phase 1: Models (SQLAlchemy ORM)
+
+The model layer defines database truth and relationships.
+
+### 1.1 Naming and relationship rules
+
+- **Table names**: plural lowercase (`states`, `stocks`, `flows`, `auxiliary_variables`, `simulations`, `optimizations`).
+- **Relationship names**: semantic and explicit (`state.stocks`, `stock.flows`, etc.).
+- **Use `back_populates`** on both sides. Avoid implicit magic.
+
+### 1.2 Association models vs simple join tables
+
+- Use a simple join table only when the relationship has no own data.
+- Use an association model when the relationship has fields (for example `position` in operands).
+
+In DotVector, `FlowOperand` and `AuxiliaryVariableOperand` are association models because order matters.
+
+---
+
+## Phase 2: CRUD (data access only)
+
+CRUD prepares DB changes.
+CRUD does **not** finalize transactions.
+
+### 2.1 CRUD write standard
+
+- **Create**:
+  1. `db.add(obj)`
+  2. `await db.flush()`
+  3. `await db.refresh(obj)`
+  4. return object
+- **Update**:
+  1. mutate attached object (`setattr`)
+  2. `await db.flush()`
+  3. `await db.refresh(obj)`
+  4. return object
+- **Delete**:
+  1. `await db.delete(obj)`
+  2. return status/object as needed
+
+### 2.2 Golden rule
+
+- **No `commit()` in CRUD**.
+- CRUD only stages SQL changes in the active session.
+
+Why:
+
+- allows multi-step atomic flows (`create optimization` + `create parameters` + `store result`) as one unit,
+- avoids partial data if a later step fails.
+
+---
+
+## Phase 3: Schemas (Pydantic contracts)
+
+Schemas are API contracts. They validate input and define output format.
+
+### 3.1 Schema families
+
+- **CRUD schemas**: `Create`, `Read`, `Update` per entity.
+- **Execution schemas**: for business commands (simulation/optimization runs), separated from pure CRUD.
+
+### 3.2 Why this split matters
+
+- CRUD schemas map to persistence models.
+- Execution schemas map to runtime use-cases and may include non-table fields (for example target IDs, parameter lists).
+
+---
+
+## Phase 4: Routers (HTTP orchestration + commit boundary)
+
+Routers coordinate the full request lifecycle.
+
+### 4.1 Router responsibilities
+
+- receive/validate HTTP payload,
+- call one or multiple CRUD functions,
+- run business orchestration (for example engine execution),
+- call `await db_session.commit()` exactly at the correct final point.
+
+### 4.2 Source of truth for IDs in nested routes
+
+- URL path is authoritative.
+- If both path and body can contain an ID, router enforces path ID via `model_copy(update=...)`.
+
+### 4.3 Transaction finalization
+
+- `commit()` is done in routers/services, never in CRUD.
+- On exception, session rollback is handled by DB dependency (`get_db`).
+
+---
+
+## Phase 5: Hey API generated frontend SDK 
+
+The frontend must not manually re-declare backend contracts.
+
+### 5.1 Single source of truth
+
+- FastAPI OpenAPI schema (`/openapi.json`) is the contract source.
+- TypeScript types/client are generated from that schema.
+
+### 5.2 Current toolchain
+
+- Generator: `@hey-api/openapi-ts`
+- Config file: `frontend/openapi-ts.config.ts`
+- Output path: `frontend/src/lib/api`
+- npm script: `generate_backend_types`
+
+### 5.3 Operational flow
+
+1. Start backend and ensure `http://127.0.0.1:8000/openapi.json` is reachable.
+2. Run generation script in frontend.
+3. Use generated SDK/types in UI code.
+4. Do not manually duplicate backend DTOs in frontend.
+
+### 5.4 Why this is mandatory
+
+- avoids backend/frontend drift,
+- prevents silent shape mismatches,
+- keeps endpoint signatures synchronized automatically.
+
+---
+
+## Phase 6: Request anatomy (end-to-end)
+
+1. Client sends HTTP request.
+2. Router validates path/body and prepares command/schema.
+3. Router calls CRUD(s) to stage DB changes (`add/flush/refresh` pattern).
+4. Router executes business logic if needed (simulation/optimization).
+5. Router commits once.
+6. Response is serialized using `response_model`.

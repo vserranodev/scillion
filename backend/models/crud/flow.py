@@ -32,7 +32,7 @@ async def create_flow(db_session: AsyncSession, flow_schema: FlowCreate):
 
     db_object = Flow(**flow_schema.model_dump())
     db_session.add(db_object)
-    await db_session.commit()
+    await db_session.flush()
     await db_session.refresh(db_object)
     return db_object
 
@@ -70,7 +70,7 @@ async def update_flow(db_session: AsyncSession, flow_id: int, flow_schema: FlowU
                 )
         for key, value in flow_object.items():
             setattr(flow_db, key, value)
-        await db_session.commit()
+        await db_session.flush()
         await db_session.refresh(flow_db)
     return flow_db
 
@@ -79,7 +79,6 @@ async def delete_flow(db_session: AsyncSession, flow_id: int):
     db_object = await get_flow(db_session, flow_id)
     if db_object:
         await db_session.delete(db_object)
-        await db_session.commit()
         return True
     return False
 
@@ -120,7 +119,7 @@ async def create_flow_operand(db_session: AsyncSession, operand_schema: FlowOper
 
     db_object = FlowOperand(**operand_schema.model_dump())
     db_session.add(db_object)
-    await db_session.commit()
+    await db_session.flush()
     await db_session.refresh(db_object)
     return db_object
 
@@ -177,7 +176,7 @@ async def update_flow_operand(db_session: AsyncSession, operand_id: int, operand
 
         for key, value in object_data.items():
             setattr(db_object, key, value)
-        await db_session.commit()
+        await db_session.flush()
         await db_session.refresh(db_object)
     return db_object
 
@@ -186,6 +185,5 @@ async def delete_flow_operand(db_session: AsyncSession, operand_id: int):
     db_object = await get_flow_operand(db_session, operand_id)
     if db_object:
         await db_session.delete(db_object)
-        await db_session.commit()
         return True
     return False

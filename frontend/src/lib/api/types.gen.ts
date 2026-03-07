@@ -311,9 +311,9 @@ export type HttpValidationError = {
 };
 
 /**
- * OptimizeRequest
+ * OptimizationExecutionRequest
  */
-export type OptimizeRequest = {
+export type OptimizationExecutionRequest = {
     /**
      * State Id
      */
@@ -345,9 +345,9 @@ export type OptimizeRequest = {
 };
 
 /**
- * OptimizeResponse
+ * OptimizationExecutionResponse
  */
-export type OptimizeResponse = {
+export type OptimizationExecutionResponse = {
     /**
      * State Id
      */
@@ -373,9 +373,9 @@ export type OptimizeResponse = {
 };
 
 /**
- * SimulateRequest
+ * SimulationExecutionRequest
  */
-export type SimulateRequest = {
+export type SimulationExecutionRequest = {
     /**
      * State Id
      */
@@ -395,9 +395,9 @@ export type SimulateRequest = {
 };
 
 /**
- * SimulateResponse
+ * SimulationExecutionResponse
  */
-export type SimulateResponse = {
+export type SimulationExecutionResponse = {
     /**
      * State Id
      */
@@ -1469,7 +1469,7 @@ export type UpdateFlowOperandResponses = {
 export type UpdateFlowOperandResponse = UpdateFlowOperandResponses[keyof UpdateFlowOperandResponses];
 
 export type SimulateStateData = {
-    body: SimulateRequest;
+    body: SimulationExecutionRequest;
     path?: never;
     query?: never;
     url: '/api/v1/simulation/simulate';
@@ -1488,13 +1488,13 @@ export type SimulateStateResponses = {
     /**
      * Successful Response
      */
-    200: SimulateResponse;
+    200: SimulationExecutionResponse;
 };
 
 export type SimulateStateResponse = SimulateStateResponses[keyof SimulateStateResponses];
 
 export type OptimizeStateData = {
-    body: OptimizeRequest;
+    body: OptimizationExecutionRequest;
     path?: never;
     query?: never;
     url: '/api/v1/simulation/optimize';
@@ -1513,7 +1513,7 @@ export type OptimizeStateResponses = {
     /**
      * Successful Response
      */
-    200: OptimizeResponse;
+    200: OptimizationExecutionResponse;
 };
 
 export type OptimizeStateResponse = OptimizeStateResponses[keyof OptimizeStateResponses];

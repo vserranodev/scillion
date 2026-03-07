@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +10,7 @@ async def create_simulation(db_session: AsyncSession, simulation_schema: Simulat
     )
     db_object = Simulation(**simulation_data)
     db_session.add(db_object)
-    await db_session.commit()
+    await db_session.flush()
     await db_session.refresh(db_object)
     return db_object
 
@@ -20,7 +18,6 @@ async def create_optimization(
     db_session: AsyncSession,
     optimization_schema: OptimizationCreate,
     simulation_id: int | None = None,
-    persist: bool = True,
 ):
     optimization_data = optimization_schema.model_dump(
         include={
@@ -37,11 +34,8 @@ async def create_optimization(
 
     db_object = Optimization(**optimization_data)
     db_session.add(db_object)
-    if persist:
-        await db_session.commit()
-        await db_session.refresh(db_object)
-    else:
-        await db_session.flush()
+    await db_session.flush()
+    await db_session.refresh(db_object)
     return db_object
 
 
@@ -49,16 +43,14 @@ async def create_optimization_parameter(
     db_session: AsyncSession,
     optimization_id: int,
     optimization_parameter_id: int,
-    persist: bool = True,
 ):
     db_object = OptimizationParameter(
         optimization_id=optimization_id,
         optimization_parameter_id=optimization_parameter_id,
     )
     db_session.add(db_object)
-    if persist:
-        await db_session.commit()
-        await db_session.refresh(db_object)
+    await db_session.flush()
+    await db_session.refresh(db_object)
     return db_object
 
 
@@ -136,7 +128,6 @@ async def delete_simulation(db_session: AsyncSession, simulation_id: int):
     db_object = await get_simulation(db_session, simulation_id)
     if db_object:
         await db_session.delete(db_object)
-        await db_session.commit()
         return True
     return False
 
@@ -145,7 +136,6 @@ async def delete_optimization(db_session: AsyncSession, optimization_id: int):
     db_object = await get_optimization(db_session, optimization_id)
     if db_object:
         await db_session.delete(db_object)
-        await db_session.commit()
         return True
     return False
 
@@ -159,6 +149,5 @@ async def delete_optimization_parameter(db_session: AsyncSession, optimization_p
     db_object = result.scalar_one_or_none()
     if db_object:
         await db_session.delete(db_object)
-        await db_session.commit()
         return True
     return False

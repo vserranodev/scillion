@@ -6,7 +6,7 @@ from backend.schemas.stock import StockCreate, StockUpdate
 async def create_stock(db_session: AsyncSession, stock_schema: StockCreate):
     db_object = Stock(**stock_schema.model_dump())
     db_session.add(db_object)
-    await db_session.commit()
+    await db_session.flush()
     await db_session.refresh(db_object)
     return db_object
 
@@ -24,7 +24,7 @@ async def update_stock(db_session: AsyncSession, stock_id: int, stock_schema: St
         object_data = stock_schema.model_dump(exclude_unset=True)
         for key, value in object_data.items():
             setattr(db_object, key, value)
-        await db_session.commit()
+        await db_session.flush()
         await db_session.refresh(db_object)
     return db_object
 
@@ -32,6 +32,5 @@ async def delete_stock(db_session: AsyncSession, stock_id: int):
     db_object = await get_stock(db_session, stock_id)
     if db_object:
         await db_session.delete(db_object)
-        await db_session.commit()
         return True
     return False

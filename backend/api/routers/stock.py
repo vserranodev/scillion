@@ -21,9 +21,11 @@ router = APIRouter(prefix="/stocks", tags=["stocks"])
     operation_id="create_stock",
 )
 async def create_stock_endpoint(
-    stock_schema: StockCreate, db_session: AsyncSession = Depends(get_db)
+    schema: StockCreate, db_session: AsyncSession = Depends(get_db)
 ):
-    return await create_stock(db_session, stock_schema)
+    db_object = await create_stock(db_session, schema)
+    await db_session.commit()
+    return db_object
 
 @router.get(
     "",
@@ -58,12 +60,13 @@ async def get_stock_endpoint(stock_id: int, db_session: AsyncSession = Depends(g
 )
 async def update_stock_endpoint(
     stock_id: int,
-    stock_schema: StockUpdate,
+    schema: StockUpdate,
     db_session: AsyncSession = Depends(get_db),
 ):
-    db_object = await update_stock(db_session, stock_id, stock_schema)
+    db_object = await update_stock(db_session, stock_id, schema)
     if not db_object:
         raise HTTPException(status_code=404, detail="Stock not found")
+    await db_session.commit()
     return db_object
 
 
@@ -77,4 +80,5 @@ async def delete_stock_endpoint(stock_id: int, db_session: AsyncSession = Depend
     deleted = await delete_stock(db_session, stock_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Stock not found")
+    await db_session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -22,9 +22,10 @@ router = APIRouter(prefix="/states", tags=["states"])
     summary="create_state",
     operation_id="create_state",
 )
-async def create_state_endpoint(state_schema: StateCreate, db_session: AsyncSession = Depends(get_db)):
-    
-    return await create_state(db_session, state_schema)
+async def create_state_endpoint(schema: StateCreate, db_session: AsyncSession = Depends(get_db)):
+    db_object = await create_state(db_session, schema)
+    await db_session.commit()
+    return db_object
 
 
 @router.get(
@@ -59,12 +60,13 @@ async def get_states_endpoint(db_session: AsyncSession = Depends(get_db)):
 )
 async def update_state_endpoint(
     state_id: int,
-    state_schema: StateUpdate,
+    schema: StateUpdate,
     db_session: AsyncSession = Depends(get_db)):
 
-    db_object = await update_state(db_session, state_id, state_schema)
+    db_object = await update_state(db_session, state_id, schema)
     if not db_object:
         raise HTTPException(status_code=404, detail="State not found")
+    await db_session.commit()
     return db_object
 
 
@@ -79,4 +81,5 @@ async def delete_state_endpoint(state_id: int, db_session: AsyncSession = Depend
     deleted = await delete_state(db_session, state_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="State not found")
+    await db_session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

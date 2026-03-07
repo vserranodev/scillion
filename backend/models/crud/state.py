@@ -8,7 +8,7 @@ from backend.schemas.state import StateCreate, StateUpdate
 async def create_state(db_session: AsyncSession, state_schema: StateCreate):
     db_object = State(**state_schema.model_dump())
     db_session.add(db_object)
-    await db_session.commit()
+    await db_session.flush()
     await db_session.refresh(db_object)
     return db_object
 
@@ -29,7 +29,7 @@ async def update_state(db_session: AsyncSession, state_id: int, state_schema: St
         object_data = state_schema.model_dump(exclude_unset=True)
         for key, value in object_data.items():
             setattr(db_object, key, value)
-        await db_session.commit()
+        await db_session.flush()
         await db_session.refresh(db_object)
     return db_object
 
@@ -38,6 +38,5 @@ async def delete_state(db_session: AsyncSession, state_id: int):
     db_object = await get_state(db_session, state_id)
     if db_object:
         await db_session.delete(db_object)
-        await db_session.commit()
         return True
     return False

@@ -34,10 +34,12 @@ router = APIRouter(prefix="/auxiliary-variables", tags=["auxiliary_variables"])
     operation_id="create_auxiliary_variable",
 )
 async def create_auxiliary_variable_endpoint(
-    variable_schema: AuxiliaryVariableCreate,
+    schema: AuxiliaryVariableCreate,
     db_session: AsyncSession = Depends(get_db),
 ):
-    return await create_auxiliary_variable(db_session, variable_schema)
+    db_object = await create_auxiliary_variable(db_session, schema)
+    await db_session.commit()
+    return db_object
 
 @router.post(
     "/{auxiliary_variable_id}/operands",
@@ -48,11 +50,16 @@ async def create_auxiliary_variable_endpoint(
 )
 async def create_auxiliary_variable_operand_endpoint(
     auxiliary_variable_id: int,
-    operand_schema: AuxiliaryVariableOperandCreate,
+    schema: AuxiliaryVariableOperandCreate,
     db_session: AsyncSession = Depends(get_db),
 ):
-    payload = operand_schema.model_copy(update={"auxiliary_variable_id": auxiliary_variable_id})
-    return await create_auxiliary_variable_operand(db_session, payload)
+    # We update the auxiliary variable id to get it from the URL endpoint, and not from the JSON schema
+    # just to assure that the variable id is correct in case of mismatch.
+    # It should be correct, but who knows...
+    db_schema = schema.model_copy(update={"auxiliary_variable_id": auxiliary_variable_id})
+    db_object = await create_auxiliary_variable_operand(db_session, db_schema)
+    await db_session.commit()
+    return db_object
 
 
 @router.get(
@@ -118,12 +125,13 @@ async def get_auxiliary_variable_operands_endpoint(
 )
 async def update_auxiliary_variable_endpoint(
     variable_id: int,
-    variable_schema: AuxiliaryVariableUpdate,
+    schema: AuxiliaryVariableUpdate,
     db_session: AsyncSession = Depends(get_db),
 ):
-    db_object = await update_auxiliary_variable(db_session, variable_id, variable_schema)
+    db_object = await update_auxiliary_variable(db_session, variable_id, schema)
     if not db_object:
         raise HTTPException(status_code=404, detail="Auxiliary variable not found")
+    await db_session.commit()
     return db_object
 
 @router.patch(
@@ -134,12 +142,13 @@ async def update_auxiliary_variable_endpoint(
 )
 async def update_auxiliary_variable_operand_endpoint(
     operand_id: int,
-    operand_schema: AuxiliaryVariableOperandUpdate,
+    schema: AuxiliaryVariableOperandUpdate,
     db_session: AsyncSession = Depends(get_db),
 ):
-    db_object = await update_auxiliary_variable_operand(db_session, operand_id, operand_schema)
+    db_object = await update_auxiliary_variable_operand(db_session, operand_id, schema)
     if not db_object:
         raise HTTPException(status_code=404, detail="Auxiliary variable operand not found")
+    await db_session.commit()
     return db_object
 
 
@@ -155,6 +164,7 @@ async def delete_auxiliary_variable_endpoint(
     deleted = await delete_auxiliary_variable(db_session, variable_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Auxiliary variable not found")
+    await db_session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -170,4 +180,5 @@ async def delete_auxiliary_variable_operand_endpoint(
     deleted = await delete_auxiliary_variable_operand(db_session, operand_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Auxiliary variable operand not found")
+    await db_session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

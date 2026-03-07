@@ -213,16 +213,12 @@ async def simulate_endpoint(
     request: SimulationExecutionRequest,
     db_session: AsyncSession = Depends(get_db),
 ):
-    simulation_create_schema = SimulationCreate(
+    schema = SimulationCreate(
         state_id=request.state_id,
         steps=request.steps,
         dt=request.dt,
     )
-    db_simulation = await create_simulation(
-        db_session,
-        simulation_create_schema,
-        persist=False,
-    )
+    db_simulation = await create_simulation(db_session, schema)
 
     try:
         simulation_state, simulation_stocks_by_id, simulation_variables_by_id = (
@@ -285,7 +281,7 @@ async def optimize_endpoint(
     request: OptimizationExecutionRequest,
     db_session: AsyncSession = Depends(get_db),
 ):
-    optimization_create_schema = OptimizationCreate(
+    schema = OptimizationCreate(
         state_id=request.state_id,
         target_stock_id=request.target_stock_id,
         simulation_id=None,
@@ -297,8 +293,7 @@ async def optimize_endpoint(
     )
     db_optimization = await create_optimization(
         db_session,
-        optimization_create_schema,
-        persist=False,
+        schema,
     )
 
     try:
@@ -320,7 +315,6 @@ async def optimize_endpoint(
                 db_session=db_session,
                 optimization_id=db_optimization.id,
                 optimization_parameter_id=parameter_id,
-                persist=False,
             )
 
         simulation_state.optimize(
