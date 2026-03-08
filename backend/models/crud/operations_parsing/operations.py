@@ -1,4 +1,5 @@
 import ast
+import numpy as np
 
 """
 Utilities to parse and safely evaluate flow operation expressions.
@@ -31,6 +32,34 @@ _UNARY_OPERATIONS: dict[type[ast.AST], callable] = {
     ast.USub: lambda a: -a,
 }
 
+_COMPARE_OPERATIONS: dict[type[ast.AST], callable] = {
+    ast.Gt: lambda a, b: a > b,
+    ast.Lt: lambda a, b: a < b,
+    ast.GtE: lambda a, b: a >= b,
+    ast.LtE: lambda a, b: a <= b,
+    ast.Eq: lambda a, b: a == b,
+    ast.NotEq: lambda a, b: a != b,
+}
+
+
+def _normalize_comparison_result(value):
+    """
+    Normalize comparison outputs for arithmetic gating.
+
+    - Element-like values are returned as-is (their own operators handle math).
+    - NumPy/Python bool outputs are converted to float(0/1), preserving shape.
+    - Numeric values are returned unchanged.
+    """
+    if hasattr(value, "value") and hasattr(value, "operands"):
+        return value
+
+    array = np.asarray(value)
+    if array.dtype == np.bool_:
+        return array.astype(np.float64)
+    if isinstance(value, (bool, np.bool_)):
+        return float(value)
+    return value
+
 
 def _validate_operation_node(node: ast.AST):
     """
@@ -39,6 +68,7 @@ def _validate_operation_node(node: ast.AST):
     Allowed expression language:
     - binary ops: +, -, *, /, **
     - unary ops: +x, -x
+    - comparison ops: >, <, >=, <=, ==, !=
     - variable names: x0, x1, x2, ...
     - numeric constants: int/float
 
@@ -60,6 +90,14 @@ def _validate_operation_node(node: ast.AST):
         if type(node.op) not in _UNARY_OPERATIONS:
             raise ValueError("Unsupported unary operator in operation expression.")
         _validate_operation_node(node.operand)
+        return
+
+    if isinstance(node, ast.Compare):
+        _validate_operation_node(node.left)
+        for compare_operator, comparator in zip(node.ops, node.comparators):
+            if type(compare_operator) not in _COMPARE_OPERATIONS:
+                raise ValueError("Unsupported comparison operator in operation expression.")
+            _validate_operation_node(comparator)
         return
 
     if isinstance(node, ast.Name):
@@ -111,6 +149,22 @@ def _evaluate_expression(parsed_operation: ast.AST, local_scope: dict[str, objec
     if isinstance(parsed_operation, ast.UnaryOp):
         operand_value = _evaluate_expression(parsed_operation.operand, local_scope)
         return _UNARY_OPERATIONS[type(parsed_operation.op)](operand_value)
+
+    if isinstance(parsed_operation, ast.Compare):
+        left_value = _evaluate_expression(parsed_operation.left, local_scope)
+        chained_result = None
+
+        for compare_operator, comparator in zip(parsed_operation.ops, parsed_operation.comparators):
+            right_value = _evaluate_expression(comparator, local_scope)
+            current_result = _COMPARE_OPERATIONS[type(compare_operator)](left_value, right_value)
+            current_result = _normalize_comparison_result(current_result)
+
+            chained_result = (
+                current_result if chained_result is None else chained_result * current_result
+            )
+            left_value = right_value
+
+        return chained_result
 
     if isinstance(parsed_operation, ast.Name):
         if parsed_operation.id not in local_scope:

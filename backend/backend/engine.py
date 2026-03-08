@@ -93,6 +93,16 @@ class Element:
         output.backpropagation = backward
         return output
 
+    def __abs__(self):
+        output = Element(np.abs(self.value), operands=(self,), operation="abs", label=f"abs({self.label})")
+
+        def backward():
+            grad_self = np.sign(self.value) * output.gradient
+            self.gradient += Element.shape_gradient(grad_self, self.value.shape)
+
+        output.backpropagation = backward
+        return output
+
     def __truediv__(self, other):
         other = other if isinstance(other, Element) else Element(other)
         output = Element(
@@ -130,6 +140,44 @@ class Element:
         output.backpropagation = backward
         return output
 
+    # 
+    def __bool__(self):
+        """
+        Why is this method necessary?
+        In this SDK, comparison operators (==, >, <, etc.) do not return a standard 
+        Python True/False. Instead, they return a new 'Element' object containing 
+        a NumPy array of 1.0s and 0.0s. This is what allows logic to be 
+        "differentiable" and tracked within the computational graph.
+        
+        The Problem:
+        If when using the SDK we write 'if a == b:', Python internally calls __bool__ to decide 
+        whether to enter the block. By default, Python would evaluate any existing 
+        Element object as 'True', regardless of its internal values. This leads 
+        to a slient and catastrophic bug in simulations.
+        
+        The Solution:
+        We explicitly raise a ValueError. This forces the user to choose between:
+        1. Python Logic: Using `(a == b).value.all()` to get a single boolean.
+        2. Differentiable Logic: Using `(a == b)` as a multiplier in an equation 
+           (e.g., `flow * (stock > 0)`).
+        """
+        raise ValueError(
+            "The truth value of an Element is ambiguous. "
+            "Use `(a == b).value.all()` for Python logic, "
+            "or use it directly in mathematical equations for differentiable logic."
+        )
+
+    def log(self):
+        value = np.log(np.maximum(self.value, 1e-15))
+        output = Element(value, operands=(self,), operation="log", label=f"log({self.label})")
+
+        def backward():
+            gradient = (1.0 / np.maximum(self.value, 1e-15)) * output.gradient
+            self.gradient += Element.shape_gradient(gradient, self.value.shape)
+
+        output.backpropagation = backward
+        return output
+
     def tanh(self):
         function = np.tanh(self.value)
         output = Element(function, operands=(self, ), label="tanh")
@@ -141,13 +189,74 @@ class Element:
         output.backpropagation = backward
         return output
 
+    def __gt__(self, other):
+        other = other if isinstance(other, Element) else Element(other)
+        output = Element(
+            (self.value > other.value).astype(np.float64), 
+            operands=(self, other), 
+            operation=">", 
+            label=f"({self.label} > {other.label})"
+        )
+        return output
+
+    def __lt__(self, other):
+        other = other if isinstance(other, Element) else Element(other)
+        output = Element(
+            (self.value < other.value).astype(np.float64), 
+            operands=(self, other), 
+            operation="<", 
+            label=f"({self.label} < {other.label})"
+        )
+        return output
+
+    def __ge__(self, other):
+        other = other if isinstance(other, Element) else Element(other)
+        output = Element(
+            (self.value >= other.value).astype(np.float64), 
+            operands=(self, other), 
+            operation=">=", 
+            label=f"({self.label} >= {other.label})"
+        )
+        return output
+
+    def __le__(self, other):
+        other = other if isinstance(other, Element) else Element(other)
+        output = Element(
+            (self.value <= other.value).astype(np.float64), 
+            operands=(self, other), 
+            operation="<=", 
+            label=f"({self.label} <= {other.label})"
+        )
+        return output
+
+    def __eq__(self, other):
+        other = other if isinstance(other, Element) else Element(other)
+        output = Element(
+            (self.value == other.value).astype(np.float64), 
+            operands=(self, other), 
+            operation="==", 
+            label=f"({self.label} == {other.label})"
+        )
+        return output
+
+    def __ne__(self, other):
+        other = other if isinstance(other, Element) else Element(other)
+        output = Element(
+            (self.value != other.value).astype(np.float64), 
+            operands=(self, other), 
+            operation="!=", 
+            label=f"({self.label} != {other.label})"
+        )
+        return output
+
     def backprop(self):
         graph = []
         visited = set()
 
         def computational_graph(node):
-            if node not in visited:
-                visited.add(node)
+            node_id = id(node)
+            if node_id not in visited:
+                visited.add(node_id)
                 for operand in node.operands:
                     computational_graph(operand)
                 graph.append(node)
@@ -224,7 +333,7 @@ class AuxiliaryVariable:
             
             self.update()
 
-    def update(self, operands=None):
+    def update(self, operands=None, attach_graph=False):
 
         if self.operation is None:
             return
@@ -246,7 +355,12 @@ class AuxiliaryVariable:
         ]
 
         value = self.operation(*values)
-        self.value = value if isinstance(value, Element) else Element(value, label=self.name)
+
+        if attach_graph:
+            self.value = value if isinstance(value, Element) else Element(value, label=self.name)
+        else:
+            raw_value = value.value if isinstance(value, Element) else value
+            self.value = Element(raw_value, label=self.name)
 
     @property
     def gradient(self):
@@ -268,10 +382,19 @@ class Stock:
         self.reset()
 
 
-    def integrate(self, dt= 1.0):
+    def integrate(self, dt= 1.0, attach_graph=False):
         if not self.flows: 
             return 
-        self.value = self.value + sum(flow.value * dt for flow in self.flows)
+
+        new_element = self.value + sum(flow.value * dt for flow in self.flows)
+
+        if attach_graph:
+            # Option to optimize, mmaintaining the full graph
+            self.value = new_element
+        else:
+            # Option to simulate: We "reset" history saving only the number
+            # We use .value to get a new Element without the history
+            self.value = Element(new_element.value, label=self.name)
 
     def reset(self):
         """This function resets the Stock value to its 
@@ -305,24 +428,25 @@ class State:
     def flows(self):
         return [flow for stock in self.stocks for flow in stock.flows]
 
-    def step(self, dt=1.0):
+    def step(self, dt=1.0, attach_graph=False):
         for aux_variable in self.auxiliary_variables:
-            aux_variable.update()
+            aux_variable.update(attach_graph=attach_graph)
         
         for stock in self.stocks:
             for flow in stock.flows:
-                flow.update()
+                flow.update(attach_graph=attach_graph)
 
         for stock in self.stocks:
-            stock.integrate(dt)
+            stock.integrate(dt, attach_graph=attach_graph)
 
-    def simulate(self, steps, dt=1.0):
+    def simulate(self, steps, dt=1.0, attach_graph=False):
         history = {stock.name: [display_value(stock.value.value)] for stock in self.stocks}
         for aux_variable in self.auxiliary_variables:
-            history[aux_variable.name] = [display_value(aux_variable.value.value)]
+            if "_operand_" not in aux_variable.name:
+                history[aux_variable.name] = [display_value(aux_variable.value.value)]
 
         for _ in range(steps):
-            self.step(dt)
+            self.step(dt, attach_graph=attach_graph)
 
             for stock in self.stocks:
                 history[stock.name].append(display_value(stock.value.value))
@@ -338,7 +462,7 @@ class State:
             for stock in self.stocks:
                 stock.reset()
 
-            self.simulate(steps=steps)
+            self.simulate(steps=steps, attach_graph=True)
 
             target_stock.value.backprop()
 

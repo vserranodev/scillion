@@ -126,6 +126,8 @@ Important implementation details:
 - `backprop()` seeds the output with `np.ones_like(value)` and runs through the graph in reverse order. --> It goes from the output backwards and flows through the inputs.
 - `shape_gradient(...)` fixes gradient shape after broadcasting.
 - `display_value(...)` is a helper function in `backend/backend/engine.py` (outside the class) for API/serialization-safe output formatting.
+- `Element` also supports `abs(x)` via `__abs__` and `x.log()` with a small numerical floor to avoid unstable `log(0)` paths.
+- Comparison dunder operators (`>`, `<`, `>=`, `<=`, `==`, `!=`) currently return differentiable-compatible `Element` outputs containing 0/1 values for business-rule gating.
 
 #### `AuxiliaryVariable` (auxiliary variable)
 
@@ -443,7 +445,7 @@ What happens internally, exactly:
    - `-1.0` otherwise
 2. For each epoch:
    - it resets every stock with `stock.reset()`
-   - it simulates `steps` times with `self.step()`
+   - it runs the simulation horizon with `self.simulate(steps=steps)`
    - it runs `target_stock.value.backprop()`
    - it updates each parameter:
      - `parameter.value += direction * learning_rate * parameter.gradient`
@@ -456,6 +458,11 @@ Important implementation note:
 - The current implementation assumes `target_stock` exposes:
   - `name`
   - nested value access compatible with `target_stock.value.value` for reporting.
+
+**FUTURE IMPLEMENTATIONS**:
+
+- Hard comparison gates (`>`, `<`, etc.) are useful for business heuristics, but can create flat-gradient regions.
+- If optimization quality around threshold rules becomes a bottleneck, introduce optional smooth gates (for example sigmoid-based approximations) only in those critical equations.
 
 ---
 
@@ -662,4 +669,4 @@ Why this is useful:
    - `float` (scalar)
    - `list[float]` (vector)
    - `list[list[float]]` (matrix)
-   This applies to fields such as `target_value`, `final_stocks`, `gradients`, and `optimized_parameters`.
+     This applies to fields such as `target_value`, `final_stocks`, `gradients`, and `optimized_parameters`.
