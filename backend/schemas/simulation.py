@@ -1,6 +1,8 @@
 from datetime import datetime
-from typing import Literal
+from typing import Literal, TypeAlias
 from pydantic import BaseModel, ConfigDict, Field
+
+value_types: TypeAlias = float | list[float] | list[list[float]]
 
 class SimulationCreate(BaseModel):
     state_id: int
@@ -73,9 +75,9 @@ class SimulationExecutionResponse(BaseModel):
     state_id: int
     target_stock_id: int
     target_stock_name: str
-    target_value: float
-    final_stocks: dict[str, float]
-    gradients: dict[str, float]
+    target_value: value_types
+    final_stocks: dict[str, value_types]
+    gradients: dict[str, value_types]
 
 
 class OptimizationExecutionRequest(BaseModel):
@@ -92,6 +94,6 @@ class OptimizationExecutionResponse(BaseModel):
     state_id: int
     target_stock_id: int
     target_stock_name: str
-    target_value: float
-    optimized_parameters: dict[str, float]
+    target_value: value_types
+    optimized_parameters: dict[str, value_types]
 

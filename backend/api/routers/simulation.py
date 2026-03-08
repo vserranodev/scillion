@@ -12,7 +12,7 @@ from backend.backend.engine import (
     Flow as engine_flow,
     State as engine_state,
     Stock as engine_stock,
-    display_scalar,
+    display_value,
 )
 
 from backend.models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
@@ -243,13 +243,13 @@ async def simulate_endpoint(
                 stock_id for stock_id, stock in simulation_stocks_by_id.items() if stock is target_stock
             ),
             target_stock_name=target_stock.name,
-            target_value=display_scalar(target_stock.value.value),
+            target_value=display_value(target_stock.value.value),
             final_stocks={
-                stock.name: display_scalar(stock.value.value)
+                stock.name: display_value(stock.value.value)
                 for stock in simulation_stocks_by_id.values()
             },
             gradients={
-                variable.name: display_scalar(variable.gradient)
+                variable.name: display_value(variable.gradient)
                 for variable in simulation_variables_by_id.values()
             },
         )
@@ -333,14 +333,14 @@ async def optimize_endpoint(
         )
 
         optimized_parameters = {
-            variable.name: display_scalar(variable.value.value)
+            variable.name: display_value(variable.value.value)
             for variable in parameter_variables
         }
         optimization_response = OptimizationExecutionResponse(
             state_id=request.state_id,
             target_stock_id=request.target_stock_id,
             target_stock_name=target_stock.name,
-            target_value=display_scalar(target_stock.value.value),
+            target_value=display_value(target_stock.value.value),
             optimized_parameters=optimized_parameters,
         )
 

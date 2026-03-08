@@ -403,12 +403,12 @@ export type OptimizationExecutionResponse = {
     /**
      * Target Value
      */
-    target_value: number;
+    target_value: number | Array<number> | Array<Array<number>>;
     /**
      * Optimized Parameters
      */
     optimized_parameters: {
-        [key: string]: number;
+        [key: string]: number | Array<number> | Array<Array<number>>;
     };
 };
 
@@ -453,18 +453,18 @@ export type SimulationExecutionResponse = {
     /**
      * Target Value
      */
-    target_value: number;
+    target_value: number | Array<number> | Array<Array<number>>;
     /**
      * Final Stocks
      */
     final_stocks: {
-        [key: string]: number;
+        [key: string]: number | Array<number> | Array<Array<number>>;
     };
     /**
      * Gradients
      */
     gradients: {
-        [key: string]: number;
+        [key: string]: number | Array<number> | Array<Array<number>>;
     };
 };
 

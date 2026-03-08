@@ -125,7 +125,7 @@ Important implementation details:
 - `gradient` is initialized with `np.zeros_like(value)` (same shape as `value`).
 - `backprop()` seeds the output with `np.ones_like(value)` and runs through the graph in reverse order. --> It goes from the output backwards and flows through the inputs.
 - `shape_gradient(...)` fixes gradient shape after broadcasting.
-- `display_scalar(...)` is a helper function in `backend/backend/engine.py` (outside the class) for readable printing.
+- `display_value(...)` is a helper function in `backend/backend/engine.py` (outside the class) for API/serialization-safe output formatting.
 
 #### `AuxiliaryVariable` (auxiliary variable)
 
@@ -658,3 +658,8 @@ Why this is useful:
 4. Router executes business logic if needed (simulation/optimization).
 5. Router commits all the database operations once at the end.
 6. Response is serialized using `response_model`.
+7. Simulation/optimization outputs can be scalar or vectorized depending on model shape:
+   - `float` (scalar)
+   - `list[float]` (vector)
+   - `list[list[float]]` (matrix)
+   This applies to fields such as `target_value`, `final_stocks`, `gradients`, and `optimized_parameters`.

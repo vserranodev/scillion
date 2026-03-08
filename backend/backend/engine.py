@@ -1,5 +1,6 @@
 from __future__ import annotations
 import numpy as np
+import matplotlib.pyplot as plt
 
 class Element:
     def __init__(self, value, operands: tuple = (), operation: str = None, label=""):
@@ -202,7 +203,7 @@ class Element:
 
 class AuxiliaryVariable:
     """In system dynamics, this is an AUXILIARY VARIABLE"""
-    def __init__(self, name: str, operands, operation: callable=None):
+    def __init__(self, name: str, operation: callable=None, operands=None):
         self.name = name
         self.operation = operation
         self.operands = operands if isinstance(operands, (list,tuple)) else [operands]
@@ -264,6 +265,8 @@ class Stock:
         self.initial_value = value if isinstance(value, Element) else Element(value, label=name)
         self.value = self.initial_value
         self.flows = flows if isinstance(flows, list) else ([flows] if flows else [])
+        self.reset()
+
 
     def integrate(self, dt= 1.0):
         if not self.flows: 
@@ -273,12 +276,30 @@ class Stock:
     def reset(self):
         """This function resets the Stock value to its 
         initial value to prepare it for a new simulation"""
-        self.value = self.initial_value
+        self.value = Element(self.initial_value.value.copy(), label=self.name)
 
 class State:
     def __init__(self, stocks, auxiliary_variables):
         self.stocks = stocks if isinstance(stocks, list) else [stocks]
-        self.auxiliary_variables = auxiliary_variables if isinstance(auxiliary_variables, list) else [auxiliary_variables]
+        self.auxiliary_variables = self._topological_order(
+            auxiliary_variables if isinstance(auxiliary_variables, list) else [auxiliary_variables]
+        )
+
+    def _topological_order(self, aux_variables):
+            ordered = []
+            visited = set()
+            def visit(v):
+                if v not in visited:
+                    visited.add(v)
+                    if hasattr(v, 'operands'):
+                        for op in v.operands:
+                            if isinstance(op, AuxiliaryVariable): 
+                                visit(op)
+                    ordered.append(v)
+
+            for aux_variable in aux_variables:
+                visit(aux_variable)
+            return ordered
 
     @property
     def flows(self):
@@ -296,8 +317,19 @@ class State:
             stock.integrate(dt)
 
     def simulate(self, steps, dt=1.0):
+        history = {stock.name: [display_value(stock.value.value)] for stock in self.stocks}
+        for aux_variable in self.auxiliary_variables:
+            history[aux_variable.name] = [display_value(aux_variable.value.value)]
+
         for _ in range(steps):
             self.step(dt)
+
+            for stock in self.stocks:
+                history[stock.name].append(display_value(stock.value.value))
+            for aux_variable in self.auxiliary_variables:
+                history[aux_variable.name].append(display_value(aux_variable.value.value))
+        
+        return history
 
     def optimize(self, steps, target_stock, parameters, mode, learning_rate=0.01, epochs=20):
 
@@ -314,14 +346,62 @@ class State:
                 #iadd MUST BE USED ONLY FOR OPTIMIZATION, NOT FOR EQUATIONS
                 parameter.value += direction * learning_rate * parameter.gradient
 
-            print(f"Epoch {epoch}: {target_stock.name} = {display_scalar(target_stock.value.value):.2f}")
+            print(f"Epoch {epoch}: {target_stock.name} = {display_value(target_stock.value.value)}")
 
 
-def display_scalar(value):
+def display_value(value):
     if value is None:
         return 0.0
     array = np.asarray(value, dtype=np.float64)
     if array.size == 1:
         return float(array.reshape(-1)[0])
-    return float(array.mean())
+    return array.tolist()
+
+
+class Model:
+    def __init__(self):
+        self.stocks = {}
+        self.auxiliary_variables = {}
+
+    def stock(self, name: str, initial_value):
+        stock = Stock(name, initial_value, flows=[])
+        self.stocks[name] = stock
+        return stock
+
+    def auxiliary_variable(self, name: str, operation: callable = None, *operands):
+        auxiliary_variable = AuxiliaryVariable(name, operation=operation, operands=list(operands))
+        self.auxiliary_variables[name] = auxiliary_variable
+        return auxiliary_variable
+
+    def flow(self, name: str, operation: callable, *operands):
+        flow = Flow(name, operation=operation, operands=list(operands))
+        self.auxiliary_variables[name] = flow
+        return flow
+
+    def connect(self, flow: Flow, stock: Stock):
+        if flow not in stock.flows:
+            stock.flows.append(flow)
+
+    def build(self):
+        return State(stocks=list(self.stocks.values()), 
+                     auxiliary_variables=list(self.auxiliary_variables.values()))
+
+    def plot(self, history, title="Model simulation"):
+        plt.figure(figsize=(10, 6))
+        for name, values in history.items():
+            arr = np.asarray(values)
+
+            if arr.ndim == 1:
+                plt.plot(arr, label=name)
+
+            elif arr.ndim == 2:
+                for i in range(arr.shape[1]):
+                    plt.plot(arr[:, i], label=f"{name}_{i}")
+        
+        plt.title(title)
+        plt.xlabel("Steps")
+        plt.ylabel("Value")
+        plt.legend()
+        plt.grid(True, alpha=0.3)
+        plt.show()
 
