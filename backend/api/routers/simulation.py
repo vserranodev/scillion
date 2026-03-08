@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from backend.backend.auth_logic import current_active_user
 from backend.backend.database import get_db
 from backend.backend.engine import (
     AuxiliaryVariable as engine_auxiliary_variable,
@@ -23,6 +24,7 @@ from backend.models.crud.simulation import (
 from backend.models.flow import Flow as flow_model
 from backend.models.crud.operations_parsing.operations import build_operation
 from backend.models.state import State as state_model
+from backend.models.user import User
 
 from backend.schemas.simulation import (
     OptimizationCreate,
@@ -36,11 +38,11 @@ from backend.schemas.simulation import (
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
 
-async def _load_state_graph(db_session: AsyncSession, state_id: int):
+async def _load_state_graph(db_session: AsyncSession, state_id: int, user_id: int):
     # Load the full state graph required to build the simulation.
     result = await db_session.execute(
         select(state_model)
-        .where(state_model.id == state_id)
+        .where(state_model.id == state_id, state_model.user_id == user_id)
         .options(
             selectinload(state_model.auxiliary_variables).selectinload(
                 auxiliary_variable_model.output_operand_links
@@ -52,8 +54,8 @@ async def _load_state_graph(db_session: AsyncSession, state_id: int):
     return result.scalar_one_or_none()
 
 
-async def _build_state_from_db(db_session: AsyncSession, state_id: int):
-    db_state_object = await _load_state_graph(db_session, state_id)
+async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id: int):
+    db_state_object = await _load_state_graph(db_session, state_id, user_id=user_id)
     if not db_state_object:
         raise HTTPException(status_code=404, detail="State not found")
 
@@ -212,17 +214,18 @@ def _get_simulation_parameters(
 async def simulate_endpoint(
     request: SimulationExecutionRequest,
     db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
     schema = SimulationCreate(
         state_id=request.state_id,
         steps=request.steps,
         dt=request.dt,
     )
-    db_simulation = await create_simulation(db_session, schema)
+    db_simulation = await create_simulation(db_session, schema, user_id=current_user.id)
 
     try:
         simulation_state, simulation_stocks_by_id, simulation_variables_by_id = (
-            await _build_state_from_db(db_session, request.state_id)
+            await _build_state_from_db(db_session, request.state_id, user_id=current_user.id)
         )
 
         simulation_state.simulate(request.steps, request.dt)
@@ -280,6 +283,7 @@ async def simulate_endpoint(
 async def optimize_endpoint(
     request: OptimizationExecutionRequest,
     db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
     schema = OptimizationCreate(
         state_id=request.state_id,
@@ -294,11 +298,12 @@ async def optimize_endpoint(
     db_optimization = await create_optimization(
         db_session,
         schema,
+        user_id=current_user.id,
     )
 
     try:
         simulation_state, simulation_stocks_by_id, simulation_variables_by_id = (
-            await _build_state_from_db(db_session, request.state_id)
+            await _build_state_from_db(db_session, request.state_id, user_id=current_user.id)
         )
 
         target_stock = _get_simulation_target_stock(
@@ -315,6 +320,7 @@ async def optimize_endpoint(
                 db_session=db_session,
                 optimization_id=db_optimization.id,
                 optimization_parameter_id=parameter_id,
+                user_id=current_user.id,
             )
 
         simulation_state.optimize(

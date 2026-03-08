@@ -1,0 +1,94 @@
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
+from fastapi.routing import APIRoute
+from fastapi_users.exceptions import UserAlreadyExists
+from backend.backend.auth_logic import (
+    current_active_user,
+    fastapi_users,
+    get_jwt_strategy,
+    get_user_manager,
+)
+from backend.models.user import User
+from backend.schemas.user import LoginRequest, LoginTokenResponse, UserCreate, UserRead, UserUpdate
+
+router = APIRouter()
+
+@router.post(
+    "/auth/login",
+    response_model=LoginTokenResponse,
+    summary="login",
+    operation_id="login",
+)
+async def login_endpoint(
+    schema: LoginRequest,
+    user_manager=Depends(get_user_manager),
+):
+    credentials = type("Credentials", (), {"username": str(schema.email), "password": schema.password})()
+    user = await user_manager.authenticate(credentials)
+    if user is None or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid credentials",
+        )
+
+    jwt_strategy = get_jwt_strategy()
+    access_token = await jwt_strategy.write_token(user)
+    return LoginTokenResponse(access_token=access_token, token_type="bearer")
+
+
+@router.post(
+    "/auth/logout",
+    status_code=status.HTTP_200_OK,
+    summary="logout",
+    operation_id="logout",
+)
+async def logout_endpoint(
+    _: User = Depends(current_active_user),
+):
+    return {"message": "Logged out"}
+
+
+router.include_router(
+    fastapi_users.get_users_router(UserRead, UserUpdate),
+    prefix="/users",
+    tags=["users"],
+)
+
+
+@router.post(
+    "/auth/register",
+    response_model=UserRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="register_user",
+    operation_id="register_user",
+)
+async def register_user_endpoint(
+    schema: UserCreate,
+    user_manager=Depends(get_user_manager),
+):
+    try:
+        return await user_manager.create(schema, safe=True)
+    except UserAlreadyExists as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User already exists",
+        ) from exc
+
+
+def rename_user_routes(app: FastAPI, api_prefix: str = "/api/v1") -> None:
+    """Override FastAPI Users operation IDs to keep generated SDK names clean."""
+    operation_id_map = {
+        ("POST", f"{api_prefix}/auth/register"): "register_user",
+        ("GET", f"{api_prefix}/users/me"): "get_current_user",
+        ("PATCH", f"{api_prefix}/users/me"): "update_current_user",
+        ("GET", f"{api_prefix}/users/{{id}}"): "get_user_by_id",
+        ("PATCH", f"{api_prefix}/users/{{id}}"): "update_user_by_id",
+        ("DELETE", f"{api_prefix}/users/{{id}}"): "delete_user_by_id",
+    }
+
+    for route in app.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        for method in route.methods or set():
+            operation_id = operation_id_map.get((method, route.path))
+            if operation_id:
+                route.operation_id = operation_id

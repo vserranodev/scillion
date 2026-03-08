@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.backend.auth_logic import current_active_user
 from backend.backend.database import get_db
 from backend.models.crud.auxiliary_variable import (
     create_auxiliary_variable,
@@ -14,6 +15,7 @@ from backend.models.crud.auxiliary_variable import (
     update_auxiliary_variable,
     update_auxiliary_variable_operand,
 )
+from backend.models.user import User
 from backend.schemas.auxiliary_variable import (
     AuxiliaryVariableCreate,
     AuxiliaryVariableOperandCreate,
@@ -36,8 +38,9 @@ router = APIRouter(prefix="/auxiliary-variables", tags=["auxiliary_variables"])
 async def create_auxiliary_variable_endpoint(
     schema: AuxiliaryVariableCreate,
     db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    db_object = await create_auxiliary_variable(db_session, schema)
+    db_object = await create_auxiliary_variable(db_session, schema, user_id=current_user.id)
     await db_session.commit()
     return db_object
 
@@ -52,12 +55,17 @@ async def create_auxiliary_variable_operand_endpoint(
     auxiliary_variable_id: int,
     schema: AuxiliaryVariableOperandCreate,
     db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
     # We update the auxiliary variable id to get it from the URL endpoint, and not from the JSON schema
     # just to assure that the variable id is correct in case of mismatch.
     # It should be correct, but who knows...
     db_schema = schema.model_copy(update={"auxiliary_variable_id": auxiliary_variable_id})
-    db_object = await create_auxiliary_variable_operand(db_session, db_schema)
+    db_object = await create_auxiliary_variable_operand(
+        db_session,
+        db_schema,
+        user_id=current_user.id,
+    )
     await db_session.commit()
     return db_object
 
@@ -69,9 +77,11 @@ async def create_auxiliary_variable_operand_endpoint(
     operation_id="get_auxiliary_variable",
 )
 async def get_auxiliary_variable_endpoint(
-    variable_id: int, db_session: AsyncSession = Depends(get_db)
+    variable_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    db_object = await get_auxiliary_variable(db_session, variable_id)
+    db_object = await get_auxiliary_variable(db_session, variable_id, user_id=current_user.id)
     if not db_object:
         raise HTTPException(status_code=404, detail="Auxiliary variable not found")
     return db_object
@@ -84,9 +94,11 @@ async def get_auxiliary_variable_endpoint(
     operation_id="get_auxiliary_variable_operand",
 )
 async def get_auxiliary_variable_operand_endpoint(
-    operand_id: int, db_session: AsyncSession = Depends(get_db)
+    operand_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    db_object = await get_auxiliary_variable_operand(db_session, operand_id)
+    db_object = await get_auxiliary_variable_operand(db_session, operand_id, user_id=current_user.id)
     if not db_object:
         raise HTTPException(status_code=404, detail="Auxiliary variable operand not found")
     return db_object
@@ -101,8 +113,9 @@ async def get_auxiliary_variable_operand_endpoint(
 async def get_auxiliary_variables_endpoint(
     state_id: int = Query(...),
     db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    return await get_auxiliary_variables_by_state(db_session, state_id)
+    return await get_auxiliary_variables_by_state(db_session, state_id, user_id=current_user.id)
 
 
 @router.get(
@@ -112,9 +125,15 @@ async def get_auxiliary_variables_endpoint(
     operation_id="get_auxiliary_variable_operands",
 )
 async def get_auxiliary_variable_operands_endpoint(
-    auxiliary_variable_id: int, db_session: AsyncSession = Depends(get_db)
+    auxiliary_variable_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    return await get_operands_by_auxiliary_variable(db_session, auxiliary_variable_id)
+    return await get_operands_by_auxiliary_variable(
+        db_session,
+        auxiliary_variable_id,
+        user_id=current_user.id,
+    )
 
 
 @router.patch(
@@ -127,8 +146,14 @@ async def update_auxiliary_variable_endpoint(
     variable_id: int,
     schema: AuxiliaryVariableUpdate,
     db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    db_object = await update_auxiliary_variable(db_session, variable_id, schema)
+    db_object = await update_auxiliary_variable(
+        db_session,
+        variable_id,
+        schema,
+        user_id=current_user.id,
+    )
     if not db_object:
         raise HTTPException(status_code=404, detail="Auxiliary variable not found")
     await db_session.commit()
@@ -144,8 +169,14 @@ async def update_auxiliary_variable_operand_endpoint(
     operand_id: int,
     schema: AuxiliaryVariableOperandUpdate,
     db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    db_object = await update_auxiliary_variable_operand(db_session, operand_id, schema)
+    db_object = await update_auxiliary_variable_operand(
+        db_session,
+        operand_id,
+        schema,
+        user_id=current_user.id,
+    )
     if not db_object:
         raise HTTPException(status_code=404, detail="Auxiliary variable operand not found")
     await db_session.commit()
@@ -159,9 +190,11 @@ async def update_auxiliary_variable_operand_endpoint(
     operation_id="delete_auxiliary_variable",
 )
 async def delete_auxiliary_variable_endpoint(
-    variable_id: int, db_session: AsyncSession = Depends(get_db)
+    variable_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    deleted = await delete_auxiliary_variable(db_session, variable_id)
+    deleted = await delete_auxiliary_variable(db_session, variable_id, user_id=current_user.id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Auxiliary variable not found")
     await db_session.commit()
@@ -175,9 +208,11 @@ async def delete_auxiliary_variable_endpoint(
     operation_id="delete_auxiliary_variable_operand",
 )
 async def delete_auxiliary_variable_operand_endpoint(
-    operand_id: int, db_session: AsyncSession = Depends(get_db)
+    operand_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    deleted = await delete_auxiliary_variable_operand(db_session, operand_id)
+    deleted = await delete_auxiliary_variable_operand(db_session, operand_id, user_id=current_user.id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Auxiliary variable operand not found")
     await db_session.commit()

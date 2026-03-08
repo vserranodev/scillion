@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.backend.auth_logic import current_active_user
 from backend.backend.database import get_db
 from backend.models.crud.stock import (
     create_stock,
@@ -9,6 +10,7 @@ from backend.models.crud.stock import (
     get_stock,
     update_stock,
 )
+from backend.models.user import User
 from backend.schemas.stock import StockCreate, StockRead, StockUpdate
 
 router = APIRouter(prefix="/stocks", tags=["stocks"])
@@ -21,9 +23,11 @@ router = APIRouter(prefix="/stocks", tags=["stocks"])
     operation_id="create_stock",
 )
 async def create_stock_endpoint(
-    schema: StockCreate, db_session: AsyncSession = Depends(get_db)
+    schema: StockCreate,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    db_object = await create_stock(db_session, schema)
+    db_object = await create_stock(db_session, schema, user_id=current_user.id)
     await db_session.commit()
     return db_object
 
@@ -36,8 +40,9 @@ async def create_stock_endpoint(
 async def get_stocks_from_state_endpoint(
     state_id: int = Query(...),
     db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    return await get_all_stocks_from_state(db_session, state_id)
+    return await get_all_stocks_from_state(db_session, state_id, user_id=current_user.id)
 
 @router.get(
     "/{stock_id}",
@@ -45,8 +50,12 @@ async def get_stocks_from_state_endpoint(
     summary="get_stock",
     operation_id="get_stock",
 )
-async def get_stock_endpoint(stock_id: int, db_session: AsyncSession = Depends(get_db)):
-    db_object = await get_stock(db_session, stock_id)
+async def get_stock_endpoint(
+    stock_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    db_object = await get_stock(db_session, stock_id, user_id=current_user.id)
     if not db_object:
         raise HTTPException(status_code=404, detail="Stock not found")
     return db_object
@@ -62,8 +71,9 @@ async def update_stock_endpoint(
     stock_id: int,
     schema: StockUpdate,
     db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    db_object = await update_stock(db_session, stock_id, schema)
+    db_object = await update_stock(db_session, stock_id, schema, user_id=current_user.id)
     if not db_object:
         raise HTTPException(status_code=404, detail="Stock not found")
     await db_session.commit()
@@ -76,8 +86,12 @@ async def update_stock_endpoint(
     summary="delete_stock",
     operation_id="delete_stock",
 )
-async def delete_stock_endpoint(stock_id: int, db_session: AsyncSession = Depends(get_db)):
-    deleted = await delete_stock(db_session, stock_id)
+async def delete_stock_endpoint(
+    stock_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    deleted = await delete_stock(db_session, stock_id, user_id=current_user.id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Stock not found")
     await db_session.commit()

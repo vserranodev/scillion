@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateAuxiliaryVariableData, CreateAuxiliaryVariableErrors, CreateAuxiliaryVariableOperandData, CreateAuxiliaryVariableOperandErrors, CreateAuxiliaryVariableOperandResponses, CreateAuxiliaryVariableResponses, CreateFlowData, CreateFlowErrors, CreateFlowOperandData, CreateFlowOperandErrors, CreateFlowOperandResponses, CreateFlowResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStockData, CreateStockErrors, CreateStockResponses, DeleteAuxiliaryVariableData, DeleteAuxiliaryVariableErrors, DeleteAuxiliaryVariableOperandData, DeleteAuxiliaryVariableOperandErrors, DeleteAuxiliaryVariableOperandResponses, DeleteAuxiliaryVariableResponses, DeleteFlowData, DeleteFlowErrors, DeleteFlowOperandData, DeleteFlowOperandErrors, DeleteFlowOperandResponses, DeleteFlowResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStockData, DeleteStockErrors, DeleteStockResponses, GetAuxiliaryVariableData, GetAuxiliaryVariableErrors, GetAuxiliaryVariableOperandData, GetAuxiliaryVariableOperandErrors, GetAuxiliaryVariableOperandResponses, GetAuxiliaryVariableOperandsData, GetAuxiliaryVariableOperandsErrors, GetAuxiliaryVariableOperandsResponses, GetAuxiliaryVariableResponses, GetAuxiliaryVariablesData, GetAuxiliaryVariablesErrors, GetAuxiliaryVariablesResponses, GetFlowData, GetFlowErrors, GetFlowOperandData, GetFlowOperandErrors, GetFlowOperandResponses, GetFlowOperandsData, GetFlowOperandsErrors, GetFlowOperandsResponses, GetFlowResponses, GetFlowsData, GetFlowsErrors, GetFlowsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStatesData, GetStatesResponses, GetStockData, GetStockErrors, GetStockResponses, GetStocksData, GetStocksErrors, GetStocksResponses, HealthHealthGetData, HealthHealthGetResponses, OptimizeStateData, OptimizeStateErrors, OptimizeStateResponses, SimulateStateData, SimulateStateErrors, SimulateStateResponses, UpdateAuxiliaryVariableData, UpdateAuxiliaryVariableErrors, UpdateAuxiliaryVariableOperandData, UpdateAuxiliaryVariableOperandErrors, UpdateAuxiliaryVariableOperandResponses, UpdateAuxiliaryVariableResponses, UpdateFlowData, UpdateFlowErrors, UpdateFlowOperandData, UpdateFlowOperandErrors, UpdateFlowOperandResponses, UpdateFlowResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStockData, UpdateStockErrors, UpdateStockResponses } from './types.gen';
+import type { CreateAuxiliaryVariableData, CreateAuxiliaryVariableErrors, CreateAuxiliaryVariableOperandData, CreateAuxiliaryVariableOperandErrors, CreateAuxiliaryVariableOperandResponses, CreateAuxiliaryVariableResponses, CreateFlowData, CreateFlowErrors, CreateFlowOperandData, CreateFlowOperandErrors, CreateFlowOperandResponses, CreateFlowResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStockData, CreateStockErrors, CreateStockResponses, DeleteAuxiliaryVariableData, DeleteAuxiliaryVariableErrors, DeleteAuxiliaryVariableOperandData, DeleteAuxiliaryVariableOperandErrors, DeleteAuxiliaryVariableOperandResponses, DeleteAuxiliaryVariableResponses, DeleteFlowData, DeleteFlowErrors, DeleteFlowOperandData, DeleteFlowOperandErrors, DeleteFlowOperandResponses, DeleteFlowResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStockData, DeleteStockErrors, DeleteStockResponses, DeleteUserByIdData, DeleteUserByIdErrors, DeleteUserByIdResponses, GetAuxiliaryVariableData, GetAuxiliaryVariableErrors, GetAuxiliaryVariableOperandData, GetAuxiliaryVariableOperandErrors, GetAuxiliaryVariableOperandResponses, GetAuxiliaryVariableOperandsData, GetAuxiliaryVariableOperandsErrors, GetAuxiliaryVariableOperandsResponses, GetAuxiliaryVariableResponses, GetAuxiliaryVariablesData, GetAuxiliaryVariablesErrors, GetAuxiliaryVariablesResponses, GetCurrentUserData, GetCurrentUserErrors, GetCurrentUserResponses, GetFlowData, GetFlowErrors, GetFlowOperandData, GetFlowOperandErrors, GetFlowOperandResponses, GetFlowOperandsData, GetFlowOperandsErrors, GetFlowOperandsResponses, GetFlowResponses, GetFlowsData, GetFlowsErrors, GetFlowsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStatesData, GetStatesResponses, GetStockData, GetStockErrors, GetStockResponses, GetStocksData, GetStocksErrors, GetStocksResponses, GetUserByIdData, GetUserByIdErrors, GetUserByIdResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, OptimizeStateData, OptimizeStateErrors, OptimizeStateResponses, RegisterUserData, RegisterUserErrors, RegisterUserResponses, SimulateStateData, SimulateStateErrors, SimulateStateResponses, UpdateAuxiliaryVariableData, UpdateAuxiliaryVariableErrors, UpdateAuxiliaryVariableOperandData, UpdateAuxiliaryVariableOperandErrors, UpdateAuxiliaryVariableOperandResponses, UpdateAuxiliaryVariableResponses, UpdateCurrentUserData, UpdateCurrentUserErrors, UpdateCurrentUserResponses, UpdateFlowData, UpdateFlowErrors, UpdateFlowOperandData, UpdateFlowOperandErrors, UpdateFlowOperandResponses, UpdateFlowResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStockData, UpdateStockErrors, UpdateStockResponses, UpdateUserByIdData, UpdateUserByIdErrors, UpdateUserByIdResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -19,19 +19,105 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 };
 
 /**
- * Health
+ * login
  */
-export const healthHealthGet = <ThrowOnError extends boolean = false>(options?: Options<HealthHealthGetData, ThrowOnError>) => (options?.client ?? client).get<HealthHealthGetResponses, unknown, ThrowOnError>({ url: '/health', ...options });
+export const login = <ThrowOnError extends boolean = false>(options: Options<LoginData, ThrowOnError>) => (options.client ?? client).post<LoginResponses, LoginErrors, ThrowOnError>({
+    url: '/api/v1/auth/login',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * logout
+ */
+export const logout = <ThrowOnError extends boolean = false>(options?: Options<LogoutData, ThrowOnError>) => (options?.client ?? client).post<LogoutResponses, unknown, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/auth/logout',
+    ...options
+});
+
+/**
+ * Users:Current User
+ */
+export const getCurrentUser = <ThrowOnError extends boolean = false>(options?: Options<GetCurrentUserData, ThrowOnError>) => (options?.client ?? client).get<GetCurrentUserResponses, GetCurrentUserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/users/me',
+    ...options
+});
+
+/**
+ * Users:Patch Current User
+ */
+export const updateCurrentUser = <ThrowOnError extends boolean = false>(options: Options<UpdateCurrentUserData, ThrowOnError>) => (options.client ?? client).patch<UpdateCurrentUserResponses, UpdateCurrentUserErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/users/me',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Users:Delete User
+ */
+export const deleteUserById = <ThrowOnError extends boolean = false>(options: Options<DeleteUserByIdData, ThrowOnError>) => (options.client ?? client).delete<DeleteUserByIdResponses, DeleteUserByIdErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/users/{id}',
+    ...options
+});
+
+/**
+ * Users:User
+ */
+export const getUserById = <ThrowOnError extends boolean = false>(options: Options<GetUserByIdData, ThrowOnError>) => (options.client ?? client).get<GetUserByIdResponses, GetUserByIdErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/users/{id}',
+    ...options
+});
+
+/**
+ * Users:Patch User
+ */
+export const updateUserById = <ThrowOnError extends boolean = false>(options: Options<UpdateUserByIdData, ThrowOnError>) => (options.client ?? client).patch<UpdateUserByIdResponses, UpdateUserByIdErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/users/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * register_user
+ */
+export const registerUser = <ThrowOnError extends boolean = false>(options: Options<RegisterUserData, ThrowOnError>) => (options.client ?? client).post<RegisterUserResponses, RegisterUserErrors, ThrowOnError>({
+    url: '/api/v1/auth/register',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * get_states
  */
-export const getStates = <ThrowOnError extends boolean = false>(options?: Options<GetStatesData, ThrowOnError>) => (options?.client ?? client).get<GetStatesResponses, unknown, ThrowOnError>({ url: '/api/v1/states', ...options });
+export const getStates = <ThrowOnError extends boolean = false>(options?: Options<GetStatesData, ThrowOnError>) => (options?.client ?? client).get<GetStatesResponses, unknown, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/states',
+    ...options
+});
 
 /**
  * create_state
  */
 export const createState = <ThrowOnError extends boolean = false>(options: Options<CreateStateData, ThrowOnError>) => (options.client ?? client).post<CreateStateResponses, CreateStateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/states',
     ...options,
     headers: {
@@ -43,17 +129,26 @@ export const createState = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * delete_state
  */
-export const deleteState = <ThrowOnError extends boolean = false>(options: Options<DeleteStateData, ThrowOnError>) => (options.client ?? client).delete<DeleteStateResponses, DeleteStateErrors, ThrowOnError>({ url: '/api/v1/states/{state_id}', ...options });
+export const deleteState = <ThrowOnError extends boolean = false>(options: Options<DeleteStateData, ThrowOnError>) => (options.client ?? client).delete<DeleteStateResponses, DeleteStateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/states/{state_id}',
+    ...options
+});
 
 /**
  * get_state
  */
-export const getState = <ThrowOnError extends boolean = false>(options: Options<GetStateData, ThrowOnError>) => (options.client ?? client).get<GetStateResponses, GetStateErrors, ThrowOnError>({ url: '/api/v1/states/{state_id}', ...options });
+export const getState = <ThrowOnError extends boolean = false>(options: Options<GetStateData, ThrowOnError>) => (options.client ?? client).get<GetStateResponses, GetStateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/states/{state_id}',
+    ...options
+});
 
 /**
  * update_state
  */
 export const updateState = <ThrowOnError extends boolean = false>(options: Options<UpdateStateData, ThrowOnError>) => (options.client ?? client).patch<UpdateStateResponses, UpdateStateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/states/{state_id}',
     ...options,
     headers: {
@@ -65,12 +160,17 @@ export const updateState = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * get_stocks
  */
-export const getStocks = <ThrowOnError extends boolean = false>(options: Options<GetStocksData, ThrowOnError>) => (options.client ?? client).get<GetStocksResponses, GetStocksErrors, ThrowOnError>({ url: '/api/v1/stocks', ...options });
+export const getStocks = <ThrowOnError extends boolean = false>(options: Options<GetStocksData, ThrowOnError>) => (options.client ?? client).get<GetStocksResponses, GetStocksErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stocks',
+    ...options
+});
 
 /**
  * create_stock
  */
 export const createStock = <ThrowOnError extends boolean = false>(options: Options<CreateStockData, ThrowOnError>) => (options.client ?? client).post<CreateStockResponses, CreateStockErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/stocks',
     ...options,
     headers: {
@@ -82,17 +182,26 @@ export const createStock = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * delete_stock
  */
-export const deleteStock = <ThrowOnError extends boolean = false>(options: Options<DeleteStockData, ThrowOnError>) => (options.client ?? client).delete<DeleteStockResponses, DeleteStockErrors, ThrowOnError>({ url: '/api/v1/stocks/{stock_id}', ...options });
+export const deleteStock = <ThrowOnError extends boolean = false>(options: Options<DeleteStockData, ThrowOnError>) => (options.client ?? client).delete<DeleteStockResponses, DeleteStockErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stocks/{stock_id}',
+    ...options
+});
 
 /**
  * get_stock
  */
-export const getStock = <ThrowOnError extends boolean = false>(options: Options<GetStockData, ThrowOnError>) => (options.client ?? client).get<GetStockResponses, GetStockErrors, ThrowOnError>({ url: '/api/v1/stocks/{stock_id}', ...options });
+export const getStock = <ThrowOnError extends boolean = false>(options: Options<GetStockData, ThrowOnError>) => (options.client ?? client).get<GetStockResponses, GetStockErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/stocks/{stock_id}',
+    ...options
+});
 
 /**
  * update_stock
  */
 export const updateStock = <ThrowOnError extends boolean = false>(options: Options<UpdateStockData, ThrowOnError>) => (options.client ?? client).patch<UpdateStockResponses, UpdateStockErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/stocks/{stock_id}',
     ...options,
     headers: {
@@ -104,12 +213,17 @@ export const updateStock = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * get_auxiliary_variables
  */
-export const getAuxiliaryVariables = <ThrowOnError extends boolean = false>(options: Options<GetAuxiliaryVariablesData, ThrowOnError>) => (options.client ?? client).get<GetAuxiliaryVariablesResponses, GetAuxiliaryVariablesErrors, ThrowOnError>({ url: '/api/v1/auxiliary-variables', ...options });
+export const getAuxiliaryVariables = <ThrowOnError extends boolean = false>(options: Options<GetAuxiliaryVariablesData, ThrowOnError>) => (options.client ?? client).get<GetAuxiliaryVariablesResponses, GetAuxiliaryVariablesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/auxiliary-variables',
+    ...options
+});
 
 /**
  * create_auxiliary_variable
  */
 export const createAuxiliaryVariable = <ThrowOnError extends boolean = false>(options: Options<CreateAuxiliaryVariableData, ThrowOnError>) => (options.client ?? client).post<CreateAuxiliaryVariableResponses, CreateAuxiliaryVariableErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/auxiliary-variables',
     ...options,
     headers: {
@@ -121,12 +235,17 @@ export const createAuxiliaryVariable = <ThrowOnError extends boolean = false>(op
 /**
  * get_auxiliary_variable_operands
  */
-export const getAuxiliaryVariableOperands = <ThrowOnError extends boolean = false>(options: Options<GetAuxiliaryVariableOperandsData, ThrowOnError>) => (options.client ?? client).get<GetAuxiliaryVariableOperandsResponses, GetAuxiliaryVariableOperandsErrors, ThrowOnError>({ url: '/api/v1/auxiliary-variables/{auxiliary_variable_id}/operands', ...options });
+export const getAuxiliaryVariableOperands = <ThrowOnError extends boolean = false>(options: Options<GetAuxiliaryVariableOperandsData, ThrowOnError>) => (options.client ?? client).get<GetAuxiliaryVariableOperandsResponses, GetAuxiliaryVariableOperandsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/auxiliary-variables/{auxiliary_variable_id}/operands',
+    ...options
+});
 
 /**
  * create_auxiliary_variable_operand
  */
 export const createAuxiliaryVariableOperand = <ThrowOnError extends boolean = false>(options: Options<CreateAuxiliaryVariableOperandData, ThrowOnError>) => (options.client ?? client).post<CreateAuxiliaryVariableOperandResponses, CreateAuxiliaryVariableOperandErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/auxiliary-variables/{auxiliary_variable_id}/operands',
     ...options,
     headers: {
@@ -138,17 +257,26 @@ export const createAuxiliaryVariableOperand = <ThrowOnError extends boolean = fa
 /**
  * delete_auxiliary_variable
  */
-export const deleteAuxiliaryVariable = <ThrowOnError extends boolean = false>(options: Options<DeleteAuxiliaryVariableData, ThrowOnError>) => (options.client ?? client).delete<DeleteAuxiliaryVariableResponses, DeleteAuxiliaryVariableErrors, ThrowOnError>({ url: '/api/v1/auxiliary-variables/{variable_id}', ...options });
+export const deleteAuxiliaryVariable = <ThrowOnError extends boolean = false>(options: Options<DeleteAuxiliaryVariableData, ThrowOnError>) => (options.client ?? client).delete<DeleteAuxiliaryVariableResponses, DeleteAuxiliaryVariableErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/auxiliary-variables/{variable_id}',
+    ...options
+});
 
 /**
  * get_auxiliary_variable
  */
-export const getAuxiliaryVariable = <ThrowOnError extends boolean = false>(options: Options<GetAuxiliaryVariableData, ThrowOnError>) => (options.client ?? client).get<GetAuxiliaryVariableResponses, GetAuxiliaryVariableErrors, ThrowOnError>({ url: '/api/v1/auxiliary-variables/{variable_id}', ...options });
+export const getAuxiliaryVariable = <ThrowOnError extends boolean = false>(options: Options<GetAuxiliaryVariableData, ThrowOnError>) => (options.client ?? client).get<GetAuxiliaryVariableResponses, GetAuxiliaryVariableErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/auxiliary-variables/{variable_id}',
+    ...options
+});
 
 /**
  * update_auxiliary_variable
  */
 export const updateAuxiliaryVariable = <ThrowOnError extends boolean = false>(options: Options<UpdateAuxiliaryVariableData, ThrowOnError>) => (options.client ?? client).patch<UpdateAuxiliaryVariableResponses, UpdateAuxiliaryVariableErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/auxiliary-variables/{variable_id}',
     ...options,
     headers: {
@@ -160,17 +288,26 @@ export const updateAuxiliaryVariable = <ThrowOnError extends boolean = false>(op
 /**
  * delete_auxiliary_variable_operand
  */
-export const deleteAuxiliaryVariableOperand = <ThrowOnError extends boolean = false>(options: Options<DeleteAuxiliaryVariableOperandData, ThrowOnError>) => (options.client ?? client).delete<DeleteAuxiliaryVariableOperandResponses, DeleteAuxiliaryVariableOperandErrors, ThrowOnError>({ url: '/api/v1/auxiliary-variables/operands/{operand_id}', ...options });
+export const deleteAuxiliaryVariableOperand = <ThrowOnError extends boolean = false>(options: Options<DeleteAuxiliaryVariableOperandData, ThrowOnError>) => (options.client ?? client).delete<DeleteAuxiliaryVariableOperandResponses, DeleteAuxiliaryVariableOperandErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/auxiliary-variables/operands/{operand_id}',
+    ...options
+});
 
 /**
  * get_auxiliary_variable_operand
  */
-export const getAuxiliaryVariableOperand = <ThrowOnError extends boolean = false>(options: Options<GetAuxiliaryVariableOperandData, ThrowOnError>) => (options.client ?? client).get<GetAuxiliaryVariableOperandResponses, GetAuxiliaryVariableOperandErrors, ThrowOnError>({ url: '/api/v1/auxiliary-variables/operands/{operand_id}', ...options });
+export const getAuxiliaryVariableOperand = <ThrowOnError extends boolean = false>(options: Options<GetAuxiliaryVariableOperandData, ThrowOnError>) => (options.client ?? client).get<GetAuxiliaryVariableOperandResponses, GetAuxiliaryVariableOperandErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/auxiliary-variables/operands/{operand_id}',
+    ...options
+});
 
 /**
  * update_auxiliary_variable_operand
  */
 export const updateAuxiliaryVariableOperand = <ThrowOnError extends boolean = false>(options: Options<UpdateAuxiliaryVariableOperandData, ThrowOnError>) => (options.client ?? client).patch<UpdateAuxiliaryVariableOperandResponses, UpdateAuxiliaryVariableOperandErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/auxiliary-variables/operands/{operand_id}',
     ...options,
     headers: {
@@ -182,12 +319,17 @@ export const updateAuxiliaryVariableOperand = <ThrowOnError extends boolean = fa
 /**
  * get_flows
  */
-export const getFlows = <ThrowOnError extends boolean = false>(options: Options<GetFlowsData, ThrowOnError>) => (options.client ?? client).get<GetFlowsResponses, GetFlowsErrors, ThrowOnError>({ url: '/api/v1/flows', ...options });
+export const getFlows = <ThrowOnError extends boolean = false>(options: Options<GetFlowsData, ThrowOnError>) => (options.client ?? client).get<GetFlowsResponses, GetFlowsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/flows',
+    ...options
+});
 
 /**
  * create_flow
  */
 export const createFlow = <ThrowOnError extends boolean = false>(options: Options<CreateFlowData, ThrowOnError>) => (options.client ?? client).post<CreateFlowResponses, CreateFlowErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/flows',
     ...options,
     headers: {
@@ -199,12 +341,17 @@ export const createFlow = <ThrowOnError extends boolean = false>(options: Option
 /**
  * get_flow_operands
  */
-export const getFlowOperands = <ThrowOnError extends boolean = false>(options: Options<GetFlowOperandsData, ThrowOnError>) => (options.client ?? client).get<GetFlowOperandsResponses, GetFlowOperandsErrors, ThrowOnError>({ url: '/api/v1/flows/{flow_id}/operands', ...options });
+export const getFlowOperands = <ThrowOnError extends boolean = false>(options: Options<GetFlowOperandsData, ThrowOnError>) => (options.client ?? client).get<GetFlowOperandsResponses, GetFlowOperandsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/flows/{flow_id}/operands',
+    ...options
+});
 
 /**
  * create_flow_operand
  */
 export const createFlowOperand = <ThrowOnError extends boolean = false>(options: Options<CreateFlowOperandData, ThrowOnError>) => (options.client ?? client).post<CreateFlowOperandResponses, CreateFlowOperandErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/flows/{flow_id}/operands',
     ...options,
     headers: {
@@ -216,17 +363,26 @@ export const createFlowOperand = <ThrowOnError extends boolean = false>(options:
 /**
  * delete_flow
  */
-export const deleteFlow = <ThrowOnError extends boolean = false>(options: Options<DeleteFlowData, ThrowOnError>) => (options.client ?? client).delete<DeleteFlowResponses, DeleteFlowErrors, ThrowOnError>({ url: '/api/v1/flows/{flow_id}', ...options });
+export const deleteFlow = <ThrowOnError extends boolean = false>(options: Options<DeleteFlowData, ThrowOnError>) => (options.client ?? client).delete<DeleteFlowResponses, DeleteFlowErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/flows/{flow_id}',
+    ...options
+});
 
 /**
  * get_flow
  */
-export const getFlow = <ThrowOnError extends boolean = false>(options: Options<GetFlowData, ThrowOnError>) => (options.client ?? client).get<GetFlowResponses, GetFlowErrors, ThrowOnError>({ url: '/api/v1/flows/{flow_id}', ...options });
+export const getFlow = <ThrowOnError extends boolean = false>(options: Options<GetFlowData, ThrowOnError>) => (options.client ?? client).get<GetFlowResponses, GetFlowErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/flows/{flow_id}',
+    ...options
+});
 
 /**
  * update_flow
  */
 export const updateFlow = <ThrowOnError extends boolean = false>(options: Options<UpdateFlowData, ThrowOnError>) => (options.client ?? client).patch<UpdateFlowResponses, UpdateFlowErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/flows/{flow_id}',
     ...options,
     headers: {
@@ -238,17 +394,26 @@ export const updateFlow = <ThrowOnError extends boolean = false>(options: Option
 /**
  * delete_flow_operand
  */
-export const deleteFlowOperand = <ThrowOnError extends boolean = false>(options: Options<DeleteFlowOperandData, ThrowOnError>) => (options.client ?? client).delete<DeleteFlowOperandResponses, DeleteFlowOperandErrors, ThrowOnError>({ url: '/api/v1/flows/operands/{operand_id}', ...options });
+export const deleteFlowOperand = <ThrowOnError extends boolean = false>(options: Options<DeleteFlowOperandData, ThrowOnError>) => (options.client ?? client).delete<DeleteFlowOperandResponses, DeleteFlowOperandErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/flows/operands/{operand_id}',
+    ...options
+});
 
 /**
  * get_flow_operand
  */
-export const getFlowOperand = <ThrowOnError extends boolean = false>(options: Options<GetFlowOperandData, ThrowOnError>) => (options.client ?? client).get<GetFlowOperandResponses, GetFlowOperandErrors, ThrowOnError>({ url: '/api/v1/flows/operands/{operand_id}', ...options });
+export const getFlowOperand = <ThrowOnError extends boolean = false>(options: Options<GetFlowOperandData, ThrowOnError>) => (options.client ?? client).get<GetFlowOperandResponses, GetFlowOperandErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/flows/operands/{operand_id}',
+    ...options
+});
 
 /**
  * update_flow_operand
  */
 export const updateFlowOperand = <ThrowOnError extends boolean = false>(options: Options<UpdateFlowOperandData, ThrowOnError>) => (options.client ?? client).patch<UpdateFlowOperandResponses, UpdateFlowOperandErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/flows/operands/{operand_id}',
     ...options,
     headers: {
@@ -261,6 +426,7 @@ export const updateFlowOperand = <ThrowOnError extends boolean = false>(options:
  * simulate_state
  */
 export const simulateState = <ThrowOnError extends boolean = false>(options: Options<SimulateStateData, ThrowOnError>) => (options.client ?? client).post<SimulateStateResponses, SimulateStateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/simulation/simulate',
     ...options,
     headers: {
@@ -273,6 +439,7 @@ export const simulateState = <ThrowOnError extends boolean = false>(options: Opt
  * optimize_state
  */
 export const optimizeState = <ThrowOnError extends boolean = false>(options: Options<OptimizeStateData, ThrowOnError>) => (options.client ?? client).post<OptimizeStateResponses, OptimizeStateErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/simulation/optimize',
     ...options,
     headers: {

@@ -1,0 +1,31 @@
+from datetime import datetime
+from pydantic import BaseModel, ConfigDict, EmailStr
+from fastapi_users.schemas import BaseUser, BaseUserCreate, BaseUserUpdate
+
+class UserRead(BaseUser[int]):
+    name: str | None
+    company: str | None
+    created_at: datetime
+    email: EmailStr
+    
+    model_config = ConfigDict(from_attributes=True)
+
+class UserCreate(BaseUserCreate):
+    name: str | None = None
+    company: str | None = None
+    email: EmailStr
+
+class UserUpdate(BaseUserUpdate):
+    name: str | None = None
+    company: str | None = None
+    email: EmailStr | None = None
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class LoginTokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"

@@ -153,6 +153,18 @@ export type AuxiliaryVariableUpdate = {
 };
 
 /**
+ * ErrorModel
+ */
+export type ErrorModel = {
+    /**
+     * Detail
+     */
+    detail: string | {
+        [key: string]: string;
+    };
+};
+
+/**
  * FlowCreate
  */
 export type FlowCreate = {
@@ -311,6 +323,34 @@ export type HttpValidationError = {
 };
 
 /**
+ * LoginRequest
+ */
+export type LoginRequest = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Password
+     */
+    password: string;
+};
+
+/**
+ * LoginTokenResponse
+ */
+export type LoginTokenResponse = {
+    /**
+     * Access Token
+     */
+    access_token: string;
+    /**
+     * Token Type
+     */
+    token_type?: string;
+};
+
+/**
  * OptimizationExecutionRequest
  */
 export type OptimizationExecutionRequest = {
@@ -451,6 +491,10 @@ export type StateRead = {
      */
     id: number;
     /**
+     * User Id
+     */
+    user_id: number;
+    /**
      * Name
      */
     name: string;
@@ -549,6 +593,112 @@ export type StockUpdate = {
 };
 
 /**
+ * UserCreate
+ */
+export type UserCreate = {
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Password
+     */
+    password: string;
+    /**
+     * Is Active
+     */
+    is_active?: boolean | null;
+    /**
+     * Is Superuser
+     */
+    is_superuser?: boolean | null;
+    /**
+     * Is Verified
+     */
+    is_verified?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Company
+     */
+    company?: string | null;
+};
+
+/**
+ * UserRead
+ */
+export type UserRead = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Email
+     */
+    email: string;
+    /**
+     * Is Active
+     */
+    is_active?: boolean;
+    /**
+     * Is Superuser
+     */
+    is_superuser?: boolean;
+    /**
+     * Is Verified
+     */
+    is_verified?: boolean;
+    /**
+     * Name
+     */
+    name: string | null;
+    /**
+     * Company
+     */
+    company: string | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * UserUpdate
+ */
+export type UserUpdate = {
+    /**
+     * Password
+     */
+    password?: string | null;
+    /**
+     * Email
+     */
+    email?: string | null;
+    /**
+     * Is Active
+     */
+    is_active?: boolean | null;
+    /**
+     * Is Superuser
+     */
+    is_superuser?: boolean | null;
+    /**
+     * Is Verified
+     */
+    is_verified?: boolean | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Company
+     */
+    company?: string | null;
+};
+
+/**
  * ValidationError
  */
 export type ValidationError = {
@@ -576,19 +726,255 @@ export type ValidationError = {
     };
 };
 
-export type HealthHealthGetData = {
+export type LoginData = {
+    body: LoginRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/login';
+};
+
+export type LoginErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LoginError = LoginErrors[keyof LoginErrors];
+
+export type LoginResponses = {
+    /**
+     * Successful Response
+     */
+    200: LoginTokenResponse;
+};
+
+export type LoginResponse = LoginResponses[keyof LoginResponses];
+
+export type LogoutData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/health';
+    url: '/api/v1/auth/logout';
 };
 
-export type HealthHealthGetResponses = {
+export type LogoutResponses = {
     /**
      * Successful Response
      */
     200: unknown;
 };
+
+export type GetCurrentUserData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/me';
+};
+
+export type GetCurrentUserErrors = {
+    /**
+     * Missing token or inactive user.
+     */
+    401: unknown;
+};
+
+export type GetCurrentUserResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserRead;
+};
+
+export type GetCurrentUserResponse = GetCurrentUserResponses[keyof GetCurrentUserResponses];
+
+export type UpdateCurrentUserData = {
+    body: UserUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/me';
+};
+
+export type UpdateCurrentUserErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Missing token or inactive user.
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateCurrentUserError = UpdateCurrentUserErrors[keyof UpdateCurrentUserErrors];
+
+export type UpdateCurrentUserResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserRead;
+};
+
+export type UpdateCurrentUserResponse = UpdateCurrentUserResponses[keyof UpdateCurrentUserResponses];
+
+export type DeleteUserByIdData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}';
+};
+
+export type DeleteUserByIdErrors = {
+    /**
+     * Missing token or inactive user.
+     */
+    401: unknown;
+    /**
+     * Not a superuser.
+     */
+    403: unknown;
+    /**
+     * The user does not exist.
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteUserByIdError = DeleteUserByIdErrors[keyof DeleteUserByIdErrors];
+
+export type DeleteUserByIdResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteUserByIdResponse = DeleteUserByIdResponses[keyof DeleteUserByIdResponses];
+
+export type GetUserByIdData = {
+    body?: never;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}';
+};
+
+export type GetUserByIdErrors = {
+    /**
+     * Missing token or inactive user.
+     */
+    401: unknown;
+    /**
+     * Not a superuser.
+     */
+    403: unknown;
+    /**
+     * The user does not exist.
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetUserByIdError = GetUserByIdErrors[keyof GetUserByIdErrors];
+
+export type GetUserByIdResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserRead;
+};
+
+export type GetUserByIdResponse = GetUserByIdResponses[keyof GetUserByIdResponses];
+
+export type UpdateUserByIdData = {
+    body: UserUpdate;
+    path: {
+        /**
+         * Id
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}';
+};
+
+export type UpdateUserByIdErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Missing token or inactive user.
+     */
+    401: unknown;
+    /**
+     * Not a superuser.
+     */
+    403: unknown;
+    /**
+     * The user does not exist.
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateUserByIdError = UpdateUserByIdErrors[keyof UpdateUserByIdErrors];
+
+export type UpdateUserByIdResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserRead;
+};
+
+export type UpdateUserByIdResponse = UpdateUserByIdResponses[keyof UpdateUserByIdResponses];
+
+export type RegisterUserData = {
+    body: UserCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/register';
+};
+
+export type RegisterUserErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RegisterUserError = RegisterUserErrors[keyof RegisterUserErrors];
+
+export type RegisterUserResponses = {
+    /**
+     * Successful Response
+     */
+    201: UserRead;
+};
+
+export type RegisterUserResponse = RegisterUserResponses[keyof RegisterUserResponses];
 
 export type GetStatesData = {
     body?: never;

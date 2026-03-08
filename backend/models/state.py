@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from backend.backend.database import Base
 from sqlalchemy.sql import func
@@ -8,10 +8,12 @@ class State(Base):
     __tablename__ = "states"
 
     id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     name = Column(String(120), nullable=False)
     description = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
+    user = relationship("User", back_populates="states")
     auxiliary_variables = relationship("AuxiliaryVariable", back_populates="state")
     flows = relationship("Flow", back_populates="state")
     stocks = relationship("Stock", back_populates="state")

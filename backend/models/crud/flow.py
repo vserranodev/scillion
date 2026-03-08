@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from backend.models.auxiliary_variable import AuxiliaryVariable
+from backend.models.state import State
 from backend.models.stock import Stock
 from backend.models.flow import Flow, FlowOperand
 from backend.models.crud.operations_parsing.operations import parse_operation
@@ -14,11 +15,18 @@ from backend.schemas.flow import (
 )
 
 
-async def create_flow(db_session: AsyncSession, flow_schema: FlowCreate):
+async def create_flow(db_session: AsyncSession, flow_schema: FlowCreate, user_id: int):
     try:
         parse_operation(flow_schema.operation)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    state_result = await db_session.execute(
+        select(State).where(State.id == flow_schema.state_id, State.user_id == user_id)
+    )
+    db_state = state_result.scalar_one_or_none()
+    if not db_state:
+        raise HTTPException(status_code=404, detail="State not found")
 
     stock_db = await db_session.execute(select(Stock).where(Stock.id == flow_schema.stock_id))
     stock = stock_db.scalar_one_or_none()
@@ -37,18 +45,26 @@ async def create_flow(db_session: AsyncSession, flow_schema: FlowCreate):
     return db_object
 
 
-async def get_flow(db_session: AsyncSession, flow_id: int):
-    result = await db_session.execute(select(Flow).where(Flow.id == flow_id))
+async def get_flow(db_session: AsyncSession, flow_id: int, user_id: int):
+    result = await db_session.execute(
+        select(Flow)
+        .join(State, Flow.state_id == State.id)
+        .where(Flow.id == flow_id, State.user_id == user_id)
+    )
     return result.scalar_one_or_none()
 
 
-async def get_flows_by_state(db_session: AsyncSession, state_id: int):
-    result = await db_session.execute(select(Flow).where(Flow.state_id == state_id))
+async def get_flows_by_state(db_session: AsyncSession, state_id: int, user_id: int):
+    result = await db_session.execute(
+        select(Flow)
+        .join(State, Flow.state_id == State.id)
+        .where(Flow.state_id == state_id, State.user_id == user_id)
+    )
     return result.scalars().all()
 
 
-async def update_flow(db_session: AsyncSession, flow_id: int, flow_schema: FlowUpdate):
-    flow_db = await get_flow(db_session, flow_id)
+async def update_flow(db_session: AsyncSession, flow_id: int, flow_schema: FlowUpdate, user_id: int):
+    flow_db = await get_flow(db_session, flow_id, user_id=user_id)
     if flow_db:
         flow_object = flow_schema.model_dump(exclude_unset=True)
         if "operation" in flow_object:
@@ -75,16 +91,20 @@ async def update_flow(db_session: AsyncSession, flow_id: int, flow_schema: FlowU
     return flow_db
 
 
-async def delete_flow(db_session: AsyncSession, flow_id: int):
-    db_object = await get_flow(db_session, flow_id)
+async def delete_flow(db_session: AsyncSession, flow_id: int, user_id: int):
+    db_object = await get_flow(db_session, flow_id, user_id=user_id)
     if db_object:
         await db_session.delete(db_object)
         return True
     return False
 
 
-async def create_flow_operand(db_session: AsyncSession, operand_schema: FlowOperandCreate):
-    flow_db_query = await db_session.execute(select(Flow).where(Flow.id == operand_schema.flow_id))
+async def create_flow_operand(db_session: AsyncSession, operand_schema: FlowOperandCreate, user_id: int):
+    flow_db_query = await db_session.execute(
+        select(Flow)
+        .join(State, Flow.state_id == State.id)
+        .where(Flow.id == operand_schema.flow_id, State.user_id == user_id)
+    )
     flow_db = flow_db_query.scalar_one_or_none()
     if not flow_db:
         raise HTTPException(status_code=404, detail="Flow not found")
@@ -124,22 +144,40 @@ async def create_flow_operand(db_session: AsyncSession, operand_schema: FlowOper
     return db_object
 
 
-async def get_flow_operand(db_session: AsyncSession, operand_id: int):
-    result = await db_session.execute(select(FlowOperand).where(FlowOperand.id == operand_id))
+async def get_flow_operand(db_session: AsyncSession, operand_id: int, user_id: int):
+    result = await db_session.execute(
+        select(FlowOperand)
+        .join(Flow, FlowOperand.flow_id == Flow.id)
+        .join(State, Flow.state_id == State.id)
+        .where(FlowOperand.id == operand_id, State.user_id == user_id)
+    )
     return result.scalar_one_or_none()
 
 
-async def get_operands_by_flow(db_session: AsyncSession, flow_id: int):
+async def get_operands_by_flow(db_session: AsyncSession, flow_id: int, user_id: int):
     result = await db_session.execute(
-        select(FlowOperand).where(FlowOperand.flow_id == flow_id).order_by(FlowOperand.position)
+        select(FlowOperand)
+        .join(Flow, FlowOperand.flow_id == Flow.id)
+        .join(State, Flow.state_id == State.id)
+        .where(FlowOperand.flow_id == flow_id, State.user_id == user_id)
+        .order_by(FlowOperand.position)
     )
     return result.scalars().all()
 
 
-async def update_flow_operand(db_session: AsyncSession, operand_id: int, operand_schema: FlowOperandUpdate):
-    db_object = await get_flow_operand(db_session, operand_id)
+async def update_flow_operand(
+    db_session: AsyncSession,
+    operand_id: int,
+    operand_schema: FlowOperandUpdate,
+    user_id: int,
+):
+    db_object = await get_flow_operand(db_session, operand_id, user_id=user_id)
     if db_object:
-        flow_result = await db_session.execute(select(Flow).where(Flow.id == db_object.flow_id))
+        flow_result = await db_session.execute(
+            select(Flow)
+            .join(State, Flow.state_id == State.id)
+            .where(Flow.id == db_object.flow_id, State.user_id == user_id)
+        )
         db_flow = flow_result.scalar_one_or_none()
         if not db_flow:
             raise HTTPException(status_code=404, detail="Flow not found")
@@ -181,8 +219,8 @@ async def update_flow_operand(db_session: AsyncSession, operand_id: int, operand
     return db_object
 
 
-async def delete_flow_operand(db_session: AsyncSession, operand_id: int):
-    db_object = await get_flow_operand(db_session, operand_id)
+async def delete_flow_operand(db_session: AsyncSession, operand_id: int, user_id: int):
+    db_object = await get_flow_operand(db_session, operand_id, user_id=user_id)
     if db_object:
         await db_session.delete(db_object)
         return True

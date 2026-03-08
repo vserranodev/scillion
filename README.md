@@ -6,7 +6,7 @@ Differentiable programming and system dynamics modeling engine.
 
 DotVector is a framework that combines **automatic differentiation (autograd)** with **system dynamics** concepts. It allows building computational graphs, computing gradients via backpropagation, and modeling dynamic systems with stocks, flows and auxiliary variables.
 
-### Core components
+* Core components
 
 - **`Element`** — Computational-graph node with autograd support (scalar/vector/matrix values via NumPy). Thanks @karpathy for the inspiration. Supports arithmetic operations (`+`, `-`, `*`, `/`, `**`) with automatic gradient computation via backpropagation.
   Element is just the mathematical layer from which the computations of the model are made. The intention is to not have to interact with this class, just interact with the "Business" classes (Aux.Variable, Stock, Flows and State) in order to make the model declaration logical from a Business perspective.
@@ -17,45 +17,67 @@ DotVector is a framework that combines **automatic differentiation (autograd)** 
 
 ## Project Structure
 
-```
+```text
 dotvector/
 ├── backend/
 │   ├── api/
-│   │   ├── api.py          # FastAPI app entry + router registration
-│   │   └── routers/        # Entity and simulation routers
+│   │   ├── api.py                      # FastAPI entrypoint + router registration
+│   │   └── routers/
+│   │       ├── user.py                 # custom auth endpoints + users routes
+│   │       ├── state.py
+│   │       ├── stock.py
+│   │       ├── auxiliary_variable.py
+│   │       ├── flow.py
+│   │       └── simulation.py
 │   ├── backend/
-│   │   ├── config.py       # Settings
-│   │   ├── database.py     # SQLAlchemy base/session
-│   │   ├── engine.py       # Autograd engine & system dynamics runtime
-│   │   └── visualizer.py   # Graph visualization
-│   ├── models/             # SQLAlchemy ORM models
+│   │   ├── auth_logic.py               # FastAPI Users config + JWT strategy
+│   │   ├── config.py                   # settings/env loading
+│   │   ├── database.py                 # SQLAlchemy async session/base
+│   │   ├── engine.py                   # autograd + simulation runtime
+│   │   └── visualizer.py
+│   ├── models/
+│   │   ├── user.py
 │   │   ├── state.py
 │   │   ├── stock.py
-│   │   ├── flow.py
 │   │   ├── auxiliary_variable.py
+│   │   ├── flow.py
 │   │   ├── simulation.py
-│   │   └── crud/           # Async CRUD data-access functions by entity
-│   │       └── operations_parsing/  # Safe operation parsing/building helpers
-│   ├── schemas/            # Pydantic API schemas
+│   │   └── crud/                       # async CRUD db layer
+│   │       ├── user.py
+│   │       ├── state.py
+│   │       ├── stock.py
+│   │       ├── auxiliary_variable.py
+│   │       ├── flow.py
+│   │       ├── simulation.py
+│   │       └── operations_parsing/
+│   │           └── operations.py       # safe AST operation parsing/building
+│   ├── schemas/
+│   │   ├── user.py
 │   │   ├── state.py
 │   │   ├── stock.py
-│   │   ├── flow.py
 │   │   ├── auxiliary_variable.py
+│   │   ├── flow.py
 │   │   └── simulation.py
-│   ├── requirements.txt    # Backend dependencies
-│   └── tests/
-│       └── test.py
-│   └── utils/
-│       └── utils.py        # Utilities
+│   ├── tests/
+│   │   └── test.py
+│   ├── utils/
+│   │   └── utils.py
+│   ├── alembic/
+│   ├── requirements.txt
+│   └── alembic.ini
 ├── frontend/
 │   ├── src/
 │   │   ├── app/
+│   │   │   ├── page.tsx
+│   │   │   ├── auth/page.tsx           # single auth screen (login/register toggle)
+│   │   │   └── dashboard/page.tsx
 │   │   └── lib/
-│   │       └── api/        # Hey API generated client/types
+│   │       ├── utils.ts                # token/auth helpers + client runtime config
+│   │       └── api/                    # Hey API generated SDK and TS types
 │   ├── package.json
 │   └── openapi-ts.config.ts
-├── Makefile                # Install, test, format & lint commands
-├── claude.md               # Internal technical notes / status
+├── Makefile
+├── claude.md
 └── README.md
 ```
 
@@ -444,7 +466,7 @@ Important implementation note:
 This section defines the non-negotiable project conventions.
 If everyone follows these rules, the code stays predictable, testable, and safe.
 
-## Phase 1: Models (SQLAlchemy ORM)
+## Models (SQLAlchemy ORM)
 
 The model layer defines database truth and relationships.
 
@@ -463,7 +485,7 @@ In DotVector, `FlowOperand` and `AuxiliaryVariableOperand` are association model
 
 ---
 
-## Phase 2: CRUD (data access only)
+## CRUD (data access only)
 
 CRUD prepares DB changes.
 CRUD does **not** finalize transactions.
@@ -496,7 +518,7 @@ Why:
 
 ---
 
-## Phase 3: Schemas (Pydantic contracts)
+## Schemas (Pydantic contracts)
 
 Schemas are API contracts. They validate input and define output format.
 
@@ -512,7 +534,7 @@ Schemas are API contracts. They validate input and define output format.
 
 ---
 
-## Phase 4: Routers (HTTP orchestration + commit boundary)
+## Routers (HTTP orchestration + commits in the db)
 
 Routers coordinate the full request lifecycle.
 
@@ -535,9 +557,9 @@ Routers coordinate the full request lifecycle.
 
 ---
 
-## Phase 5: Hey API generated frontend SDK 
+## Hey API generated frontend functions and types
 
-The frontend must not manually re-declare backend contracts.
+The frontend must not manually re-declare backend functions.
 
 ### 5.1 Single source of truth
 
@@ -549,14 +571,15 @@ The frontend must not manually re-declare backend contracts.
 - Generator: `@hey-api/openapi-ts`
 - Config file: `frontend/openapi-ts.config.ts`
 - Output path: `frontend/src/lib/api`
-- npm script: `generate_backend_types`
+- npm script: `generate_hey_api`
 
 ### 5.3 Operational flow
 
 1. Start backend and ensure `http://127.0.0.1:8000/openapi.json` is reachable.
 2. Run generation script in frontend.
-3. Use generated SDK/types in UI code.
+3. Use generated functions/types in UI code.
 4. Do not manually duplicate backend DTOs in frontend.
+5. If generated names are unclear, normalize `operation_id` parameter in backend routers and regenerate.
 
 ### 5.4 Why this is mandatory
 
@@ -566,11 +589,72 @@ The frontend must not manually re-declare backend contracts.
 
 ---
 
-## Phase 6: Request anatomy (end-to-end)
+## Authentication and API Strategy
+
+### What was customized
+
+DotVector exposes custom authentication routes:
+
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/logout`
+- `POST /api/v1/auth/register`
+
+These are intentionally explicit and stable for frontend consumption.
+
+### What is still delegated to FastAPI Users
+
+Even with custom routes, we still delegate security internals to `FastAPI Users`:
+
+- credential verification with `user_manager.authenticate(...)`
+- user creation with `user_manager.create(...)`
+- password hashing and user lifecycle rules
+- JWT generation strategy (`get_jwt_strategy()`)
+- route protection via `current_active_user`
+- user management router under `/api/v1/users/*`
+
+### Why operation IDs matter for the generated frontend functions and types
+
+`@hey-api/openapi-ts` generates function names from OpenAPI `operationId`.
+If `operationId` is not normalized, names become hard to use.
+
+We normalize operation IDs in `backend/api/routers/user.py` using `rename_user_routes(...)`.
+This is why frontend now gets readable functions like:
+
+- `login`, `logout`, `registerUser`
+- `getCurrentUser`, `updateCurrentUser`
+- `getUserById`, `updateUserById`, `deleteUserById`
+
+Instead of generated names tied to raw URL patterns.
+
+### Frontend auth runtime behavior
+
+`frontend/src/lib/utils.ts` is the single frontend auth utility module currently used by pages:
+
+- stores/removes token in `localStorage`
+- calls custom auth endpoints
+- injects bearer token in generated API client config
+
+This keeps auth behavior centralized and avoids duplicated logic in pages.
+
+Current UI behavior:
+
+- Authentication is unified in **one page**: `/auth`
+- That page has a **toggle** for:
+  - login mode
+  - register mode
+- `/login` and `/register` should redirect to `/auth` for compatibility and smooth migration.
+
+Why this is useful:
+
+- avoids duplicated auth forms and duplicated state handling
+- keeps UX consistent (same layout, validation flow, and error handling)
+- keeps routes aligned around a single auth entrypoint (`/auth`)
+
+## How the requests work
 
 1. Client sends HTTP request.
 2. Router validates path/body and prepares command/schema.
-3. Router calls CRUD(s) to stage DB changes (`add/flush/refresh` pattern).
+3. Router calls CRUD(s) to stage DB changes. The operations are created but not executed. They are executed to the db in the routers (`add/flush/refresh` pattern).
 4. Router executes business logic if needed (simulation/optimization).
-5. Router commits once.
+5. Router commits all the database operations once at the end.
 6. Response is serialized using `response_model`.

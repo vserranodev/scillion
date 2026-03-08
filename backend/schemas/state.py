@@ -1,13 +1,13 @@
 from datetime import datetime
 from pydantic import BaseModel, Field, ConfigDict
 
-
 class StateCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=255)
 
 class StateRead(BaseModel):
     id: int
+    user_id: int
     name: str
     description: str | None
     created_at: datetime
@@ -17,4 +17,5 @@ class StateRead(BaseModel):
 class StateUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=255)
+    
     

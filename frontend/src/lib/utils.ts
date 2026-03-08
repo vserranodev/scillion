@@ -1,0 +1,93 @@
+import { client } from "./api/client.gen";
+
+const ACCESS_TOKEN_KEY = "dotvector_access_token";
+
+function getApiBaseUrl(): string {
+  return process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
+}
+
+export function getAccessToken(): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  return window.localStorage.getItem(ACCESS_TOKEN_KEY);
+}
+
+export function setAccessToken(token: string): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.localStorage.setItem(ACCESS_TOKEN_KEY, token);
+}
+
+export function clearAccessToken(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.localStorage.removeItem(ACCESS_TOKEN_KEY);
+}
+
+export async function loginWithPassword(email: string, password: string): Promise<void> {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ email, password }),
+  });
+
+  if (!response.ok) {
+    throw new Error("Invalid credentials");
+  }
+
+  const payload = (await response.json()) as { access_token?: string };
+  if (!payload.access_token) {
+    throw new Error("Missing access token in response");
+  }
+  setAccessToken(payload.access_token);
+}
+
+export async function registerWithPassword(
+  email: string,
+  password: string,
+  name: string,
+): Promise<void> {
+  const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/register`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      email,
+      password,
+      name: name || null,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error("Unable to register user");
+  }
+}
+
+export async function logoutSession(): Promise<void> {
+  const accessToken = getAccessToken();
+  if (!accessToken) {
+    clearAccessToken();
+    return;
+  }
+
+  await fetch(`${getApiBaseUrl()}/api/v1/auth/logout`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+  clearAccessToken();
+}
+
+client.setConfig({
+  baseUrl: getApiBaseUrl(),
+  auth: () => getAccessToken() ?? undefined,
+});
+
+export { client };

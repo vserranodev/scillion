@@ -13,4 +13,5 @@ pydantic
 pydantic-settings
 python-multipart
 passlib[bcrypt]
+fastapi-users[sqlalchemy]==14.0.0
 networkx

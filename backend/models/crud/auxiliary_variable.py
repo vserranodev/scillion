@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from backend.models.auxiliary_variable import AuxiliaryVariable, AuxiliaryVariableOperand
+from backend.models.state import State
 from backend.models.stock import Stock
 from backend.schemas.auxiliary_variable import (
     AuxiliaryVariableCreate,
@@ -11,27 +12,47 @@ from backend.schemas.auxiliary_variable import (
     AuxiliaryVariableUpdate,
 )
 
-async def create_auxiliary_variable(db_session: AsyncSession, variable_schema: AuxiliaryVariableCreate):
+async def create_auxiliary_variable(
+    db_session: AsyncSession,
+    variable_schema: AuxiliaryVariableCreate,
+    user_id: int,
+):
+    state_result = await db_session.execute(
+        select(State).where(State.id == variable_schema.state_id, State.user_id == user_id)
+    )
+    db_state = state_result.scalar_one_or_none()
+    if not db_state:
+        raise HTTPException(status_code=404, detail="State not found")
+
     db_object = AuxiliaryVariable(**variable_schema.model_dump())
     db_session.add(db_object)
     await db_session.flush()
     await db_session.refresh(db_object)
     return db_object
 
-async def get_auxiliary_variable(db_session: AsyncSession, variable_id: int):
+async def get_auxiliary_variable(db_session: AsyncSession, variable_id: int, user_id: int):
     result = await db_session.execute(
-        select(AuxiliaryVariable).where(AuxiliaryVariable.id == variable_id)
+        select(AuxiliaryVariable)
+        .join(State, AuxiliaryVariable.state_id == State.id)
+        .where(AuxiliaryVariable.id == variable_id, State.user_id == user_id)
     )
     return result.scalar_one_or_none()
 
-async def get_auxiliary_variables_by_state(db_session: AsyncSession, state_id: int):
+async def get_auxiliary_variables_by_state(db_session: AsyncSession, state_id: int, user_id: int):
     result = await db_session.execute(
-        select(AuxiliaryVariable).where(AuxiliaryVariable.state_id == state_id)
+        select(AuxiliaryVariable)
+        .join(State, AuxiliaryVariable.state_id == State.id)
+        .where(AuxiliaryVariable.state_id == state_id, State.user_id == user_id)
     )
     return result.scalars().all()
 
-async def update_auxiliary_variable(db_session: AsyncSession, variable_id: int, variable_schema: AuxiliaryVariableUpdate):
-    db_object = await get_auxiliary_variable(db_session, variable_id)
+async def update_auxiliary_variable(
+    db_session: AsyncSession,
+    variable_id: int,
+    variable_schema: AuxiliaryVariableUpdate,
+    user_id: int,
+):
+    db_object = await get_auxiliary_variable(db_session, variable_id, user_id=user_id)
     if db_object:
         object_data = variable_schema.model_dump(exclude_unset=True)
         for key, value in object_data.items():
@@ -40,8 +61,8 @@ async def update_auxiliary_variable(db_session: AsyncSession, variable_id: int, 
         await db_session.refresh(db_object)
     return db_object
 
-async def delete_auxiliary_variable(db_session: AsyncSession, variable_id: int):
-    db_object = await get_auxiliary_variable(db_session, variable_id)
+async def delete_auxiliary_variable(db_session: AsyncSession, variable_id: int, user_id: int):
+    db_object = await get_auxiliary_variable(db_session, variable_id, user_id=user_id)
     if db_object:
         await db_session.delete(db_object)
         return True
@@ -51,9 +72,15 @@ async def delete_auxiliary_variable(db_session: AsyncSession, variable_id: int):
 async def create_auxiliary_variable_operand(
     db_session: AsyncSession,
     operand_schema: AuxiliaryVariableOperandCreate,
+    user_id: int,
 ):
     output_variable_db_query = await db_session.execute(
-        select(AuxiliaryVariable).where(AuxiliaryVariable.id == operand_schema.auxiliary_variable_id)
+        select(AuxiliaryVariable)
+        .join(State, AuxiliaryVariable.state_id == State.id)
+        .where(
+            AuxiliaryVariable.id == operand_schema.auxiliary_variable_id,
+            State.user_id == user_id,
+        )
     )
     output_variable_db = output_variable_db_query.scalar_one_or_none()
     if not output_variable_db:
@@ -62,30 +89,24 @@ async def create_auxiliary_variable_operand(
     if operand_schema.operand_auxiliary_variable_id is not None:
         operand_variable_db_query = await db_session.execute(
             select(AuxiliaryVariable).where(
-                AuxiliaryVariable.id == operand_schema.operand_auxiliary_variable_id
+                AuxiliaryVariable.id == operand_schema.operand_auxiliary_variable_id,
+                AuxiliaryVariable.state_id == output_variable_db.state_id,
             )
         )
         operand_variable_db = operand_variable_db_query.scalar_one_or_none()
         if not operand_variable_db:
             raise HTTPException(status_code=404, detail="Operand auxiliary variable not found")
-        if operand_variable_db.state_id != output_variable_db.state_id:
-            raise HTTPException(
-                status_code=400,
-                detail="Auxiliary variable operand must belong to the same state as the output auxiliary variable",
-            )
 
     if operand_schema.operand_stock_id is not None:
         operand_stock_db_query = await db_session.execute(
-            select(Stock).where(Stock.id == operand_schema.operand_stock_id)
+            select(Stock).where(
+                Stock.id == operand_schema.operand_stock_id,
+                Stock.state_id == output_variable_db.state_id,
+            )
         )
         operand_stock_db = operand_stock_db_query.scalar_one_or_none()
         if not operand_stock_db:
             raise HTTPException(status_code=404, detail="Operand stock not found")
-        if operand_stock_db.state_id != output_variable_db.state_id:
-            raise HTTPException(
-                status_code=400,
-                detail="Auxiliary variable operand stock must belong to the same state as the output auxiliary variable",
-            )
 
     db_object = AuxiliaryVariableOperand(**operand_schema.model_dump())
     db_session.add(db_object)
@@ -94,17 +115,33 @@ async def create_auxiliary_variable_operand(
     return db_object
 
 
-async def get_auxiliary_variable_operand(db_session: AsyncSession, operand_id: int):
+async def get_auxiliary_variable_operand(db_session: AsyncSession, operand_id: int, user_id: int):
     result = await db_session.execute(
-        select(AuxiliaryVariableOperand).where(AuxiliaryVariableOperand.id == operand_id)
+        select(AuxiliaryVariableOperand)
+        .join(
+            AuxiliaryVariable,
+            AuxiliaryVariableOperand.auxiliary_variable_id == AuxiliaryVariable.id,
+        )
+        .join(State, AuxiliaryVariable.state_id == State.id)
+        .where(AuxiliaryVariableOperand.id == operand_id, State.user_id == user_id)
     )
     return result.scalar_one_or_none()
 
 
-async def get_operands_by_auxiliary_variable(db_session: AsyncSession, auxiliary_variable_id: int):
+async def get_operands_by_auxiliary_variable(
+    db_session: AsyncSession,
+    auxiliary_variable_id: int,
+    user_id: int,
+):
     result = await db_session.execute(
         select(AuxiliaryVariableOperand)
+        .join(
+            AuxiliaryVariable,
+            AuxiliaryVariableOperand.auxiliary_variable_id == AuxiliaryVariable.id,
+        )
+        .join(State, AuxiliaryVariable.state_id == State.id)
         .where(AuxiliaryVariableOperand.auxiliary_variable_id == auxiliary_variable_id)
+        .where(State.user_id == user_id)
         .order_by(AuxiliaryVariableOperand.position)
     )
     return result.scalars().all()
@@ -114,11 +151,14 @@ async def update_auxiliary_variable_operand(
     db_session: AsyncSession,
     operand_id: int,
     operand_schema: AuxiliaryVariableOperandUpdate,
+    user_id: int,
 ):
-    db_object = await get_auxiliary_variable_operand(db_session, operand_id)
+    db_object = await get_auxiliary_variable_operand(db_session, operand_id, user_id=user_id)
     if db_object:
         output_variable_db_query = await db_session.execute(
-            select(AuxiliaryVariable).where(AuxiliaryVariable.id == db_object.auxiliary_variable_id)
+            select(AuxiliaryVariable)
+            .join(State, AuxiliaryVariable.state_id == State.id)
+            .where(AuxiliaryVariable.id == db_object.auxiliary_variable_id, State.user_id == user_id)
         )
         output_variable_db = output_variable_db_query.scalar_one_or_none()
         if not output_variable_db:
@@ -132,30 +172,24 @@ async def update_auxiliary_variable_operand(
         ):
             operand_variable_db_query = await db_session.execute(
                 select(AuxiliaryVariable).where(
-                    AuxiliaryVariable.id == object_data["operand_auxiliary_variable_id"]
+                    AuxiliaryVariable.id == object_data["operand_auxiliary_variable_id"],
+                    AuxiliaryVariable.state_id == output_variable_db.state_id,
                 )
             )
             operand_variable_db = operand_variable_db_query.scalar_one_or_none()
             if not operand_variable_db:
                 raise HTTPException(status_code=404, detail="Operand auxiliary variable not found")
-            if operand_variable_db.state_id != output_variable_db.state_id:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Auxiliary variable operand must belong to the same state as the output auxiliary variable",
-                )
 
         if "operand_stock_id" in object_data and object_data["operand_stock_id"] is not None:
             operand_stock_db_query = await db_session.execute(
-                select(Stock).where(Stock.id == object_data["operand_stock_id"])
+                select(Stock).where(
+                    Stock.id == object_data["operand_stock_id"],
+                    Stock.state_id == output_variable_db.state_id,
+                )
             )
             operand_stock_db = operand_stock_db_query.scalar_one_or_none()
             if not operand_stock_db:
                 raise HTTPException(status_code=404, detail="Operand stock not found")
-            if operand_stock_db.state_id != output_variable_db.state_id:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Auxiliary variable operand stock must belong to the same state as the output auxiliary variable",
-                )
 
         for key, value in object_data.items():
             setattr(db_object, key, value)
@@ -164,8 +198,8 @@ async def update_auxiliary_variable_operand(
     return db_object
 
 
-async def delete_auxiliary_variable_operand(db_session: AsyncSession, operand_id: int):
-    db_object = await get_auxiliary_variable_operand(db_session, operand_id)
+async def delete_auxiliary_variable_operand(db_session: AsyncSession, operand_id: int, user_id: int):
+    db_object = await get_auxiliary_variable_operand(db_session, operand_id, user_id=user_id)
     if db_object:
         await db_session.delete(db_object)
         return True

@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "generate_backend_types": "npx @hey-api/openapi-ts --debug",
+    "generate_hey_api": "npx @hey-api/openapi-ts --debug",
     "lint": "eslint"
   },
   "dependencies": {

@@ -20,6 +20,7 @@ if config.config_file_name is not None:
 from backend.backend.config import settings
 from backend.backend.database import Base
 import models.state  # noqa: F401
+import models.user  # noqa: F401
 import models.stock  # noqa: F401
 import models.flow  # noqa: F401
 import models.auxiliary_variable  # noqa: F401

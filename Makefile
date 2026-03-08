@@ -1,15 +1,14 @@
-.PHONY: install tests format 
+.PHONY: install tests format lint
+
 install:
-		pip install --upgrade pip &&\
-				pip install -r requirements.txt
+	python -m pip install --upgrade pip
+	python -m pip install -r backend/requirements.txt
 
 tests:
-	python -m pytest -vv tests/
+	python -m pytest -vv backend/tests/
 
 format:
-	black *.py
+	python -m black backend
 
 lint:
-	pylint --disable=R,C file.py
-
-#all: install lint test
+	python -m pylint --disable=R,C backend
