@@ -1,0 +1,143 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import type { ComponentType, CSSProperties } from "react";
+
+type PlotProps = {
+  data: Array<Record<string, unknown>>;
+  layout?: Record<string, unknown>;
+  config?: Record<string, unknown>;
+  style?: CSSProperties;
+  useResizeHandler?: boolean;
+};
+
+const Plot = dynamic(() => import("react-plotly.js"), { ssr: false }) as ComponentType<PlotProps>;
+
+/* ═══════════════════════════════════════════════════
+   TYPES
+   ═══════════════════════════════════════════════════ */
+
+export type Series = {
+  name: string;
+  values: number[];
+};
+
+/* ═══════════════════════════════════════════════════
+   CONSTANTS
+   ═══════════════════════════════════════════════════ */
+
+const COLOR_PALETTE = [
+  "#34d399", // emerald  (--success)
+  "#818cf8", // indigo   (--info)
+  "#d4a843", // gold     (--accent)
+  "#f87171", // red      (--error)
+  "#38bdf8", // sky
+  "#a78bfa", // purple
+  "#fb923c", // orange
+  "#2dd4bf", // teal
+];
+
+const DARK_LAYOUT = {
+  paper_bgcolor: "transparent",
+  plot_bgcolor: "transparent",
+  font: {
+    family: "inherit",
+    size: 11,
+    color: "rgba(255, 255, 255, 0.85)",
+  },
+  margin: { t: 12, r: 12, b: 44, l: 56 },
+  xaxis: {
+    gridcolor: "rgba(255, 255, 255, 0.06)",
+    zerolinecolor: "rgba(255, 255, 255, 0.08)",
+    tickfont: { size: 10, color: "rgba(255, 255, 255, 0.7)" },
+  },
+  yaxis: {
+    gridcolor: "rgba(255, 255, 255, 0.06)",
+    zerolinecolor: "rgba(255, 255, 255, 0.08)",
+    tickfont: { size: 10, color: "rgba(255, 255, 255, 0.7)" },
+  },
+  legend: {
+    orientation: "h" as const,
+    y: -0.22,
+    x: 0.5,
+    xanchor: "center" as const,
+    font: { size: 10, color: "rgba(255, 255, 255, 0.8)" },
+    bgcolor: "transparent",
+  },
+  hoverlabel: {
+    bgcolor: "#181f35",
+    bordercolor: "rgba(255, 255, 255, 0.12)",
+    font: { size: 11, color: "white", family: "inherit" },
+  },
+};
+
+const PLOTLY_CONFIG = {
+  displayModeBar: false,
+  responsive: true,
+};
+
+/* ═══════════════════════════════════════════════════
+   COMPONENT
+   ═══════════════════════════════════════════════════ */
+
+/**
+ * Reusable line chart for time series data.
+ *
+ * - Simulation: pass each stock/variable as a Series (x = step, y = value)
+ * - Optimization: pass target value per epoch as a single Series (x = epoch, y = value)
+ */
+export function LineChart({
+  series,
+  x_label,
+  y_label,
+  height = 260,
+}: {
+  series: Series[];
+  x_label?: string;
+  y_label?: string;
+  height?: number;
+}) {
+  if (series.length === 0) return null;
+
+  const traces = series.map((single_series, index) => ({
+    x: Array.from({ length: single_series.values.length }, (_, step) => step),
+    y: single_series.values,
+    name: single_series.name,
+    type: "scatter" as const,
+    mode: "lines" as const,
+    line: {
+      color: COLOR_PALETTE[index % COLOR_PALETTE.length],
+      width: 1.5,
+    },
+    hovertemplate: `%{y:.4f}<extra>${single_series.name}</extra>`,
+  }));
+
+  const layout = {
+    ...DARK_LAYOUT,
+    height,
+    xaxis: {
+      ...DARK_LAYOUT.xaxis,
+      title: x_label
+        ? { text: x_label, standoff: 8, font: { size: 10, color: "rgba(255, 255, 255, 0.65)" } }
+        : undefined,
+    },
+    yaxis: {
+      ...DARK_LAYOUT.yaxis,
+      title: y_label
+        ? { text: y_label, standoff: 8, font: { size: 10, color: "rgba(255, 255, 255, 0.65)" } }
+        : undefined,
+    },
+  };
+
+  return (
+    <div className="rounded-xl overflow-hidden" style={{ background: "rgba(0, 0, 0, 0.12)" }}>
+      <Plot
+        data={traces}
+        layout={layout}
+        config={PLOTLY_CONFIG}
+        useResizeHandler
+        style={{ width: "100%", height }}
+      />
+    </div>
+  );
+}

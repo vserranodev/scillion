@@ -371,6 +371,10 @@ export type OptimizationExecutionRequest = {
      */
     steps?: number;
     /**
+     * Dt
+     */
+    dt?: number;
+    /**
      * Learning Rate
      */
     learning_rate?: number;
@@ -410,6 +414,10 @@ export type OptimizationExecutionResponse = {
     optimized_parameters: {
         [key: string]: number | Array<number> | Array<Array<number>>;
     };
+    /**
+     * Epoch History
+     */
+    epoch_history: Array<number | Array<number> | Array<Array<number>>>;
 };
 
 /**
@@ -432,6 +440,10 @@ export type SimulationExecutionRequest = {
      * Target Stock Id
      */
     target_stock_id: number;
+    /**
+     * Attach Graph
+     */
+    attach_graph?: boolean;
 };
 
 /**
@@ -459,6 +471,12 @@ export type SimulationExecutionResponse = {
      */
     final_stocks: {
         [key: string]: number | Array<number> | Array<Array<number>>;
+    };
+    /**
+     * History
+     */
+    history: {
+        [key: string]: Array<number | Array<number> | Array<Array<number>>>;
     };
     /**
      * Gradients

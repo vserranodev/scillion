@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { loginWithPassword, registerWithPassword } from "@/lib/utils";
 
-export default function LoginPage() {
+export default function AuthPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
@@ -38,101 +38,166 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen bg-zinc-50 p-8 text-zinc-900">
-      <div className="mx-auto max-w-md rounded-xl border border-zinc-200 bg-white p-6">
-        <h1 className="text-2xl font-semibold">{mode === "login" ? "Login" : "Register"}</h1>
-        <p className="mt-1 text-sm text-zinc-600">
-          {mode === "login"
-            ? "Use your account credentials."
-            : "Create an account to access your states."}
-        </p>
+    <main
+      className="flex min-h-screen items-center justify-center px-4"
+      style={{ background: "var(--bg-base)" }}
+    >
+      {/* Ambient glow */}
+      <div
+        className="pointer-events-none fixed top-0 left-1/2 -translate-x-1/2 h-[500px] w-[600px] opacity-[0.04] blur-[100px]"
+        style={{ background: "radial-gradient(circle, var(--accent), transparent 70%)" }}
+      />
 
-        <div className="mt-4 inline-flex rounded-md border border-zinc-300 p-1">
-          <button
-            type="button"
-            onClick={() => {
-              setMode("login");
-              setError(null);
-            }}
-            className={`rounded px-3 py-1 text-sm font-medium ${
-              mode === "login" ? "bg-zinc-900 text-white" : "text-zinc-700"
-            }`}
+      <div className="relative w-full max-w-[400px]">
+        {/* Back */}
+        <Link
+          href="/"
+          className="mb-8 inline-flex items-center gap-1.5 text-[13px] font-medium transition-opacity duration-200"
+          style={{ color: "white" }}
+          onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.6")}
+          onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" className="opacity-60">
+            <path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+          Home
+        </Link>
+
+        {/* Card */}
+        <div
+          className="rounded-2xl p-8"
+          style={{
+            background: "var(--bg-raised)",
+            border: "1px solid var(--border-subtle)",
+            boxShadow: "0 0 0 1px var(--border-subtle), 0 16px 48px -8px rgba(0,0,0,0.4)",
+          }}
+        >
+          {/* Header */}
+          <h1
+            className="text-[22px] font-semibold tracking-[-0.02em]"
+            style={{ color: "white" }}
           >
-            Login
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode("register");
-              setError(null);
-            }}
-            className={`rounded px-3 py-1 text-sm font-medium ${
-              mode === "register" ? "bg-zinc-900 text-white" : "text-zinc-700"
-            }`}
+            {mode === "login" ? "Sign in" : "Create account"}
+          </h1>
+          <p className="mt-1 text-[13px] leading-snug" style={{ color: "white", opacity: 0.6 }}>
+            {mode === "login"
+              ? "Access your models and simulations."
+              : "Start building dynamic system models."}
+          </p>
+
+          {/* Toggle */}
+          <div
+            className="mt-6 inline-flex rounded-full p-[3px]"
+            style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)" }}
           >
-            Register
-          </button>
+            {(["login", "register"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => { setMode(m); setError(null); }}
+                className="rounded-full px-4 py-[5px] text-[12px] font-semibold transition-all duration-200"
+                style={{
+                  background: mode === m ? "var(--accent)" : "transparent",
+                  color: mode === m ? "var(--bg-base)" : "white",
+                }}
+              >
+                {m === "login" ? "Login" : "Register"}
+              </button>
+            ))}
+          </div>
+
+          {/* Form */}
+          <form className="mt-7 space-y-5" onSubmit={handleSubmit}>
+            {mode === "register" && (
+              <InputGroup label="Name" type="text" value={name} onChange={setName} placeholder="Maria Lopez" />
+            )}
+            <InputGroup label="Email" type="email" value={email} onChange={setEmail} placeholder="maria@acme.com" required />
+            <InputGroup label="Password" type="password" value={password} onChange={setPassword} placeholder="••••••••" required />
+
+            {error && (
+              <div
+                className="rounded-xl px-3.5 py-2.5 text-[13px]"
+                style={{
+                  background: "rgba(248, 113, 113, 0.08)",
+                  border: "1px solid rgba(248, 113, 113, 0.15)",
+                  color: "var(--error)",
+                }}
+              >
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="relative w-full rounded-xl py-3 text-[13px] font-semibold transition-all duration-200 disabled:opacity-40"
+              style={{
+                background: "var(--accent)",
+                color: "var(--bg-base)",
+              }}
+              onMouseEnter={(e) => { if (!loading) e.currentTarget.style.filter = "brightness(1.1)"; }}
+              onMouseLeave={(e) => (e.currentTarget.style.filter = "none")}
+            >
+              {loading
+                ? mode === "login"
+                  ? "Signing in…"
+                  : "Creating account…"
+                : mode === "login"
+                  ? "Sign in"
+                  : "Create account"}
+            </button>
+          </form>
         </div>
 
-        <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-          {mode === "register" ? (
-            <label className="block text-sm font-medium text-zinc-700">
-              Name
-              <input
-                type="text"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2"
-              />
-            </label>
-          ) : null}
-
-          <label className="block text-sm font-medium text-zinc-700">
-            Email
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2"
-            />
-          </label>
-
-          <label className="block text-sm font-medium text-zinc-700">
-            Password
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-2"
-            />
-          </label>
-
-          {error ? <p className="text-sm text-red-600">{error}</p> : null}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
-          >
-            {loading
-              ? mode === "login"
-                ? "Logging in..."
-                : "Creating account..."
-              : mode === "login"
-                ? "Login"
-                : "Create account"}
-          </button>
-        </form>
-
-        <p className="mt-4 text-sm text-zinc-600">
-          Go back to{" "}
-          <Link href="/" className="font-medium text-zinc-900 underline">
-            Home
-          </Link>
+        {/* Footer text */}
+        <p className="mt-6 text-center text-[12px]" style={{ color: "white", opacity: 0.35 }}>
+          Secure authentication · DotVector
         </p>
       </div>
     </main>
+  );
+}
+
+/* ── Input component ── */
+
+function InputGroup({
+  label,
+  type,
+  value,
+  onChange,
+  placeholder,
+  required,
+}: {
+  label: string;
+  type: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  required?: boolean;
+}) {
+  return (
+    <div>
+      <label
+        className="mb-2 block text-[12px] font-semibold tracking-wide"
+        style={{ color: "white", opacity: 0.7 }}
+      >
+        {label}
+      </label>
+      <input
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        required={required}
+        className="w-full rounded-xl px-4 py-3 text-[14px] transition-all duration-200 placeholder:font-normal"
+        style={{
+          background: "var(--bg-surface)",
+          border: "1px solid var(--border-subtle)",
+          color: "white",
+        }}
+        onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
+        onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
+      />
+    </div>
   );
 }

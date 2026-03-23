@@ -1,6 +1,8 @@
-from __future__ import annotations
 import numpy as np
 import matplotlib.pyplot as plt
+from pysindy import SINDy, STLSQ, PolynomialLibrary, SmoothedFiniteDifference, FiniteDifference
+import ast
+import re
 
 class Element:
     def __init__(self, value, operands: tuple = (), operation: str = None, label=""):
@@ -327,27 +329,26 @@ class AuxiliaryVariable:
                 operand if isinstance(operand, AuxiliaryVariable) or (
                     hasattr(operand, "value") and not isinstance(operand, Element)
                 )
-                else AuxiliaryVariable(name=f"{self.name}_operand_{index}", operands=[operand], operation=None)
+                else AuxiliaryVariable(name=f"{self.name}_coefficient_{index}", operands=[operand], operation=None)
                 for index, operand in enumerate(self.operands)
             ]
             
             self.update()
 
     def update(self, operands=None, attach_graph=False):
-
         if self.operation is None:
-            return
+            return self.value
 
         if operands is not None:
-            updated_operands = operands if isinstance(operands, (list, tuple)) else [operands]
+            _operands = operands if isinstance(operands, (list, tuple)) else [operands]
             self.operands = [
                 operand if isinstance(operand, AuxiliaryVariable) or (
                     hasattr(operand, "value") and not isinstance(operand, Element)
                 )
-                else AuxiliaryVariable(name=f"{self.name}_operand_{index}", operands=[operand], operation=None)
-                for index, operand in enumerate(updated_operands)
+                else AuxiliaryVariable(name=f"{self.name}_coefficient_{index}", operands=[operand], operation=None)
+                for index, operand in enumerate(_operands)
             ]
-
+        
         values = [
             operand if isinstance(operand, Element) 
             else (operand.value if hasattr(operand, "value") else operand) 
@@ -451,39 +452,193 @@ class State:
             for stock in self.stocks:
                 history[stock.name].append(display_value(stock.value.value))
             for aux_variable in self.auxiliary_variables:
-                history[aux_variable.name].append(display_value(aux_variable.value.value))
+                if "_operand_" not in aux_variable.name:
+                    history[aux_variable.name].append(display_value(aux_variable.value.value))
         
         return history
 
-    def optimize(self, steps, target_stock, parameters, mode, learning_rate=0.01, epochs=20):
+    def optimize(self, steps, target_stock, parameters, mode, learning_rate=0.01, epochs=20, dt=1.0,
+                 beta=0.9, beta_=0.999, epsilon=1e-8):
 
-        direction = 1.0 if mode=="maximize" else -1.0
+        for parameter in parameters:
+            if parameter.operation is not None:
+                raise ValueError(
+                    f"Parameter '{parameter.name}' has an operation and cannot be optimized. "
+                    f"Only leaf variables (constants/coefficients) are valid optimization targets."
+                )
+
+        direction = 1.0 if mode == "maximize" else -1.0
+
+        # Adam optimizer state: first moment (mean) and second moment (variance) per parameter
+        mean = [np.zeros_like(parameter.value.value) for parameter in parameters]
+        variance = [np.zeros_like(parameter.value.value) for parameter in parameters]
+
+        epoch_history = {target_stock.name: []}
+        for parameter in parameters:
+            epoch_history[parameter.name] = []
+
         for epoch in range(epochs):
             for stock in self.stocks:
                 stock.reset()
 
-            self.simulate(steps=steps, attach_graph=True)
+            self.simulate(steps=steps, dt=dt, attach_graph=True)
+
+            epoch_history[target_stock.name].append(display_value(target_stock.value.value))
+            for parameter in parameters:
+                epoch_history[parameter.name].append(display_value(parameter.value.value))
 
             target_stock.value.backprop()
 
-            for parameter in parameters:
-                #iadd MUST BE USED ONLY FOR OPTIMIZATION, NOT FOR EQUATIONS
-                parameter.value += direction * learning_rate * parameter.gradient
+            t = epoch + 1
+            for index, parameter in enumerate(parameters):
+                grad = direction * parameter.gradient
 
-            print(f"Epoch {epoch}: {target_stock.name} = {display_value(target_stock.value.value)}")
+                # Update biased first and second moment estimates
+                mean[index] = beta * mean[index] + (1 - beta) * grad
+                variance[index] = beta_ * variance[index] + (1 - beta_) * grad ** 2
+
+                # Bias-corrected estimates
+                mean_hat = mean[index] / (1 - beta ** t)
+                variance_hat = variance[index] / (1 - beta_ ** t)
+
+                # iadd MUST BE USED ONLY FOR OPTIMIZATION, NOT FOR EQUATIONS
+                parameter.value += learning_rate * mean_hat / (np.sqrt(variance_hat) + epsilon)
+                parameter.value.gradient = np.zeros_like(parameter.value.gradient)
+
+        return epoch_history
 
 
 def display_value(value):
     if value is None:
         return 0.0
     array = np.asarray(value, dtype=np.float64)
+    array = np.where(np.isfinite(array), array, 0.0)
     if array.size == 1:
         return float(array.reshape(-1)[0])
     return array.tolist()
 
 
+class Patterns:
+    def __init__(self, model):
+        self.model = model
+
+    def fit_sindy(
+        self, 
+        data, 
+        epsilon=1e-2, 
+        feature_library=PolynomialLibrary(degree=3),
+        optimizer=STLSQ(threshold=1e-1, max_iter=20),
+        differentiation_method=None,
+        time_step=1
+        ):
+        if differentiation_method is None:
+            differentiation_method = SmoothedFiniteDifference()
+
+        dataframe = data.select_dtypes(include="number").replace([float("inf"), float("-inf")], float("nan")).dropna()
+        columns = [column.replace(" ", "_") for column in dataframe.columns.tolist()]
+        variables = columns
+        x = dataframe.to_numpy(dtype=float)
+
+        sindy = SINDy(
+            optimizer=optimizer,
+            feature_library=feature_library, 
+            differentiation_method=differentiation_method,
+            discrete_time=False)
+        try:
+            sindy.fit(x, t=time_step, feature_names=variables)
+        except Exception:
+            # Fallback for short/noisy series where smoothed differentiation can fail.
+            sindy = SINDy(
+                optimizer=optimizer,
+                feature_library=feature_library,
+                differentiation_method=FiniteDifference(),
+                discrete_time=False,
+            )
+            sindy.fit(x, t=time_step, feature_names=variables)
+        
+        score = sindy.score(x, t=time_step)
+
+        # We create an empty dictionary to store the equations of each stock (column)
+        # to return them later
+        equations = {}
+        if score < 0.8:
+            return {
+                "score": float(score),
+                "coefficients": sindy.coefficients().tolist(),
+                "equations": equations,
+            }
+
+        features = [feature.replace(" ", "*").replace("^", "**") for feature in sindy.get_feature_names()]
+        stocks = [self.model.stocks[column] for column in columns]
+
+        mapping = {f"x{index}": column_name for index, column_name in enumerate(columns)}
+
+        for index, column in enumerate(columns):
+            auxiliary_variables = []
+            terms = []
+
+            for coefficient, feature in zip(sindy.coefficients()[index], features):
+                if abs(coefficient) < epsilon: 
+                    continue
+                # We assign the feature to a new variable to avoid modifying the original
+                # item during the for loop
+
+                _feature = feature
+                for key, value in mapping.items():
+                    _feature = re.sub(rf'\b{key}\b', value, _feature)
+
+                # Pending to expand more types of operations within the PySINDy feature_library
+                feature_reformat = _feature.replace("**", "__pow__").replace("*", "_by_").replace(" ", "")
+                
+                if feature == "1":
+                    variable_name = f"{column}_coefficient" 
+                else:
+                    variable_name = f"{column}_{feature_reformat}_coefficient" 
+
+                auxiliary_variable = self.model.auxiliary_variable(variable_name, None, float(coefficient))
+                auxiliary_variables.append(auxiliary_variable)
+                                
+                if feature == "1":
+                    terms.append(auxiliary_variable.name)
+                else:
+                    terms.append(f"{auxiliary_variable.name} * {_feature}")
+
+            if len(terms) == 0:
+                raise ValueError(f"No features > epsilon for target '{column}'")
+
+            expression = " + ".join(terms).replace("+ -", "- ")
+            code = compile(ast.parse(expression, mode="eval"), filename="<sindy>", mode="eval")
+
+            # We compile the expression to a lambda function that evaluates the expression with the given arguments
+            names = columns + [aux_variable.name for aux_variable in auxiliary_variables]
+
+            # 2. La Lambda une todos los nombres con todos los valores (args)
+            operation = lambda *args, code=code, names=names: (
+                eval(
+                    code,
+                    {"__builtins__": {}},
+                    dict(zip(names, args)) 
+                )
+            )
+            self.model.flow(
+                name=f"{column}_flow",
+                stock=self.model.stocks[column],
+                operation=operation,
+                operands = stocks + auxiliary_variables,
+            )
+
+            equations[column] = expression
+
+        return {
+            "score": float(score),
+            "coefficients": sindy.coefficients().tolist(),
+            "equations": equations,
+        }
+
+
 class Model:
-    def __init__(self):
+    def __init__(self, patterns: Patterns = None):
+        self._patterns = patterns if patterns is not None else Patterns(self)
         self.stocks = {}
         self.auxiliary_variables = {}
 
@@ -492,25 +647,28 @@ class Model:
         self.stocks[name] = stock
         return stock
 
-    def auxiliary_variable(self, name: str, operation: callable = None, *operands):
-        auxiliary_variable = AuxiliaryVariable(name, operation=operation, operands=list(operands))
+    def auxiliary_variable(self, name: str, operation: callable = None, operands=None):
+        auxiliary_variable = AuxiliaryVariable(name, operation=operation, operands=operands)
         self.auxiliary_variables[name] = auxiliary_variable
         return auxiliary_variable
 
-    def flow(self, name: str, operation: callable, *operands):
-        flow = Flow(name, operation=operation, operands=list(operands))
-        self.auxiliary_variables[name] = flow
-        return flow
+    def flow(self, name: str, stock: Stock, operation: callable, operands=None):
+        flow = Flow(name, operation=operation, operands=operands)
 
-    def connect(self, flow: Flow, stock: Stock):
         if flow not in stock.flows:
             stock.flows.append(flow)
+
+        return flow
+
+    def patterns(self, data):
+        self._patterns.fit_sindy(data)
 
     def build(self):
         return State(stocks=list(self.stocks.values()), 
                      auxiliary_variables=list(self.auxiliary_variables.values()))
 
     def plot(self, history, title="Model simulation"):
+        # good luck plotting the whole thing
         plt.figure(figsize=(10, 6))
         for name, values in history.items():
             arr = np.asarray(values)
@@ -519,8 +677,8 @@ class Model:
                 plt.plot(arr, label=name)
 
             elif arr.ndim == 2:
-                for i in range(arr.shape[1]):
-                    plt.plot(arr[:, i], label=f"{name}_{i}")
+                for index in range(arr.shape[1]):
+                    plt.plot(arr[:, index], label=f"{name}_{index}")
         
         plt.title(title)
         plt.xlabel("Steps")
@@ -528,4 +686,3 @@ class Model:
         plt.legend()
         plt.grid(True, alpha=0.3)
         plt.show()
-

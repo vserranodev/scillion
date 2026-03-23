@@ -8,7 +8,7 @@ class Simulation(Base):
 
     id = Column(Integer, primary_key=True)
     state_id = Column(Integer, ForeignKey("states.id"), nullable=False)
-    steps = Column(Integer, nullable=False, default=100)
+    steps = Column(Integer, nullable=False, default=10)
     dt = Column(Float, nullable=False, default=1.0)
     status = Column(String(50), nullable=False, default="pending")
     results = Column(JSON, nullable=True)
@@ -16,7 +16,7 @@ class Simulation(Base):
     finished_at = Column(DateTime(timezone=True), nullable=True)
 
     state = relationship("State", back_populates="simulations")
-    optimizations = relationship("Optimization", back_populates="simulation")
+    optimizations = relationship("Optimization", back_populates="simulation", passive_deletes=True)
 
 
 class Optimization(Base):
@@ -25,8 +25,8 @@ class Optimization(Base):
     id = Column(Integer, primary_key=True)
     state_id = Column(Integer, ForeignKey("states.id"), nullable=False)
     target_stock_id = Column(Integer, ForeignKey("stocks.id"), nullable=False)
-    simulation_id = Column(Integer, ForeignKey("simulations.id"), nullable=True)
-    steps = Column(Integer, nullable=False, default=100)
+    simulation_id = Column(Integer, ForeignKey("simulations.id", ondelete="SET NULL"), nullable=True)
+    steps = Column(Integer, nullable=False, default=10)
     dt = Column(Float, nullable=False, default=1.0)
     mode = Column(String(20), nullable=False)
     learning_rate = Column(Float, nullable=False, default=0.01)

@@ -2,12 +2,22 @@ from fastapi import FastAPI
 from backend.api.routers.auxiliary_variable import router as auxiliary_variable_router
 from backend.api.routers.flow import router as flow_router
 from backend.api.routers.simulation import router as simulation_router
+from backend.api.routers.patterns import router as patterns_router
 from backend.api.routers.state import router as state_router
 from backend.api.routers.stock import router as stock_router
 from backend.api.routers.user import router as user_router
 from backend.api.routers.user import rename_user_routes
+from backend.backend.config import middleware
 
 app = FastAPI(title="DotVector")
+
+app.add_middleware(
+    middleware["CORSMiddleware"],
+    allow_origins=middleware["allow_origins"],
+    allow_credentials=middleware["allow_credentials"],
+    allow_methods=middleware["allow_methods"],
+    allow_headers=middleware["allow_headers"],
+)
 
 app.include_router(user_router, prefix="/api/v1")
 app.include_router(state_router, prefix="/api/v1")
@@ -15,4 +25,5 @@ app.include_router(stock_router, prefix="/api/v1")
 app.include_router(auxiliary_variable_router, prefix="/api/v1")
 app.include_router(flow_router, prefix="/api/v1")
 app.include_router(simulation_router, prefix="/api/v1")
+app.include_router(patterns_router, prefix="/api/v1")
 rename_user_routes(app, api_prefix="/api/v1")

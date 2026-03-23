@@ -1,9 +1,9 @@
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from fastapi.middleware.cors import CORSMiddleware
 
 ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = ROOT / ".env"
-
 
 class Settings(BaseSettings):
     DATABASE_URL: str
@@ -18,3 +18,11 @@ class Settings(BaseSettings):
     )
 
 settings = Settings()
+
+middleware = {
+    "CORSMiddleware": CORSMiddleware,
+    "allow_origins": [settings.NEXT_PUBLIC_API_BASE_URL, "http://localhost:3000", "http://127.0.0.1:3000"],
+    "allow_credentials": True,
+    "allow_methods": ["*"],
+    "allow_headers": ["*"],
+}

@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.backend.auth_logic import current_active_user
+from backend.backend.authentication import current_active_user
 from backend.backend.database import get_db
 from backend.backend.engine import (
     AuxiliaryVariable as engine_auxiliary_variable,
@@ -228,14 +228,14 @@ async def simulate_endpoint(
             await _build_state_from_db(db_session, request.state_id, user_id=current_user.id)
         )
 
-        simulation_state.simulate(request.steps, request.dt)
+        history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph)
 
         target_stock = _get_simulation_target_stock(
             simulation_stocks_by_id,
             request.target_stock_id,
         )
-
-        target_stock.value.backprop()
+        if request.attach_graph:
+            target_stock.value.backprop()
 
         simulation_response = SimulationExecutionResponse(
             state_id=request.state_id,
@@ -248,10 +248,11 @@ async def simulate_endpoint(
                 stock.name: display_value(stock.value.value)
                 for stock in simulation_stocks_by_id.values()
             },
+            history=history,
             gradients={
                 variable.name: display_value(variable.gradient)
                 for variable in simulation_variables_by_id.values()
-            },
+            } if request.attach_graph else {},
         )
 
         db_simulation.status = "completed"
@@ -290,7 +291,7 @@ async def optimize_endpoint(
         target_stock_id=request.target_stock_id,
         simulation_id=None,
         steps=request.steps,
-        dt=1.0,
+        dt=request.dt,
         mode=request.mode,
         learning_rate=request.learning_rate,
         epochs=request.epochs,
@@ -323,8 +324,9 @@ async def optimize_endpoint(
                 user_id=current_user.id,
             )
 
-        simulation_state.optimize(
+        epoch_history = simulation_state.optimize(
             steps=request.steps,
+            dt=request.dt,
             target_stock=target_stock,
             parameters=parameter_variables,
             mode=request.mode,
@@ -342,6 +344,7 @@ async def optimize_endpoint(
             target_stock_name=target_stock.name,
             target_value=display_value(target_stock.value.value),
             optimized_parameters=optimized_parameters,
+            epoch_history=epoch_history,
         )
 
         db_optimization.status = "completed"

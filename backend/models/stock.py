@@ -23,7 +23,7 @@ class Stock(Base):
         back_populates="operand_stock",
         cascade="all, delete-orphan",
     )
-    optimizations = relationship("Optimization", back_populates="target_stock")
+    optimizations = relationship("Optimization", back_populates="target_stock", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<Stock(id={self.id}, name='{self.name}', description='{self.description}', created_at='{self.created_at}')>"

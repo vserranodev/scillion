@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
 from fastapi.routing import APIRoute
 from fastapi_users.exceptions import UserAlreadyExists
-from backend.backend.auth_logic import (
+from backend.backend.authentication import (
     current_active_user,
     fastapi_users,
     get_jwt_strategy,
@@ -77,7 +77,6 @@ async def register_user_endpoint(
 def rename_user_routes(app: FastAPI, api_prefix: str = "/api/v1") -> None:
     """Override FastAPI Users operation IDs to keep generated SDK names clean."""
     operation_id_map = {
-        ("POST", f"{api_prefix}/auth/register"): "register_user",
         ("GET", f"{api_prefix}/users/me"): "get_current_user",
         ("PATCH", f"{api_prefix}/users/me"): "update_current_user",
         ("GET", f"{api_prefix}/users/{{id}}"): "get_user_by_id",

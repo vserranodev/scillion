@@ -6,7 +6,7 @@ value_types: TypeAlias = float | list[float] | list[list[float]]
 
 class SimulationCreate(BaseModel):
     state_id: int
-    steps: int = Field(default=12, ge=1)
+    steps: int = Field(default=10, ge=1)
     dt: float = Field(default=1.0, gt=0)
 
 
@@ -66,9 +66,10 @@ class OptimizationParameterRead(BaseModel):
 
 class SimulationExecutionRequest(BaseModel):
     state_id: int
-    steps: int = Field(default=12, ge=1)
+    steps: int = Field(default=10, ge=1)
     dt: float = Field(default=1.0, gt=0)
     target_stock_id: int
+    attach_graph: bool = Field(default=False)
 
 
 class SimulationExecutionResponse(BaseModel):
@@ -77,6 +78,7 @@ class SimulationExecutionResponse(BaseModel):
     target_stock_name: str
     target_value: value_types
     final_stocks: dict[str, value_types]
+    history: dict[str, list[value_types]]
     gradients: dict[str, value_types]
 
 
@@ -85,6 +87,7 @@ class OptimizationExecutionRequest(BaseModel):
     target_stock_id: int
     parameter_variable_ids: list[int] = Field(min_length=1)
     steps: int = Field(default=12, ge=1)
+    dt: float = Field(default=1.0, gt=0)
     learning_rate: float = Field(default=0.01, gt=0)
     epochs: int = Field(default=20, ge=1)
     mode: Literal["maximize", "minimize"] = "maximize"
@@ -96,4 +99,5 @@ class OptimizationExecutionResponse(BaseModel):
     target_stock_name: str
     target_value: value_types
     optimized_parameters: dict[str, value_types]
+    epoch_history: dict[str, list[value_types]]
 

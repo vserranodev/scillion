@@ -14,11 +14,11 @@ class State(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User", back_populates="states")
-    auxiliary_variables = relationship("AuxiliaryVariable", back_populates="state")
-    flows = relationship("Flow", back_populates="state")
-    stocks = relationship("Stock", back_populates="state")
-    simulations = relationship("Simulation", back_populates="state")
-    optimizations = relationship("Optimization", back_populates="state")
+    auxiliary_variables = relationship("AuxiliaryVariable", back_populates="state", cascade="all, delete-orphan")
+    flows = relationship("Flow", back_populates="state", cascade="all, delete-orphan")
+    stocks = relationship("Stock", back_populates="state", cascade="all, delete-orphan")
+    simulations = relationship("Simulation", back_populates="state", cascade="all, delete-orphan")
+    optimizations = relationship("Optimization", back_populates="state", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<State(id={self.id}, name='{self.name}', description='{self.description}', created_at='{self.created_at}')>"
