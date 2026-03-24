@@ -70,6 +70,8 @@ class SimulationExecutionRequest(BaseModel):
     dt: float = Field(default=1.0, gt=0)
     target_stock_id: int
     attach_graph: bool = Field(default=False)
+    with_agent: bool = False
+    agent_session_id: str | None = None
 
 
 class SimulationExecutionResponse(BaseModel):
@@ -80,6 +82,7 @@ class SimulationExecutionResponse(BaseModel):
     final_stocks: dict[str, value_types]
     history: dict[str, list[value_types]]
     gradients: dict[str, value_types]
+    agent_suggestion: dict | None = None
 
 
 class OptimizationExecutionRequest(BaseModel):
@@ -91,6 +94,8 @@ class OptimizationExecutionRequest(BaseModel):
     learning_rate: float = Field(default=0.01, gt=0)
     epochs: int = Field(default=20, ge=1)
     mode: Literal["maximize", "minimize"] = "maximize"
+    with_agent: bool = False
+    agent_session_id: str | None = None
 
 
 class OptimizationExecutionResponse(BaseModel):
@@ -100,4 +105,5 @@ class OptimizationExecutionResponse(BaseModel):
     target_value: value_types
     optimized_parameters: dict[str, value_types]
     epoch_history: dict[str, list[value_types]]
+    agent_suggestion: dict | None = None
 

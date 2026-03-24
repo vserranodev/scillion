@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { DelBtn, EditBtn, EditStateModal, Navbar } from "@/lib/components";
 import {
   getStates,
   createState,
@@ -35,6 +36,7 @@ export default function DashboardPage() {
   const [newDescription, setNewDescription] = useState("");
   const [isCreating, setIsCreating] = useState(false);
   const [showForm, setShowForm] = useState(false);
+  const [editingState, setEditingState] = useState<StateRead | null>(null);
 
   async function loadStates() {
     const accessToken = getAccessToken();
@@ -95,44 +97,18 @@ export default function DashboardPage() {
     }
   }
 
+  function openEditModal(state: StateRead) {
+    setEditingState(state);
+  }
+
   return (
     <main className="min-h-screen" style={{ background: "var(--bg-base)" }}>
-      {/* ── Nav ── */}
-      <nav
-        className="sticky top-0 z-50 backdrop-blur-xl"
-        style={{
-          background: "rgba(8, 11, 22, 0.85)",
-          borderBottom: "1px solid var(--border-default)",
-        }}
-      >
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 h-14">
-          <Link href="/" className="flex items-center gap-0.5 text-[15px] font-semibold tracking-tight" style={{ color: "white" }}>
-            <span style={{ color: "var(--accent)" }}>*</span>dotvector
-          </Link>
-          <div className="flex items-center gap-5">
-            <Link
-              href="/"
-              className="text-[13px] font-medium transition-opacity duration-200"
-              style={{ color: "white", opacity: 0.8 }}
-              onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
-              onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.8")}
-            >
-              Home
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              disabled={isLoggingOut}
-              className="text-[13px] font-medium transition-opacity duration-200 disabled:opacity-40"
-              style={{ color: "white", opacity: 0.8 }}
-              onMouseEnter={(e) => { if (!isLoggingOut) e.currentTarget.style.opacity = "1"; }}
-              onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.8")}
-            >
-              {isLoggingOut ? "Signing out…" : "Sign out"}
-            </button>
-          </div>
-        </div>
-      </nav>
+      <Navbar
+        rightSlot={(
+          <>
+          </>
+        )}
+      />
 
       <div className="mx-auto max-w-6xl px-6 pt-10 pb-16">
         {/* ── Header ── */}
@@ -319,19 +295,18 @@ export default function DashboardPage() {
                       </span>
                     </td>
                     <td className="px-5 py-4 text-right">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteState(state.id);
-                        }}
-                        className="text-[11px] font-medium transition-colors duration-200"
-                        style={{ color: "white", opacity: 0.5 }}
-                        onMouseEnter={(e) => { e.currentTarget.style.color = "var(--error)"; e.currentTarget.style.opacity = "1"; }}
-                        onMouseLeave={(e) => { e.currentTarget.style.color = "white"; e.currentTarget.style.opacity = "0.5"; }}
-                      >
-                        Delete
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <EditBtn
+                          onClick={() => {
+                            openEditModal(state);
+                          }}
+                        />
+                        <DelBtn
+                          onClick={() => {
+                            handleDeleteState(state.id);
+                          }}
+                        />
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -339,6 +314,17 @@ export default function DashboardPage() {
             </table>
           )}
         </div>
+
+        {editingState && (
+          <EditStateModal
+            state={editingState}
+            onClose={() => setEditingState(null)}
+            onSaved={() => {
+              setEditingState(null);
+              void loadStates();
+            }}
+          />
+        )}
       </div>
     </main>
   );

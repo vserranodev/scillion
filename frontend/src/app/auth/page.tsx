@@ -82,7 +82,7 @@ export default function AuthPage() {
           <p className="mt-1 text-[13px] leading-snug" style={{ color: "white", opacity: 0.6 }}>
             {mode === "login"
               ? "Access your models and simulations."
-              : "Start building dynamic system models."}
+              : "Start building complex dynamic system models."}
           </p>
 
           {/* Toggle */}

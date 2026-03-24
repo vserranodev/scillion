@@ -1,23 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { Navbar } from "@/lib/components";
 
 export default function HomePage() {
   return (
     <main className="min-h-screen" style={{ background: "var(--bg-base)" }}>
-      {/* ── Nav ── */}
-      <nav
-        className="sticky top-0 z-50 backdrop-blur-xl"
-        style={{
-          background: "rgba(8, 11, 22, 0.8)",
-          borderBottom: "1px solid var(--border-subtle)",
-        }}
-      >
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 h-14">
-          <Link href="/" className="flex items-center gap-0.5 text-[15px] font-semibold tracking-tight" style={{ color: "white" }}>
-            <span style={{ color: "var(--accent)" }}>*</span>dotvector
-          </Link>
-          <div className="flex items-center gap-6">
+      <Navbar
+        rightSlot={(
+          <>
             <Link
               href="/dashboard"
               className="text-[13px] font-medium transition-colors duration-200"
@@ -39,9 +30,9 @@ export default function HomePage() {
             >
               Sign in
             </Link>
-          </div>
-        </div>
-      </nav>
+          </>
+        )}
+      />
 
       {/* ── Hero ── */}
       <section className="relative overflow-hidden">
@@ -75,7 +66,7 @@ export default function HomePage() {
             style={{ color: "white" }}
           >
             Model, simulate &<br />
-            <span style={{ color: "var(--accent)" }}>optimize</span> dynamic systems
+            <span style={{ color: "var(--accent)" }}>optimize</span> complex dynamic systems
           </h1>
 
           {/* Subline */}
@@ -83,8 +74,8 @@ export default function HomePage() {
             className="mx-auto mt-5 max-w-md text-[15px] leading-relaxed"
             style={{ color: "white", opacity: 0.75 }}
           >
-            Build system dynamics models with stocks, flows and auxiliary variables.
-            Run simulations and optimize parameters with autodiff.
+            Build complex models.
+            Simulate and optimize parameters with AI.
           </p>
 
           {/* CTAs */}

@@ -10,6 +10,12 @@ type PatternsResponse = {
   coefficients: number[][];
   applied: boolean;
   created_flows: string[];
+  agent_suggestion?: {
+    status?: "ok" | "warning" | "critical";
+    findings?: string[];
+    actions?: string[];
+    confidence?: number;
+  } | null;
 };
 
 type EquationPreview = {
@@ -21,8 +27,11 @@ type EquationPreview = {
 type PatternsModalProps = {
   open: boolean;
   stateId: number;
+  agentSessionId: string;
   onClose: () => void;
   onApplied: () => Promise<void>;
+  onSuggestion?: (suggestion: PatternsResponse["agent_suggestion"]) => void;
+  onPatternsScore?: (score: number) => void;
 };
 
 function parseCsvText(text: string): Array<Record<string, number>> {
@@ -59,7 +68,15 @@ function extractOperands(expression: string): string[] {
   return unique;
 }
 
-export function PatternsModal({ open, stateId, onClose, onApplied }: PatternsModalProps) {
+export function PatternsModal({
+  open,
+  stateId,
+  agentSessionId,
+  onClose,
+  onApplied,
+  onSuggestion,
+  onPatternsScore,
+}: PatternsModalProps) {
   const [csvName, setCsvName] = useState("");
   const [rows, setRows] = useState<Array<Record<string, number>>>([]);
   const [threshold, setThreshold] = useState("0.1");
@@ -98,6 +115,8 @@ export function PatternsModal({ open, stateId, onClose, onApplied }: PatternsMod
         r2_pass: parseFloat(minR2) || 0.8,
         apply_if_pass: applyIfPass,
         equations_override: equationsOverride ?? null,
+        with_agent: true,
+        agent_session_id: agentSessionId,
       }),
     });
 
@@ -122,6 +141,8 @@ export function PatternsModal({ open, stateId, onClose, onApplied }: PatternsMod
       const payload = await requestPatterns(false);
       setResult(payload);
       setEditedEquations(payload.equations);
+      onSuggestion?.(payload.agent_suggestion ?? null);
+      onPatternsScore?.(payload.score);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Analyze failed.");
     } finally {
@@ -139,6 +160,8 @@ export function PatternsModal({ open, stateId, onClose, onApplied }: PatternsMod
     try {
       const payload = await requestPatterns(true, editedEquations);
       setResult(payload);
+      onSuggestion?.(payload.agent_suggestion ?? null);
+      onPatternsScore?.(payload.score);
       if (payload.applied) await onApplied();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Apply failed.");

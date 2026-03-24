@@ -13,6 +13,8 @@ class PatternsRequest(BaseModel):
     r2_pass: Optional[float] = Field(default=0.8, ge=0.0, le=1.0)
     apply_if_pass: Optional[bool] = True
     equations_override: Optional[Dict[str, str]] = None
+    with_agent: Optional[bool] = False
+    agent_session_id: Optional[str] = None
 
 
 class PatternsResponse(BaseModel):
@@ -21,3 +23,4 @@ class PatternsResponse(BaseModel):
     coefficients: List[List[float]]
     applied: bool = False
     created_flows: List[str] = []
+    agent_suggestion: Dict[str, Any] | None = None

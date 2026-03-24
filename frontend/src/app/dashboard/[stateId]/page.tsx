@@ -47,8 +47,10 @@ import {
   OperandPicker,
   AuxVarPicker,
   EditVariableModal,
+  EditStockModal,
   EditFlowModal,
   PatternsModal,
+  AIChatWidget,
   LineChart,
 } from "@/lib/components";
 
@@ -79,6 +81,7 @@ export default function StateDetailPage() {
 
   /* ── edit modals ── */
   const [editingVar, setEditingVar] = useState<AuxiliaryVariableRead | null>(null);
+  const [editingStock, setEditingStock] = useState<StockRead | null>(null);
   const [editingFlow, setEditingFlow] = useState<FlowRead | null>(null);
 
   /* ── data ── */
@@ -158,8 +161,22 @@ export default function StateDetailPage() {
   async function handleSimulate(e: FormEvent) {
     e.preventDefault(); if (!simTarget) return;
     setSimBusy(true); setSimResult(null); setError(null);
-    const res = await simulateState({ body: { state_id: stateId, steps: parseInt(simSteps, 10) || 12, dt: parseFloat(simDt) || 1, target_stock_id: parseInt(simTarget, 10) } });
-    if (res.error) setError("Simulation failed."); else setSimResult(res.data ?? null);
+    const simulationBody: Record<string, unknown> = {
+      state_id: stateId,
+      steps: parseInt(simSteps, 10) || 12,
+      dt: parseFloat(simDt) || 1,
+      target_stock_id: parseInt(simTarget, 10),
+      with_agent: true,
+      agent_session_id: agentSessionId,
+    };
+    const res = await simulateState({ body: simulationBody as never });
+    if (res.error) {
+      setError("Simulation failed.");
+    } else {
+      setSimResult(res.data ?? null);
+      const suggestion = (res.data as unknown as { agent_suggestion?: { status?: "ok" | "warning" | "critical"; findings?: string[]; actions?: string[]; confidence?: number } | null })?.agent_suggestion;
+      setLatestAgentSuggestion(suggestion ?? null);
+    }
     setSimBusy(false);
   }
 
@@ -173,11 +190,37 @@ export default function StateDetailPage() {
   const [optEpochs, setOptEpochs] = useState("20");
   const [optResult, setOptResult] = useState<OptimizationExecutionResponse | null>(null);
   const [optBusy, setOptBusy] = useState(false);
+  const [agentSessionId] = useState(() => `state-${stateId}-${Date.now()}`);
+  const [latestAgentSuggestion, setLatestAgentSuggestion] = useState<{
+    status?: "ok" | "warning" | "critical";
+    findings?: string[];
+    actions?: string[];
+    confidence?: number;
+  } | null>(null);
+  const [latestPatternsScore, setLatestPatternsScore] = useState<number | null>(null);
   async function handleOptimize(e: FormEvent) {
     e.preventDefault(); if (!optTarget || optParamIds.length === 0) return;
     setOptBusy(true); setOptResult(null); setError(null);
-    const res = await optimizeState({ body: { state_id: stateId, steps: parseInt(optSteps, 10) || 12, dt: parseFloat(optDt) || 1, target_stock_id: parseInt(optTarget, 10), parameter_variable_ids: optParamIds, mode: optMode, learning_rate: parseFloat(optLr) || 0.01, epochs: parseInt(optEpochs, 10) || 20 } });
-    if (res.error) setError("Optimization failed."); else setOptResult(res.data ?? null);
+    const optimizationBody: Record<string, unknown> = {
+      state_id: stateId,
+      steps: parseInt(optSteps, 10) || 12,
+      dt: parseFloat(optDt) || 1,
+      target_stock_id: parseInt(optTarget, 10),
+      parameter_variable_ids: optParamIds,
+      mode: optMode,
+      learning_rate: parseFloat(optLr) || 0.01,
+      epochs: parseInt(optEpochs, 10) || 20,
+      with_agent: true,
+      agent_session_id: agentSessionId,
+    };
+    const res = await optimizeState({ body: optimizationBody as never });
+    if (res.error) {
+      setError("Optimization failed.");
+    } else {
+      setOptResult(res.data ?? null);
+      const suggestion = (res.data as unknown as { agent_suggestion?: { status?: "ok" | "warning" | "critical"; findings?: string[]; actions?: string[]; confidence?: number } | null })?.agent_suggestion;
+      setLatestAgentSuggestion(suggestion ?? null);
+    }
     setOptBusy(false);
   }
 
@@ -238,10 +281,8 @@ export default function StateDetailPage() {
               className="h-[30px] rounded-lg px-3 text-[11px] font-semibold transition-all duration-200"
               style={{ background: "var(--bg-surface)", color: "white", border: "1px solid var(--border-default)" }}
             >
-              Run patterns
-            </button>
-            <span className="text-[11px] font-mono" style={{ color: "white", opacity: 0.6 }}>ID {state.id}</span>
-          </div>
+              Get patterns from data
+            </button>          </div>
         </div>
 
         {/* ── Error ── */}
@@ -273,6 +314,7 @@ export default function StateDetailPage() {
                       <span className="text-[13px] font-medium" style={{ color: "white" }}>{s.name}</span>
                     </div>
                     <span className="text-[12px] font-mono tabular-nums" style={{ color: "white" }}>{s.initial_value}</span>
+                    <EditBtn onClick={() => setEditingStock(s)} />
                     <DelBtn onClick={() => deleteStock({ path: { stock_id: s.id } }).then(load)} />
                   </Row>
                 ))}
@@ -598,6 +640,13 @@ export default function StateDetailPage() {
           onSaved={() => { setEditingVar(null); load(); }}
         />
       )}
+      {editingStock && (
+        <EditStockModal
+          stock={editingStock}
+          onClose={() => setEditingStock(null)}
+          onSaved={() => { setEditingStock(null); load(); }}
+        />
+      )}
       {editingFlow && (
         <EditFlowModal
           flow={editingFlow}
@@ -610,8 +659,24 @@ export default function StateDetailPage() {
       <PatternsModal
         open={patternsOpen}
         stateId={stateId}
+        agentSessionId={agentSessionId}
         onClose={() => setPatternsOpen(false)}
         onApplied={load}
+        onSuggestion={(suggestion) => setLatestAgentSuggestion(suggestion ?? null)}
+        onPatternsScore={setLatestPatternsScore}
+      />
+      <AIChatWidget
+        stateId={stateId}
+        sessionId={agentSessionId}
+        targetLabel={optResult?.target_stock_name ?? simResult?.target_stock_name}
+        targetValue={optResult ? fmt(optResult.target_value) : simResult ? fmt(simResult.target_value) : undefined}
+        optimizationSummary={
+          optResult
+            ? Object.entries(optResult.optimized_parameters).map(([name, value]) => `${name}=${fmt(value)}`)
+            : undefined
+        }
+        patternsScore={latestPatternsScore}
+        latestSuggestion={latestAgentSuggestion}
       />
     </Shell>
   );

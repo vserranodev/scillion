@@ -1,5 +1,6 @@
 export {
   type Operand,
+  Navbar,
   Shell,
   Card,
   CardHeader,
@@ -19,7 +20,10 @@ export {
 
 export { OperandPicker } from "./operand-picker";
 export { AuxVarPicker } from "./aux-var-picker";
+export { EditStateModal } from "./edit-state-modal";
+export { EditStockModal } from "./edit-stock-modal";
 export { EditVariableModal } from "./edit-variable-modal";
 export { EditFlowModal } from "./edit-flow-modal";
 export { PatternsModal } from "./patterns-modal";
+export { AIChatWidget } from "./ai-chat-widget";
 export { type Series, LineChart } from "./line-chart";

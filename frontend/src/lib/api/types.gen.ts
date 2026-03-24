@@ -5,6 +5,62 @@ export type ClientOptions = {
 };
 
 /**
+ * AgentChatRequest
+ */
+export type AgentChatRequest = {
+    /**
+     * State Id
+     */
+    state_id: number;
+    /**
+     * Session Id
+     */
+    session_id?: string;
+    /**
+     * Message
+     */
+    message: string;
+};
+
+/**
+ * AgentChatResponse
+ */
+export type AgentChatResponse = {
+    /**
+     * Session Id
+     */
+    session_id: string;
+    /**
+     * Answer
+     */
+    answer: string;
+    /**
+     * Messages
+     */
+    messages: Array<{
+        [key: string]: string;
+    }>;
+    /**
+     * Context
+     */
+    context: {
+        [key: string]: unknown;
+    };
+    /**
+     * Langgraph Enabled
+     */
+    langgraph_enabled: boolean;
+    /**
+     * Llm Enabled
+     */
+    llm_enabled: boolean;
+    /**
+     * Llm Status Reason
+     */
+    llm_status_reason: string;
+};
+
+/**
  * AuxiliaryVariableCreate
  */
 export type AuxiliaryVariableCreate = {
@@ -386,6 +442,14 @@ export type OptimizationExecutionRequest = {
      * Mode
      */
     mode?: 'maximize' | 'minimize';
+    /**
+     * With Agent
+     */
+    with_agent?: boolean;
+    /**
+     * Agent Session Id
+     */
+    agent_session_id?: string | null;
 };
 
 /**
@@ -417,7 +481,111 @@ export type OptimizationExecutionResponse = {
     /**
      * Epoch History
      */
-    epoch_history: Array<number | Array<number> | Array<Array<number>>>;
+    epoch_history: {
+        [key: string]: Array<number | Array<number> | Array<Array<number>>>;
+    };
+    /**
+     * Agent Suggestion
+     */
+    agent_suggestion?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
+ * PatternsRequest
+ */
+export type PatternsRequest = {
+    /**
+     * State Id
+     *
+     * ID del state donde se ejecuta el descubrimiento
+     */
+    state_id: number;
+    /**
+     * Data
+     *
+     * Filas del DataFrame (columnas numéricas serán usadas)
+     */
+    data: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Epsilon
+     */
+    epsilon?: number | null;
+    /**
+     * Degree
+     */
+    degree?: number | null;
+    /**
+     * Threshold
+     */
+    threshold?: number | null;
+    /**
+     * Max Iter
+     */
+    max_iter?: number | null;
+    /**
+     * Time Step
+     */
+    time_step?: number | null;
+    /**
+     * R2 Pass
+     */
+    r2_pass?: number | null;
+    /**
+     * Apply If Pass
+     */
+    apply_if_pass?: boolean | null;
+    /**
+     * Equations Override
+     */
+    equations_override?: {
+        [key: string]: string;
+    } | null;
+    /**
+     * With Agent
+     */
+    with_agent?: boolean | null;
+    /**
+     * Agent Session Id
+     */
+    agent_session_id?: string | null;
+};
+
+/**
+ * PatternsResponse
+ */
+export type PatternsResponse = {
+    /**
+     * Score
+     */
+    score: number;
+    /**
+     * Equations
+     */
+    equations: {
+        [key: string]: string;
+    };
+    /**
+     * Coefficients
+     */
+    coefficients: Array<Array<number>>;
+    /**
+     * Applied
+     */
+    applied?: boolean;
+    /**
+     * Created Flows
+     */
+    created_flows?: Array<string>;
+    /**
+     * Agent Suggestion
+     */
+    agent_suggestion?: {
+        [key: string]: unknown;
+    } | null;
 };
 
 /**
@@ -444,6 +612,14 @@ export type SimulationExecutionRequest = {
      * Attach Graph
      */
     attach_graph?: boolean;
+    /**
+     * With Agent
+     */
+    with_agent?: boolean;
+    /**
+     * Agent Session Id
+     */
+    agent_session_id?: string | null;
 };
 
 /**
@@ -484,6 +660,12 @@ export type SimulationExecutionResponse = {
     gradients: {
         [key: string]: number | Array<number> | Array<Array<number>>;
     };
+    /**
+     * Agent Suggestion
+     */
+    agent_suggestion?: {
+        [key: string]: unknown;
+    } | null;
 };
 
 /**
@@ -993,6 +1175,31 @@ export type RegisterUserResponses = {
 };
 
 export type RegisterUserResponse = RegisterUserResponses[keyof RegisterUserResponses];
+
+export type AgentChatData = {
+    body: AgentChatRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agent/chat';
+};
+
+export type AgentChatErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AgentChatError = AgentChatErrors[keyof AgentChatErrors];
+
+export type AgentChatResponses = {
+    /**
+     * Successful Response
+     */
+    200: AgentChatResponse;
+};
+
+export type AgentChatResponse2 = AgentChatResponses[keyof AgentChatResponses];
 
 export type GetStatesData = {
     body?: never;
@@ -1921,3 +2128,28 @@ export type OptimizeStateResponses = {
 };
 
 export type OptimizeStateResponse = OptimizeStateResponses[keyof OptimizeStateResponses];
+
+export type DiscoverPatternsData = {
+    body: PatternsRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/patterns';
+};
+
+export type DiscoverPatternsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DiscoverPatternsError = DiscoverPatternsErrors[keyof DiscoverPatternsErrors];
+
+export type DiscoverPatternsResponses = {
+    /**
+     * Successful Response
+     */
+    200: PatternsResponse;
+};
+
+export type DiscoverPatternsResponse = DiscoverPatternsResponses[keyof DiscoverPatternsResponses];

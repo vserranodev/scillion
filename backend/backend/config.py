@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     DEBUG: bool
     NEXT_PUBLIC_API_BASE_URL: str
+    OPENAI_API_KEY: str | None = None
+    OPENAI_MODEL: str = "gpt-4o-mini"
 
     # Read the single .env file from the repository root.
     model_config = SettingsConfigDict(

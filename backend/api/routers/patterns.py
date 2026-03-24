@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.backend.authentication import current_active_user
+from backend.backend.agent import SimulationContext, analyze_simulation_context, update_session_context
 from backend.backend.database import get_db
 from backend.backend.engine import Model as EngineModel, Patterns as EnginePatterns, PolynomialLibrary, STLSQ
 from backend.models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
@@ -60,15 +61,16 @@ async def patterns(
             data=df,
             epsilon=request.epsilon or 1e-2,
             feature_library=PolynomialLibrary(degree=request.degree or 3),
-            optimizer=STLSQ(threshold=request.threshold or 1e-1, max_iter=request.max_iter or 20),
+            optimizer=STLSQ(threshold=request.threshold or 0.01, max_iter=request.max_iter or 20, normalize_columns=True),
             time_step=request.time_step or 1.0,
         )
 
         score = float(response["score"])
-        r2_pass = bool(request.apply_if_pass) and score >= (request.r2_pass or 0.8)
+        r2_pass = bool(request.apply_if_pass) and score >= (request.r2_pass or 0.0)
         created_flows: list[str] = []
         equations = request.equations_override or response["equations"]
         logger.info("patterns: score=%.6f, equations=%s, r2_pass=%s", score, list(equations.keys()), r2_pass)
+        agent_suggestion = None
 
         if r2_pass:
             stocks_result = await db_session.execute(
@@ -139,12 +141,38 @@ async def patterns(
             await db_session.commit()
             logger.info("patterns: committed %s flows", len(created_flows))
 
+        if request.with_agent:
+            latest_stocks = {}
+            if request.data:
+                latest_row = request.data[-1]
+                latest_stocks = {
+                    key: float(value)
+                    for key, value in latest_row.items()
+                    if isinstance(value, (int, float))
+                }
+            context = SimulationContext(
+                source="patterns",
+                stocks=latest_stocks,
+                optimization_history={},
+                stock_value=score,
+            )
+            update_session_context(
+                user_id=current_user.id,
+                state_id=request.state_id,
+                session_id=request.agent_session_id or "default",
+                stock_value=score,
+                source="patterns",
+                stocks=latest_stocks,
+            )
+            agent_suggestion = analyze_simulation_context(context).model_dump()
+
         return PatternsResponse(
             score=score,
             equations=equations,
             coefficients=response["coefficients"],
             applied=r2_pass,
             created_flows=created_flows,
+            agent_suggestion=agent_suggestion,
         )
     except HTTPException as http_exc:
         logger.exception("patterns: HTTPException: %s", getattr(http_exc, "detail", http_exc))

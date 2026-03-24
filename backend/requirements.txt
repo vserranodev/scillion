@@ -17,3 +17,5 @@ passlib[bcrypt]
 fastapi-users[sqlalchemy]==14.0.0
 networkx
 pysindy==2.0
+langgraph
+openai

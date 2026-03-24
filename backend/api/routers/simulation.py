@@ -6,6 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.backend.authentication import current_active_user
+from backend.backend.agent import (
+    SimulationContext,
+    analyze_simulation_context,
+    update_session_context,
+)
 from backend.backend.database import get_db
 from backend.backend.engine import (
     AuxiliaryVariable as engine_auxiliary_variable,
@@ -255,6 +260,33 @@ async def simulate_endpoint(
             } if request.attach_graph else {},
         )
 
+        if request.with_agent:
+            context = SimulationContext(
+                source="simulate",
+                stocks={
+                    stock.name: display_value(stock.value.value)
+                    for stock in simulation_stocks_by_id.values()
+                    if isinstance(display_value(stock.value.value), float)
+                },
+                optimization_history={
+                    target_stock.name: [
+                        float(item)
+                        for item in history.get(target_stock.name, [])
+                        if isinstance(item, (int, float))
+                    ]
+                },
+                stock_value=float(display_value(target_stock.value.value)),
+            )
+            update_session_context(
+                user_id=current_user.id,
+                state_id=request.state_id,
+                session_id=request.agent_session_id or "default",
+                stock_value=context.stock_value,
+                source="simulate",
+                stocks=context.stocks,
+            )
+            simulation_response.agent_suggestion = analyze_simulation_context(context).model_dump()
+
         db_simulation.status = "completed"
         db_simulation.results = simulation_response.model_dump()
         db_simulation.finished_at = datetime.now(timezone.utc)
@@ -346,6 +378,33 @@ async def optimize_endpoint(
             optimized_parameters=optimized_parameters,
             epoch_history=epoch_history,
         )
+
+        if request.with_agent:
+            context = SimulationContext(
+                source="optimize",
+                stocks={
+                    stock.name: display_value(stock.value.value)
+                    for stock in simulation_stocks_by_id.values()
+                    if isinstance(display_value(stock.value.value), float)
+                },
+                optimization_history={
+                    key: [float(item) for item in values]
+                    for key, values in epoch_history.items()
+                    if isinstance(values, list)
+                    and all(isinstance(item, (int, float)) for item in values)
+                },
+                stock_value=float(display_value(target_stock.value.value)),
+            )
+            update_session_context(
+                user_id=current_user.id,
+                state_id=request.state_id,
+                session_id=request.agent_session_id or "default",
+                stock_value=context.stock_value,
+                source="optimize",
+                stocks=context.stocks,
+                optimization_history=context.optimization_history,
+            )
+            optimization_response.agent_suggestion = analyze_simulation_context(context).model_dump()
 
         db_optimization.status = "completed"
         db_optimization.optimized_values = optimization_response.model_dump()

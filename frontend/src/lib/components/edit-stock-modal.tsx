@@ -1,0 +1,94 @@
+"use client";
+
+import { useState } from "react";
+import type { StockRead } from "@/lib/api";
+import { updateStock } from "@/lib/api";
+import { GoldBtn, Input } from "./ui";
+
+export function EditStockModal({
+  stock,
+  onClose,
+  onSaved,
+}: {
+  stock: StockRead;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(stock.name);
+  const [value, setValue] = useState(String(stock.initial_value));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSave() {
+    if (!name.trim()) return;
+    setBusy(true);
+    setError(null);
+
+    const result = await updateStock({
+      path: { stock_id: stock.id },
+      body: {
+        name: name.trim(),
+        initial_value: parseFloat(value) || 0,
+      },
+    });
+
+    if (result.error) {
+      setError("Failed to update stock.");
+      setBusy(false);
+      return;
+    }
+
+    setBusy(false);
+    onSaved();
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={onClose}>
+      <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
+      <div
+        className="relative w-full max-w-md rounded-2xl p-6 space-y-4"
+        style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-[14px] font-semibold" style={{ color: "white" }}>
+            Edit stock
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-[18px] leading-none transition-opacity duration-150"
+            style={{ color: "white", opacity: 0.4 }}
+            onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.4")}
+          >
+            ×
+          </button>
+        </div>
+
+        {error && <p className="text-[12px]" style={{ color: "var(--error)" }}>{error}</p>}
+
+        <div className="flex items-end gap-2.5">
+          <Input label="Name" value={name} onChange={setName} placeholder="population" grow required />
+          <Input label="Value" value={value} onChange={setValue} placeholder="100" w="w-24" />
+        </div>
+
+        <div className="flex justify-end gap-2.5 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-[36px] rounded-lg px-4 text-[12px] font-medium transition-all duration-200"
+            style={{ color: "white", opacity: 0.6, border: "1px solid var(--border-subtle)" }}
+            onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.6")}
+          >
+            Cancel
+          </button>
+          <GoldBtn type="button" onClick={handleSave} disabled={busy}>
+            {busy ? "Saving…" : "Save"}
+          </GoldBtn>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -14,32 +14,34 @@ export type Operand = { kind: "stock" | "aux"; id: number; name: string };
    ═══════════════════════════════════════════════════ */
 
 /** Page shell with nav */
+export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
+  return (
+    <nav
+      className="sticky top-0 z-50 backdrop-blur-xl"
+      style={{
+        background: "linear-gradient(180deg, rgba(8, 11, 22, 0.9) 0%, rgba(8, 11, 22, 0.78) 100%)",
+        borderBottom: "1px solid var(--border-default)",
+      }}
+    >
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 h-14">
+        <Link
+          href="/"
+          className="flex items-center gap-0.5 text-[15px] font-semibold tracking-tight"
+          style={{ color: "white" }}
+        >
+          <span style={{ color: "var(--accent)" }}>*</span>dotvector
+        </Link>
+        <div className="flex items-center gap-5">{rightSlot}</div>
+      </div>
+    </nav>
+  );
+}
+
+/** Page shell with nav */
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <main className="min-h-screen" style={{ background: "var(--bg-base)" }}>
-      <nav
-        className="sticky top-0 z-50 backdrop-blur-xl"
-        style={{ background: "rgba(8, 11, 22, 0.85)", borderBottom: "1px solid var(--border-default)" }}
-      >
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 h-14">
-          <Link
-            href="/"
-            className="flex items-center gap-0.5 text-[15px] font-semibold tracking-tight"
-            style={{ color: "white" }}
-          >
-            <span style={{ color: "var(--accent)" }}>*</span>dotvector
-          </Link>
-          <Link
-            href="/dashboard"
-            className="text-[13px] font-medium transition-opacity duration-200"
-            style={{ color: "white", opacity: 0.8 }}
-            onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
-            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.8")}
-          >
-            ← Dashboard
-          </Link>
-        </div>
-      </nav>
+      <Navbar />
       {children}
     </main>
   );
@@ -67,8 +69,12 @@ export function Card({
         : "var(--border-default)";
   return (
     <div
-      className={`rounded-2xl p-5 ${className ?? ""}`}
-      style={{ background: "var(--bg-raised)", border: `1px solid ${borderColor}` }}
+      className={`rounded-2xl p-5 transition-all duration-200 ${className ?? ""}`}
+      style={{
+        background: "linear-gradient(180deg, rgba(255,255,255,0.02) 0%, rgba(255,255,255,0.01) 100%), var(--bg-raised)",
+        border: `1px solid ${borderColor}`,
+        boxShadow: "0 8px 26px rgba(0,0,0,0.18)",
+      }}
     >
       {children}
     </div>
@@ -116,8 +122,10 @@ export function CardHeader({
 export function Row({ children, last }: { children: ReactNode; last?: boolean }) {
   return (
     <div
-      className="flex items-center gap-3 px-1 py-2.5"
-      style={{ borderBottom: last ? "none" : "1px solid var(--border-subtle)" }}
+      className="flex items-center gap-3 px-1.5 py-2.5 rounded-md transition-colors duration-150"
+      style={{
+        borderBottom: last ? "none" : "1px solid var(--border-subtle)",
+      }}
     >
       {children}
     </div>
@@ -141,19 +149,31 @@ export function EditBtn({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
-      onClick={onClick}
-      className="flex-shrink-0 text-[12px] leading-none transition-colors duration-200"
-      style={{ color: "white", opacity: 0.4 }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[12px] leading-none transition-all duration-200"
+      style={{
+        color: "white",
+        background: "transparent",
+        opacity: 0.58,
+        border: "1px solid transparent",
+      }}
       onMouseEnter={(e) => {
         e.currentTarget.style.color = "var(--accent)";
         e.currentTarget.style.opacity = "1";
+        e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)";
+        e.currentTarget.style.background = "rgba(212, 168, 67, 0.08)";
       }}
       onMouseLeave={(e) => {
         e.currentTarget.style.color = "white";
-        e.currentTarget.style.opacity = "0.4";
+        e.currentTarget.style.opacity = "0.58";
+        e.currentTarget.style.borderColor = "transparent";
+        e.currentTarget.style.background = "transparent";
       }}
     >
-      ✎
+      <span style={{ display: "inline-block", transform: "scaleX(-1)" }}>✎</span>
     </button>
   );
 }
@@ -163,19 +183,26 @@ export function DelBtn({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
-      onClick={onClick}
-      className="flex-shrink-0 text-[14px] leading-none transition-colors duration-200"
-      style={{ color: "white", opacity: 0.4 }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[14px] leading-none transition-all duration-200"
+      style={{ color: "white", opacity: 0.5, border: "1px solid transparent" }}
       onMouseEnter={(e) => {
         e.currentTarget.style.color = "var(--error)";
         e.currentTarget.style.opacity = "1";
+        e.currentTarget.style.borderColor = "rgba(248, 113, 113, 0.35)";
+        e.currentTarget.style.background = "rgba(248, 113, 113, 0.09)";
       }}
       onMouseLeave={(e) => {
         e.currentTarget.style.color = "white";
-        e.currentTarget.style.opacity = "0.4";
+        e.currentTarget.style.opacity = "0.5";
+        e.currentTarget.style.borderColor = "transparent";
+        e.currentTarget.style.background = "transparent";
       }}
     >
-      ×
+      🗑
     </button>
   );
 }
@@ -214,12 +241,18 @@ export function Input({
         required={required}
         className={`${w ?? "w-full"} h-[38px] rounded-lg px-3 text-[13px] transition-all duration-200`}
         style={{
-          background: "var(--bg-surface)",
+          background: "rgba(255,255,255,0.02)",
           border: "1px solid var(--border-default)",
           color: "white",
         }}
-        onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.4)")}
-        onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-default)")}
+        onFocus={(e) => {
+          e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.45)";
+          e.currentTarget.style.boxShadow = "0 0 0 3px rgba(212, 168, 67, 0.12)";
+        }}
+        onBlur={(e) => {
+          e.currentTarget.style.borderColor = "var(--border-default)";
+          e.currentTarget.style.boxShadow = "none";
+        }}
       />
     </div>
   );
@@ -243,9 +276,19 @@ export function GoldBtn({
       onClick={onClick}
       disabled={disabled}
       className="h-[38px] rounded-lg px-4 text-[12px] font-semibold whitespace-nowrap transition-all duration-200 disabled:opacity-40"
-      style={{ background: "var(--accent)", color: "var(--bg-base)" }}
-      onMouseEnter={(e) => (e.currentTarget.style.filter = "brightness(1.1)")}
-      onMouseLeave={(e) => (e.currentTarget.style.filter = "none")}
+      style={{
+        background: "var(--accent)",
+        color: "var(--bg-base)",
+        boxShadow: "0 6px 16px rgba(212, 168, 67, 0.24)",
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.filter = "brightness(1.08)";
+        e.currentTarget.style.transform = "translateY(-1px)";
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.filter = "none";
+        e.currentTarget.style.transform = "translateY(0)";
+      }}
     >
       {children}
     </button>
@@ -279,7 +322,11 @@ export function ResultPanel({ children }: { children: ReactNode }) {
   return (
     <div
       className="mt-4 rounded-xl p-4 space-y-2.5"
-      style={{ background: "var(--bg-surface)", border: "1px solid var(--border-default)" }}
+      style={{
+        background: "rgba(255,255,255,0.025)",
+        border: "1px solid var(--border-default)",
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)",
+      }}
     >
       {children}
     </div>
