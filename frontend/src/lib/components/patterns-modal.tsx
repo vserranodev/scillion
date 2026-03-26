@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { getAccessToken } from "@/lib/utils";
 import { GoldBtn, Input } from "./ui";
+import { NoticeToast } from "./notice-toast";
 
 type PatternsResponse = {
   score: number;
@@ -68,6 +69,32 @@ function extractOperands(expression: string): string[] {
   return unique;
 }
 
+function toUserFriendlyPatternsError(rawError: unknown): string {
+  const text = rawError instanceof Error ? rawError.message : String(rawError ?? "");
+  const lower = text.toLowerCase();
+
+  if (lower.includes("session expired") || lower.includes("401") || lower.includes("not authenticated")) {
+    return "Your session expired. Please log in again and retry.";
+  }
+  if (lower.includes("failed to fetch") || lower.includes("networkerror") || lower.includes("network")) {
+    return "Connection issue. Check if the server is running and try again.";
+  }
+  if (lower.includes("window_length") || lower.includes("size of x") || lower.includes("too few rows")) {
+    return "The CSV has too few rows for pattern detection. Upload a longer time series or lower the smoothing gradient requirements.";
+  }
+  if (lower.includes("too many values to unpack")) {
+    return "Pattern engine dependency mismatch. Please refresh server dependencies and try again.";
+  }
+  if (lower.includes("csv") || lower.includes("dataframe") || lower.includes("columns")) {
+    return "CSV format is not valid. Use a header row with numeric columns, clear names and no empty dataset.";
+  }
+  if (lower.includes("r2") || lower.includes("score")) {
+    return "Patterns were detected with low confidence. Try lowering threshold or degree, then run again.";
+  }
+
+  return "We could not get patterns from this file. Verify CSV format and parameters, then try again.";
+}
+
 export function PatternsModal({
   open,
   stateId,
@@ -123,7 +150,7 @@ export function PatternsModal({
     const payload = await response.json();
     if (!response.ok) {
       const detail = typeof payload?.detail === "string" ? payload.detail : "Patterns execution failed.";
-      throw new Error(detail);
+      throw new Error(toUserFriendlyPatternsError(detail));
     }
     return payload as PatternsResponse;
   }
@@ -144,7 +171,7 @@ export function PatternsModal({
       onSuggestion?.(payload.agent_suggestion ?? null);
       onPatternsScore?.(payload.score);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Analyze failed.");
+      setError(toUserFriendlyPatternsError(err));
     } finally {
       setBusyAnalyze(false);
     }
@@ -164,7 +191,7 @@ export function PatternsModal({
       onPatternsScore?.(payload.score);
       if (payload.applied) await onApplied();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Apply failed.");
+      setError(toUserFriendlyPatternsError(err));
     } finally {
       setBusyApply(false);
     }
@@ -222,17 +249,14 @@ export function PatternsModal({
           </div>
 
           <div className="flex items-center justify-end gap-2">
-            <GoldBtn type="submit" disabled={busyAnalyze}>
-              {busyAnalyze ? "Analyzing…" : "Analyze"}
-            </GoldBtn>
+            {previews.length === 0 && (
+              <GoldBtn type="submit" disabled={busyAnalyze}>
+                {busyAnalyze ? "Getting…" : "Get patterns"}
+              </GoldBtn>
+            )}
           </div>
         </form>
-
-        {error && (
-          <div className="mt-3 rounded-lg px-3 py-2 text-[12px]" style={{ background: "rgba(248,113,113,0.12)", color: "var(--error)" }}>
-            {error}
-          </div>
-        )}
+        <NoticeToast message={error} onClose={() => setError(null)} tone="warning" />
 
         {result && (
           <div className="mt-3 rounded-lg px-3 py-2 text-[12px] space-y-1" style={{ background: "var(--bg-surface)", border: "1px solid var(--border-default)" }}>
@@ -281,17 +305,11 @@ export function PatternsModal({
         )}
 
         <div className="mt-4 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-[36px] rounded-lg px-3 text-[12px] font-semibold"
-            style={{ background: "var(--bg-surface)", color: "white", border: "1px solid var(--border-default)" }}
-          >
-            Close
-          </button>
-          <GoldBtn type="button" onClick={() => { void handleApply(); }} disabled={busyApply || previews.length === 0}>
-            {busyApply ? "Applying…" : "Approve & Save"}
-          </GoldBtn>
+          {previews.length > 0 && (
+            <GoldBtn type="button" onClick={() => { void handleApply(); }} disabled={busyApply}>
+              {busyApply ? "Saving…" : "Save"}
+            </GoldBtn>
+          )}
         </div>
       </div>
     </div>

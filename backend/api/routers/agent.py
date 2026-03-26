@@ -27,5 +27,7 @@ async def agent_chat(
         state_id=request.state_id,
         session_id=request.session_id,
         message=request.message,
+        confirm_action_ids=request.confirm_action_ids,
+        cancel_pending=request.cancel_pending,
     )
     return AgentChatResponse(**payload)

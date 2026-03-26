@@ -19,3 +19,5 @@ networkx
 pysindy==2.0
 langgraph
 openai
+requests
+pytest

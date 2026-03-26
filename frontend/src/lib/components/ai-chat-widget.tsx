@@ -1,8 +1,9 @@
 "use client";
 
-import { Fragment, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { getAccessToken } from "@/lib/utils";
 import { GoldBtn } from "./ui";
+import { NoticeToast } from "./notice-toast";
 
 type ChatRole = "user" | "assistant";
 
@@ -11,6 +12,36 @@ type ChatMessage = {
   content: string;
   createdAt: string;
 };
+
+type AgentAction = {
+  action_id: string;
+  tool_name: string;
+  write_action: boolean;
+  status: "proposed" | "executed" | "failed" | "cancelled";
+  result_message?: string | null;
+  parameters?: Record<string, unknown>;
+};
+
+const TOOL_LABELS: Record<string, string> = {
+  create_state: "Create model",
+  update_state: "Update model",
+  create_stock: "Create stock",
+  update_stock: "Update stock",
+  create_auxiliary_variable: "Create auxiliary variable",
+  update_auxiliary_variable: "Update auxiliary variable",
+  create_auxiliary_variable_operand: "Add auxiliary variable operand",
+  update_auxiliary_variable_operand: "Update auxiliary variable operand",
+  create_flow: "Create flow",
+  update_flow: "Update flow",
+  create_flow_operand: "Add flow operand",
+  update_flow_operand: "Update flow operand",
+};
+
+function formatActionLabel(action: AgentAction): string {
+  const label = TOOL_LABELS[action.tool_name] ?? action.tool_name.replace(/_/g, " ");
+  const name = typeof action.parameters?.name === "string" ? action.parameters.name : null;
+  return name ? `${label}: ${name}` : label;
+}
 
 type AgentSuggestion = {
   status?: "ok" | "warning" | "critical";
@@ -28,6 +59,23 @@ type AIChatWidgetProps = {
   patternsScore?: number | null;
   latestSuggestion?: AgentSuggestion;
 };
+
+function toUserFriendlyChatError(rawError: unknown): string {
+  const text = rawError instanceof Error ? rawError.message : String(rawError ?? "");
+  const lower = text.toLowerCase();
+
+  if (lower.includes("401") || lower.includes("not authenticated") || lower.includes("forbidden")) {
+    return "Your session expired. Please log in again to continue chatting.";
+  }
+  if (lower.includes("failed to fetch") || lower.includes("networkerror") || lower.includes("network")) {
+    return "I cannot reach the assistant service right now. Check your connection status.";
+  }
+  if (lower.includes("500") || lower.includes("timeout") || lower.includes("unavailable")) {
+    return "The assistant is temporarily unavailable. Please retry in a few moments.";
+  }
+
+  return "I could not process your request right now. Please try again.";
+}
 
 function renderInline(text: string): ReactNode {
   const codeSplit = text.split(/(`[^`]+`)/g);
@@ -128,6 +176,82 @@ function MessageTimestamp({ iso }: { iso: string }) {
   );
 }
 
+const THINKING_PHASES = [
+  { after: 0,    text: "Waking up the model…" },
+  { after: 1200, text: "Reading your model's state…" },
+  { after: 2800, text: "Tracing the causal loops…" },
+  { after: 4400, text: "Interrogating stocks and flows…" },
+  { after: 6000, text: "Consulting the differential equations…" },
+  { after: 7600, text: "Calibrating feedback dynamics…" },
+  { after: 9200, text: "Running mental simulations…" },
+  { after: 11000, text: "Almost there — drafting proposals…" },
+  { after: 13000, text: "Checking coherence with existing variables…" },
+  { after: 15000, text: "Still thinking… this one's complex." },
+];
+
+function AgentThinking() {
+  const [phaseIdx, setPhaseIdx] = useState(0);
+  const [visible, setVisible] = useState(true);
+  const startRef = useRef(Date.now());
+
+  useEffect(() => {
+    const tick = setInterval(() => {
+      const elapsed = Date.now() - startRef.current;
+      const next = THINKING_PHASES.findLastIndex((p) => elapsed >= p.after);
+      if (next !== phaseIdx) {
+        setVisible(false);
+        setTimeout(() => {
+          setPhaseIdx(next);
+          setVisible(true);
+        }, 200);
+      }
+    }, 400);
+    return () => clearInterval(tick);
+  }, [phaseIdx]);
+
+  return (
+    <div className="flex items-start gap-2.5 max-w-[88%]">
+      <div
+        className="flex-shrink-0 h-6 w-6 rounded-full flex items-center justify-center text-[11px]"
+        style={{ background: "rgba(212,168,67,0.15)", border: "1px solid rgba(212,168,67,0.3)", color: "var(--accent)" }}
+      >
+        ✦
+      </div>
+      <div
+        className="rounded-lg px-3 py-2.5 flex flex-col gap-1.5"
+        style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
+      >
+        {/* Animated dots */}
+        <div className="flex items-center gap-1">
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="inline-block h-1.5 w-1.5 rounded-full"
+              style={{
+                background: "var(--accent)",
+                animation: `agentDot 1.2s ease-in-out ${i * 0.2}s infinite`,
+              }}
+            />
+          ))}
+        </div>
+        {/* Phase message */}
+        <p
+          className="text-[11px] leading-relaxed transition-opacity duration-200"
+          style={{ color: "rgba(255,255,255,0.55)", opacity: visible ? 1 : 0 }}
+        >
+          {THINKING_PHASES[phaseIdx].text}
+        </p>
+      </div>
+      <style>{`
+        @keyframes agentDot {
+          0%, 80%, 100% { transform: scale(0.6); opacity: 0.3; }
+          40% { transform: scale(1); opacity: 1; }
+        }
+      `}</style>
+    </div>
+  );
+}
+
 function AssistantBubble({ content, createdAt }: { content: string; createdAt: string }) {
   const isTask = content.toLowerCase().startsWith("task executed:");
   return (
@@ -189,13 +313,15 @@ function buildAssistantReply(
     return `AI summary: ${findings}. Next actions: ${actions || "adjust parameters and run again."}`;
   }
 
-  return "I can help interpret simulation, optimization (Adam), and SINDy patterns. Ask about stability, flat parameters, R2, or approval criteria.";
+  return "I can help modeling your system.";
 }
 
 export function AIChatWidget(props: AIChatWidgetProps) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pendingActions, setPendingActions] = useState<AgentAction[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
@@ -240,18 +366,55 @@ export function AIChatWidget(props: AIChatWidgetProps) {
       const payload = await response.json();
       if (!response.ok) {
         const detail = typeof payload?.detail === "string" ? payload.detail : "Agent unavailable.";
-        throw new Error(detail);
+        throw new Error(toUserFriendlyChatError(detail));
       }
 
       setMessages((prev) => [
         ...prev,
         { role: "assistant", content: payload.answer ?? "No response.", createdAt: new Date().toISOString() },
       ]);
-    } catch {
+      setPendingActions(Array.isArray(payload.proposed_actions) ? payload.proposed_actions : []);
+    } catch (err) {
+      const friendlyError = toUserFriendlyChatError(err);
+      setNotice(friendlyError);
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: buildAssistantReply(trimmed, props), createdAt: new Date().toISOString() },
+        { role: "assistant", content: `${friendlyError}\n\n${buildAssistantReply(trimmed, props)}`, createdAt: new Date().toISOString() },
       ]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitControlAction(kind: "confirm" | "cancel") {
+    if (pendingActions.length === 0) return;
+    setBusy(true);
+    try {
+      const token = getAccessToken();
+      const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
+      const response = await fetch(`${baseUrl}/api/v1/agent/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          state_id: props.stateId,
+          session_id: props.sessionId,
+          message: kind === "confirm" ? "confirm" : "cancel",
+          confirm_action_ids: kind === "confirm" ? pendingActions.map((a) => a.action_id) : undefined,
+          cancel_pending: kind === "cancel",
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(typeof payload?.detail === "string" ? payload.detail : "Action failed.");
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: payload.answer ?? "No response.", createdAt: new Date().toISOString() },
+      ]);
+      setPendingActions(Array.isArray(payload.proposed_actions) ? payload.proposed_actions : []);
+    } catch (err) {
+      setNotice(toUserFriendlyChatError(err));
     } finally {
       setBusy(false);
     }
@@ -259,6 +422,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
 
   return (
     <>
+      <NoticeToast message={notice} onClose={() => setNotice(null)} tone="warning" />
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -284,7 +448,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             <div className="px-3 py-2.5 flex items-center justify-between" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
               <div className="flex items-center gap-2">
                 <span className="inline-block h-2 w-2 rounded-full" style={{ background: statusColor }} />
-                <p className="text-[12px] font-medium tracking-[0.01em]" style={{ color: "white", opacity: 0.92 }}>Assistant</p>
+                <p className="text-[12px] font-medium tracking-[0.01em]" style={{ color: "white", opacity: 0.92 }}>Assistant <span style={{ opacity: 0.45, fontWeight: 400 }}>(Beta)</span></p>
               </div>
               <button
                 type="button"
@@ -296,7 +460,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
               </button>
             </div>
 
-            <div className="h-[300px] overflow-y-auto px-3 py-2.5 space-y-2.5">
+            <div className="h-[300px] overflow-y-auto px-3 py-2.5 space-y-2.5" ref={(el) => { if (el) el.scrollTop = el.scrollHeight; }}>
               {messages.map((message, idx) => (
                 message.role === "assistant" ? (
                   <AssistantBubble
@@ -322,17 +486,72 @@ export function AIChatWidget(props: AIChatWidgetProps) {
                   </div>
                 )
               ))}
+              {busy && <AgentThinking />}
             </div>
+
+            {pendingActions.length > 0 && (
+              <div className="px-3 pb-2 space-y-2">
+                <div
+                  className="rounded-lg px-3 py-2"
+                  style={{ background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.35)", color: "white" }}
+                >
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em]">Pending confirmation</p>
+                  <ul className="mt-1.5 space-y-0.5">
+                    {pendingActions.map((action) => (
+                      <li key={action.action_id} className="flex items-center gap-1.5 text-[11px] opacity-85">
+                        <span style={{ color: "rgba(245,158,11,0.9)" }}>›</span>
+                        {formatActionLabel(action)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { void submitControlAction("cancel"); }}
+                    className="h-[32px] rounded-lg px-3 text-[11px] font-semibold"
+                    style={{ background: "rgba(255,255,255,0.04)", color: "white", border: "1px solid rgba(255,255,255,0.14)" }}
+                  >
+                    Cancel
+                  </button>
+                  <GoldBtn type="button" onClick={() => { void submitControlAction("confirm"); }} disabled={busy}>
+                    Confirm
+                  </GoldBtn>
+                </div>
+              </div>
+            )}
 
             <form onSubmit={onSend} className="px-3 pb-2.5 pt-2 flex items-end gap-2" style={{ borderTop: "1px solid var(--border-subtle)" }}>
               <textarea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about R2, optimize, target, variables..."
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
+                placeholder="Ask about DotVector and your models."
                 className="flex-1 min-h-[62px] rounded-lg px-2.5 py-2 text-[11px] transition-colors"
                 style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.10)", color: "white" }}
               />
-              <GoldBtn type="submit" disabled={busy}>{busy ? "..." : "Send"}</GoldBtn>
+              <button
+                type="submit"
+                disabled={busy}
+                className="h-9 w-9 flex-shrink-0 flex items-center justify-center rounded-lg transition-all duration-200 disabled:opacity-40"
+                style={{ background: "var(--accent)", color: "var(--bg-base)" }}
+              >
+                {busy ? (
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.7 }}>
+                    <circle cx="12" cy="12" r="10" strokeDasharray="40" strokeDashoffset="10" />
+                  </svg>
+                ) : (
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                  </svg>
+                )}
+              </button>
             </form>
           </div>
         </div>

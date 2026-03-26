@@ -17,6 +17,7 @@ export {
   ResultGroup,
   ResultDivider,
 } from "./ui";
+export { NoticeToast } from "./notice-toast";
 
 export { OperandPicker } from "./operand-picker";
 export { AuxVarPicker } from "./aux-var-picker";

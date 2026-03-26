@@ -148,11 +148,6 @@ export default function AuthPage() {
             </button>
           </form>
         </div>
-
-        {/* Footer text */}
-        <p className="mt-6 text-center text-[12px]" style={{ color: "white", opacity: 0.35 }}>
-          Secure authentication · DotVector
-        </p>
       </div>
     </main>
   );

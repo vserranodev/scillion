@@ -1,81 +1,198 @@
-from sqlalchemy import select
+from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
-from backend.models.flow import Flow as flow_model
-from backend.models.state import State as state_model
-from backend.models.stock import Stock as stock_model
+from backend.models.crud.auxiliary_variable import (
+    create_auxiliary_variable,
+    create_auxiliary_variable_operand,
+    get_auxiliary_variable,
+    get_auxiliary_variables_by_state,
+    get_operands_by_auxiliary_variable,
+    update_auxiliary_variable,
+    update_auxiliary_variable_operand,
+)
+from backend.models.crud.flow import (
+    create_flow,
+    create_flow_operand,
+    get_flow,
+    get_flows_by_state,
+    get_operands_by_flow,
+    update_flow,
+    update_flow_operand,
+)
+from backend.models.crud.state import get_state, get_states, update_state
+from backend.models.crud.stock import create_stock, get_all_stocks_from_state, get_stock, update_stock
+from backend.schemas.auxiliary_variable import (
+    AuxiliaryVariableCreate,
+    AuxiliaryVariableOperandCreate,
+    AuxiliaryVariableOperandUpdate,
+    AuxiliaryVariableUpdate,
+)
+from backend.schemas.flow import FlowCreate, FlowOperandCreate, FlowOperandUpdate, FlowUpdate
+from backend.schemas.state import StateUpdate
+from backend.schemas.stock import StockCreate, StockUpdate
+
+stock_keys = ("id", "name", "initial_value")
+aux_variables_keys = ("id", "name", "value", "operation")
+flow_keys = ("id", "name", "stock_id", "operation")
+aux_variables_operand_keys = ("id", "auxiliary_variable_id", "position", "operand_stock_id", "operand_auxiliary_variable_id")
+flow_operand_keys = ("id", "flow_id", "position", "operand_stock_id", "operand_auxiliary_variable_id")
 
 
-async def get_state_snapshot_tool(db_session: AsyncSession, state_id: int, user_id: int) -> str:
-    state_result = await db_session.execute(
-        select(state_model).where(state_model.id == state_id, state_model.user_id == user_id)
-    )
-    db_state = state_result.scalar_one_or_none()
-    if db_state is None:
-        return "State not found."
-
-    stocks_result = await db_session.execute(select(stock_model).where(stock_model.state_id == state_id))
-    aux_result = await db_session.execute(
-        select(auxiliary_variable_model).where(auxiliary_variable_model.state_id == state_id)
-    )
-    flows_result = await db_session.execute(select(flow_model).where(flow_model.state_id == state_id))
-    return (
-        f"State '{db_state.name}'. "
-        f"Stocks={len(stocks_result.scalars().all())}, "
-        f"Aux={len(aux_result.scalars().all())}, "
-        f"Flows={len(flows_result.scalars().all())}."
-    )
+def _state_not_found_error() -> HTTPException:
+    return HTTPException(status_code=404, detail="State not found")
 
 
-async def get_stocks_tool(db_session: AsyncSession, state_id: int, user_id: int) -> str:
-    result = await db_session.execute(
-        select(stock_model)
-        .join(state_model, stock_model.state_id == state_model.id)
-        .where(stock_model.state_id == state_id, state_model.user_id == user_id)
-    )
-    stocks = result.scalars().all()
-    if not stocks:
-        return "get_stocks: []"
-    payload = [
-        {"id": stock.id, "name": stock.name, "initial_value": stock.initial_value}
-        for stock in stocks
-    ]
-    return f"get_stocks: {payload}"
-
-
-async def get_auxiliary_variables_tool(db_session: AsyncSession, state_id: int, user_id: int) -> str:
-    result = await db_session.execute(
-        select(auxiliary_variable_model)
-        .join(state_model, auxiliary_variable_model.state_id == state_model.id)
-        .where(auxiliary_variable_model.state_id == state_id, state_model.user_id == user_id)
-    )
-    aux_vars = result.scalars().all()
-    if not aux_vars:
-        return "get_aux_variables: []"
-    payload = [
-        {"id": aux.id, "name": aux.name, "value": aux.value, "operation": aux.operation}
-        for aux in aux_vars
-    ]
-    return f"get_aux_variables: {payload}"
-
-
-async def create_stock_tool(
-    db_session: AsyncSession,
-    state_id: int,
-    user_id: int,
-    name: str,
-    value: float,
-) -> str:
-    state_result = await db_session.execute(
-        select(state_model).where(state_model.id == state_id, state_model.user_id == user_id)
-    )
-    db_state = state_result.scalar_one_or_none()
-    if db_state is None:
-        return "Cannot create stock: state not found."
-
-    new_stock = stock_model(state_id=state_id, name=name, initial_value=value)
-    db_session.add(new_stock)
+async def _commit_serialize(db_session: AsyncSession, obj, keys: tuple) -> dict | None:
+    if obj is None:
+        return None
     await db_session.commit()
-    await db_session.refresh(new_stock)
-    return f"Created stock '{new_stock.name}' (id={new_stock.id}, value={new_stock.initial_value})."
+    return {k: getattr(obj, k) for k in keys}
+
+
+async def get_state_snapshot_tool(db_session: AsyncSession, state_id: int, user_id: int) -> dict:
+    db_state = await get_state(db_session, state_id=state_id, user_id=user_id)
+    if db_state is None:
+        raise _state_not_found_error()
+    stocks = await get_all_stocks_from_state(db_session, state_id=state_id, user_id=user_id)
+    aux_vars = await get_auxiliary_variables_by_state(db_session, state_id=state_id, user_id=user_id)
+    flows = await get_flows_by_state(db_session, state_id=state_id, user_id=user_id)
+    return {
+        "state": {"id": db_state.id, "name": db_state.name},
+        "counts": {"stocks": len(stocks), "aux_variables": len(aux_vars), "flows": len(flows)},
+    }
+
+
+async def get_stocks_tool(db_session: AsyncSession, state_id: int, user_id: int) -> list[dict]:
+    stocks = await get_all_stocks_from_state(db_session, state_id=state_id, user_id=user_id)
+    return [{"id": s.id, "name": s.name, "initial_value": s.initial_value, "description": s.description} for s in stocks]
+
+
+async def get_auxiliary_variables_tool(db_session: AsyncSession, state_id: int, user_id: int) -> list[dict]:
+    aux_vars = await get_auxiliary_variables_by_state(db_session, state_id=state_id, user_id=user_id)
+    return [{"id": a.id, "name": a.name, "value": a.value, "operation": a.operation, "description": a.description} for a in aux_vars]
+
+
+async def get_flows_tool(db_session: AsyncSession, state_id: int, user_id: int) -> list[dict]:
+    flows = await get_flows_by_state(db_session, state_id=state_id, user_id=user_id)
+    return [{"id": f.id, "name": f.name, "stock_id": f.stock_id, "operation": f.operation, "description": f.description} for f in flows]
+
+
+async def create_stock_tool(db_session: AsyncSession, state_id: int, user_id: int, name: str, initial_value: float) -> dict:
+    obj = await create_stock(db_session=db_session, stock_schema=StockCreate(state_id=state_id, name=name, initial_value=initial_value), user_id=user_id)
+    return await _commit_serialize(db_session, obj, stock_keys)
+
+
+async def update_stock_tool(
+    db_session: AsyncSession, stock_id: int, user_id: int,
+    name: str | None = None, initial_value: float | None = None, description: str | None = None,
+) -> dict | None:
+    obj = await update_stock(db_session=db_session, stock_id=stock_id, stock_schema=StockUpdate(name=name, initial_value=initial_value, description=description), user_id=user_id)
+    return await _commit_serialize(db_session, obj, stock_keys)
+
+
+async def create_auxiliary_variable_tool(
+    db_session: AsyncSession, state_id: int, user_id: int,
+    name: str, value: float, operation: str | None = None, description: str | None = None,
+) -> dict:
+    obj = await create_auxiliary_variable(db_session=db_session, variable_schema=AuxiliaryVariableCreate(state_id=state_id, name=name, value=value, operation=operation, description=description), user_id=user_id)
+    return await _commit_serialize(db_session, obj, aux_variables_keys)
+
+
+async def update_auxiliary_variable_tool(
+    db_session: AsyncSession, variable_id: int, user_id: int,
+    name: str | None = None, value: float | None = None, operation: str | None = None, description: str | None = None,
+) -> dict | None:
+    obj = await update_auxiliary_variable(db_session=db_session, variable_id=variable_id, variable_schema=AuxiliaryVariableUpdate(name=name, value=value, operation=operation, description=description), user_id=user_id)
+    return await _commit_serialize(db_session, obj, aux_variables_keys)
+
+
+async def create_flow_tool(
+    db_session: AsyncSession, state_id: int, user_id: int,
+    stock_id: int, name: str, operation: str, description: str | None = None,
+) -> dict:
+    obj = await create_flow(db_session=db_session, flow_schema=FlowCreate(state_id=state_id, stock_id=stock_id, name=name, operation=operation, description=description), user_id=user_id)
+    return await _commit_serialize(db_session, obj, flow_keys)
+
+
+async def update_flow_tool(
+    db_session: AsyncSession, flow_id: int, user_id: int,
+    stock_id: int | None = None, name: str | None = None, operation: str | None = None, description: str | None = None,
+) -> dict | None:
+    obj = await update_flow(db_session=db_session, flow_id=flow_id, flow_schema=FlowUpdate(stock_id=stock_id, name=name, operation=operation, description=description), user_id=user_id)
+    return await _commit_serialize(db_session, obj, flow_keys)
+
+
+async def create_auxiliary_variable_operand_tool(
+    db_session: AsyncSession, auxiliary_variable_id: int, user_id: int,
+    position: int, operand_stock_id: int | None = None, operand_auxiliary_variable_id: int | None = None,
+) -> dict:
+    obj = await create_auxiliary_variable_operand(db_session=db_session, operand_schema=AuxiliaryVariableOperandCreate(auxiliary_variable_id=auxiliary_variable_id, position=position, operand_stock_id=operand_stock_id, operand_auxiliary_variable_id=operand_auxiliary_variable_id), user_id=user_id)
+    return await _commit_serialize(db_session, obj, aux_variables_operand_keys)
+
+
+async def update_auxiliary_variable_operand_tool(
+    db_session: AsyncSession, operand_id: int, user_id: int,
+    position: int | None = None, operand_stock_id: int | None = None, operand_auxiliary_variable_id: int | None = None,
+) -> dict | None:
+    obj = await update_auxiliary_variable_operand(db_session=db_session, operand_id=operand_id, operand_schema=AuxiliaryVariableOperandUpdate(position=position, operand_stock_id=operand_stock_id, operand_auxiliary_variable_id=operand_auxiliary_variable_id), user_id=user_id)
+    return await _commit_serialize(db_session, obj, aux_variables_operand_keys)
+
+
+async def create_flow_operand_tool(
+    db_session: AsyncSession, flow_id: int, user_id: int,
+    position: int, operand_stock_id: int | None = None, operand_auxiliary_variable_id: int | None = None,
+) -> dict:
+    obj = await create_flow_operand(db_session=db_session, operand_schema=FlowOperandCreate(flow_id=flow_id, position=position, operand_stock_id=operand_stock_id, operand_auxiliary_variable_id=operand_auxiliary_variable_id), user_id=user_id)
+    return await _commit_serialize(db_session, obj, flow_operand_keys)
+
+
+async def update_flow_operand_tool(
+    db_session: AsyncSession, operand_id: int, user_id: int,
+    position: int | None = None, operand_stock_id: int | None = None, operand_auxiliary_variable_id: int | None = None,
+) -> dict | None:
+    obj = await update_flow_operand(db_session=db_session, operand_id=operand_id, operand_schema=FlowOperandUpdate(position=position, operand_stock_id=operand_stock_id, operand_auxiliary_variable_id=operand_auxiliary_variable_id), user_id=user_id)
+    return await _commit_serialize(db_session, obj, flow_operand_keys)
+
+
+async def get_states_tool(db_session: AsyncSession, user_id: int) -> list[dict]:
+    states = await get_states(db_session, user_id=user_id)
+    return [{"id": s.id, "name": s.name, "description": s.description} for s in states]
+
+
+async def update_state_tool(
+    db_session: AsyncSession, state_id: int, user_id: int,
+    name: str | None = None, description: str | None = None,
+) -> dict | None:
+    obj = await update_state(db_session=db_session, state_id=state_id, state_schema=StateUpdate(name=name, description=description), user_id=user_id)
+    return await _commit_serialize(db_session, obj, ("id", "name", "description"))
+
+
+async def get_stock_tool(db_session: AsyncSession, state_id: int, user_id: int, stock_id: int) -> dict | None:
+    obj = await get_stock(db_session, stock_id=stock_id, user_id=user_id)
+    if obj is None or obj.state_id != state_id:
+        return None
+    return {"id": obj.id, "name": obj.name, "initial_value": obj.initial_value, "description": obj.description}
+
+
+async def get_flow_tool(db_session: AsyncSession, state_id: int, user_id: int, flow_id: int) -> dict | None:
+    obj = await get_flow(db_session, flow_id=flow_id, user_id=user_id)
+    if obj is None or obj.state_id != state_id:
+        return None
+    return {"id": obj.id, "name": obj.name, "stock_id": obj.stock_id, "operation": obj.operation, "description": obj.description}
+
+
+async def get_auxiliary_variable_tool(db_session: AsyncSession, state_id: int, user_id: int, variable_id: int) -> dict | None:
+    obj = await get_auxiliary_variable(db_session, variable_id=variable_id, user_id=user_id)
+    if obj is None or obj.state_id != state_id:
+        return None
+    return {"id": obj.id, "name": obj.name, "value": obj.value, "operation": obj.operation, "description": obj.description}
+
+
+async def get_operands_by_flow_tool(db_session: AsyncSession, user_id: int, flow_id: int) -> list[dict]:
+    operands = await get_operands_by_flow(db_session, flow_id=flow_id, user_id=user_id)
+    return [{"id": o.id, "flow_id": o.flow_id, "position": o.position, "operand_stock_id": o.operand_stock_id, "operand_auxiliary_variable_id": o.operand_auxiliary_variable_id} for o in operands]
+
+
+async def get_operands_by_auxiliary_variable_tool(db_session: AsyncSession, user_id: int, auxiliary_variable_id: int) -> list[dict]:
+    operands = await get_operands_by_auxiliary_variable(db_session, auxiliary_variable_id=auxiliary_variable_id, user_id=user_id)
+    return [{"id": o.id, "auxiliary_variable_id": o.auxiliary_variable_id, "position": o.position, "operand_stock_id": o.operand_stock_id, "operand_auxiliary_variable_id": o.operand_auxiliary_variable_id} for o in operands]

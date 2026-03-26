@@ -33,7 +33,6 @@ import {
   Card,
   CardHeader,
   Row,
-  IdBadge,
   EditBtn,
   DelBtn,
   Input,
@@ -233,7 +232,7 @@ export default function StateDetailPage() {
       <Shell>
         <div className="flex flex-col items-center justify-center py-32 text-center">
           <p className="text-[14px] mb-3" style={{ color: "var(--error)" }}>{error}</p>
-          <Link href="/dashboard" className="text-[13px] font-medium" style={{ color: "var(--accent)" }}>← Back to dashboard</Link>
+          <Link href="/dashboard" className="text-[13px] font-medium" style={{ color: "white" }}>← Back to dashboard</Link>
         </div>
       </Shell>
     );
@@ -260,18 +259,18 @@ export default function StateDetailPage() {
             <Link
               href="/dashboard"
               className="mb-3 inline-flex items-center gap-1.5 text-[12px] font-medium transition-opacity duration-200"
-              style={{ color: "white", opacity: 0.7 }}
+              style={{ color: "black", opacity: 0.7 }}
               onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
               onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.7")}
             >
               <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
               Dashboard
             </Link>
-            <h1 className="text-[28px] font-semibold tracking-[-0.03em]" style={{ color: "white" }}>
+            <h1 className="text-[28px] font-semibold tracking-[-0.03em]" style={{ color: "black" }}>
               {state.name}
             </h1>
             {state.description && (
-              <p className="mt-1 text-[13px]" style={{ color: "white", opacity: 0.75 }}>{state.description}</p>
+              <p className="mt-1 text-[13px]" style={{ color: "black", opacity: 0.75 }}>{state.description}</p>
             )}
           </div>
           <div className="mt-2 flex items-center gap-2">
@@ -304,12 +303,11 @@ export default function StateDetailPage() {
 
           {/* ═══ STOCKS ═══ */}
           <Card className="h-full lg:h-[560px] flex flex-col">
-            <CardHeader label="Stocks" count={stocks.length} />
+            <CardHeader label="Stocks" />
             {stocks.length > 0 && (
               <div className="mb-4 flex-1 min-h-0 overflow-y-auto pr-1">
                 {stocks.map((s, i) => (
                   <Row key={s.id} last={i === stocks.length - 1}>
-                    <IdBadge>{s.id}</IdBadge>
                     <div className="flex-1 min-w-0">
                       <span className="text-[13px] font-medium" style={{ color: "white" }}>{s.name}</span>
                     </div>
@@ -330,12 +328,11 @@ export default function StateDetailPage() {
 
           {/* ═══ AUX VARS ═══ */}
           <Card className="h-full lg:h-[560px] flex flex-col">
-            <CardHeader label="Auxiliary Variables" count={auxVars.length} />
+            <CardHeader label="Auxiliary Variables" />
             {auxVars.length > 0 && (
               <div className="mb-4 flex-1 min-h-0 overflow-y-auto pr-1">
                 {auxVars.map((v, i) => (
                   <Row key={v.id} last={i === auxVars.length - 1}>
-                    <IdBadge>{v.id}</IdBadge>
                     <div className="flex-1 min-w-0">
                       <span className="text-[13px] font-medium" style={{ color: "white" }}>{v.name}</span>
                       {v.operation && (
@@ -383,20 +380,24 @@ export default function StateDetailPage() {
 
         {/* ═══ FLOWS (full width) ═══ */}
         <Card className="mb-5">
-          <CardHeader label="Flows" count={flows.length} />
+          <CardHeader label="Flows" />
           {flows.length > 0 && (
             <div className="mb-4">
               {flows.map((f, i) => (
                 <Row key={f.id} last={i === flows.length - 1}>
-                  <IdBadge>{f.id}</IdBadge>
                   <div className="flex-1 min-w-0 flex items-center gap-3">
                     <span className="text-[13px] font-medium" style={{ color: "white" }}>{f.name}</span>
-                    <span
-                      className="rounded-md px-2 py-0.5 text-[10px] font-mono"
-                      style={{ background: "var(--bg-surface)", color: "white", opacity: 0.7 }}
-                    >
-                      → stock {f.stock_id}
-                    </span>
+                    {(() => {
+                      const targetStock = stocks.find((stock) => stock.id === f.stock_id);
+                      return (
+                        <span
+                          className="rounded-md px-2 py-0.5 text-[10px] font-mono"
+                          style={{ background: "var(--bg-surface)", color: "white", opacity: 0.78 }}
+                        >
+                          → {targetStock?.name ?? `stock ${f.stock_id}`}
+                        </span>
+                      );
+                    })()}
                   </div>
                   <span
                     className="rounded px-1.5 py-0.5 text-[12px] font-mono"

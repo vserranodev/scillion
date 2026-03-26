@@ -19,19 +19,19 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
     <nav
       className="sticky top-0 z-50 backdrop-blur-xl"
       style={{
-        background: "linear-gradient(180deg, rgba(8, 11, 22, 0.9) 0%, rgba(8, 11, 22, 0.78) 100%)",
-        borderBottom: "1px solid var(--border-default)",
+        background: "linear-gradient(180deg, rgba(7, 10, 20, 0.92) 0%, rgba(7, 10, 20, 0.82) 100%)",
+        borderBottom: "1px solid rgba(255,255,255,0.08)",
       }}
     >
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 h-14">
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 h-[52px]">
         <Link
           href="/"
-          className="flex items-center gap-0.5 text-[15px] font-semibold tracking-tight"
+          className="flex items-center gap-0.5 text-[14px] font-semibold tracking-tight"
           style={{ color: "white" }}
         >
           <span style={{ color: "var(--accent)" }}>*</span>dotvector
         </Link>
-        <div className="flex items-center gap-5">{rightSlot}</div>
+        <div className="flex items-center gap-4">{rightSlot}</div>
       </div>
     </nav>
   );
@@ -71,9 +71,9 @@ export function Card({
     <div
       className={`rounded-2xl p-5 transition-all duration-200 ${className ?? ""}`}
       style={{
-        background: "linear-gradient(180deg, rgba(255,255,255,0.02) 0%, rgba(255,255,255,0.01) 100%), var(--bg-raised)",
+        background: "linear-gradient(180deg, rgba(255,255,255,0.022) 0%, rgba(255,255,255,0.008) 100%), var(--bg-raised)",
         border: `1px solid ${borderColor}`,
-        boxShadow: "0 8px 26px rgba(0,0,0,0.18)",
+        boxShadow: "0 10px 30px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.02)",
       }}
     >
       {children}
@@ -94,22 +94,22 @@ export function CardHeader({
   iconColor?: string;
 }) {
   return (
-    <div className="flex items-center gap-2.5 mb-4">
+    <div className="flex items-center gap-2.5 mb-3.5">
       {icon && (
         <span className="text-[12px]" style={{ color: iconColor ?? "var(--accent)" }}>
           {icon}
         </span>
       )}
       <h2
-        className="text-[11px] font-semibold uppercase tracking-[0.12em]"
-        style={{ color: "white", opacity: 0.85 }}
+        className="text-[10px] font-semibold uppercase tracking-[0.14em]"
+        style={{ color: "white", opacity: 0.82 }}
       >
         {label}
       </h2>
       {count !== undefined && (
         <span
           className="rounded-full px-2 py-[1px] text-[10px] font-semibold tabular-nums"
-          style={{ background: "var(--bg-surface)", color: "white", opacity: 0.7 }}
+          style={{ background: "rgba(255,255,255,0.06)", color: "white", opacity: 0.88, border: "1px solid rgba(255,255,255,0.12)" }}
         >
           {count}
         </span>
@@ -122,7 +122,7 @@ export function CardHeader({
 export function Row({ children, last }: { children: ReactNode; last?: boolean }) {
   return (
     <div
-      className="flex items-center gap-3 px-1.5 py-2.5 rounded-md transition-colors duration-150"
+      className="flex items-center gap-3 px-1.5 py-2 rounded-md transition-colors duration-150"
       style={{
         borderBottom: last ? "none" : "1px solid var(--border-subtle)",
       }}
@@ -137,7 +137,7 @@ export function IdBadge({ children }: { children: ReactNode }) {
   return (
     <span
       className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-[9px] font-mono font-semibold"
-      style={{ background: "var(--bg-surface)", color: "white", opacity: 0.7 }}
+      style={{ background: "rgba(255,255,255,0.06)", color: "white", opacity: 0.85, border: "1px solid rgba(255,255,255,0.1)" }}
     >
       {children}
     </span>
@@ -157,7 +157,7 @@ export function EditBtn({ onClick }: { onClick: () => void }) {
       style={{
         color: "white",
         background: "transparent",
-        opacity: 0.58,
+        opacity: 0.62,
         border: "1px solid transparent",
       }}
       onMouseEnter={(e) => {
@@ -188,7 +188,7 @@ export function DelBtn({ onClick }: { onClick: () => void }) {
         onClick();
       }}
       className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[14px] leading-none transition-all duration-200"
-      style={{ color: "white", opacity: 0.5, border: "1px solid transparent" }}
+      style={{ color: "white", opacity: 0.62, border: "1px solid transparent" }}
       onMouseEnter={(e) => {
         e.currentTarget.style.color = "var(--error)";
         e.currentTarget.style.opacity = "1";
@@ -228,7 +228,7 @@ export function Input({
   return (
     <div className={grow ? "flex-1 min-w-0" : ""}>
       <label
-        className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest"
+        className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.14em]"
         style={{ color: "white", opacity: 0.7 }}
       >
         {label}
@@ -239,10 +239,10 @@ export function Input({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         required={required}
-        className={`${w ?? "w-full"} h-[38px] rounded-lg px-3 text-[13px] transition-all duration-200`}
+        className={`${w ?? "w-full"} h-[36px] rounded-lg px-3 text-[12px] transition-all duration-200`}
         style={{
-          background: "rgba(255,255,255,0.02)",
-          border: "1px solid var(--border-default)",
+          background: "rgba(255,255,255,0.018)",
+          border: "1px solid rgba(255,255,255,0.12)",
           color: "white",
         }}
         onFocus={(e) => {
@@ -275,11 +275,12 @@ export function GoldBtn({
       type={type ?? "button"}
       onClick={onClick}
       disabled={disabled}
-      className="h-[38px] rounded-lg px-4 text-[12px] font-semibold whitespace-nowrap transition-all duration-200 disabled:opacity-40"
+      className="h-[36px] rounded-lg px-4 text-[11px] font-semibold whitespace-nowrap transition-all duration-200 disabled:opacity-40"
       style={{
         background: "var(--accent)",
         color: "var(--bg-base)",
-        boxShadow: "0 6px 16px rgba(212, 168, 67, 0.24)",
+        border: "1px solid rgba(212,168,67,0.5)",
+        boxShadow: "0 6px 16px rgba(212, 168, 67, 0.22)",
       }}
       onMouseEnter={(e) => {
         e.currentTarget.style.filter = "brightness(1.08)";
@@ -321,10 +322,10 @@ export function M({ children }: { children: ReactNode }) {
 export function ResultPanel({ children }: { children: ReactNode }) {
   return (
     <div
-      className="mt-4 rounded-xl p-4 space-y-2.5"
+      className="mt-4 rounded-xl p-3.5 space-y-2"
       style={{
-        background: "rgba(255,255,255,0.025)",
-        border: "1px solid var(--border-default)",
+        background: "rgba(255,255,255,0.02)",
+        border: "1px solid rgba(255,255,255,0.1)",
         boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)",
       }}
     >
@@ -344,11 +345,11 @@ export function ResultKV({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <span className="text-[12px] truncate" style={{ color: "white", opacity: accent ? 1 : 0.85 }}>
+      <span className="text-[11px] truncate" style={{ color: "white", opacity: accent ? 1 : 0.85 }}>
         {label}
       </span>
       <span
-        className="text-[12px] font-mono tabular-nums text-right flex-shrink-0"
+        className="text-[11px] font-mono tabular-nums text-right flex-shrink-0"
         style={{ color: accent ? "var(--accent)" : "white" }}
       >
         {value}
