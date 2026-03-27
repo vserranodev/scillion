@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AgentChatData, AgentChatErrors, AgentChatResponses, CreateAuxiliaryVariableData, CreateAuxiliaryVariableErrors, CreateAuxiliaryVariableOperandData, CreateAuxiliaryVariableOperandErrors, CreateAuxiliaryVariableOperandResponses, CreateAuxiliaryVariableResponses, CreateFlowData, CreateFlowErrors, CreateFlowOperandData, CreateFlowOperandErrors, CreateFlowOperandResponses, CreateFlowResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStockData, CreateStockErrors, CreateStockResponses, DeleteAuxiliaryVariableData, DeleteAuxiliaryVariableErrors, DeleteAuxiliaryVariableOperandData, DeleteAuxiliaryVariableOperandErrors, DeleteAuxiliaryVariableOperandResponses, DeleteAuxiliaryVariableResponses, DeleteFlowData, DeleteFlowErrors, DeleteFlowOperandData, DeleteFlowOperandErrors, DeleteFlowOperandResponses, DeleteFlowResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStockData, DeleteStockErrors, DeleteStockResponses, DeleteUserByIdData, DeleteUserByIdErrors, DeleteUserByIdResponses, DiscoverPatternsData, DiscoverPatternsErrors, DiscoverPatternsResponses, GetAuxiliaryVariableData, GetAuxiliaryVariableErrors, GetAuxiliaryVariableOperandData, GetAuxiliaryVariableOperandErrors, GetAuxiliaryVariableOperandResponses, GetAuxiliaryVariableOperandsData, GetAuxiliaryVariableOperandsErrors, GetAuxiliaryVariableOperandsResponses, GetAuxiliaryVariableResponses, GetAuxiliaryVariablesData, GetAuxiliaryVariablesErrors, GetAuxiliaryVariablesResponses, GetCurrentUserData, GetCurrentUserErrors, GetCurrentUserResponses, GetFlowData, GetFlowErrors, GetFlowOperandData, GetFlowOperandErrors, GetFlowOperandResponses, GetFlowOperandsData, GetFlowOperandsErrors, GetFlowOperandsResponses, GetFlowResponses, GetFlowsData, GetFlowsErrors, GetFlowsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStatesData, GetStatesResponses, GetStockData, GetStockErrors, GetStockResponses, GetStocksData, GetStocksErrors, GetStocksResponses, GetUserByIdData, GetUserByIdErrors, GetUserByIdResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, OptimizeStateData, OptimizeStateErrors, OptimizeStateResponses, RegisterUserData, RegisterUserErrors, RegisterUserResponses, SimulateStateData, SimulateStateErrors, SimulateStateResponses, UpdateAuxiliaryVariableData, UpdateAuxiliaryVariableErrors, UpdateAuxiliaryVariableOperandData, UpdateAuxiliaryVariableOperandErrors, UpdateAuxiliaryVariableOperandResponses, UpdateAuxiliaryVariableResponses, UpdateCurrentUserData, UpdateCurrentUserErrors, UpdateCurrentUserResponses, UpdateFlowData, UpdateFlowErrors, UpdateFlowOperandData, UpdateFlowOperandErrors, UpdateFlowOperandResponses, UpdateFlowResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStockData, UpdateStockErrors, UpdateStockResponses, UpdateUserByIdData, UpdateUserByIdErrors, UpdateUserByIdResponses } from './types.gen';
+import type { AgentChatData, AgentChatErrors, AgentChatResponses, CreateAuxiliaryVariableData, CreateAuxiliaryVariableErrors, CreateAuxiliaryVariableOperandData, CreateAuxiliaryVariableOperandErrors, CreateAuxiliaryVariableOperandResponses, CreateAuxiliaryVariableResponses, CreateFlowData, CreateFlowErrors, CreateFlowOperandData, CreateFlowOperandErrors, CreateFlowOperandResponses, CreateFlowResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStockData, CreateStockErrors, CreateStockResponses, DeleteAuxiliaryVariableData, DeleteAuxiliaryVariableErrors, DeleteAuxiliaryVariableOperandData, DeleteAuxiliaryVariableOperandErrors, DeleteAuxiliaryVariableOperandResponses, DeleteAuxiliaryVariableResponses, DeleteFlowData, DeleteFlowErrors, DeleteFlowOperandData, DeleteFlowOperandErrors, DeleteFlowOperandResponses, DeleteFlowResponses, DeleteSimulationData, DeleteSimulationErrors, DeleteSimulationResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStockData, DeleteStockErrors, DeleteStockResponses, DeleteUserByIdData, DeleteUserByIdErrors, DeleteUserByIdResponses, DiscoverPatternsData, DiscoverPatternsErrors, DiscoverPatternsResponses, GetAuxiliaryVariableData, GetAuxiliaryVariableErrors, GetAuxiliaryVariableOperandData, GetAuxiliaryVariableOperandErrors, GetAuxiliaryVariableOperandResponses, GetAuxiliaryVariableOperandsData, GetAuxiliaryVariableOperandsErrors, GetAuxiliaryVariableOperandsResponses, GetAuxiliaryVariableResponses, GetAuxiliaryVariablesData, GetAuxiliaryVariablesErrors, GetAuxiliaryVariablesResponses, GetCurrentUserData, GetCurrentUserErrors, GetCurrentUserResponses, GetFlowData, GetFlowErrors, GetFlowOperandData, GetFlowOperandErrors, GetFlowOperandResponses, GetFlowOperandsData, GetFlowOperandsErrors, GetFlowOperandsResponses, GetFlowResponses, GetFlowsData, GetFlowsErrors, GetFlowsResponses, GetOptimizationsData, GetOptimizationsErrors, GetOptimizationsResponses, GetSimulationsData, GetSimulationsErrors, GetSimulationsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStatesData, GetStatesResponses, GetStockData, GetStockErrors, GetStockResponses, GetStocksData, GetStocksErrors, GetStocksResponses, GetUserByIdData, GetUserByIdErrors, GetUserByIdResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, OptimizeStateData, OptimizeStateErrors, OptimizeStateResponses, RegisterUserData, RegisterUserErrors, RegisterUserResponses, SimulateStateData, SimulateStateErrors, SimulateStateResponses, UpdateAuxiliaryVariableData, UpdateAuxiliaryVariableErrors, UpdateAuxiliaryVariableOperandData, UpdateAuxiliaryVariableOperandErrors, UpdateAuxiliaryVariableOperandResponses, UpdateAuxiliaryVariableResponses, UpdateCurrentUserData, UpdateCurrentUserErrors, UpdateCurrentUserResponses, UpdateFlowData, UpdateFlowErrors, UpdateFlowOperandData, UpdateFlowOperandErrors, UpdateFlowOperandResponses, UpdateFlowResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStockData, UpdateStockErrors, UpdateStockResponses, UpdateUserByIdData, UpdateUserByIdErrors, UpdateUserByIdResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -459,6 +459,33 @@ export const optimizeState = <ThrowOnError extends boolean = false>(options: Opt
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * get_simulations
+ */
+export const getSimulations = <ThrowOnError extends boolean = false>(options: Options<GetSimulationsData, ThrowOnError>) => (options.client ?? client).get<GetSimulationsResponses, GetSimulationsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/simulation',
+    ...options
+});
+
+/**
+ * get_optimizations
+ */
+export const getOptimizations = <ThrowOnError extends boolean = false>(options: Options<GetOptimizationsData, ThrowOnError>) => (options.client ?? client).get<GetOptimizationsResponses, GetOptimizationsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/simulation/optimization',
+    ...options
+});
+
+/**
+ * delete_simulation
+ */
+export const deleteSimulation = <ThrowOnError extends boolean = false>(options: Options<DeleteSimulationData, ThrowOnError>) => (options.client ?? client).delete<DeleteSimulationResponses, DeleteSimulationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/simulation/{simulation_id}',
+    ...options
 });
 
 /**

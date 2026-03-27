@@ -29,7 +29,7 @@ export function NoticeToast({
         : { border: "rgba(245,158,11,0.45)", bg: "rgba(245,158,11,0.14)", icon: "⚠", title: "Warning" };
 
   return (
-    <div className="fixed right-5 top-5 z-[140] w-[min(420px,calc(100vw-2rem))]">
+    <div className="fixed right-5 top-5 z-[140] w-[min(420px,calc(100vw-2rem))] dv-slide-right">
       <div
         className="rounded-xl px-3.5 py-3 shadow-xl"
         style={{

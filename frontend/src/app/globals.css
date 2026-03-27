@@ -68,3 +68,47 @@ body {
 input:focus, select:focus, textarea:focus {
   outline: none;
 }
+
+/* ── animations ── */
+@keyframes dv-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes dv-slide-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes dv-slide-right {
+  from { opacity: 0; transform: translateX(12px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes dv-scale-in {
+  from { opacity: 0; transform: scale(0.97) translateY(4px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes dv-overlay-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.dv-fade-in     { animation: dv-fade-in     0.22s ease-out both; }
+.dv-slide-up    { animation: dv-slide-up    0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.dv-slide-right { animation: dv-slide-right 0.30s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.dv-scale-in    { animation: dv-scale-in    0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.dv-overlay-in  { animation: dv-overlay-in  0.18s ease-out both; }
+
+/* ── interactive rows ── */
+.row-interactive {
+  transition: background 120ms ease;
+  border-radius: 6px;
+}
+.row-interactive:hover {
+  background: rgba(255, 255, 255, 0.028);
+}
+
+/* ── button base ── */
+button { cursor: pointer; }

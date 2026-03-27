@@ -5,6 +5,46 @@ export type ClientOptions = {
 };
 
 /**
+ * AgentAction
+ */
+export type AgentAction = {
+    /**
+     * Action Id
+     */
+    action_id: string;
+    /**
+     * Tool Name
+     */
+    tool_name: string;
+    /**
+     * Write Action
+     */
+    write_action: boolean;
+    /**
+     * Parameters
+     */
+    parameters: {
+        [key: string]: unknown;
+    };
+    /**
+     * Status
+     */
+    status?: 'proposed' | 'executed' | 'failed' | 'cancelled';
+    /**
+     * Result Message
+     */
+    result_message?: string | null;
+    /**
+     * Payload
+     */
+    payload?: {
+        [key: string]: unknown;
+    } | Array<{
+        [key: string]: unknown;
+    }> | null;
+};
+
+/**
  * AgentChatRequest
  */
 export type AgentChatRequest = {
@@ -20,6 +60,14 @@ export type AgentChatRequest = {
      * Message
      */
     message: string;
+    /**
+     * Confirm Action Ids
+     */
+    confirm_action_ids?: Array<string> | null;
+    /**
+     * Cancel Pending
+     */
+    cancel_pending?: boolean;
 };
 
 /**
@@ -37,15 +85,29 @@ export type AgentChatResponse = {
     /**
      * Messages
      */
-    messages: Array<{
-        [key: string]: string;
-    }>;
+    messages: Array<ChatMessage>;
     /**
      * Context
      */
     context: {
         [key: string]: unknown;
     };
+    /**
+     * Pending Confirmation
+     */
+    pending_confirmation?: boolean;
+    /**
+     * Proposed Actions
+     */
+    proposed_actions?: Array<AgentAction>;
+    /**
+     * Executed Actions
+     */
+    executed_actions?: Array<AgentAction>;
+    /**
+     * Trace Id
+     */
+    trace_id: string;
     /**
      * Langgraph Enabled
      */
@@ -206,6 +268,20 @@ export type AuxiliaryVariableUpdate = {
      * Operation
      */
     operation?: string | null;
+};
+
+/**
+ * ChatMessage
+ */
+export type ChatMessage = {
+    /**
+     * Role
+     */
+    role: 'user' | 'assistant';
+    /**
+     * Content
+     */
+    content: string;
 };
 
 /**
@@ -493,6 +569,66 @@ export type OptimizationExecutionResponse = {
 };
 
 /**
+ * OptimizationRead
+ */
+export type OptimizationRead = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * State Id
+     */
+    state_id: number;
+    /**
+     * Target Stock Id
+     */
+    target_stock_id: number;
+    /**
+     * Simulation Id
+     */
+    simulation_id: number | null;
+    /**
+     * Steps
+     */
+    steps: number;
+    /**
+     * Dt
+     */
+    dt: number;
+    /**
+     * Mode
+     */
+    mode: string;
+    /**
+     * Learning Rate
+     */
+    learning_rate: number;
+    /**
+     * Epochs
+     */
+    epochs: number;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Optimized Values
+     */
+    optimized_values?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Finished At
+     */
+    finished_at?: string | null;
+};
+
+/**
  * PatternsRequest
  */
 export type PatternsRequest = {
@@ -666,6 +802,46 @@ export type SimulationExecutionResponse = {
     agent_suggestion?: {
         [key: string]: unknown;
     } | null;
+};
+
+/**
+ * SimulationRead
+ */
+export type SimulationRead = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * State Id
+     */
+    state_id: number;
+    /**
+     * Steps
+     */
+    steps: number;
+    /**
+     * Dt
+     */
+    dt: number;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Results
+     */
+    results?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Finished At
+     */
+    finished_at?: string | null;
 };
 
 /**
@@ -2128,6 +2304,98 @@ export type OptimizeStateResponses = {
 };
 
 export type OptimizeStateResponse = OptimizeStateResponses[keyof OptimizeStateResponses];
+
+export type GetSimulationsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * State Id
+         */
+        state_id: number;
+    };
+    url: '/api/v1/simulation';
+};
+
+export type GetSimulationsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetSimulationsError = GetSimulationsErrors[keyof GetSimulationsErrors];
+
+export type GetSimulationsResponses = {
+    /**
+     * Response Get Simulations
+     *
+     * Successful Response
+     */
+    200: Array<SimulationRead>;
+};
+
+export type GetSimulationsResponse = GetSimulationsResponses[keyof GetSimulationsResponses];
+
+export type GetOptimizationsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * State Id
+         */
+        state_id: number;
+    };
+    url: '/api/v1/simulation/optimization';
+};
+
+export type GetOptimizationsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetOptimizationsError = GetOptimizationsErrors[keyof GetOptimizationsErrors];
+
+export type GetOptimizationsResponses = {
+    /**
+     * Response Get Optimizations
+     *
+     * Successful Response
+     */
+    200: Array<OptimizationRead>;
+};
+
+export type GetOptimizationsResponse = GetOptimizationsResponses[keyof GetOptimizationsResponses];
+
+export type DeleteSimulationData = {
+    body?: never;
+    path: {
+        /**
+         * Simulation Id
+         */
+        simulation_id: number;
+    };
+    query?: never;
+    url: '/api/v1/simulation/{simulation_id}';
+};
+
+export type DeleteSimulationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteSimulationError = DeleteSimulationErrors[keyof DeleteSimulationErrors];
+
+export type DeleteSimulationResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type DiscoverPatternsData = {
     body: PatternsRequest;

@@ -104,10 +104,10 @@ export function EditFlowModal(props: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
-        className="relative w-full max-w-md rounded-2xl p-6 space-y-4"
+        className="relative w-full max-w-md rounded-2xl p-6 space-y-4 dv-scale-in"
         style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -148,7 +148,24 @@ export function EditFlowModal(props: Props) {
           </div>
         </div>
 
-        <Input label="Operation" value={operation} onChange={setOperation} placeholder="x0 * x1" grow />
+        <div>
+          <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Operation</label>
+          <input
+            type="text"
+            value={operation}
+            onChange={(e) => setOperation(e.target.value)}
+            placeholder="x0 * x1"
+            className="w-full h-10 rounded-lg px-3 text-[12px] font-mono transition-all"
+            style={{
+              background: "var(--bg-surface)",
+              border: "1px solid var(--border-subtle)",
+              color: "var(--accent)",
+            }}
+            onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
+            onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
+            required
+          />
+        </div>
 
         <OperandPicker operands={operands} onChange={setOperands} stocks={stocks} auxVars={auxVars} />
 

@@ -27,4 +27,6 @@ export { EditVariableModal } from "./edit-variable-modal";
 export { EditFlowModal } from "./edit-flow-modal";
 export { PatternsModal } from "./patterns-modal";
 export { AIChatWidget } from "./ai-chat-widget";
-export { type Series, LineChart } from "./line-chart";
+export { InfoModal, TutorialContent, TheoryContent } from "./info-panel";
+export { type Series, LineChart, BarChart } from "./line-chart";
+export { type SimRun, SimulationResultsPanel, OptimizationResultsPanel } from "./simulation-results";

@@ -39,10 +39,10 @@ export function EditStateModal(props: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center px-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center px-4 dv-overlay-in" onClick={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
-        className="relative w-full max-w-lg rounded-2xl p-5"
+        className="relative w-full max-w-lg rounded-2xl p-5 dv-scale-in"
         style={{ background: "var(--bg-raised)", border: "1px solid var(--border-default)" }}
         onClick={(e) => e.stopPropagation()}
       >

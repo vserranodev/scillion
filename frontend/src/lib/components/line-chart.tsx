@@ -141,3 +141,43 @@ export function LineChart({
     </div>
   );
 }
+
+/** Horizontal bar chart — used for gradient sensitivity */
+export function BarChart({
+  items,
+  height = 200,
+}: {
+  items: { label: string; value: number }[];
+  height?: number;
+}) {
+  if (items.length === 0) return null;
+
+  const traces = [{
+    x: items.map((i) => i.value),
+    y: items.map((i) => i.label),
+    type: "bar" as const,
+    orientation: "h" as const,
+    marker: { color: items.map((_, i) => COLOR_PALETTE[i % COLOR_PALETTE.length]), opacity: 0.82 },
+    hovertemplate: "%{x:.6f}<extra></extra>",
+  }];
+
+  const layout = {
+    ...DARK_LAYOUT,
+    height,
+    margin: { t: 8, r: 16, b: 36, l: 110 },
+    xaxis: { ...DARK_LAYOUT.xaxis },
+    yaxis: { ...DARK_LAYOUT.yaxis, automargin: true },
+  };
+
+  return (
+    <div className="rounded-xl overflow-hidden" style={{ background: "rgba(0, 0, 0, 0.12)" }}>
+      <Plot
+        data={traces}
+        layout={layout}
+        config={PLOTLY_CONFIG}
+        useResizeHandler
+        style={{ width: "100%", height }}
+      />
+    </div>
+  );
+}

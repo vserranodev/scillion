@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { getAccessToken } from "@/lib/utils";
+import { discoverPatterns } from "@/lib/api";
 import { GoldBtn, Input } from "./ui";
 import { NoticeToast } from "./notice-toast";
 
@@ -124,17 +124,8 @@ export function PatternsModal({
   }, [editedEquations]);
 
   async function requestPatterns(applyIfPass: boolean, equationsOverride?: Record<string, string>) {
-    const token = getAccessToken();
-    if (!token) throw new Error("Session expired. Please login again.");
-
-    const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
-    const response = await fetch(`${baseUrl}/api/v1/patterns`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
+    const res = await discoverPatterns({
+      body: {
         state_id: stateId,
         data: rows,
         threshold: parseFloat(threshold) || 0.1,
@@ -144,15 +135,16 @@ export function PatternsModal({
         equations_override: equationsOverride ?? null,
         with_agent: true,
         agent_session_id: agentSessionId,
-      }),
+      },
     });
 
-    const payload = await response.json();
-    if (!response.ok) {
-      const detail = typeof payload?.detail === "string" ? payload.detail : "Patterns execution failed.";
+    if (res.error) {
+      const errAny = res.error as unknown as { detail?: unknown };
+      const detail = typeof errAny?.detail === "string" ? errAny.detail : "Patterns execution failed.";
       throw new Error(toUserFriendlyPatternsError(detail));
     }
-    return payload as PatternsResponse;
+
+    return res.data as PatternsResponse;
   }
 
   async function handleAnalyze(e: FormEvent) {

@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     DEBUG: bool
     NEXT_PUBLIC_API_BASE_URL: str
+    FRONTEND_URL: str = "http://localhost:3000"
     OPENAI_API_KEY: str | None = None
     OPENAI_MODEL: str = "gpt-4o-mini"
     ANTHROPIC_API_KEY: str | None = None
@@ -23,9 +24,15 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
+_allowed_origins = list({
+    settings.FRONTEND_URL,
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+})
+
 middleware = {
     "CORSMiddleware": CORSMiddleware,
-    "allow_origins": [settings.NEXT_PUBLIC_API_BASE_URL, "http://localhost:3000", "http://127.0.0.1:3000"],
+    "allow_origins": _allowed_origins,
     "allow_credentials": True,
     "allow_methods": ["*"],
     "allow_headers": ["*"],

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { DelBtn, EditBtn, EditStateModal, Navbar, AIChatWidget } from "@/lib/components";
 import {
@@ -9,19 +8,119 @@ import {
   deleteState,
   type StateRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession } from "@/lib/utils";
+import { getAccessToken, clearAccessToken } from "@/lib/utils";
 
 function formatCreatedAt(value?: string | null): string {
   if (!value) return "—";
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
-  return new Intl.DateTimeFormat("es-ES", {
+  return new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
     month: "short",
     year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
   }).format(parsed);
+}
+
+function StateCard({
+  state,
+  onEdit,
+  onDelete,
+  onClick,
+}: {
+  state: StateRead;
+  onEdit: () => void;
+  onDelete: () => void;
+  onClick: () => void;
+}) {
+  return (
+    <div
+      className="group relative flex flex-col rounded-2xl p-5 cursor-pointer dv-fade-in"
+      style={{
+        background: "linear-gradient(180deg, rgba(255,255,255,0.022) 0%, rgba(255,255,255,0.008) 100%), var(--bg-raised)",
+        border: "1px solid rgba(255,255,255,0.08)",
+        boxShadow: "0 10px 30px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.02)",
+        backdropFilter: "blur(12px)",
+        transition: "transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease",
+      }}
+      onClick={onClick}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.transform = "translateY(-2px)";
+        e.currentTarget.style.boxShadow = "0 16px 40px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.04)";
+        e.currentTarget.style.borderColor = "rgba(255,255,255,0.18)";
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.transform = "translateY(0)";
+        e.currentTarget.style.boxShadow = "0 10px 30px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.02)";
+        e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)";
+      }}
+    >
+      {/* Top row: icon + name + actions */}
+      <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className="flex-shrink-0 flex h-8 w-8 items-center justify-center rounded-lg"
+            style={{
+              background: "rgba(255,255,255,0.04)",
+              color: "rgba(255,255,255,0.5)",
+              border: "1px solid rgba(255,255,255,0.1)",
+            }}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
+            </svg>
+          </div>
+          <h3
+            className="text-[15px] font-semibold truncate"
+            style={{ color: "white", letterSpacing: "-0.01em" }}
+          >
+            {state.name}
+          </h3>
+        </div>
+
+        {/* Action buttons — visible on hover */}
+        <div
+          className="flex items-center gap-1 flex-shrink-0 transition-opacity duration-150 opacity-0 group-hover:opacity-100"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <EditBtn onClick={onEdit} />
+          <DelBtn onClick={onDelete} />
+        </div>
+      </div>
+
+      {/* Description */}
+      <p
+        className="text-[13px] leading-relaxed line-clamp-2 flex-1"
+        style={{ color: "rgba(255,255,255,0.52)" }}
+      >
+        {state.description || "No description"}
+      </p>
+
+      {/* Bottom row: date + arrow */}
+      <div className="mt-4 flex items-center justify-between">
+        <span
+          className="text-[11px] font-mono tabular-nums"
+          style={{ color: "rgba(255,255,255,0.38)" }}
+        >
+          {formatCreatedAt(state.created_at)}
+        </span>
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="transition-transform duration-150 group-hover:translate-x-0.5"
+          style={{ color: "rgba(255,255,255,0.28)" }}
+        >
+          <path d="M5 12h14M12 5l7 7-7 7" />
+        </svg>
+      </div>
+    </div>
+  );
 }
 
 export default function DashboardPage() {
@@ -29,7 +128,6 @@ export default function DashboardPage() {
   const [states, setStates] = useState<StateRead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const [creatingState, setCreatingState] = useState(false);
   const [editingState, setEditingState] = useState<StateRead | null>(null);
@@ -67,12 +165,6 @@ export default function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleLogout() {
-    setIsLoggingOut(true);
-    await logoutSession();
-    router.push("/");
-  }
-
   async function handleDeleteState(stateId: number) {
     if (!confirm("Delete this state?")) return;
     const result = await deleteState({ path: { state_id: stateId } });
@@ -85,157 +177,155 @@ export default function DashboardPage() {
 
   return (
     <main className="min-h-screen" style={{ background: "var(--bg-base)" }}>
-      <Navbar
-        rightSlot={(
-          <>
-          </>
-        )}
-      />
+      <Navbar />
 
-      <div className="mx-auto max-w-6xl px-6 pt-10 pb-16">
+      <div className="mx-auto max-w-6xl px-6 pt-10 pb-20">
+
         {/* ── Header ── */}
-        <div className="flex items-end justify-between mb-8">
+        <div className="flex items-center justify-between mb-10">
           <div>
             <h1
-              className="text-[28px] font-semibold tracking-[-0.03em]"
-              style={{ color: "white" }}
+              className="text-[26px] font-semibold"
+              style={{ color: "white", letterSpacing: "-0.03em" }}
             >
-              Dashboard
+              Models
             </h1>
-            <p className="mt-0.5 text-[13px]" style={{ color: "white", opacity: 0.75 }}>
-              {states.length} model{states.length !== 1 ? "s" : ""}
-            </p>
+            {!isLoading && (
+              <p className="mt-0.5 text-[13px]" style={{ color: "rgba(255,255,255,0.45)" }}>
+                {states.length === 0
+                  ? "No models yet"
+                  : `${states.length} model${states.length !== 1 ? "s" : ""}`}
+              </p>
+            )}
           </div>
+
           <button
             type="button"
             onClick={() => setCreatingState(true)}
-            className="rounded-full px-4 py-1.5 text-[13px] font-semibold transition-all duration-200"
-            style={{ background: "var(--accent)", color: "var(--bg-base)", border: "1px solid var(--accent)" }}
+            className="flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all duration-150"
+            style={{
+              background: "var(--accent)",
+              color: "var(--bg-base)",
+              boxShadow: "0 6px 16px rgba(212, 168, 67, 0.22)",
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.filter = "brightness(1.08)";
+              e.currentTarget.style.transform = "translateY(-1px)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.filter = "none";
+              e.currentTarget.style.transform = "translateY(0)";
+            }}
           >
-            + New state
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            New model
           </button>
         </div>
 
         {/* ── Error ── */}
         {error && (
           <div
-            className="mb-6 flex items-center justify-between rounded-xl px-4 py-3"
+            className="mb-6 flex items-center justify-between rounded-xl px-4 py-3 dv-slide-up"
             style={{
-              background: "rgba(248, 113, 113, 0.08)",
-              border: "1px solid rgba(248, 113, 113, 0.15)",
+              background: "rgba(248,113,113,0.07)",
+              border: "1px solid rgba(248,113,113,0.18)",
             }}
           >
             <p className="text-[13px]" style={{ color: "var(--error)" }}>{error}</p>
             <button
               onClick={() => setError(null)}
-              className="text-[12px] font-medium underline transition-colors"
-              style={{ color: "var(--error)", opacity: 0.8 }}
+              className="text-[11px] font-medium transition-opacity hover:opacity-100"
+              style={{ color: "var(--error)", opacity: 0.7 }}
             >
               dismiss
             </button>
           </div>
         )}
 
-        {/* ── Table ── */}
-        <div
-          className="rounded-2xl overflow-hidden"
-          style={{
-            background: "var(--bg-raised)",
-            border: "1px solid var(--border-default)",
-          }}
-        >
-          {isLoading ? (
-            <div className="flex items-center justify-center py-16">
-              <p className="text-[13px]" style={{ color: "white", opacity: 0.7 }}>Loading…</p>
-            </div>
-          ) : states.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16">
-              <div
-                className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl text-base"
-                style={{ background: "var(--accent-subtle)", color: "var(--accent)" }}
-              >
-                ◈
-              </div>
-              <p className="text-[14px] font-medium" style={{ color: "white" }}>No states yet</p>
-              <p className="mt-0.5 text-[12px]" style={{ color: "white", opacity: 0.7 }}>
-                Create your first model to get started.
-              </p>
-            </div>
-          ) : (
-            <table className="min-w-full">
-              <thead>
-                <tr style={{ borderBottom: "1px solid var(--border-default)" }}>
-                  {["Name", "Description", "Created", ""].map((h, i) => (
-                    <th
-                      key={i}
-                      className={`px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.1em] ${i === 3 ? "w-16" : ""}`}
-                      style={{ color: "white", opacity: 0.7 }}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {states.map((state, idx) => (
-                  <tr
-                    key={state.id}
-                    className="cursor-pointer transition-colors duration-150"
-                    style={{
-                      borderBottom: idx < states.length - 1 ? "1px solid var(--border-subtle)" : "none",
-                    }}
-                    onClick={() => router.push(`/dashboard/${state.id}`)}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg-hover)")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                  >
-                    <td className="px-5 py-4">
-                      <span className="text-[14px] font-medium" style={{ color: "white" }}>
-                        {state.name}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4">
-                      <span className="text-[13px]" style={{ color: "white", opacity: 0.8 }}>
-                        {state.description || "—"}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4">
-                      <span className="text-[12px] font-mono tabular-nums whitespace-nowrap" style={{ color: "white", opacity: 0.75 }}>
-                        {formatCreatedAt(state.created_at)}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <EditBtn onClick={() => setEditingState(state)} />
-                        <DelBtn
-                          onClick={() => {
-                            handleDeleteState(state.id);
-                          }}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+        {/* ── Content ── */}
+        {isLoading ? (
+          <div className="flex items-center justify-center gap-2.5 py-24 dv-fade-in" style={{ color: "rgba(255,255,255,0.38)" }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{ animation: "spin 0.75s linear infinite" }}>
+              <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+              <path d="M12 2a10 10 0 1 0 10 10" />
+            </svg>
+            <span className="text-[13px]">Loading models…</span>
+          </div>
 
-        {creatingState && (
-          <EditStateModal
-            mode="create"
-            onClose={() => setCreatingState(false)}
-            onSaved={() => { setCreatingState(false); void loadStates(); }}
-          />
-        )}
-        {editingState && (
-          <EditStateModal
-            mode="edit"
-            state={editingState}
-            onClose={() => setEditingState(null)}
-            onSaved={() => { setEditingState(null); void loadStates(); }}
-          />
+        ) : states.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-24 dv-fade-in">
+            <div
+              className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl"
+              style={{
+                background: "rgba(255,255,255,0.04)",
+                color: "rgba(255,255,255,0.35)",
+                border: "1px solid rgba(255,255,255,0.1)",
+              }}
+            >
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
+              </svg>
+            </div>
+            <p className="text-[15px] font-semibold" style={{ color: "white" }}>
+              No models yet
+            </p>
+            <p className="mt-1.5 text-[13px]" style={{ color: "rgba(255,255,255,0.45)" }}>
+              Create your first model to start simulating.
+            </p>
+            <button
+              type="button"
+              onClick={() => setCreatingState(true)}
+              className="mt-6 flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all duration-150"
+              style={{
+                background: "var(--accent)",
+                color: "var(--bg-base)",
+                boxShadow: "0 6px 16px rgba(212, 168, 67, 0.22)",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.filter = "brightness(1.08)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.filter = "none"; }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              New model
+            </button>
+          </div>
+
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {states.map((state) => (
+              <StateCard
+                key={state.id}
+                state={state}
+                onClick={() => router.push(`/dashboard/${state.id}`)}
+                onEdit={() => setEditingState(state)}
+                onDelete={() => handleDeleteState(state.id)}
+              />
+            ))}
+          </div>
         )}
       </div>
+
+      {/* ── Modals ── */}
+      {creatingState && (
+        <EditStateModal
+          mode="create"
+          onClose={() => setCreatingState(false)}
+          onSaved={() => { setCreatingState(false); void loadStates(); }}
+        />
+      )}
+      {editingState && (
+        <EditStateModal
+          mode="edit"
+          state={editingState}
+          onClose={() => setEditingState(null)}
+          onSaved={() => { setEditingState(null); void loadStates(); }}
+        />
+      )}
+
       {agentContext && (
         <AIChatWidget stateId={agentContext.stateId} sessionId={agentContext.sessionId} />
       )}

@@ -35,10 +35,13 @@ from backend.schemas.simulation import (
     OptimizationCreate,
     OptimizationExecutionRequest,
     OptimizationExecutionResponse,
+    OptimizationRead,
     SimulationCreate,
     SimulationExecutionRequest,
     SimulationExecutionResponse,
+    SimulationRead,
 )
+from backend.models.simulation import Simulation as simulation_model, Optimization as optimization_model
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
@@ -424,3 +427,81 @@ async def optimize_endpoint(
         db_optimization.finished_at = datetime.now(timezone.utc)
         await db_session.commit()
         raise
+
+
+@router.get(
+    "",
+    response_model=list[SimulationRead],
+    summary="get_simulations",
+    operation_id="get_simulations",
+)
+async def get_simulations(
+    state_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    result = await db_session.execute(
+        select(simulation_model)
+        .join(state_model)
+        .where(
+            simulation_model.state_id == state_id,
+            state_model.user_id == current_user.id,
+        )
+        .order_by(simulation_model.created_at.desc())
+        .limit(10)
+    )
+    return result.scalars().all()
+
+
+@router.get(
+    "/optimization",
+    response_model=list[OptimizationRead],
+    summary="get_optimizations",
+    operation_id="get_optimizations",
+)
+async def get_optimizations(
+    state_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    result = await db_session.execute(
+        select(optimization_model)
+        .join(state_model)
+        .where(
+            optimization_model.state_id == state_id,
+            state_model.user_id == current_user.id,
+        )
+        .order_by(optimization_model.created_at.desc())
+        .limit(10)
+    )
+    return result.scalars().all()
+
+
+@router.delete(
+    "/{simulation_id}",
+    summary="delete_simulation",
+    operation_id="delete_simulation",
+)
+async def delete_simulation(
+    simulation_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    # Load simulation with state relationship
+    result = await db_session.execute(
+        select(simulation_model)
+        .join(state_model)
+        .where(
+            simulation_model.id == simulation_id,
+            state_model.user_id == current_user.id,
+        )
+    )
+    simulation = result.scalar_one_or_none()
+
+    if not simulation:
+        raise HTTPException(status_code=404, detail="Simulation not found or unauthorized")
+
+    await db_session.delete(simulation)
+    await db_session.commit()
+
+    return {"status": "deleted"}

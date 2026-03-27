@@ -59,16 +59,28 @@ export function OperandPicker({
               <span style={{ color: "var(--accent)", opacity: 0.7 }}>x{i}</span>
               <span style={{ opacity: 0.4 }}>→</span>
               <span
-                className="text-[9px] font-semibold uppercase rounded px-1 py-[1px]"
+                className="flex items-center justify-center text-[10px] rounded px-1 py-[2px]"
                 style={{
                   background:
                     op.kind === "stock"
                       ? "rgba(52, 211, 153, 0.1)"
                       : "rgba(129, 140, 248, 0.1)",
                   color: op.kind === "stock" ? "var(--success)" : "var(--info)",
+                  width: "18px",
+                  height: "18px",
                 }}
               >
-                {op.kind === "stock" ? "S" : "A"}
+                {op.kind === "stock" ? (
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                  </svg>
+                ) : (
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <line x1="12" y1="7" x2="12" y2="17"></line>
+                    <line x1="7" y1="12" x2="17" y2="12"></line>
+                  </svg>
+                )}
               </span>
               <span>{op.name}</span>
               <button

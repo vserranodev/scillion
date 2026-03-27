@@ -13,16 +13,17 @@ import {
   deleteFlow,
   simulateState,
   optimizeState,
+  getSimulations,
+  getOptimizations,
+  deleteSimulation,
   type StateRead,
   type StockRead,
   type AuxiliaryVariableRead,
   type FlowRead,
-  type SimulationExecutionResponse,
   type OptimizationExecutionResponse,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession } from "@/lib/utils";
 import {
-  type Series,
   Shell,
   Card,
   CardHeader,
@@ -31,25 +32,26 @@ import {
   DelBtn,
   Input,
   GoldBtn,
-  ResultPanel,
-  ResultKV,
-  ResultGroup,
-  ResultDivider,
   AuxVarPicker,
   EditVariableModal,
   EditStockModal,
   EditFlowModal,
   PatternsModal,
   AIChatWidget,
-  LineChart,
+  InfoModal,
+  TutorialContent,
+  TheoryContent,
+  type SimRun,
+  SimulationResultsPanel,
+  OptimizationResultsPanel,
 } from "@/lib/components";
 
 /* ─────────────── helpers ─────────────── */
 
 function fmt(v: number | number[] | number[][]): string {
-  if (typeof v === "number") return v.toFixed(4);
+  if (typeof v === "number") return v.toFixed(2);
   if (Array.isArray(v) && typeof v[0] === "number")
-    return (v as number[]).map((n) => n.toFixed(4)).join(", ");
+    return (v as number[]).map((n) => n.toFixed(2)).join(", ");
   return JSON.stringify(v);
 }
 
@@ -59,6 +61,7 @@ function fmt(v: number | number[] | number[][]): string {
    ═══════════════════════════════════════════════════ */
 
 export default function StateDetailPage() {
+  const [isInfoOpen, setIsInfoOpen] = useState(false);
   const params = useParams();
   const router = useRouter();
   const stateId = Number(params.stateId);
@@ -117,20 +120,90 @@ export default function StateDetailPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  /* ── load past simulations ── */
+  useEffect(() => {
+    async function loadPastSimulations() {
+      if (!getAccessToken()) return;
+      const res = await getSimulations({ query: { state_id: stateId } });
+      console.log("getSimulations response:", res);
+      if (res.data && Array.isArray(res.data)) {
+        const past = res.data
+          .filter(sim => sim.results && typeof sim.results === 'object')
+          .map((sim) => {
+            const results = sim.results as Record<string, unknown>;
+            if (!results.history || !results.gradients) return null;
+            return {
+              state_id: results.state_id as number,
+              target_stock_id: results.target_stock_id as number,
+              target_stock_name: results.target_stock_name as string,
+              target_value: results.target_value,
+              final_stocks: (results.final_stocks ?? {}) as Record<string, unknown>,
+              history: (results.history ?? {}) as Record<string, (number | number[] | number[][])[]>,
+              gradients: (results.gradients ?? {}) as Record<string, unknown>,
+              agent_suggestion: (results.agent_suggestion ?? null),
+              runAt: sim.created_at || new Date().toISOString(),
+              simulationId: sim.id,
+            };
+          })
+          .filter((x) => x !== null) as SimRun[];
+        console.log("Processed past simulations:", past.length);
+        if (past.length > 0) {
+          setSimHistory(past);
+          setSimResult(past[0]);
+          setActiveResultTab("sim");
+        }
+      } else {
+        console.log("No simulation data returned or invalid format");
+      }
+    }
+    void loadPastSimulations();
+  }, [stateId]);
+
+  /* ── delete simulation ── */
+  const handleDeleteSimulation = async (sim: SimRun) => {
+    if (!sim.simulationId) return;
+    await deleteSimulation({ path: { simulation_id: sim.simulationId } });
+    setSimHistory(prev => prev.filter(s => s.simulationId !== sim.simulationId));
+    if (simResult?.simulationId === sim.simulationId) {
+      setSimResult(simHistory.find(s => s.simulationId !== sim.simulationId) ?? null);
+    }
+  };
+
   /* ── creation modals ── */
   const [creatingStock, setCreatingStock] = useState(false);
   const [creatingVar, setCreatingVar] = useState(false);
   const [creatingFlow, setCreatingFlow] = useState(false);
 
+  /* ── simulation history toggle ── */
+  const [simHistoryOpen, setSimHistoryOpen] = useState(false);
+
+  /* ── agent session fix ── */
+  const [agentSessionId, setAgentSessionId] = useState<string>("");
+
+  useEffect(() => {
+    // FIX: localStorage access only on client
+    const key = `agentSession-${stateId}`;
+    const stored = localStorage.getItem(key);
+    const id = stored || `state-${stateId}-${Date.now()}`;
+    
+    if (!stored) localStorage.setItem(key, id);
+    
+    setAgentSessionId(id);
+    localStorage.setItem("lastAgentStateId", String(stateId));
+    localStorage.setItem("lastAgentSessionId", id);
+  }, [stateId]);
+
   /* ── simulation ── */
   const [simSteps, setSimSteps] = useState("12");
   const [simDt, setSimDt] = useState("1");
   const [simTarget, setSimTarget] = useState("");
-  const [simResult, setSimResult] = useState<SimulationExecutionResponse | null>(null);
+  const [simResult, setSimResult] = useState<SimRun | null>(null);
+  const [simHistory, setSimHistory] = useState<SimRun[]>([]);
+  const [activeResultTab, setActiveResultTab] = useState<"sim" | "opt">("sim");
   const [simBusy, setSimBusy] = useState(false);
   async function handleSimulate(e: FormEvent) {
     e.preventDefault(); if (!simTarget) return;
-    setSimBusy(true); setSimResult(null); setError(null);
+    setSimBusy(true); setError(null);
     const simulationBody: Record<string, unknown> = {
       state_id: stateId,
       steps: parseInt(simSteps, 10) || 12,
@@ -144,7 +217,10 @@ export default function StateDetailPage() {
     if (res.error) {
       setError("Simulation failed.");
     } else {
-      setSimResult(res.data ?? null);
+      const run: SimRun = { ...(res.data as NonNullable<typeof res.data>), runAt: new Date().toISOString() };
+      setSimResult(run);
+      setSimHistory((prev) => [run, ...prev].slice(0, 5));
+      setActiveResultTab("sim");
       const suggestion = (res.data as unknown as { agent_suggestion?: { status?: "ok" | "warning" | "critical"; findings?: string[]; actions?: string[]; confidence?: number } | null })?.agent_suggestion;
       setLatestAgentSuggestion(suggestion ?? null);
     }
@@ -161,18 +237,7 @@ export default function StateDetailPage() {
   const [optEpochs, setOptEpochs] = useState("20");
   const [optResult, setOptResult] = useState<OptimizationExecutionResponse | null>(null);
   const [optBusy, setOptBusy] = useState(false);
-  const [agentSessionId] = useState(() => {
-    const key = `agentSession-${stateId}`;
-    const stored = localStorage.getItem(key);
-    if (stored) return stored;
-    const id = `state-${stateId}-${Date.now()}`;
-    localStorage.setItem(key, id);
-    return id;
-  });
-  useEffect(() => {
-    localStorage.setItem("lastAgentStateId", String(stateId));
-    localStorage.setItem("lastAgentSessionId", agentSessionId);
-  }, [stateId, agentSessionId]);
+  
   const [latestAgentSuggestion, setLatestAgentSuggestion] = useState<{
     status?: "ok" | "warning" | "critical";
     findings?: string[];
@@ -201,6 +266,7 @@ export default function StateDetailPage() {
       setError("Optimization failed.");
     } else {
       setOptResult(res.data ?? null);
+      setActiveResultTab("opt");
       const suggestion = (res.data as unknown as { agent_suggestion?: { status?: "ok" | "warning" | "critical"; findings?: string[]; actions?: string[]; confidence?: number } | null })?.agent_suggestion;
       setLatestAgentSuggestion(suggestion ?? null);
     }
@@ -221,52 +287,39 @@ export default function StateDetailPage() {
       </Shell>
     );
   }
-  if (!state) {
-    return (
-      <Shell>
-        <div className="flex items-center justify-center py-32">
-          <div className="flex items-center gap-3">
-            <div className="h-4 w-4 rounded-full animate-pulse" style={{ background: "var(--accent)" }} />
-            <p className="text-[13px]" style={{ color: "white", opacity: 0.7 }}>Loading…</p>
-          </div>
-        </div>
-      </Shell>
-    );
-  }
+  if (!state) return <Shell><div className="py-20 text-center opacity-50 text-white">Initializing engine...</div></Shell>;
 
   return (
     <Shell>
-      <div className="mx-auto max-w-6xl px-6 pt-10 pb-20">
+      <div className="mx-auto max-w-7xl px-8 pt-12 pb-32">
         {/* ── Header ── */}
-        <div className="flex items-start justify-between mb-10">
-          <div>
-            <Link
-              href="/dashboard"
-              className="mb-3 inline-flex items-center gap-1.5 text-[12px] font-medium transition-opacity duration-200"
-              style={{ color: "black", opacity: 0.7 }}
-              onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
-              onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.7")}
+        <header className="mb-12 flex items-end justify-between border-b border-white/5 pb-8">
+        <div className="space-y-1">
+          <div className="flex items-center gap-4">
+            <h1 className="text-4xl font-bold tracking-tight text-white">{state.name}</h1>
+            {/* BOTÓN DE INFO AQUÍ */}
+            <button 
+              onClick={() => setIsInfoOpen(true)}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/60 hover:text-white hover:bg-white/10 hover:border-white/20 transition-all mt-1"
+              title="How it works"
             >
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-              Dashboard
-            </Link>
-            <h1 className="text-[28px] font-semibold tracking-[-0.03em]" style={{ color: "black" }}>
-              {state.name}
-            </h1>
-            {state.description && (
-              <p className="mt-1 text-[13px]" style={{ color: "black", opacity: 0.75 }}>{state.description}</p>
-            )}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+              </svg>
+            </button>
           </div>
-          <div className="mt-2 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPatternsOpen(true)}
-              className="h-[30px] rounded-lg px-3 text-[11px] font-semibold transition-all duration-200"
-              style={{ background: "var(--bg-surface)", color: "white", border: "1px solid var(--border-default)" }}
-            >
-              Get patterns from data
-            </button>          </div>
+          <p className="text-sm text-white/40 max-w-2xl">{state.description || "No system definition provided."}</p>
         </div>
+        
+        <button
+          onClick={() => setPatternsOpen(true)}
+          className="flex items-center gap-2 rounded-full bg-white/5 px-5 py-2.5 text-[12px] font-bold text-white border border-white/10 hover:bg-white/10 transition-all hover:scale-[1.02] active:scale-95"
+        >
+          <span className="text-amber-500">◈</span> Pattern recognition from data (BETA)
+        </button> 
+      </header>
 
         {/* ── Error ── */}
         {error && (
@@ -279,289 +332,345 @@ export default function StateDetailPage() {
           </div>
         )}
 
-        {/* ── Model section label ── */}
-        <p className="text-[10px] font-semibold uppercase tracking-[0.15em] mb-4" style={{ color: "white", opacity: 0.5 }}>Model definition</p>
 
-        {/* ── Layout: two-column grid for model entities ── */}
-        <div className="grid gap-5 lg:grid-cols-2 lg:items-stretch mb-5">
+      {/* ── Information Panel (Tutorial/Theory) ── */}
+      <InfoModal isOpen={isInfoOpen} onClose={() => setIsInfoOpen(false)} />
 
-          {/* ═══ STOCKS ═══ */}
-          <Card className="h-full lg:h-[560px] flex flex-col">
-            <CardHeader label="Stocks" />
-            {stocks.length > 0 && (
-              <div className="mb-4 flex-1 min-h-0 overflow-y-auto pr-1">
-                {stocks.map((s, i) => (
-                  <Row key={s.id} last={i === stocks.length - 1}>
-                    <div className="flex-1 min-w-0">
-                      <span className="text-[13px] font-medium" style={{ color: "white" }}>{s.name}</span>
-                    </div>
-                    <span className="text-[12px] font-mono tabular-nums" style={{ color: "white" }}>{s.initial_value}</span>
-                    <EditBtn onClick={() => setEditingStock(s)} />
-                    <DelBtn onClick={() => deleteStock({ path: { stock_id: s.id } }).then(load)} />
-                  </Row>
-                ))}
-              </div>
-            )}
-            {stocks.length === 0 && <div className="flex-1" />}
-            <div className="mt-auto pt-2">
-              <GoldBtn type="button" onClick={() => setCreatingStock(true)}>+ Add stock</GoldBtn>
-            </div>
-          </Card>
 
-          {/* ═══ AUX VARS ═══ */}
-          <Card className="h-full lg:h-[560px] flex flex-col">
-            <CardHeader label="Auxiliary Variables" />
-            {auxVars.length > 0 && (
-              <div className="mb-4 flex-1 min-h-0 overflow-y-auto pr-1">
-                {auxVars.map((v, i) => (
-                  <Row key={v.id} last={i === auxVars.length - 1}>
-                    <div className="flex-1 min-w-0">
-                      <span className="text-[13px] font-medium" style={{ color: "white" }}>{v.name}</span>
-                      {v.operation && (
-                        <span
-                          className="ml-2 rounded px-1.5 py-0.5 text-[11px] font-mono"
-                          style={{ background: "var(--accent-subtle)", color: "white" }}
-                        >
-                          {v.operation}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[12px] font-mono tabular-nums" style={{ color: "white" }}>{v.value}</span>
-                    <EditBtn onClick={() => setEditingVar(v)} />
-                    <DelBtn onClick={() => deleteAuxiliaryVariable({ path: { variable_id: v.id } }).then(load)} />
-                  </Row>
-                ))}
-              </div>
-            )}
-            {auxVars.length === 0 && <div className="flex-1" />}
-            <div className="mt-auto pt-2">
-              <GoldBtn type="button" onClick={() => setCreatingVar(true)}>+ Add variable</GoldBtn>
-            </div>
-          </Card>
-        </div>
-
-        {/* ═══ FLOWS (full width) ═══ */}
-        <Card className="mb-5">
-          <CardHeader label="Flows" />
-          {flows.length > 0 && (
-            <div className="mb-4">
-              {flows.map((f, i) => (
-                <Row key={f.id} last={i === flows.length - 1}>
-                  <div className="flex-1 min-w-0 flex items-center gap-3">
-                    <span className="text-[13px] font-medium" style={{ color: "white" }}>{f.name}</span>
-                    {(() => {
-                      const targetStock = stocks.find((stock) => stock.id === f.stock_id);
-                      return (
-                        <span
-                          className="rounded-md px-2 py-0.5 text-[10px] font-mono"
-                          style={{ background: "var(--bg-surface)", color: "white", opacity: 0.78 }}
-                        >
-                          → {targetStock?.name ?? `stock ${f.stock_id}`}
-                        </span>
-                      );
-                    })()}
+        {/* ── Grid: System Entities (Fixed Height & Scrollable) ── */}
+        <section className="mb-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
+          
+          {/* STOCKS CARD */}
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[400px]">
+            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+            <CardHeader label="Stocks" icon={
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
+                <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>
+                <line x1="12" y1="12" x2="12" y2="17"/>
+                <line x1="9" y1="14.5" x2="15" y2="14.5"/>
+              </svg>
+            } count={stocks.length} />
+            
+            {/* Scrollable Container */}
+            <div className="mt-4 flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
+              {stocks.map((s) => (
+                <Row key={s.id} className="group/row hover:bg-white/[0.03] transition-colors rounded-lg px-2">
+                  <div className="flex flex-1 flex-col">
+                    <span className="text-sm font-medium text-white/90">{s.name}</span>
+                    <span className="text-[10px] font-mono text-white/30">Initial State</span>
                   </div>
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[12px] font-mono"
-                    style={{ background: "var(--bg-surface)", color: "white" }}
-                  >
-                    {f.operation}
-                  </span>
-                  <EditBtn onClick={() => setEditingFlow(f)} />
-                  <DelBtn onClick={() => deleteFlow({ path: { flow_id: f.id } }).then(load)} />
+                  <div className="flex items-center gap-4">
+                    <span className="font-mono text-sm text-amber-500/90">{s.initial_value}</span>
+                    <div className="flex opacity-0 group-hover/row:opacity-100 transition-opacity">
+                      <EditBtn onClick={() => setEditingStock(s)} />
+                      <DelBtn onClick={() => deleteStock({ path: { stock_id: s.id } }).then(load)} />
+                    </div>
+                  </div>
                 </Row>
               ))}
             </div>
-          )}
-          <div className="pt-2">
-            <GoldBtn type="button" onClick={() => setCreatingFlow(true)}>+ Add flow</GoldBtn>
-          </div>
-        </Card>
+            
+            <button onClick={() => setCreatingStock(true)} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-white/20 hover:text-white/60 transition-all flex-shrink-0">
+              + INITIALIZE STOCK
+            </button>
+          </Card>
 
+          {/* AUX VARS CARD (Parameters) */}
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[400px]">
+            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+            <CardHeader label="Parameters" icon="ƒ" count={auxVars.length} />
+            
+            {/* Scrollable Container */}
+            <div className="mt-4 flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
+              {auxVars.map((v) => (
+                <Row key={v.id} className="group/row hover:bg-white/[0.03] transition-colors rounded-lg px-2">
+                  <div className="flex flex-1 flex-col">
+                    <span className="text-sm font-medium text-white/90">{v.name}</span>
+                    <code className="text-[9px] text-blue-400/70 truncate max-w-[120px]">{v.operation || "Constant"}</code>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <span className="font-mono text-sm text-white/60">{v.value}</span>
+                    <div className="flex opacity-0 group-hover/row:opacity-100 transition-opacity">
+                      <EditBtn onClick={() => setEditingVar(v)} />
+                      <DelBtn onClick={() => deleteAuxiliaryVariable({ path: { variable_id: v.id } }).then(load)} />
+                    </div>
+                  </div>
+                </Row>
+              ))}
+            </div>
+
+            <button onClick={() => setCreatingVar(true)} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-white/20 hover:text-white/60 transition-all flex-shrink-0">
+              + DEFINE PARAMETER
+            </button>
+          </Card>
+
+          {/* FLOWS CARD (Dynamics) */}
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[400px]">
+            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+            <CardHeader label="Flow dynamics" icon="⇄" count={flows.length} />
+            
+            {/* Scrollable Container */}
+            <div className="mt-4 flex-1 overflow-y-auto pr-1 space-y-3 custom-scrollbar">
+              {flows.map((f) => (
+                <div key={f.id} className="p-3 rounded-xl bg-white/[0.03] border border-white/5 hover:border-emerald-500/30 transition-all">
+                  <div className="flex justify-between items-start mb-2">
+                    <span className="text-xs font-bold text-white/80">{f.name}</span>
+                    <div className="flex gap-1">
+                      <EditBtn onClick={() => setEditingFlow(f)} />
+                      <DelBtn onClick={() => deleteFlow({ path: { flow_id: f.id } }).then(load)} />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 text-[10px] font-mono text-emerald-500/80 mb-2">
+                    <span>Δt</span>
+                    <div className="h-px flex-1 bg-emerald-500/20" />
+                    <span>{stocks.find(s => s.id === f.stock_id)?.name}</span>
+                  </div>
+                  <code className="block p-2 bg-black/20 rounded text-[11px] text-white/50 truncate">{f.operation}</code>
+                </div>
+              ))}
+            </div>
+
+            <button onClick={() => setCreatingFlow(true)} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-white/20 hover:text-white/60 transition-all flex-shrink-0">
+              + MAP FLOW DYNAMIC
+            </button>
+          </Card>
+
+        </section>
         {/* ── Divider ── */}
         <div className="my-10" style={{ height: "1px", background: "var(--border-default)" }} />
 
-        {/* ── Execution section label ── */}
-        <p className="text-[10px] font-semibold uppercase tracking-[0.15em] mb-4" style={{ color: "white", opacity: 0.5 }}>Execution</p>
-
-        {/* ── Execution panels (side by side) ── */}
-        <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
-
-          {/* ═══ SIMULATION ═══ */}
-          <Card accentBorder="emerald">
-            <CardHeader label="Simulate" icon="▹" iconColor="var(--success)" />
-            <form onSubmit={handleSimulate} className="space-y-3">
-              <div className="flex items-end gap-2.5">
-                <Input label="Steps" value={simSteps} onChange={setSimSteps} placeholder="12" w="w-20" />
-                <Input label="dt" value={simDt} onChange={setSimDt} placeholder="1" w="w-20" />
-                <div className="flex-1">
-                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.7 }}>Target stock</label>
-                  <select
-                    value={simTarget}
-                    onChange={(e) => setSimTarget(e.target.value)}
-                    className="w-full h-[38px] rounded-lg px-3 text-[13px] transition-all duration-200"
-                    style={{ background: "var(--bg-surface)", border: "1px solid var(--border-default)", color: "white" }}
-                    onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(52, 211, 153, 0.4)")}
-                    onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-default)")}
-                    required
-                  >
-                    <option value="">Select…</option>
-                    {stocks.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </div>
-              </div>
+        {/* ── Execution Engines ── */}
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+          
+          {/* ── SIMULATION PANEL ── */}
+        <Card accentBorder="emerald" className="bg-[#0a0c12] border-emerald-500/10 shadow-2xl shadow-emerald-500/5 flex flex-col min-h-[450px]">
+          <div className="flex items-center justify-between pb-4 border-b border-white/5">
+            <CardHeader label="Simulation Engine" icon="⏵" />
+            {simHistory.length > 0 && (
               <button
-                type="submit"
-                disabled={simBusy}
-                className="w-full rounded-lg py-2.5 text-[13px] font-semibold transition-all duration-200 disabled:opacity-40"
-                style={{ background: "rgba(52, 211, 153, 0.12)", color: "var(--success)", border: "1px solid rgba(52, 211, 153, 0.2)" }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(52, 211, 153, 0.2)")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(52, 211, 153, 0.12)")}
+                onClick={() => setSimHistoryOpen(!simHistoryOpen)}
+                className="flex items-center justify-center w-8 h-8 rounded-lg transition-colors"
+                style={{
+                  background: simHistoryOpen ? "rgba(52, 211, 153, 0.1)" : "rgba(255,255,255,0.05)",
+                  color: simHistoryOpen ? "var(--success)" : "rgba(255,255,255,0.6)",
+                }}
+                title={simHistoryOpen ? "Hide history" : "Show history"}
               >
-                {simBusy ? "Running…" : "Run simulation"}
+                {simHistoryOpen ? "−" : "+"}
               </button>
-            </form>
-            {simResult && (
-              <>
-                <ResultPanel>
-                  <ResultKV label="Target" value={`${simResult.target_stock_name} = ${fmt(simResult.target_value)}`} accent />
-                  <ResultDivider />
-                  <ResultGroup label="Final stocks">
-                    {Object.entries(simResult.final_stocks).map(([n, v]) => <ResultKV key={n} label={n} value={fmt(v)} />)}
-                  </ResultGroup>
-                  {simResult.gradients && Object.keys(simResult.gradients).length > 0 && (
-                    <>
-                      <ResultDivider />
-                      <ResultGroup label="Gradients">
-                        {Object.entries(simResult.gradients).map(([n, v]) => <ResultKV key={n} label={n} value={fmt(v)} />)}
-                      </ResultGroup>
-                    </>
-                  )}
-                </ResultPanel>
-                {simResult.history && Object.keys(simResult.history).length > 0 && (
-                  <>
-                    <p className="mt-4 mb-1 text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ color: "white", opacity: 0.6 }}>Stock evolution</p>
-                    <LineChart
-                      series={Object.entries(simResult.history)
-                        .filter(([name]) => stocks.some((s) => s.name === name))
-                        .map(([name, values]): Series => ({ name, values: (values as number[]) }))}
-                      x_label="Step"
-                      y_label="Value"
-                    />
-                  </>
-                )}
-              </>
             )}
-          </Card>
+          </div>
 
-          {/* ═══ OPTIMIZATION ═══ */}
-          <Card accentBorder="violet">
-            <CardHeader label="Optimize" icon="◎" iconColor="var(--info)" />
-            <form onSubmit={handleOptimize} className="space-y-3">
-              <div className="flex items-end gap-2.5">
-                <Input label="Steps" value={optSteps} onChange={setOptSteps} placeholder="12" w="w-20" />
-                <Input label="dt" value={optDt} onChange={setOptDt} placeholder="1" w="w-20" />
-                <div className="flex-1">
-                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.7 }}>Target stock</label>
-                  <select
-                    value={optTarget}
-                    onChange={(e) => setOptTarget(e.target.value)}
-                    className="w-full h-[38px] rounded-lg px-3 text-[13px] transition-all duration-200"
-                    style={{ background: "var(--bg-surface)", border: "1px solid var(--border-default)", color: "white" }}
-                    onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(129, 140, 248, 0.4)")}
-                    onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-default)")}
-                    required
-                  >
-                    <option value="">Select…</option>
-                    {stocks.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
-                </div>
+          {simHistoryOpen && simHistory.length > 0 && (
+            <div className="mb-4 pb-4 border-b border-white/5">
+              <div className="flex items-center gap-2 flex-wrap">
+                {simHistory.map((r) => {
+                  const active = r.runAt === simResult?.runAt;
+                  return (
+                    <button
+                      key={r.runAt}
+                      onClick={() => setSimResult(r)}
+                      className="flex items-center gap-2 px-3 py-2 rounded-lg text-[11px] transition-all group"
+                      style={{
+                        background: active ? "rgba(52, 211, 153, 0.1)" : "rgba(255,255,255,0.03)",
+                        border: `1px solid ${active ? "rgba(52, 211, 153, 0.28)" : "rgba(255,255,255,0.07)"}`,
+                        color: active ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.4)",
+                      }}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="3 12 9 16 21 7"></polyline>
+                      </svg>
+                      <div className="flex flex-col gap-0.5">
+                        <span className="font-mono text-[10px] opacity-60">
+                          {new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit" }).format(new Date(r.runAt))}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold">{r.target_stock_name}</span>
+                          <span className="font-mono font-bold" style={{ color: "var(--accent)" }}>
+                            {typeof r.target_value === "number" ? r.target_value.toFixed(2) : "—"}
+                          </span>
+                        </div>
+                      </div>
+                      {handleDeleteSimulation && (
+                        <div
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteSimulation(r);
+                          }}
+                          className="flex-shrink-0 w-5 h-5 flex items-center justify-center rounded text-[13px] leading-none transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+                          style={{ color: "white" }}
+                          onMouseEnter={(e) => { e.currentTarget.style.color = "var(--error)"; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.color = "white"; }}
+                          title="Delete simulation"
+                        >
+                          🗑
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="flex items-end gap-2.5">
-                <div className="flex-1 min-w-0">
-                  <AuxVarPicker
-                    label="Parameters (leafs)"
-                    selectedIds={optParamIds}
-                    onChange={setOptParamIds}
-                    auxVars={auxVars.filter((a) => !a.operation)}
-                  />
+            </div>
+          )}
+
+          <form onSubmit={handleSimulate} className="mt-6 flex-1 flex flex-col">
+            {/* Stacked Inputs para mayor recorrido vertical */}
+            <div className="flex flex-col gap-5 mb-6">
+              <Input 
+                label="STEPS" 
+                value={simSteps} 
+                onChange={setSimSteps} 
+                placeholder="12"
+              />
+              <Input 
+                label="Δt (CHANGE IN TIME)" 
+                value={simDt} 
+                onChange={setSimDt} 
+                placeholder="1"
+              />
+            </div>
+
+            <div className="mb-6">
+              <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-2 block">
+                Primary Observation Stock
+              </label>
+              <select 
+                value={simTarget} 
+                onChange={(e) => setSimTarget(e.target.value)}
+                className="w-full bg-white/5 border border-white/10 rounded-lg h-10 px-3 text-sm text-white outline-none focus:border-emerald-500/50 transition-colors"
+                required
+              >
+                <option value="">Select Target...</option>
+                {stocks.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+
+            <div className="mt-auto pt-6 flex justify-end border-t border-white/5">
+              <GoldBtn type="submit" disabled={simBusy}>
+                {simBusy ? "Computing..." : "Execute simulation engine"}
+              </GoldBtn>
+            </div>
+          </form>
+        </Card>
+
+          {/* OPTIMIZATION PANEL */}
+          <Card accentBorder="violet" className="bg-[#0a0c12] border-violet-500/10 shadow-2xl shadow-violet-500/5 flex flex-col">
+            <CardHeader label="Optimization engine" icon="◎" />
+            <form onSubmit={handleOptimize} className="mt-6 flex-1 flex flex-col space-y-4">
+              <div className="flex flex-col gap-5 mb-2">
+                <Input
+                  label="STEPS"
+                  value={optSteps}
+                  onChange={setOptSteps}
+                  placeholder="12"
+                />
+                <Input
+                  label="Δt (CHANGE IN TIME)"
+                  value={optDt}
+                  onChange={setOptDt}
+                  placeholder="1"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <Input label="EPOCHS" value={optEpochs} onChange={setOptEpochs} />
+                <Input label="LEARNING RATE" value={optLr} onChange={setOptLr} />
+              </div>
+              <AuxVarPicker
+                label="TRAINABLE PARAMETERS" 
+                selectedIds={optParamIds} 
+                onChange={setOptParamIds} 
+                auxVars={auxVars.filter(a => !a.operation)} 
+              />
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-2 block">Mode</label>
+                  <select value={optMode} onChange={(e:any) => setOptMode(e.target.value)} className="w-full h-10 bg-white/5 border border-white/10 rounded-lg px-3 text-sm text-white outline-none focus:border-violet-500/50">
+                    <option value="maximize">Maximize</option>
+                    <option value="minimize">Minimize</option>
+                  </select>
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.7 }}>Mode</label>
-                  <select
-                    value={optMode}
-                    onChange={(e) => setOptMode(e.target.value as "maximize" | "minimize")}
-                    className="h-[38px] rounded-lg px-3 text-[13px] transition-all duration-200"
-                    style={{ background: "var(--bg-surface)", border: "1px solid var(--border-default)", color: "white" }}
-                    onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(129, 140, 248, 0.4)")}
-                    onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-default)")}
-                  >
-                    <option value="maximize">maximize</option>
-                    <option value="minimize">minimize</option>
+                  <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-2 block">Target</label>
+                  <select value={optTarget} onChange={(e) => setOptTarget(e.target.value)} className="w-full h-10 bg-white/5 border border-white/10 rounded-lg px-3 text-sm text-white outline-none focus:border-violet-500/50">
+                    <option value="">STOCK...</option>
+                    {stocks.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
                 </div>
               </div>
-              <div className="flex items-end gap-2.5">
-                <Input label="Learning rate" value={optLr} onChange={setOptLr} placeholder="0.01" grow />
-                <Input label="Epochs" value={optEpochs} onChange={setOptEpochs} placeholder="20" w="w-20" />
+
+              {/* RE-DESIGNED BUTTON: Adjusted and Gold */}
+              <div className="mt-auto pt-4 flex justify-end border-t border-white/5">
+                <GoldBtn 
+                  type="submit" 
+                  disabled={optBusy}
+                >
+                  {optBusy ? (
+                    <span className="flex items-center gap-2">
+                      <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      Optimizing...
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-2">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
+                      Execute optimization engine
+                    </span>
+                  )}
+                </GoldBtn>
               </div>
-              <button
-                type="submit"
-                disabled={optBusy}
-                className="w-full rounded-lg py-2.5 text-[13px] font-semibold transition-all duration-200 disabled:opacity-40"
-                style={{ background: "rgba(129, 140, 248, 0.12)", color: "var(--info)", border: "1px solid rgba(129, 140, 248, 0.2)" }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(129, 140, 248, 0.2)")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(129, 140, 248, 0.12)")}
-              >
-                {optBusy ? "Optimizing…" : "Run optimization"}
-              </button>
             </form>
-            {optResult && (
-              <>
-                <ResultPanel>
-                  <ResultKV label="Target" value={`${optResult.target_stock_name} = ${fmt(optResult.target_value)}`} accent />
-                  <ResultDivider />
-                  <ResultGroup label="Optimized parameters">
-                    {Object.entries(optResult.optimized_parameters).map(([n, v]) => <ResultKV key={n} label={n} value={fmt(v)} />)}
-                  </ResultGroup>
-                </ResultPanel>
-                {optResult.epoch_history && Object.keys(optResult.epoch_history).length > 0 && (() => {
-                  const history = optResult.epoch_history as unknown as Record<string, number[]>;
-                  const target_series = history[optResult.target_stock_name];
-                  const parameter_series = Object.entries(history)
-                    .filter(([name]) => name !== optResult.target_stock_name)
-                    .map(([name, values]): Series => ({ name, values }));
-                  return (
-                    <>
-                      {target_series && (
-                        <>
-                          <p className="mt-4 mb-1 text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ color: "white", opacity: 0.6 }}>Target convergence</p>
-                          <LineChart
-                            series={[{ name: optResult.target_stock_name, values: target_series }]}
-                            x_label="Epoch"
-                            y_label={optResult.target_stock_name}
-                          />
-                        </>
-                      )}
-                      {parameter_series.length > 0 && (
-                        <>
-                          <p className="mt-4 mb-1 text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ color: "white", opacity: 0.6 }}>Parameter trajectories</p>
-                          <LineChart
-                            series={parameter_series}
-                            x_label="Epoch"
-                            y_label="Value"
-                            height={200}
-                          />
-                        </>
-                      )}
-                    </>
-                  );
-                })()}
-              </>
-            )}
+
           </Card>
         </div>
       </div>
+
+      {/* ── Results Section ── */}
+      {(simResult || optResult) && (
+        <section className="mt-12 animate-in fade-in">
+          <div className="mx-auto max-w-6xl px-8">
+            <div className="mb-5 flex items-center gap-1 p-1 rounded-xl w-fit"
+              style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
+            >
+              {simResult && (
+                <button
+                  onClick={() => setActiveResultTab("sim")}
+                  className="px-4 py-1.5 rounded-lg text-[11px] font-semibold transition-all"
+                  style={{
+                    background: activeResultTab === "sim" ? "rgba(255,255,255,0.08)" : "transparent",
+                    color: activeResultTab === "sim" ? "white" : "rgba(255,255,255,0.38)",
+                  }}
+                >
+                  Simulation
+                </button>
+              )}
+              {optResult && (
+                <button
+                  onClick={() => setActiveResultTab("opt")}
+                  className="px-4 py-1.5 rounded-lg text-[11px] font-semibold transition-all"
+                  style={{
+                    background: activeResultTab === "opt" ? "rgba(255,255,255,0.08)" : "transparent",
+                    color: activeResultTab === "opt" ? "white" : "rgba(255,255,255,0.38)",
+                  }}
+                >
+                  Optimization
+                </button>
+              )}
+            </div>
+
+            <div className="p-8 rounded-2xl" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}>
+              {activeResultTab === "sim" && simResult && (
+                <SimulationResultsPanel result={simResult} history={simHistory} onSelectRun={setSimResult} onDeleteRun={handleDeleteSimulation} />
+              )}
+              {activeResultTab === "opt" && optResult && (
+                <OptimizationResultsPanel result={optResult} />
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* ── Modals ── */}
       {creatingStock && (

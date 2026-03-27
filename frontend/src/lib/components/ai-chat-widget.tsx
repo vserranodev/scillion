@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { getAccessToken } from "@/lib/utils";
+import { agentChat } from "@/lib/api";
 import { GoldBtn } from "./ui";
 import { NoticeToast } from "./notice-toast";
 
@@ -191,61 +191,79 @@ const THINKING_PHASES = [
 
 function AgentThinking() {
   const [phaseIdx, setPhaseIdx] = useState(0);
-  const [visible, setVisible] = useState(true);
   const startRef = useRef(Date.now());
+  const phaseIdxRef = useRef(0);
 
   useEffect(() => {
     const tick = setInterval(() => {
       const elapsed = Date.now() - startRef.current;
       const next = THINKING_PHASES.findLastIndex((p) => elapsed >= p.after);
-      if (next !== phaseIdx) {
-        setVisible(false);
-        setTimeout(() => {
-          setPhaseIdx(next);
-          setVisible(true);
-        }, 200);
+      if (next !== phaseIdxRef.current) {
+        phaseIdxRef.current = next;
+        setPhaseIdx(next);
       }
     }, 400);
     return () => clearInterval(tick);
-  }, [phaseIdx]);
+  }, []);
 
   return (
-    <div className="flex items-start gap-2.5 max-w-[88%]">
+    <div className="flex items-start gap-2.5 max-w-[92%]">
       <div
-        className="flex-shrink-0 h-6 w-6 rounded-full flex items-center justify-center text-[11px]"
+        className="flex-shrink-0 h-6 w-6 rounded-full flex items-center justify-center text-[11px] mt-0.5"
         style={{ background: "rgba(212,168,67,0.15)", border: "1px solid rgba(212,168,67,0.3)", color: "var(--accent)" }}
       >
         ✦
       </div>
       <div
         className="rounded-lg px-3 py-2.5 flex flex-col gap-1.5"
-        style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
+        style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", minWidth: "200px" }}
       >
-        {/* Animated dots */}
-        <div className="flex items-center gap-1">
-          {[0, 1, 2].map((i) => (
-            <span
-              key={i}
-              className="inline-block h-1.5 w-1.5 rounded-full"
-              style={{
-                background: "var(--accent)",
-                animation: `agentDot 1.2s ease-in-out ${i * 0.2}s infinite`,
-              }}
-            />
-          ))}
-        </div>
-        {/* Phase message */}
-        <p
-          className="text-[11px] leading-relaxed transition-opacity duration-200"
-          style={{ color: "rgba(255,255,255,0.55)", opacity: visible ? 1 : 0 }}
-        >
-          {THINKING_PHASES[phaseIdx].text}
-        </p>
+        {THINKING_PHASES.slice(0, phaseIdx + 1).map((phase, i) => {
+          const isDone = i < phaseIdx;
+          const isActive = i === phaseIdx;
+          return (
+            <div key={phase.after} className="dv-chain-step flex items-center gap-2">
+              {isDone ? (
+                <svg
+                  width="9" height="9" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"
+                  style={{ color: "rgba(255,255,255,0.22)", flexShrink: 0 }}
+                >
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              ) : (
+                <span
+                  className="inline-block h-1.5 w-1.5 rounded-full flex-shrink-0"
+                  style={{
+                    background: isActive ? "var(--accent)" : "transparent",
+                    animation: isActive ? "agentPulse 1.4s ease-in-out infinite" : "none",
+                  }}
+                />
+              )}
+              <p
+                className="text-[11px] leading-relaxed"
+                style={{
+                  color: isDone ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.72)",
+                  transition: "color 0.4s ease",
+                }}
+              >
+                {phase.text}
+              </p>
+            </div>
+          );
+        })}
       </div>
       <style>{`
-        @keyframes agentDot {
-          0%, 80%, 100% { transform: scale(0.6); opacity: 0.3; }
-          40% { transform: scale(1); opacity: 1; }
+        @keyframes agentPulse {
+          0%, 100% { opacity: 0.35; transform: scale(0.75); }
+          50% { opacity: 1; transform: scale(1.25); }
+        }
+        @keyframes chainStepIn {
+          from { opacity: 0; transform: translateY(5px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+        .dv-chain-step {
+          animation: chainStepIn 0.22s ease-out forwards;
         }
       `}</style>
     </div>
@@ -326,7 +344,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
     {
       role: "assistant",
       content:
-        "I am your modeling copilot. I can analyze optimize, get patterns from data, and recommend practical next steps in your simulations",
+        "I'll help you in your modelling journey (hopefully). Provide me with as much context as possible, it's how I best know how to help you'",
       createdAt: new Date().toISOString(),
     },
   ]);
@@ -348,32 +366,26 @@ export function AIChatWidget(props: AIChatWidgetProps) {
     setBusy(true);
 
     try {
-      const token = getAccessToken();
-      const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
-      const response = await fetch(`${baseUrl}/api/v1/agent/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
+      const res = await agentChat({
+        body: {
           state_id: props.stateId,
           session_id: props.sessionId,
           message: trimmed,
-        }),
+        },
       });
 
-      const payload = await response.json();
-      if (!response.ok) {
-        const detail = typeof payload?.detail === "string" ? payload.detail : "Agent unavailable.";
+      if (res.error) {
+        const errAny = res.error as unknown as { detail?: unknown };
+        const detail = typeof errAny?.detail === "string" ? errAny.detail : "Agent unavailable.";
         throw new Error(toUserFriendlyChatError(detail));
       }
 
+      const payload = res.data;
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: payload.answer ?? "No response.", createdAt: new Date().toISOString() },
+        { role: "assistant", content: payload?.answer ?? "No response.", createdAt: new Date().toISOString() },
       ]);
-      setPendingActions(Array.isArray(payload.proposed_actions) ? payload.proposed_actions : []);
+      setPendingActions(Array.isArray(payload?.proposed_actions) ? (payload.proposed_actions as AgentAction[]) : []);
     } catch (err) {
       const friendlyError = toUserFriendlyChatError(err);
       setNotice(friendlyError);
@@ -390,29 +402,27 @@ export function AIChatWidget(props: AIChatWidgetProps) {
     if (pendingActions.length === 0) return;
     setBusy(true);
     try {
-      const token = getAccessToken();
-      const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
-      const response = await fetch(`${baseUrl}/api/v1/agent/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
+      const res = await agentChat({
+        body: {
           state_id: props.stateId,
           session_id: props.sessionId,
           message: kind === "confirm" ? "confirm" : "cancel",
           confirm_action_ids: kind === "confirm" ? pendingActions.map((a) => a.action_id) : undefined,
           cancel_pending: kind === "cancel",
-        }),
+        },
       });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(typeof payload?.detail === "string" ? payload.detail : "Action failed.");
+
+      if (res.error) {
+        const errAny = res.error as unknown as { detail?: unknown };
+        throw new Error(typeof errAny?.detail === "string" ? errAny.detail : "Action failed.");
+      }
+
+      const payload = res.data;
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", content: payload.answer ?? "No response.", createdAt: new Date().toISOString() },
+        { role: "assistant", content: payload?.answer ?? "No response.", createdAt: new Date().toISOString() },
       ]);
-      setPendingActions(Array.isArray(payload.proposed_actions) ? payload.proposed_actions : []);
+      setPendingActions(Array.isArray(payload?.proposed_actions) ? (payload.proposed_actions as AgentAction[]) : []);
     } catch (err) {
       setNotice(toUserFriendlyChatError(err));
     } finally {
@@ -445,21 +455,27 @@ export function AIChatWidget(props: AIChatWidgetProps) {
               boxShadow: "0 16px 44px rgba(0,0,0,0.35)",
             }}
           >
-            <div className="px-3 py-2.5 flex items-center justify-between" style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-              <div className="flex items-center gap-2">
-                <span className="inline-block h-2 w-2 rounded-full" style={{ background: statusColor }} />
-                <p className="text-[12px] font-medium tracking-[0.01em]" style={{ color: "white", opacity: 0.92 }}>Assistant <span style={{ opacity: 0.45, fontWeight: 400 }}>(Beta)</span></p>
+            <div style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+              <div className="px-3 py-2.5 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="inline-block h-2 w-2 rounded-full" style={{ background: statusColor }} />
+                  <p className="text-[12px] font-medium tracking-[0.01em]" style={{ color: "white", opacity: 0.92 }}>Assistant <span style={{ opacity: 0.45, fontWeight: 400 }}>(BETA)</span></p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="flex h-6 w-6 items-center justify-center rounded-md text-[11px] transition-all duration-150"
+                  style={{ color: "rgba(255,255,255,0.5)", border: "1px solid transparent" }}
+                  onMouseEnter={(e) => { e.currentTarget.style.color = "white"; e.currentTarget.style.background = "rgba(255,255,255,0.06)"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.5)"; e.currentTarget.style.background = "transparent"; }}
+                >
+                  ✕
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="text-[12px] transition-opacity"
-                style={{ color: "white", opacity: 0.62 }}
-              >
-                ✕
-              </button>
-                <div> 
-                  <span>Be aware that, for now, AI session restarts every time the page is refreshed.</span>
+              <div className="px-3 pb-2">
+                <p className="text-[10px] leading-relaxed" style={{ color: "rgba(255,255,255,0.38)" }}>
+                  Be aware that, for now, each AI session will restart whenever the page is refreshed.
+                </p>
               </div>
             </div>
 
