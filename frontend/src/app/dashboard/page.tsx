@@ -3,14 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { DelBtn, EditBtn, EditStateModal, Navbar } from "@/lib/components";
+import { DelBtn, EditBtn, EditStateModal, Navbar, AIChatWidget } from "@/lib/components";
 import {
   getStates,
-  createState,
   deleteState,
   type StateRead,
 } from "@/lib/api";
-import { getAccessToken, logoutSession } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession } from "@/lib/utils";
 
 function formatCreatedAt(value?: string | null): string {
   if (!value) return "—";
@@ -32,19 +31,28 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const [newName, setNewName] = useState("");
-  const [newDescription, setNewDescription] = useState("");
-  const [isCreating, setIsCreating] = useState(false);
-  const [showForm, setShowForm] = useState(false);
+  const [creatingState, setCreatingState] = useState(false);
   const [editingState, setEditingState] = useState<StateRead | null>(null);
+  const [agentContext, setAgentContext] = useState<{ stateId: number; sessionId: string } | null>(null);
+
+  useEffect(() => {
+    const stateId = localStorage.getItem("lastAgentStateId");
+    const sessionId = localStorage.getItem("lastAgentSessionId");
+    if (stateId && sessionId) setAgentContext({ stateId: Number(stateId), sessionId });
+  }, []);
 
   async function loadStates() {
-    const accessToken = getAccessToken();
-    if (!accessToken) {
-      router.replace("/auth");
+    if (!getAccessToken()) {
+      clearAccessToken();
+      router.replace("/");
       return;
     }
     const result = await getStates();
+    if (result.response?.status === 401) {
+      clearAccessToken();
+      router.replace("/");
+      return;
+    }
     if (result.error) {
       setError("Unable to load states. Please check your session.");
       setStates([]);
@@ -62,29 +70,7 @@ export default function DashboardPage() {
   async function handleLogout() {
     setIsLoggingOut(true);
     await logoutSession();
-    router.push("/auth");
-  }
-
-  async function handleCreateState(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newName.trim()) return;
-    setIsCreating(true);
-    setError(null);
-    const result = await createState({
-      body: {
-        name: newName.trim(),
-        description: newDescription.trim() || null,
-      },
-    });
-    if (result.error) {
-      setError("Failed to create state.");
-    } else {
-      setNewName("");
-      setNewDescription("");
-      setShowForm(false);
-      await loadStates();
-    }
-    setIsCreating(false);
+    router.push("/");
   }
 
   async function handleDeleteState(stateId: number) {
@@ -95,10 +81,6 @@ export default function DashboardPage() {
     } else {
       await loadStates();
     }
-  }
-
-  function openEditModal(state: StateRead) {
-    setEditingState(state);
   }
 
   return (
@@ -121,20 +103,16 @@ export default function DashboardPage() {
               Dashboard
             </h1>
             <p className="mt-0.5 text-[13px]" style={{ color: "white", opacity: 0.75 }}>
-              {states.length} state{states.length !== 1 ? "s" : ""}
+              {states.length} model{states.length !== 1 ? "s" : ""}
             </p>
           </div>
           <button
             type="button"
-            onClick={() => setShowForm(!showForm)}
+            onClick={() => setCreatingState(true)}
             className="rounded-full px-4 py-1.5 text-[13px] font-semibold transition-all duration-200"
-            style={{
-              background: showForm ? "var(--bg-surface)" : "var(--accent)",
-              color: showForm ? "white" : "var(--bg-base)",
-              border: showForm ? "1px solid var(--border-default)" : "1px solid var(--accent)",
-            }}
+            style={{ background: "var(--accent)", color: "var(--bg-base)", border: "1px solid var(--accent)" }}
           >
-            {showForm ? "Cancel" : "+ New state"}
+            + New state
           </button>
         </div>
 
@@ -155,67 +133,6 @@ export default function DashboardPage() {
             >
               dismiss
             </button>
-          </div>
-        )}
-
-        {/* ── Create form ── */}
-        {showForm && (
-          <div
-            className="mb-6 rounded-2xl p-6"
-            style={{
-              background: "var(--bg-raised)",
-              border: "1px solid var(--border-default)",
-            }}
-          >
-            <form onSubmit={handleCreateState} className="flex items-end gap-4">
-              <div className="flex-1">
-                <label className="mb-2 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.7 }}>
-                  Name
-                </label>
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g. Population model"
-                  className="w-full rounded-xl px-4 py-3 text-[14px] transition-all duration-200"
-                  style={{
-                    background: "var(--bg-surface)",
-                    border: "1px solid var(--border-default)",
-                    color: "white",
-                  }}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.4)")}
-                  onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-default)")}
-                  required
-                />
-              </div>
-              <div className="flex-1">
-                <label className="mb-2 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.7 }}>
-                  Description
-                </label>
-                <input
-                  type="text"
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  placeholder="Optional"
-                  className="w-full rounded-xl px-4 py-3 text-[14px] transition-all duration-200"
-                  style={{
-                    background: "var(--bg-surface)",
-                    border: "1px solid var(--border-default)",
-                    color: "white",
-                  }}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.4)")}
-                  onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-default)")}
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={isCreating || !newName.trim()}
-                className="rounded-xl px-5 py-3 text-[13px] font-semibold transition-all duration-200 disabled:opacity-40 whitespace-nowrap"
-                style={{ background: "var(--accent)", color: "var(--bg-base)" }}
-              >
-                {isCreating ? "Creating…" : "Create state"}
-              </button>
-            </form>
           </div>
         )}
 
@@ -248,10 +165,10 @@ export default function DashboardPage() {
             <table className="min-w-full">
               <thead>
                 <tr style={{ borderBottom: "1px solid var(--border-default)" }}>
-                  {["", "Name", "Description", "Created", ""].map((h, i) => (
+                  {["Name", "Description", "Created", ""].map((h, i) => (
                     <th
                       key={i}
-                      className={`px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.1em] ${i === 0 ? "w-14" : ""} ${i === 4 ? "w-16" : ""}`}
+                      className={`px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.1em] ${i === 3 ? "w-16" : ""}`}
                       style={{ color: "white", opacity: 0.7 }}
                     >
                       {h}
@@ -272,14 +189,6 @@ export default function DashboardPage() {
                     onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                   >
                     <td className="px-5 py-4">
-                      <span
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-mono font-medium"
-                        style={{ background: "var(--bg-surface)", color: "white", opacity: 0.7 }}
-                      >
-                        {state.id}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4">
                       <span className="text-[14px] font-medium" style={{ color: "white" }}>
                         {state.name}
                       </span>
@@ -296,11 +205,7 @@ export default function DashboardPage() {
                     </td>
                     <td className="px-5 py-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        <EditBtn
-                          onClick={() => {
-                            openEditModal(state);
-                          }}
-                        />
+                        <EditBtn onClick={() => setEditingState(state)} />
                         <DelBtn
                           onClick={() => {
                             handleDeleteState(state.id);
@@ -315,17 +220,25 @@ export default function DashboardPage() {
           )}
         </div>
 
+        {creatingState && (
+          <EditStateModal
+            mode="create"
+            onClose={() => setCreatingState(false)}
+            onSaved={() => { setCreatingState(false); void loadStates(); }}
+          />
+        )}
         {editingState && (
           <EditStateModal
+            mode="edit"
             state={editingState}
             onClose={() => setEditingState(null)}
-            onSaved={() => {
-              setEditingState(null);
-              void loadStates();
-            }}
+            onSaved={() => { setEditingState(null); void loadStates(); }}
           />
         )}
       </div>
+      {agentContext && (
+        <AIChatWidget stateId={agentContext.stateId} sessionId={agentContext.sessionId} />
+      )}
     </main>
   );
 }

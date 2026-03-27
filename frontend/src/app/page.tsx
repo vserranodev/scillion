@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Navbar } from "@/lib/components";
 
+
 export default function HomePage() {
   return (
     <main className="min-h-screen" style={{ background: "var(--bg-base)" }}>

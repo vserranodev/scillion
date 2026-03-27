@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { AuxiliaryVariableRead, StockRead } from "@/lib/api";
 import {
+  createAuxiliaryVariable,
   updateAuxiliaryVariable,
   getAuxiliaryVariableOperands,
   deleteAuxiliaryVariableOperand,
@@ -12,30 +13,25 @@ import type { Operand } from "./ui";
 import { Input, GoldBtn, Hint, M } from "./ui";
 import { OperandPicker } from "./operand-picker";
 
-export function EditVariableModal({
-  variable,
-  stocks,
-  auxVars,
-  onClose,
-  onSaved,
-}: {
-  variable: AuxiliaryVariableRead;
-  stocks: StockRead[];
-  auxVars: AuxiliaryVariableRead[];
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [name, setName] = useState(variable.name);
-  const [value, setValue] = useState(String(variable.value));
-  const [operation, setOperation] = useState(variable.operation ?? "");
+type Props =
+  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void }
+  | { mode: "edit"; variable: AuxiliaryVariableRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void };
+
+export function EditVariableModal(props: Props) {
+  const { onClose, onSaved, stocks, auxVars } = props;
+  const [name, setName] = useState(props.mode === "edit" ? props.variable.name : "");
+  const [value, setValue] = useState(props.mode === "edit" ? String(props.variable.value) : "0");
+  const [operation, setOperation] = useState(props.mode === "edit" ? props.variable.operation ?? "" : "");
   const [operands, setOperands] = useState<Operand[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /* Load existing operands on mount */
+  const variableId = props.mode === "edit" ? props.variable.id : null;
+
   useEffect(() => {
+    if (variableId === null) return;
     (async () => {
-      const res = await getAuxiliaryVariableOperands({ path: { auxiliary_variable_id: variable.id } });
+      const res = await getAuxiliaryVariableOperands({ path: { auxiliary_variable_id: variableId } });
       if (!res.data) return;
       const sorted = [...res.data].sort((a, b) => a.position - b.position);
       setOperands(
@@ -49,39 +45,59 @@ export function EditVariableModal({
         }),
       );
     })();
-  }, [variable.id, stocks, auxVars]);
+  }, [variableId, stocks, auxVars]);
 
   async function handleSave() {
     if (!name.trim()) return;
     setBusy(true);
     setError(null);
 
-    /* 1. Patch the variable itself */
-    const patchRes = await updateAuxiliaryVariable({
-      path: { variable_id: variable.id },
-      body: { name: name.trim(), value: parseFloat(value) || 0, operation: operation.trim() || null },
-    });
-    if (patchRes.error) { setError("Failed to update variable"); setBusy(false); return; }
+    if (props.mode === "edit") {
+      const patchRes = await updateAuxiliaryVariable({
+        path: { variable_id: props.variable.id },
+        body: { name: name.trim(), value: parseFloat(value) || 0, operation: operation.trim() || null },
+      });
+      if (patchRes.error) { setError("Failed to update variable"); setBusy(false); return; }
 
-    /* 2. Replace operands: delete all old, create new */
-    const oldRes = await getAuxiliaryVariableOperands({ path: { auxiliary_variable_id: variable.id } });
-    if (oldRes.data) {
-      for (const old of oldRes.data) {
-        await deleteAuxiliaryVariableOperand({ path: { operand_id: old.id } });
+      const oldRes = await getAuxiliaryVariableOperands({ path: { auxiliary_variable_id: props.variable.id } });
+      if (oldRes.data) {
+        for (const old of oldRes.data) {
+          await deleteAuxiliaryVariableOperand({ path: { operand_id: old.id } });
+        }
       }
-    }
-    if (operation.trim() && operands.length > 0) {
-      for (let i = 0; i < operands.length; i++) {
-        const op = operands[i];
-        await createAuxiliaryVariableOperand({
-          path: { auxiliary_variable_id: variable.id },
-          body: {
-            auxiliary_variable_id: variable.id,
-            operand_stock_id: op.kind === "stock" ? op.id : null,
-            operand_auxiliary_variable_id: op.kind === "aux" ? op.id : null,
-            position: i,
-          },
-        });
+      if (operation.trim() && operands.length > 0) {
+        for (let i = 0; i < operands.length; i++) {
+          const op = operands[i];
+          await createAuxiliaryVariableOperand({
+            path: { auxiliary_variable_id: props.variable.id },
+            body: {
+              auxiliary_variable_id: props.variable.id,
+              operand_stock_id: op.kind === "stock" ? op.id : null,
+              operand_auxiliary_variable_id: op.kind === "aux" ? op.id : null,
+              position: i,
+            },
+          });
+        }
+      }
+    } else {
+      const createRes = await createAuxiliaryVariable({
+        body: { state_id: props.stateId, name: name.trim(), value: parseFloat(value) || 0, operation: operation.trim() || null },
+      });
+      if (createRes.error) { setError("Failed to create variable"); setBusy(false); return; }
+      const newId = createRes.data!.id;
+      if (operation.trim() && operands.length > 0) {
+        for (let i = 0; i < operands.length; i++) {
+          const op = operands[i];
+          await createAuxiliaryVariableOperand({
+            path: { auxiliary_variable_id: newId },
+            body: {
+              auxiliary_variable_id: newId,
+              operand_stock_id: op.kind === "stock" ? op.id : null,
+              operand_auxiliary_variable_id: op.kind === "aux" ? op.id : null,
+              position: i,
+            },
+          });
+        }
       }
     }
 
@@ -91,10 +107,7 @@ export function EditVariableModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={onClose}>
-      {/* Backdrop */}
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
-
-      {/* Modal */}
       <div
         className="relative w-full max-w-md rounded-2xl p-6 space-y-4"
         style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }}
@@ -102,7 +115,7 @@ export function EditVariableModal({
       >
         <div className="flex items-center justify-between">
           <h3 className="text-[14px] font-semibold" style={{ color: "white" }}>
-            Edit variable
+            {props.mode === "edit" ? "Edit variable" : "New variable"}
           </h3>
           <button
             type="button"
@@ -144,7 +157,9 @@ export function EditVariableModal({
           >
             Cancel
           </button>
-          <GoldBtn type="button" onClick={handleSave} disabled={busy}>{busy ? "Saving…" : "Save"}</GoldBtn>
+          <GoldBtn type="button" onClick={handleSave} disabled={busy}>
+            {busy ? "Saving…" : "Save"}
+          </GoldBtn>
         </div>
       </div>
     </div>

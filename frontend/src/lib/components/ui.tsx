@@ -1,7 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { clearAccessToken } from "@/lib/utils";
+import { useEffect, useState } from "react";
 
 /* ═══════════════════════════════════════════════════
    TYPES
@@ -12,9 +15,40 @@ export type Operand = { kind: "stock" | "aux"; id: number; name: string };
 /* ═══════════════════════════════════════════════════
    LAYOUT
    ═══════════════════════════════════════════════════ */
-
-/** Page shell with nav */
 export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
+  const router = useRouter();
+  // Empezamos en false siempre
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  useEffect(() => {
+    // Función para verificar el token de forma segura
+    const checkAuth = () => {
+      const token = localStorage.getItem("dotvector_access_token");
+      // Verificamos que exista y que no sea una cadena de texto "null" o "undefined"
+      if (token && token !== "undefined" && token !== "null" && token.length > 10) {
+        setIsAuthenticated(true);
+      } else {
+        setIsAuthenticated(false);
+      }
+    };
+
+    checkAuth();
+    
+    // Opcional: Escuchar cambios en el storage por si abres otra pestaña
+    window.addEventListener('storage', checkAuth);
+    return () => window.removeEventListener('storage', checkAuth);
+  }, []);
+
+  const handleLogout = () => {
+    clearAccessToken();
+    setIsAuthenticated(false);
+    router.push("/");
+    // El refresh es clave para que el middleware actúe
+    setTimeout(() => {
+        router.refresh();
+    }, 100);
+  };
+
   return (
     <nav
       className="sticky top-0 z-50 backdrop-blur-xl"
@@ -25,13 +59,37 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between px-6 h-[52px]">
         <Link
-          href="/"
-          className="flex items-center gap-0.5 text-[14px] font-semibold tracking-tight"
+          href={isAuthenticated ? "/dashboard" : "/"}
+          className="flex items-center gap-0.5 text-[14px] font-semibold tracking-tight transition-opacity hover:opacity-80"
           style={{ color: "white" }}
         >
           <span style={{ color: "var(--accent)" }}>*</span>dotvector
         </Link>
-        <div className="flex items-center gap-4">{rightSlot}</div>
+        
+        <div className="flex items-center gap-6">
+          {rightSlot}
+          
+          {/* Solo renderiza el botón si el estado es explícitamente true */}
+          {isAuthenticated === true && (
+            <button
+              onClick={handleLogout}
+              className="group flex items-center gap-2.5 text-[11px] font-medium transition-all duration-200"
+              style={{ color: "rgba(255,255,255,0.45)" }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = "white")}
+              onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.45)")}
+            >
+              <div 
+                className="flex h-6 w-6 items-center justify-center rounded-md border border-white/5 bg-white/5 transition-all duration-200 group-hover:bg-white/10 group-hover:border-white/10"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+              </div>
+            </button>
+          )}
+        </div>
       </div>
     </nav>
   );
@@ -42,7 +100,9 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <main className="min-h-screen" style={{ background: "var(--bg-base)" }}>
       <Navbar />
-      {children}
+      <div className="animate-in fade-in duration-700">
+        {children}
+      </div>
     </main>
   );
 }

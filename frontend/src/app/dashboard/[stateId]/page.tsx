@@ -8,11 +8,6 @@ import {
   getStocks,
   getAuxiliaryVariables,
   getFlows,
-  createStock,
-  createAuxiliaryVariable,
-  createFlow,
-  createFlowOperand,
-  createAuxiliaryVariableOperand,
   deleteStock,
   deleteAuxiliaryVariable,
   deleteFlow,
@@ -25,9 +20,8 @@ import {
   type SimulationExecutionResponse,
   type OptimizationExecutionResponse,
 } from "@/lib/api";
-import { getAccessToken } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession } from "@/lib/utils";
 import {
-  type Operand,
   type Series,
   Shell,
   Card,
@@ -37,13 +31,10 @@ import {
   DelBtn,
   Input,
   GoldBtn,
-  Hint,
-  M,
   ResultPanel,
   ResultKV,
   ResultGroup,
   ResultDivider,
-  OperandPicker,
   AuxVarPicker,
   EditVariableModal,
   EditStockModal,
@@ -83,73 +74,53 @@ export default function StateDetailPage() {
   const [editingStock, setEditingStock] = useState<StockRead | null>(null);
   const [editingFlow, setEditingFlow] = useState<FlowRead | null>(null);
 
+  /* ── auth handling ── */
+  const handleAuthError = useCallback(async () => {
+    console.warn("Session expired. Redirecting...");
+    clearAccessToken();
+    try {
+      if (typeof logoutSession === "function") {
+        await logoutSession();
+      }
+    } catch (e) {
+      // Ignorar error de red en logout
+    }
+    router.replace("/");
+  }, [router]);
+
   /* ── data ── */
   const load = useCallback(async () => {
-    if (!getAccessToken()) { router.replace("/auth"); return; }
+    if (!getAccessToken()) { await handleAuthError(); return; }
+    
     const [sRes, stRes, avRes, fRes] = await Promise.all([
       getState({ path: { state_id: stateId } }),
       getStocks({ query: { state_id: stateId } }),
       getAuxiliaryVariables({ query: { state_id: stateId } }),
       getFlows({ query: { state_id: stateId } }),
     ]);
+
+    const authFailed = [sRes, stRes, avRes, fRes].some(
+      r => r.response?.status === 401 || r.response?.status === 403
+    );
+
+    if (authFailed) {
+      await handleAuthError();
+      return;
+    }
+
     if (sRes.error) { setError("State not found"); return; }
     setState(sRes.data ?? null);
     setStocks(stRes.data ?? []);
     setAuxVars(avRes.data ?? []);
     setFlows(fRes.data ?? []);
-  }, [stateId, router]);
+  }, [stateId, handleAuthError]);
 
   useEffect(() => { void load(); }, [load]);
 
-  /* ── stock form ── */
-  const [stockName, setStockName] = useState("");
-  const [stockValue, setStockValue] = useState("0");
-  async function handleCreateStock(e: FormEvent) {
-    e.preventDefault();
-    if (!stockName.trim()) return;
-    const res = await createStock({ body: { state_id: stateId, name: stockName.trim(), initial_value: parseFloat(stockValue) || 0 } });
-    if (res.error) { setError("Failed to create stock"); } else { setStockName(""); setStockValue("0"); await load(); }
-  }
-
-  /* ── aux form ── */
-  const [avName, setAvName] = useState("");
-  const [avValue, setAvValue] = useState("0");
-  const [avOp, setAvOp] = useState("");
-  const [avOperands, setAvOperands] = useState<Operand[]>([]);
-  async function handleCreateAuxVar(e: FormEvent) {
-    e.preventDefault();
-    if (!avName.trim()) return;
-    const res = await createAuxiliaryVariable({ body: { state_id: stateId, name: avName.trim(), value: parseFloat(avValue) || 0, operation: avOp.trim() || null } });
-    if (res.error) { setError("Failed to create auxiliary variable"); return; }
-    const created = res.data!;
-    if (avOp.trim() && avOperands.length > 0) {
-      for (let i = 0; i < avOperands.length; i++) {
-        const op = avOperands[i];
-        await createAuxiliaryVariableOperand({ path: { auxiliary_variable_id: created.id }, body: { auxiliary_variable_id: created.id, operand_stock_id: op.kind === "stock" ? op.id : null, operand_auxiliary_variable_id: op.kind === "aux" ? op.id : null, position: i } });
-      }
-    }
-    setAvName(""); setAvValue("0"); setAvOp(""); setAvOperands([]); await load();
-  }
-
-  /* ── flow form ── */
-  const [flowName, setFlowName] = useState("");
-  const [flowStockId, setFlowStockId] = useState("");
-  const [flowOp, setFlowOp] = useState("");
-  const [flowOperands, setFlowOperands] = useState<Operand[]>([]);
-  async function handleCreateFlow(e: FormEvent) {
-    e.preventDefault();
-    if (!flowName.trim() || !flowStockId || !flowOp.trim()) return;
-    const res = await createFlow({ body: { state_id: stateId, stock_id: parseInt(flowStockId, 10), name: flowName.trim(), operation: flowOp.trim() } });
-    if (res.error) { setError("Failed to create flow"); return; }
-    const created = res.data!;
-    if (flowOperands.length > 0) {
-      for (let i = 0; i < flowOperands.length; i++) {
-        const op = flowOperands[i];
-        await createFlowOperand({ path: { flow_id: created.id }, body: { flow_id: created.id, operand_stock_id: op.kind === "stock" ? op.id : null, operand_auxiliary_variable_id: op.kind === "aux" ? op.id : null, position: i } });
-      }
-    }
-    setFlowName(""); setFlowStockId(""); setFlowOp(""); setFlowOperands([]); await load();
-  }
+  /* ── creation modals ── */
+  const [creatingStock, setCreatingStock] = useState(false);
+  const [creatingVar, setCreatingVar] = useState(false);
+  const [creatingFlow, setCreatingFlow] = useState(false);
 
   /* ── simulation ── */
   const [simSteps, setSimSteps] = useState("12");
@@ -169,6 +140,7 @@ export default function StateDetailPage() {
       agent_session_id: agentSessionId,
     };
     const res = await simulateState({ body: simulationBody as never });
+    if (res.response?.status === 401) { await handleAuthError(); return; }
     if (res.error) {
       setError("Simulation failed.");
     } else {
@@ -189,7 +161,18 @@ export default function StateDetailPage() {
   const [optEpochs, setOptEpochs] = useState("20");
   const [optResult, setOptResult] = useState<OptimizationExecutionResponse | null>(null);
   const [optBusy, setOptBusy] = useState(false);
-  const [agentSessionId] = useState(() => `state-${stateId}-${Date.now()}`);
+  const [agentSessionId] = useState(() => {
+    const key = `agentSession-${stateId}`;
+    const stored = localStorage.getItem(key);
+    if (stored) return stored;
+    const id = `state-${stateId}-${Date.now()}`;
+    localStorage.setItem(key, id);
+    return id;
+  });
+  useEffect(() => {
+    localStorage.setItem("lastAgentStateId", String(stateId));
+    localStorage.setItem("lastAgentSessionId", agentSessionId);
+  }, [stateId, agentSessionId]);
   const [latestAgentSuggestion, setLatestAgentSuggestion] = useState<{
     status?: "ok" | "warning" | "critical";
     findings?: string[];
@@ -213,6 +196,7 @@ export default function StateDetailPage() {
       agent_session_id: agentSessionId,
     };
     const res = await optimizeState({ body: optimizationBody as never });
+    if (res.response?.status === 401) { await handleAuthError(); return; }
     if (res.error) {
       setError("Optimization failed.");
     } else {
@@ -319,11 +303,9 @@ export default function StateDetailPage() {
               </div>
             )}
             {stocks.length === 0 && <div className="flex-1" />}
-            <form onSubmit={handleCreateStock} className="flex items-end gap-2.5 mt-auto">
-              <Input label="Name" value={stockName} onChange={setStockName} placeholder="population" grow required />
-              <Input label="Value" value={stockValue} onChange={setStockValue} placeholder="100" w="w-24" />
-              <GoldBtn type="submit">Add</GoldBtn>
-            </form>
+            <div className="mt-auto pt-2">
+              <GoldBtn type="button" onClick={() => setCreatingStock(true)}>+ Add stock</GoldBtn>
+            </div>
           </Card>
 
           {/* ═══ AUX VARS ═══ */}
@@ -352,29 +334,9 @@ export default function StateDetailPage() {
               </div>
             )}
             {auxVars.length === 0 && <div className="flex-1" />}
-            <form onSubmit={handleCreateAuxVar} className="space-y-2.5 mt-auto">
-              <div className="flex items-end gap-2.5">
-                <Input label="Name" value={avName} onChange={setAvName} placeholder="birth_rate" grow required />
-                <Input label="Value" value={avValue} onChange={setAvValue} placeholder="0.03" w="w-20" />
-              </div>
-              <Input label="Operation" value={avOp} onChange={setAvOp} placeholder="x0 * x1" grow />
-              {avOp.trim() && (
-                <OperandPicker
-                  operands={avOperands}
-                  onChange={setAvOperands}
-                  stocks={stocks}
-                  auxVars={auxVars}
-                />
-              )}
-              <div className="flex justify-end">
-                <GoldBtn type="submit">Add</GoldBtn>
-              </div>
-              {avOp.trim() && (
-                <Hint>
-                  Use <M>x0</M>, <M>x1</M>… in the operation. Each maps to the operand at that position.
-                </Hint>
-              )}
-            </form>
+            <div className="mt-auto pt-2">
+              <GoldBtn type="button" onClick={() => setCreatingVar(true)}>+ Add variable</GoldBtn>
+            </div>
           </Card>
         </div>
 
@@ -411,39 +373,9 @@ export default function StateDetailPage() {
               ))}
             </div>
           )}
-          <form onSubmit={handleCreateFlow} className="space-y-2.5">
-            <div className="flex items-end gap-2.5 flex-wrap">
-              <Input label="Name" value={flowName} onChange={setFlowName} placeholder="births" grow required />
-              <div>
-                <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.7 }}>Stock</label>
-                <select
-                  value={flowStockId}
-                  onChange={(e) => setFlowStockId(e.target.value)}
-                  className="h-[38px] rounded-lg px-3 text-[13px] transition-all duration-200"
-                  style={{ background: "var(--bg-surface)", border: "1px solid var(--border-default)", color: "white" }}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.4)")}
-                  onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-default)")}
-                  required
-                >
-                  <option value="">Select…</option>
-                  {stocks.map((s) => <option key={s.id} value={s.id}>{s.name} (id {s.id})</option>)}
-                </select>
-              </div>
-              <Input label="Operation" value={flowOp} onChange={setFlowOp} placeholder="x0 * x1" grow required />
-            </div>
-            <OperandPicker
-              operands={flowOperands}
-              onChange={setFlowOperands}
-              stocks={stocks}
-              auxVars={auxVars}
-            />
-            <div className="flex justify-end">
-              <GoldBtn type="submit">Add</GoldBtn>
-            </div>
-            <Hint>
-              Use <M>x0</M>, <M>x1</M>… in the operation. Each maps to the operand at that position.
-            </Hint>
-          </form>
+          <div className="pt-2">
+            <GoldBtn type="button" onClick={() => setCreatingFlow(true)}>+ Add flow</GoldBtn>
+          </div>
         </Card>
 
         {/* ── Divider ── */}
@@ -631,31 +563,24 @@ export default function StateDetailPage() {
         </div>
       </div>
 
-      {/* ── Edit modals ── */}
-      {editingVar && (
-        <EditVariableModal
-          variable={editingVar}
-          stocks={stocks}
-          auxVars={auxVars}
-          onClose={() => setEditingVar(null)}
-          onSaved={() => { setEditingVar(null); load(); }}
-        />
+      {/* ── Modals ── */}
+      {creatingStock && (
+        <EditStockModal mode="create" stateId={stateId} onClose={() => setCreatingStock(false)} onSaved={() => { setCreatingStock(false); load(); }} />
       )}
       {editingStock && (
-        <EditStockModal
-          stock={editingStock}
-          onClose={() => setEditingStock(null)}
-          onSaved={() => { setEditingStock(null); load(); }}
-        />
+        <EditStockModal mode="edit" stock={editingStock} onClose={() => setEditingStock(null)} onSaved={() => { setEditingStock(null); load(); }} />
+      )}
+      {creatingVar && (
+        <EditVariableModal mode="create" stateId={stateId} stocks={stocks} auxVars={auxVars} onClose={() => setCreatingVar(false)} onSaved={() => { setCreatingVar(false); load(); }} />
+      )}
+      {editingVar && (
+        <EditVariableModal mode="edit" variable={editingVar} stocks={stocks} auxVars={auxVars} onClose={() => setEditingVar(null)} onSaved={() => { setEditingVar(null); load(); }} />
+      )}
+      {creatingFlow && (
+        <EditFlowModal mode="create" stateId={stateId} stocks={stocks} auxVars={auxVars} onClose={() => setCreatingFlow(false)} onSaved={() => { setCreatingFlow(false); load(); }} />
       )}
       {editingFlow && (
-        <EditFlowModal
-          flow={editingFlow}
-          stocks={stocks}
-          auxVars={auxVars}
-          onClose={() => setEditingFlow(null)}
-          onSaved={() => { setEditingFlow(null); load(); }}
-        />
+        <EditFlowModal mode="edit" flow={editingFlow} stocks={stocks} auxVars={auxVars} onClose={() => setEditingFlow(null)} onSaved={() => { setEditingFlow(null); load(); }} />
       )}
       <PatternsModal
         open={patternsOpen}

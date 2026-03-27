@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FlowRead, StockRead, AuxiliaryVariableRead } from "@/lib/api";
 import {
+  createFlow,
   updateFlow,
   getFlowOperands,
   deleteFlowOperand,
@@ -12,30 +13,25 @@ import type { Operand } from "./ui";
 import { Input, GoldBtn, Hint, M } from "./ui";
 import { OperandPicker } from "./operand-picker";
 
-export function EditFlowModal({
-  flow,
-  stocks,
-  auxVars,
-  onClose,
-  onSaved,
-}: {
-  flow: FlowRead;
-  stocks: StockRead[];
-  auxVars: AuxiliaryVariableRead[];
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [name, setName] = useState(flow.name);
-  const [stockId, setStockId] = useState(String(flow.stock_id));
-  const [operation, setOperation] = useState(flow.operation);
+type Props =
+  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void }
+  | { mode: "edit"; flow: FlowRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void };
+
+export function EditFlowModal(props: Props) {
+  const { onClose, onSaved, stocks, auxVars } = props;
+  const [name, setName] = useState(props.mode === "edit" ? props.flow.name : "");
+  const [stockId, setStockId] = useState(props.mode === "edit" ? String(props.flow.stock_id) : "");
+  const [operation, setOperation] = useState(props.mode === "edit" ? props.flow.operation : "");
   const [operands, setOperands] = useState<Operand[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /* Load existing operands on mount */
+  const flowId = props.mode === "edit" ? props.flow.id : null;
+
   useEffect(() => {
+    if (flowId === null) return;
     (async () => {
-      const res = await getFlowOperands({ path: { flow_id: flow.id } });
+      const res = await getFlowOperands({ path: { flow_id: flowId } });
       if (!res.data) return;
       const sorted = [...res.data].sort((a, b) => a.position - b.position);
       setOperands(
@@ -49,34 +45,52 @@ export function EditFlowModal({
         }),
       );
     })();
-  }, [flow.id, stocks, auxVars]);
+  }, [flowId, stocks, auxVars]);
 
   async function handleSave() {
     if (!name.trim() || !stockId || !operation.trim()) return;
     setBusy(true);
     setError(null);
 
-    /* 1. Patch the flow itself */
-    const patchRes = await updateFlow({
-      path: { flow_id: flow.id },
-      body: { name: name.trim(), stock_id: parseInt(stockId, 10), operation: operation.trim() },
-    });
-    if (patchRes.error) { setError("Failed to update flow"); setBusy(false); return; }
+    if (props.mode === "edit") {
+      const patchRes = await updateFlow({
+        path: { flow_id: props.flow.id },
+        body: { name: name.trim(), stock_id: parseInt(stockId, 10), operation: operation.trim() },
+      });
+      if (patchRes.error) { setError("Failed to update flow"); setBusy(false); return; }
 
-    /* 2. Replace operands: delete all old, create new */
-    const oldRes = await getFlowOperands({ path: { flow_id: flow.id } });
-    if (oldRes.data) {
-      for (const old of oldRes.data) {
-        await deleteFlowOperand({ path: { operand_id: old.id } });
+      const oldRes = await getFlowOperands({ path: { flow_id: props.flow.id } });
+      if (oldRes.data) {
+        for (const old of oldRes.data) {
+          await deleteFlowOperand({ path: { operand_id: old.id } });
+        }
       }
-    }
-    if (operands.length > 0) {
+      if (operands.length > 0) {
+        for (let i = 0; i < operands.length; i++) {
+          const op = operands[i];
+          await createFlowOperand({
+            path: { flow_id: props.flow.id },
+            body: {
+              flow_id: props.flow.id,
+              operand_stock_id: op.kind === "stock" ? op.id : null,
+              operand_auxiliary_variable_id: op.kind === "aux" ? op.id : null,
+              position: i,
+            },
+          });
+        }
+      }
+    } else {
+      const createRes = await createFlow({
+        body: { state_id: props.stateId, stock_id: parseInt(stockId, 10), name: name.trim(), operation: operation.trim() },
+      });
+      if (createRes.error) { setError("Failed to create flow"); setBusy(false); return; }
+      const newId = createRes.data!.id;
       for (let i = 0; i < operands.length; i++) {
         const op = operands[i];
         await createFlowOperand({
-          path: { flow_id: flow.id },
+          path: { flow_id: newId },
           body: {
-            flow_id: flow.id,
+            flow_id: newId,
             operand_stock_id: op.kind === "stock" ? op.id : null,
             operand_auxiliary_variable_id: op.kind === "aux" ? op.id : null,
             position: i,
@@ -91,10 +105,7 @@ export function EditFlowModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={onClose}>
-      {/* Backdrop */}
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
-
-      {/* Modal */}
       <div
         className="relative w-full max-w-md rounded-2xl p-6 space-y-4"
         style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }}
@@ -102,7 +113,7 @@ export function EditFlowModal({
       >
         <div className="flex items-center justify-between">
           <h3 className="text-[14px] font-semibold" style={{ color: "white" }}>
-            Edit flow
+            {props.mode === "edit" ? "Edit flow" : "New flow"}
           </h3>
           <button
             type="button"
@@ -132,7 +143,7 @@ export function EditFlowModal({
               required
             >
               <option value="">Select…</option>
-              {stocks.map((s) => <option key={s.id} value={s.id}>{s.name} (id {s.id})</option>)}
+              {stocks.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
         </div>
@@ -154,7 +165,9 @@ export function EditFlowModal({
           >
             Cancel
           </button>
-          <GoldBtn type="button" onClick={handleSave} disabled={busy}>{busy ? "Saving…" : "Save"}</GoldBtn>
+          <GoldBtn type="button" onClick={handleSave} disabled={busy}>
+            {busy ? "Saving…" : "Save"}
+          </GoldBtn>
         </div>
       </div>
     </div>

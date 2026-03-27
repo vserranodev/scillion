@@ -458,6 +458,9 @@ export function AIChatWidget(props: AIChatWidgetProps) {
               >
                 ✕
               </button>
+                <div> 
+                  <span>Be aware that, for now, AI session restarts every time the page is refreshed.</span>
+              </div>
             </div>
 
             <div className="h-[300px] overflow-y-auto px-3 py-2.5 space-y-2.5" ref={(el) => { if (el) el.scrollTop = el.scrollHeight; }}>

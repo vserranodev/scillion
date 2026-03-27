@@ -2,20 +2,17 @@
 
 import { useState } from "react";
 import type { StockRead } from "@/lib/api";
-import { updateStock } from "@/lib/api";
+import { createStock, updateStock } from "@/lib/api";
 import { GoldBtn, Input } from "./ui";
 
-export function EditStockModal({
-  stock,
-  onClose,
-  onSaved,
-}: {
-  stock: StockRead;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [name, setName] = useState(stock.name);
-  const [value, setValue] = useState(String(stock.initial_value));
+type Props =
+  | { mode: "create"; stateId: number; onClose: () => void; onSaved: () => void }
+  | { mode: "edit"; stock: StockRead; onClose: () => void; onSaved: () => void };
+
+export function EditStockModal(props: Props) {
+  const { onClose, onSaved } = props;
+  const [name, setName] = useState(props.mode === "edit" ? props.stock.name : "");
+  const [value, setValue] = useState(props.mode === "edit" ? String(props.stock.initial_value) : "0");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,18 +21,17 @@ export function EditStockModal({
     setBusy(true);
     setError(null);
 
-    const result = await updateStock({
-      path: { stock_id: stock.id },
-      body: {
-        name: name.trim(),
-        initial_value: parseFloat(value) || 0,
-      },
-    });
-
-    if (result.error) {
-      setError("Failed to update stock.");
-      setBusy(false);
-      return;
+    if (props.mode === "edit") {
+      const result = await updateStock({
+        path: { stock_id: props.stock.id },
+        body: { name: name.trim(), initial_value: parseFloat(value) || 0 },
+      });
+      if (result.error) { setError("Failed to update stock."); setBusy(false); return; }
+    } else {
+      const result = await createStock({
+        body: { state_id: props.stateId, name: name.trim(), initial_value: parseFloat(value) || 0 },
+      });
+      if (result.error) { setError("Failed to create stock."); setBusy(false); return; }
     }
 
     setBusy(false);
@@ -52,7 +48,7 @@ export function EditStockModal({
       >
         <div className="flex items-center justify-between">
           <h3 className="text-[14px] font-semibold" style={{ color: "white" }}>
-            Edit stock
+            {props.mode === "edit" ? "Edit stock" : "New stock"}
           </h3>
           <button
             type="button"

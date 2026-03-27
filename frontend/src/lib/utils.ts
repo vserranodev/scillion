@@ -14,17 +14,15 @@ export function getAccessToken(): string | null {
 }
 
 export function setAccessToken(token: string): void {
-  if (typeof window === "undefined") {
-    return;
-  }
+  if (typeof window === "undefined") return;
   window.localStorage.setItem(ACCESS_TOKEN_KEY, token);
+  document.cookie = `${ACCESS_TOKEN_KEY}=${token}; path=/; SameSite=Lax`;
 }
 
 export function clearAccessToken(): void {
-  if (typeof window === "undefined") {
-    return;
-  }
+  if (typeof window === "undefined") return;
   window.localStorage.removeItem(ACCESS_TOKEN_KEY);
+  document.cookie = `${ACCESS_TOKEN_KEY}=; path=/; max-age=0`;
 }
 
 export async function loginWithPassword(email: string, password: string): Promise<void> {

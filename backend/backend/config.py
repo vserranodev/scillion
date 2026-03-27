@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     NEXT_PUBLIC_API_BASE_URL: str
     OPENAI_API_KEY: str | None = None
     OPENAI_MODEL: str = "gpt-4o-mini"
+    ANTHROPIC_API_KEY: str | None = None
+    ANTHROPIC_MODEL: str = "claude-sonnet-4-6"
 
     # Read the single .env file from the repository root.
     model_config = SettingsConfigDict(

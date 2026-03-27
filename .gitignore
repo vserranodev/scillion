@@ -32,6 +32,8 @@ build/
 
 # Cursor
 claude.md
+.claude
+BACKEND_GUIDE.md
 
 
 

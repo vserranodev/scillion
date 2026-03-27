@@ -2,20 +2,17 @@
 
 import { useState } from "react";
 import type { StateRead } from "@/lib/api";
-import { updateState } from "@/lib/api";
+import { createState, updateState } from "@/lib/api";
 import { GoldBtn, Input } from "./ui";
 
-export function EditStateModal({
-  state,
-  onClose,
-  onSaved,
-}: {
-  state: StateRead;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [name, setName] = useState(state.name ?? "");
-  const [description, setDescription] = useState(state.description ?? "");
+type Props =
+  | { mode: "create"; onClose: () => void; onSaved: () => void }
+  | { mode: "edit"; state: StateRead; onClose: () => void; onSaved: () => void };
+
+export function EditStateModal(props: Props) {
+  const { onClose, onSaved } = props;
+  const [name, setName] = useState(props.mode === "edit" ? props.state.name ?? "" : "");
+  const [description, setDescription] = useState(props.mode === "edit" ? props.state.description ?? "" : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,18 +21,17 @@ export function EditStateModal({
     setBusy(true);
     setError(null);
 
-    const result = await updateState({
-      path: { state_id: state.id },
-      body: {
-        name: name.trim(),
-        description: description.trim() || null,
-      },
-    });
-
-    if (result.error) {
-      setError("Failed to update state.");
-      setBusy(false);
-      return;
+    if (props.mode === "edit") {
+      const result = await updateState({
+        path: { state_id: props.state.id },
+        body: { name: name.trim(), description: description.trim() || null },
+      });
+      if (result.error) { setError("Failed to update state."); setBusy(false); return; }
+    } else {
+      const result = await createState({
+        body: { name: name.trim(), description: description.trim() || null },
+      });
+      if (result.error) { setError("Failed to create state."); setBusy(false); return; }
     }
 
     setBusy(false);
@@ -51,14 +47,18 @@ export function EditStateModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-[14px] font-semibold" style={{ color: "white" }}>Edit state</h3>
+          <h3 className="text-[14px] font-semibold" style={{ color: "white" }}>
+            {props.mode === "edit" ? "Edit state" : "New state"}
+          </h3>
           <button
             type="button"
             onClick={onClose}
-            className="text-[15px]"
-            style={{ color: "white", opacity: 0.6 }}
+            className="text-[18px] leading-none transition-opacity duration-150"
+            style={{ color: "white", opacity: 0.4 }}
+            onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.4")}
           >
-            ✕
+            ×
           </button>
         </div>
 

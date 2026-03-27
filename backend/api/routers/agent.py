@@ -21,7 +21,7 @@ async def agent_chat(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
-    payload = await run_agent(
+    return await run_agent(
         db_session=db_session,
         user_id=current_user.id,
         state_id=request.state_id,
@@ -30,4 +30,3 @@ async def agent_chat(
         confirm_action_ids=request.confirm_action_ids,
         cancel_pending=request.cancel_pending,
     )
-    return AgentChatResponse(**payload)
