@@ -3,7 +3,7 @@ import { client } from "./api/client.gen";
 const ACCESS_TOKEN_KEY = "dotvector_access_token";
 
 function getApiBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
+  return process.env.NEXT_PUBLIC_API_BASE_URL || "";
 }
 
 export function getAccessToken(): string | null {
@@ -16,13 +16,13 @@ export function getAccessToken(): string | null {
 export function setAccessToken(token: string): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(ACCESS_TOKEN_KEY, token);
-  document.cookie = `${ACCESS_TOKEN_KEY}=${token}; path=/; SameSite=Lax`;
+  document.cookie = `${ACCESS_TOKEN_KEY}=${token}; path=/; SameSite=None; Secure`;
 }
-
+  
 export function clearAccessToken(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-  document.cookie = `${ACCESS_TOKEN_KEY}=; path=/; max-age=0`;
+  document.cookie = `${ACCESS_TOKEN_KEY}=; path=/; max-age=0; SameSite=None; Secure`;
 }
 
 export async function loginWithPassword(email: string, password: string): Promise<void> {
