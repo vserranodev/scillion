@@ -1,7 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from backend.models.state import State
-from backend.schemas.state import StateCreate, StateUpdate
+from models.state import State
+from schemas.state import StateCreate, StateUpdate
 
 async def create_state(db_session: AsyncSession, state_schema: StateCreate, user_id: int):
     db_object = State(**state_schema.model_dump(), user_id=user_id)

@@ -291,12 +291,12 @@ export default function StateDetailPage() {
 
   return (
     <Shell>
-      <div className="mx-auto max-w-7xl px-8 pt-12 pb-32">
+      <div className="mx-auto max-w-7xl px-4 sm:px-8 pt-8 sm:pt-12 pb-20 sm:pb-32">
         {/* ── Header ── */}
-        <header className="mb-12 flex items-end justify-between border-b border-white/5 pb-8">
+        <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/5 pb-8">
         <div className="space-y-1">
           <div className="flex items-center gap-4">
-            <h1 className="text-4xl font-bold tracking-tight text-white">{state.name}</h1>
+            <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">{state.name}</h1>
             {/* BOTÓN DE INFO AQUÍ */}
             <button 
               onClick={() => setIsInfoOpen(true)}
@@ -315,9 +315,9 @@ export default function StateDetailPage() {
         
         <button
           onClick={() => setPatternsOpen(true)}
-          className="flex items-center gap-2 rounded-full bg-white/5 px-5 py-2.5 text-[12px] font-bold text-white border border-white/10 hover:bg-white/10 transition-all hover:scale-[1.02] active:scale-95"
+          className="flex items-center gap-2 rounded-full bg-white/5 px-3 sm:px-5 py-2.5 text-[11px] sm:text-[12px] font-bold text-white border border-white/10 hover:bg-white/10 transition-all hover:scale-[1.02] active:scale-95 whitespace-nowrap"
         >
-          <span className="text-amber-500">◈</span> Pattern recognition from data (BETA)
+          <span className="text-amber-500">◈</span> <span className="hidden sm:inline">Pattern recognition from data (BETA)</span><span className="sm:hidden">Pattern recognition from data (BETA)</span>
         </button> 
       </header>
 
@@ -341,7 +341,7 @@ export default function StateDetailPage() {
         <section className="mb-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
           
           {/* STOCKS CARD */}
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[400px]">
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[280px] sm:h-[360px] lg:h-[400px]">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <CardHeader label="Stocks" icon={
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -377,7 +377,7 @@ export default function StateDetailPage() {
           </Card>
 
           {/* AUX VARS CARD (Parameters) */}
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[400px]">
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[260px] sm:h-[320px] lg:h-[400px]">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <CardHeader label="Parameters" icon="ƒ" count={auxVars.length} />
             
@@ -406,7 +406,7 @@ export default function StateDetailPage() {
           </Card>
 
           {/* FLOWS CARD (Dynamics) */}
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[400px]">
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[260px] sm:h-[320px] lg:h-[400px]">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <CardHeader label="Flow dynamics" icon="⇄" count={flows.length} />
             
@@ -444,7 +444,7 @@ export default function StateDetailPage() {
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
           
           {/* ── SIMULATION PANEL ── */}
-        <Card accentBorder="emerald" className="bg-[#0a0c12] border-emerald-500/10 shadow-2xl shadow-emerald-500/5 flex flex-col min-h-[450px]">
+        <Card accentBorder="emerald" className="bg-[#0a0c12] border-emerald-500/10 shadow-2xl shadow-emerald-500/5 flex flex-col">
           <div className="flex items-center justify-between pb-4 border-b border-white/5">
             <CardHeader label="Simulation Engine" icon="⏵" />
             {simHistory.length > 0 && (
@@ -523,17 +523,17 @@ export default function StateDetailPage() {
                 onChange={setSimSteps} 
                 placeholder="12"
               />
-              <Input 
-                label="Δt (CHANGE IN TIME)" 
-                value={simDt} 
-                onChange={setSimDt} 
+              <Input
+                label={<>Δ<sub style={{fontSize: "0.85em", textTransform: "lowercase"}}>t</sub></>}
+                value={simDt}
+                onChange={setSimDt}
                 placeholder="1"
               />
             </div>
 
             <div className="mb-6">
               <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-2 block">
-                Primary Observation Stock
+                Target Stock
               </label>
               <select 
                 value={simTarget} 
@@ -548,7 +548,7 @@ export default function StateDetailPage() {
 
             <div className="mt-auto pt-6 flex justify-end border-t border-white/5">
               <GoldBtn type="submit" disabled={simBusy}>
-                {simBusy ? "Computing..." : "Execute simulation engine"}
+                {simBusy ? "Computing..." : <><span className="hidden sm:inline">Execute simulation </span><span className="sm:hidden">Run </span>simulation<span className="hidden sm:inline"> engine</span></>}
               </GoldBtn>
             </div>
           </form>
@@ -566,15 +566,15 @@ export default function StateDetailPage() {
                   placeholder="12"
                 />
                 <Input
-                  label="Δt (CHANGE IN TIME)"
+                  label={<>Δ<sub style={{fontSize: "0.85em", textTransform: "lowercase"}}>t</sub></>}
                   value={optDt}
                   onChange={setOptDt}
                   placeholder="1"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <Input label="EPOCHS" value={optEpochs} onChange={setOptEpochs} />
-                <Input label="LEARNING RATE" value={optLr} onChange={setOptLr} />
+                <Input label="LR" value={optLr} onChange={setOptLr} />
               </div>
               <AuxVarPicker
                 label="TRAINABLE PARAMETERS" 
@@ -582,18 +582,18 @@ export default function StateDetailPage() {
                 onChange={setOptParamIds} 
                 auxVars={auxVars.filter(a => !a.operation)} 
               />
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-2 block">Mode</label>
                   <select value={optMode} onChange={(e:any) => setOptMode(e.target.value)} className="w-full h-10 bg-white/5 border border-white/10 rounded-lg px-3 text-sm text-white outline-none focus:border-violet-500/50">
-                    <option value="maximize">Maximize</option>
-                    <option value="minimize">Minimize</option>
+                    <option value="maximize">Max</option>
+                    <option value="minimize">Min</option>
                   </select>
                 </div>
                 <div>
                   <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-2 block">Target</label>
                   <select value={optTarget} onChange={(e) => setOptTarget(e.target.value)} className="w-full h-10 bg-white/5 border border-white/10 rounded-lg px-3 text-sm text-white outline-none focus:border-violet-500/50">
-                    <option value="">STOCK...</option>
+                    <option value="">Stock</option>
                     {stocks.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
                 </div>
@@ -601,8 +601,8 @@ export default function StateDetailPage() {
 
               {/* RE-DESIGNED BUTTON: Adjusted and Gold */}
               <div className="mt-auto pt-4 flex justify-end border-t border-white/5">
-                <GoldBtn 
-                  type="submit" 
+                <GoldBtn
+                  type="submit"
                   disabled={optBusy}
                 >
                   {optBusy ? (
@@ -616,7 +616,7 @@ export default function StateDetailPage() {
                   ) : (
                     <span className="flex items-center gap-2">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
-                      Execute optimization engine
+                      <span className="hidden sm:inline">Execute optimization</span> Optimize<span className="hidden sm:inline"> engine</span>
                     </span>
                   )}
                 </GoldBtn>
@@ -630,37 +630,9 @@ export default function StateDetailPage() {
       {/* ── Results Section ── */}
       {(simResult || optResult) && (
         <section className="mt-12 animate-in fade-in">
-          <div className="mx-auto max-w-6xl px-8">
-            <div className="mb-5 flex items-center gap-1 p-1 rounded-xl w-fit"
-              style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
-            >
-              {simResult && (
-                <button
-                  onClick={() => setActiveResultTab("sim")}
-                  className="px-4 py-1.5 rounded-lg text-[11px] font-semibold transition-all"
-                  style={{
-                    background: activeResultTab === "sim" ? "rgba(255,255,255,0.08)" : "transparent",
-                    color: activeResultTab === "sim" ? "white" : "rgba(255,255,255,0.38)",
-                  }}
-                >
-                  Simulation
-                </button>
-              )}
-              {optResult && (
-                <button
-                  onClick={() => setActiveResultTab("opt")}
-                  className="px-4 py-1.5 rounded-lg text-[11px] font-semibold transition-all"
-                  style={{
-                    background: activeResultTab === "opt" ? "rgba(255,255,255,0.08)" : "transparent",
-                    color: activeResultTab === "opt" ? "white" : "rgba(255,255,255,0.38)",
-                  }}
-                >
-                  Optimization
-                </button>
-              )}
-            </div>
+          <div className="mx-auto max-w-6xl px-4 sm:px-8">
 
-            <div className="p-8 rounded-2xl" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}>
+            <div className="p-4 sm:p-8 rounded-2xl" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}>
               {activeResultTab === "sim" && simResult && (
                 <SimulationResultsPanel result={simResult} history={simHistory} onSelectRun={setSimResult} onDeleteRun={handleDeleteSimulation} />
               )}

@@ -2,10 +2,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
-from backend.models.auxiliary_variable import AuxiliaryVariable, AuxiliaryVariableOperand
-from backend.models.state import State
-from backend.models.stock import Stock
-from backend.schemas.auxiliary_variable import (
+from models.auxiliary_variable import AuxiliaryVariable, AuxiliaryVariableOperand
+from models.state import State
+from models.stock import Stock
+from schemas.auxiliary_variable import (
     AuxiliaryVariableCreate,
     AuxiliaryVariableOperandCreate,
     AuxiliaryVariableOperandUpdate,

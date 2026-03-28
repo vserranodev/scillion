@@ -6,17 +6,17 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.backend.authentication import current_active_user
-from backend.backend.agent import SimulationContext, analyze_simulation_context, update_session_context
-from backend.backend.database import get_db
-from backend.backend.engine import Model as EngineModel, Patterns as EnginePatterns, PolynomialLibrary, STLSQ
-from backend.models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
-from backend.models.flow import Flow as flow_model
-from backend.models.flow import FlowOperand as flow_operand_model
-from backend.models.state import State as state_model
-from backend.models.stock import Stock as stock_model
-from backend.models.user import User
-from backend.schemas.patterns import PatternsRequest, PatternsResponse
+from backend.authentication import current_active_user
+from backend.agent import SimulationContext, analyze_simulation_context, update_session_context
+from backend.database import get_db
+from backend.engine import Model as EngineModel, Patterns as EnginePatterns, PolynomialLibrary, STLSQ
+from models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
+from models.flow import Flow as flow_model
+from models.flow import FlowOperand as flow_operand_model
+from models.state import State as state_model
+from models.stock import Stock as stock_model
+from models.user import User
+from schemas.patterns import PatternsRequest, PatternsResponse
 
 router = APIRouter(prefix="/patterns", tags=["patterns"])
 logger = logging.getLogger(__name__)

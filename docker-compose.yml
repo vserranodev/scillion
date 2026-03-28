@@ -1,16 +1,32 @@
 services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vs_qirodata
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: dotvector_prod_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
 
   backend:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     restart: unless-stopped
     env_file: .env
+    environment:
+      - PYTHONPATH=/app
+    working_dir: /app
+    command: uvicorn api.api:app --host 0.0.0.0 --port 8000
+    depends_on:
+      - db
 
   frontend:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL}
+        NEXT_PUBLIC_API_BASE_URL: ""
     restart: unless-stopped
     env_file: .env
     depends_on:
@@ -24,8 +40,7 @@ services:
       - "443:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/certs:/etc/letsencrypt:ro
-      - ./nginx/certbot-www:/var/www/certbot:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
       - frontend
       - backend
@@ -37,3 +52,64 @@ services:
       - ./nginx/certbot-www:/var/www/certbot
     profiles:
       - certbot
+
+volumes:
+  postgres_data:
+root@DotVector-qirodata:/opt/dotvector# cat docker-compose.yml
+services:
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vs_qirodata
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: dotvector_prod_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - PYTHONPATH=/app
+    working_dir: /app
+    command: uvicorn api.api:app --host 0.0.0.0 --port 8000
+    depends_on:
+      - db
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ""
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      - backend
+
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      - frontend
+      - backend
+
+  certbot:
+    image: certbot/certbot
+    volumes:
+      - ./nginx/certs:/etc/letsencrypt
+      - ./nginx/certbot-www:/var/www/certbot
+    profiles:
+      - certbot
+
+volumes:
+  postgres_data:

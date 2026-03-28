@@ -156,12 +156,12 @@ export function SimulationResultsPanel({
       {/* Headline */}
       <div className="flex items-baseline gap-4">
         <div>
-          <div className="text-[13px] text-white/40 uppercase tracking-widest font-semibold mb-1">Target Result</div>
+          <div className="text-[13px] text-white/40 uppercase tracking-widest font-semibold mb-1">Target result</div>
           <div className="flex items-baseline gap-3">
-            <span className="text-5xl font-bold tracking-tight text-white tabular-nums">
+            <span className="text-1xl sm:text-2xl font-bold tracking-tight text-white tabular-nums">
               {typeof result.target_value === "number" ? result.target_value.toFixed(2) : "—"}
             </span>
-            <span className="text-sm text-white/50">{result.target_stock_name}</span>
+            <span className="text-sm text-white/50">(units of) <span><strong>{result.target_stock_name}</strong></span></span>
           </div>
         </div>
       </div>
@@ -172,7 +172,7 @@ export function SimulationResultsPanel({
           {/* Trajectories - span 2 cols */}
           <div className="lg:col-span-2">
             <div className="mb-4 flex items-center justify-between">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Stock Trajectories</p>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Stock dynamics over time</p>
               <span className="text-[10px] text-white/30">{trajectories.length} stocks</span>
             </div>
             <LineChart series={trajectories} x_label="Step" height={280} />
@@ -192,7 +192,7 @@ export function SimulationResultsPanel({
       {trajectories.length > 0 && (
         <div>
           <div className="mb-4 flex items-center justify-between">
-            <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Detailed Metrics</p>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Metrics</p>
             {trajectories.length > 1 && (
               <select
                 value={selectedStockIdx}
@@ -230,7 +230,7 @@ export function OptimizationResultsPanel({ result }: { result: OptimizationExecu
         <div>
           <div className="text-[13px] text-white/40 uppercase tracking-widest font-semibold mb-1">Optimized Result</div>
           <div className="flex items-baseline gap-3">
-            <span className="text-5xl font-bold tracking-tight text-white tabular-nums">
+            <span className="text-3xl sm:text-5xl font-bold tracking-tight text-white tabular-nums">
               {typeof result.target_value === "number" ? result.target_value.toFixed(2) : "—"}
             </span>
             <span className="text-sm text-white/50">{result.target_stock_name}</span>

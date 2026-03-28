@@ -2,11 +2,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
-from backend.models.auxiliary_variable import AuxiliaryVariable
-from backend.models.state import State
-from backend.models.stock import Stock
-from backend.models.simulation import Optimization, OptimizationParameter, Simulation
-from backend.schemas.simulation import OptimizationCreate, SimulationCreate
+from models.auxiliary_variable import AuxiliaryVariable
+from models.state import State
+from models.stock import Stock
+from models.simulation import Optimization, OptimizationParameter, Simulation
+from schemas.simulation import OptimizationCreate, SimulationCreate
 
 async def create_simulation(
     db_session: AsyncSession,

@@ -231,7 +231,7 @@ export function TutorialContent() {
         {/* Step 5: Patterns (SINDy) */}
         <div className="relative pl-12 py-4">
           <div className="absolute left-0 top-4 w-10 h-10 rounded-full bg-[#0a0c12] border border-pink-500/30 text-pink-500 flex items-center justify-center font-bold font-mono text-sm z-10 shadow-[0_0_15px_rgba(236,72,153,0.1)]">5</div>
-          <h4 className="font-bold text-white text-base">Discover Patterns from data (BETA)</h4>
+          <h4 className="font-bold text-white text-base">Pattern recognition from data (BETA)</h4>
           <p className="text-xs text-white/50 mt-2 mb-3">
             <strong>You don't know how to model the equations of your system?</strong> If you have historical data but don't know the underlying equation, use the <strong className="text-pink-400/90">Pattern recognition</strong> tool (powered by the SINDy algorithm).
           </p>

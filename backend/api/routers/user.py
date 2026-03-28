@@ -1,14 +1,14 @@
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
 from fastapi.routing import APIRoute
 from fastapi_users.exceptions import UserAlreadyExists
-from backend.backend.authentication import (
+from backend.authentication import (
     current_active_user,
     fastapi_users,
     get_jwt_strategy,
     get_user_manager,
 )
-from backend.models.user import User
-from backend.schemas.user import LoginRequest, LoginTokenResponse, UserCreate, UserRead, UserUpdate
+from models.user import User
+from schemas.user import LoginRequest, LoginTokenResponse, UserCreate, UserRead, UserUpdate
 
 router = APIRouter()
 

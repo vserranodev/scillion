@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.backend.authentication import current_active_user
-from backend.backend.database import get_db
-from backend.models.crud.flow import (
+from backend.authentication import current_active_user
+from backend.database import get_db
+from models.crud.flow import (
     create_flow,
     create_flow_operand,
     delete_flow,
@@ -15,8 +15,8 @@ from backend.models.crud.flow import (
     update_flow,
     update_flow_operand,
 )
-from backend.models.user import User
-from backend.schemas.flow import (
+from models.user import User
+from schemas.flow import (
     FlowCreate,
     FlowOperandCreate,
     FlowOperandRead,

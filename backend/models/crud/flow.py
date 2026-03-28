@@ -2,12 +2,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
-from backend.models.auxiliary_variable import AuxiliaryVariable
-from backend.models.state import State
-from backend.models.stock import Stock
-from backend.models.flow import Flow, FlowOperand
-from backend.models.crud.operations_parsing.operations import parse_operation
-from backend.schemas.flow import (
+from models.auxiliary_variable import AuxiliaryVariable
+from models.state import State
+from models.stock import Stock
+from models.flow import Flow, FlowOperand
+from models.crud.operations_parsing.operations import parse_operation
+from schemas.flow import (
     FlowCreate,
     FlowUpdate,
     FlowOperandCreate,

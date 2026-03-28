@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.backend.authentication import current_active_user
-from backend.backend.database import get_db
-from backend.models.crud.auxiliary_variable import (
+from backend.authentication import current_active_user
+from backend.database import get_db
+from models.crud.auxiliary_variable import (
     create_auxiliary_variable,
     create_auxiliary_variable_operand,
     delete_auxiliary_variable,
@@ -15,8 +15,8 @@ from backend.models.crud.auxiliary_variable import (
     update_auxiliary_variable,
     update_auxiliary_variable_operand,
 )
-from backend.models.user import User
-from backend.schemas.auxiliary_variable import (
+from models.user import User
+from schemas.auxiliary_variable import (
     AuxiliaryVariableCreate,
     AuxiliaryVariableOperandCreate,
     AuxiliaryVariableOperandRead,

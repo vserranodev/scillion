@@ -17,7 +17,7 @@ from langgraph.graph.message import add_messages
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.schemas.agent import (
+from schemas.agent import (
     AgentAction,
     AgentChatResponse,
     AgentSuggestion,
@@ -39,8 +39,8 @@ from backend.schemas.agent import (
     UpdateStockInput,
 )
 
-from backend.backend.config import settings
-from backend.models.crud.agent import (
+from backend.config import settings
+from models.crud.agent import (
     create_auxiliary_variable_operand_tool,
     create_auxiliary_variable_tool,
     create_flow_operand_tool,
@@ -63,8 +63,8 @@ from backend.models.crud.agent import (
     update_state_tool,
     update_stock_tool,
 )
-from backend.models.crud.state import create_state
-from backend.schemas.state import StateCreate
+from models.crud.state import create_state
+from schemas.state import StateCreate
 
 from langgraph.graph import StateGraph, END
 from langchain_core.runnables import RunnableConfig

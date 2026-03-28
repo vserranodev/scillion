@@ -3,9 +3,9 @@ from fastapi_users import FastAPIUsers, IntegerIDMixin, BaseUserManager
 from fastapi_users.authentication import AuthenticationBackend, BearerTransport, JWTStrategy
 from fastapi_users.db import SQLAlchemyUserDatabase
 from sqlalchemy.ext.asyncio import AsyncSession
-from backend.backend.database import get_db
-from backend.backend.config import settings
-from backend.models.user import User
+from backend.database import get_db
+from backend.config import settings
+from models.user import User
 
 SECRET = settings.SECRET_KEY
 

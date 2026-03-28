@@ -1,6 +1,6 @@
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
-from backend.backend.database import Base
+from backend.database import Base
 from sqlalchemy.sql import func
 
 class State(Base):

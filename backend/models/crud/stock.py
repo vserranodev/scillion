@@ -2,9 +2,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
-from backend.models.state import State
-from backend.models.stock import Stock
-from backend.schemas.stock import StockCreate, StockUpdate
+from models.state import State
+from models.stock import Stock
+from schemas.stock import StockCreate, StockUpdate
 
 async def create_stock(db_session: AsyncSession, stock_schema: StockCreate, user_id: int):
     state_result = await db_session.execute(

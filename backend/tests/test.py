@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.append(str(ROOT))
 
-from backend.backend.engine import Model
+from backend.engine import Model
 
 if __name__ == "__main__":
     model = Model()

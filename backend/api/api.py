@@ -1,14 +1,14 @@
 from fastapi import FastAPI
-from backend.api.routers.agent import router as agent_router
-from backend.api.routers.auxiliary_variable import router as auxiliary_variable_router
-from backend.api.routers.flow import router as flow_router
-from backend.api.routers.simulation import router as simulation_router
-from backend.api.routers.patterns import router as patterns_router
-from backend.api.routers.state import router as state_router
-from backend.api.routers.stock import router as stock_router
-from backend.api.routers.user import router as user_router
-from backend.api.routers.user import rename_user_routes
-from backend.backend.config import middleware
+from api.routers.agent import router as agent_router
+from api.routers.auxiliary_variable import router as auxiliary_variable_router
+from api.routers.flow import router as flow_router
+from api.routers.simulation import router as simulation_router
+from api.routers.patterns import router as patterns_router
+from api.routers.state import router as state_router
+from api.routers.stock import router as stock_router
+from api.routers.user import router as user_router
+from api.routers.user import rename_user_routes
+from backend.config import middleware
 
 app = FastAPI(title="DotVector")
 

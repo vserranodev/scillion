@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models.crud.auxiliary_variable import (
+from models.crud.auxiliary_variable import (
     create_auxiliary_variable,
     create_auxiliary_variable_operand,
     get_auxiliary_variable,
@@ -10,7 +10,7 @@ from backend.models.crud.auxiliary_variable import (
     update_auxiliary_variable,
     update_auxiliary_variable_operand,
 )
-from backend.models.crud.flow import (
+from models.crud.flow import (
     create_flow,
     create_flow_operand,
     get_flow,
@@ -19,17 +19,17 @@ from backend.models.crud.flow import (
     update_flow,
     update_flow_operand,
 )
-from backend.models.crud.state import get_state, get_states, update_state
-from backend.models.crud.stock import create_stock, get_all_stocks_from_state, get_stock, update_stock
-from backend.schemas.auxiliary_variable import (
+from models.crud.state import get_state, get_states, update_state
+from models.crud.stock import create_stock, get_all_stocks_from_state, get_stock, update_stock
+from schemas.auxiliary_variable import (
     AuxiliaryVariableCreate,
     AuxiliaryVariableOperandCreate,
     AuxiliaryVariableOperandUpdate,
     AuxiliaryVariableUpdate,
 )
-from backend.schemas.flow import FlowCreate, FlowOperandCreate, FlowOperandUpdate, FlowUpdate
-from backend.schemas.state import StateUpdate
-from backend.schemas.stock import StockCreate, StockUpdate
+from schemas.flow import FlowCreate, FlowOperandCreate, FlowOperandUpdate, FlowUpdate
+from schemas.state import StateUpdate
+from schemas.stock import StockCreate, StockUpdate
 
 stock_keys = ("id", "name", "initial_value")
 aux_variables_keys = ("id", "name", "value", "operation")

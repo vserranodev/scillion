@@ -2,7 +2,7 @@ from sqlalchemy import Column, String, DateTime, Integer
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from fastapi_users.db import SQLAlchemyBaseUserTable
-from backend.backend.database import Base
+from backend.database import Base
 
 class User(SQLAlchemyBaseUserTable[int], Base):
     __tablename__ = "users"

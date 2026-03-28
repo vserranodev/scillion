@@ -1,17 +1,17 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.backend.authentication import current_active_user
-from backend.backend.database import get_db
-from backend.models.crud.stock import (
+from backend.authentication import current_active_user
+from backend.database import get_db
+from models.crud.stock import (
     create_stock,
     delete_stock,
     get_all_stocks_from_state,
     get_stock,
     update_stock,
 )
-from backend.models.user import User
-from backend.schemas.stock import StockCreate, StockRead, StockUpdate
+from models.user import User
+from schemas.stock import StockCreate, StockRead, StockUpdate
 
 router = APIRouter(prefix="/stocks", tags=["stocks"])
 

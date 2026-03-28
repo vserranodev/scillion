@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey, CheckConstraint
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
-from backend.backend.database import Base
+from backend.database import Base
 
 class AuxiliaryVariable(Base):
 

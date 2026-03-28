@@ -1,18 +1,18 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.backend.authentication import current_active_user
-from backend.backend.database import get_db
-from backend.models.crud.state import (
+from backend.authentication import current_active_user
+from backend.database import get_db
+from models.crud.state import (
     create_state,
     delete_state,
     get_state,
     get_states,
     update_state,
 )
-from backend.models.user import User
+from models.user import User
 
-from backend.schemas.state import StateCreate, StateRead, StateUpdate
+from schemas.state import StateCreate, StateRead, StateUpdate
 
 router = APIRouter(prefix="/states", tags=["states"])
 

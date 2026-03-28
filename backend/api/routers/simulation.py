@@ -5,14 +5,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.backend.authentication import current_active_user
-from backend.backend.agent import (
+from backend.authentication import current_active_user
+from backend.agent import (
     SimulationContext,
     analyze_simulation_context,
     update_session_context,
 )
-from backend.backend.database import get_db
-from backend.backend.engine import (
+from backend.database import get_db
+from backend.engine import (
     AuxiliaryVariable as engine_auxiliary_variable,
     Flow as engine_flow,
     State as engine_state,
@@ -20,18 +20,18 @@ from backend.backend.engine import (
     display_value,
 )
 
-from backend.models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
-from backend.models.crud.simulation import (
+from models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
+from models.crud.simulation import (
     create_optimization,
     create_optimization_parameter,
     create_simulation,
 )
-from backend.models.flow import Flow as flow_model
-from backend.models.crud.operations_parsing.operations import build_operation
-from backend.models.state import State as state_model
-from backend.models.user import User
+from models.flow import Flow as flow_model
+from models.crud.operations_parsing.operations import build_operation
+from models.state import State as state_model
+from models.user import User
 
-from backend.schemas.simulation import (
+from schemas.simulation import (
     OptimizationCreate,
     OptimizationExecutionRequest,
     OptimizationExecutionResponse,
@@ -41,7 +41,7 @@ from backend.schemas.simulation import (
     SimulationExecutionResponse,
     SimulationRead,
 )
-from backend.models.simulation import Simulation as simulation_model, Optimization as optimization_model
+from models.simulation import Simulation as simulation_model, Optimization as optimization_model
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 

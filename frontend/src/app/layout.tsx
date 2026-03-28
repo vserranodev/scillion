@@ -14,8 +14,31 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "DotVector",
-  description: "System dynamics modeling & optimization",
+  title: "DotVector - System Dynamics Modeling",
+  description: "System dynamics modeling & optimization platform for complex system analysis and simulation",
+  keywords: ["system dynamics", "modeling", "optimization", "simulation"],
+  authors: [{ name: "DotVector Team" }],
+  openGraph: {
+    title: "DotVector",
+    description: "System dynamics modeling & optimization platform",
+    url: "https://dotvector.qirodata.com",
+    siteName: "DotVector",
+    images: [
+      {
+        url: "/favicon.png",
+        width: 512,
+        height: 512,
+        alt: "DotVector - System dynamics modeling",
+      },
+    ],
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "DotVector",
+    description: "System dynamics modeling & optimization",
+    images: ["/favicon.png"],
+  },
 };
 
 export default function RootLayout({

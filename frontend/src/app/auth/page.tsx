@@ -23,6 +23,8 @@ export default function AuthPage() {
         await registerWithPassword(email, password, name);
       }
       await loginWithPassword(email, password);
+      // Pequeño delay para asegurar que la cookie está lista en el servidor
+      await new Promise(resolve => setTimeout(resolve, 100));
       router.push("/dashboard");
     } catch (submitError) {
       setError(

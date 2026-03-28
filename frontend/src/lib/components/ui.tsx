@@ -225,7 +225,7 @@ export function Input({
   w,
   grow,
 }: {
-  label: string;
+  label: string | React.ReactNode;
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;

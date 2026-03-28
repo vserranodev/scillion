@@ -133,12 +133,12 @@ function renderAssistantMessage(content: string): ReactNode {
   return (
     <div className="space-y-2">
       {intro.length > 0 && (
-        <p className="whitespace-pre-wrap">{renderInline(intro.join("\n"))}</p>
+        <p className="whitespace-pre-wrap text-[11px] leading-relaxed">{renderInline(intro.join("\n"))}</p>
       )}
       {items.length > 0 && (
-        <ol className="space-y-1.5 pl-4 list-decimal marker:text-white/60">
+        <ol className="space-y-1 pl-4 list-decimal marker:text-white/40 text-[11px] leading-relaxed">
           {items.map((item, idx) => (
-            <li key={`${idx}-${item.slice(0, 24)}`} className="leading-relaxed">
+            <li key={`${idx}-${item.slice(0, 24)}`}>
               {renderInline(item)}
             </li>
           ))}
@@ -151,8 +151,8 @@ function renderAssistantMessage(content: string): ReactNode {
 function StatusPill({ text }: { text: string }) {
   return (
     <span
-      className="inline-flex items-center rounded-full px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.12em]"
-      style={{ background: "rgba(255,255,255,0.045)", border: "1px solid rgba(255,255,255,0.10)", color: "white", opacity: 0.78 }}
+      className="inline-flex items-center text-[10px] font-medium tracking-[0.06em]"
+      style={{ color: "rgba(255,255,255,0.55)" }}
     >
       {text}
     </span>
@@ -202,21 +202,21 @@ function AgentThinking() {
         phaseIdxRef.current = next;
         setPhaseIdx(next);
       }
-    }, 400);
+    }, 300);
     return () => clearInterval(tick);
   }, []);
 
   return (
     <div className="flex items-start gap-2.5 max-w-[92%]">
       <div
-        className="flex-shrink-0 h-6 w-6 rounded-full flex items-center justify-center text-[11px] mt-0.5"
-        style={{ background: "rgba(212,168,67,0.15)", border: "1px solid rgba(212,168,67,0.3)", color: "var(--accent)" }}
+        className="flex-shrink-0 h-5 w-5 rounded-full flex items-center justify-center text-[10px] mt-0.5 animate-pulse"
+        style={{ background: "rgba(212,168,67,0.2)", color: "var(--accent)" }}
       >
         ✦
       </div>
       <div
-        className="rounded-lg px-3 py-2.5 flex flex-col gap-1.5"
-        style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", minWidth: "200px" }}
+        className="rounded-xl px-3.5 py-2.5 flex flex-col gap-1"
+        style={{ background: "rgba(255,255,255,0.02)", minWidth: "220px" }}
       >
         {THINKING_PHASES.slice(0, phaseIdx + 1).map((phase, i) => {
           const isDone = i < phaseIdx;
@@ -225,9 +225,9 @@ function AgentThinking() {
             <div key={phase.after} className="dv-chain-step flex items-center gap-2">
               {isDone ? (
                 <svg
-                  width="9" height="9" viewBox="0 0 24 24" fill="none"
-                  stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"
-                  style={{ color: "rgba(255,255,255,0.22)", flexShrink: 0 }}
+                  width="10" height="10" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
+                  style={{ color: "rgba(255,255,255,0.3)", flexShrink: 0 }}
                 >
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
@@ -236,15 +236,15 @@ function AgentThinking() {
                   className="inline-block h-1.5 w-1.5 rounded-full flex-shrink-0"
                   style={{
                     background: isActive ? "var(--accent)" : "transparent",
-                    animation: isActive ? "agentPulse 1.4s ease-in-out infinite" : "none",
+                    animation: isActive ? "agentPulse 1.5s ease-in-out infinite" : "none",
                   }}
                 />
               )}
               <p
-                className="text-[11px] leading-relaxed"
+                className="text-[10px] leading-snug font-light"
                 style={{
-                  color: isDone ? "rgba(255,255,255,0.22)" : "rgba(255,255,255,0.72)",
-                  transition: "color 0.4s ease",
+                  color: isDone ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.68)",
+                  transition: "color 0.3s ease",
                 }}
               >
                 {phase.text}
@@ -255,15 +255,15 @@ function AgentThinking() {
       </div>
       <style>{`
         @keyframes agentPulse {
-          0%, 100% { opacity: 0.35; transform: scale(0.75); }
-          50% { opacity: 1; transform: scale(1.25); }
+          0%, 100% { opacity: 0.4; transform: scale(0.8); }
+          50% { opacity: 1; transform: scale(1.2); }
         }
         @keyframes chainStepIn {
-          from { opacity: 0; transform: translateY(5px); }
+          from { opacity: 0; transform: translateY(4px); }
           to   { opacity: 1; transform: translateY(0); }
         }
         .dv-chain-step {
-          animation: chainStepIn 0.22s ease-out forwards;
+          animation: chainStepIn 0.24s cubic-bezier(0.23, 1, 0.320, 1) forwards;
         }
       `}</style>
     </div>
@@ -274,17 +274,15 @@ function AssistantBubble({ content, createdAt }: { content: string; createdAt: s
   const isTask = content.toLowerCase().startsWith("task executed:");
   return (
     <div
-      className="max-w-[92%] rounded-lg px-3 py-2.5"
+      className="max-w-[92%] rounded-xl px-3.5 py-2.5 text-[11px] leading-relaxed transition-all"
       style={{
-        background: "rgba(255,255,255,0.022)",
-        border: "1px solid rgba(255,255,255,0.08)",
-        color: "white",
+        background: "rgba(255,255,255,0.03)",
+        border: "1px solid rgba(255,255,255,0.06)",
+        color: "rgba(255,255,255,0.92)",
       }}
     >
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <StatusPill text={isTask ? "Task" : "Assistant"} />
-        </div>
+      <div className="flex items-baseline justify-between gap-2 mb-1.5 opacity-75">
+        <StatusPill text={isTask ? "task" : "assistant"} />
         <MessageTimestamp iso={createdAt} />
       </div>
       {renderAssistantMessage(content)}
@@ -436,9 +434,13 @@ export function AIChatWidget(props: AIChatWidgetProps) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-6 right-6 z-[70] h-12 w-12 rounded-full text-[18px] shadow-lg transition-transform duration-200 hover:scale-105"
-        style={{ background: "var(--accent)", color: "var(--bg-base)" }}
-        title="Chat IA"
+        className="fixed bottom-6 right-6 z-[70] h-12 w-12 rounded-full text-[16px] shadow-lg transition-all duration-300 hover:scale-110 active:scale-95"
+        style={{
+          background: "var(--accent)",
+          color: "var(--bg-base)",
+          boxShadow: "0 8px 24px rgba(212, 168, 67, 0.25)"
+        }}
+        title="Chat with AI"
       >
         ✦
       </button>
@@ -447,39 +449,48 @@ export function AIChatWidget(props: AIChatWidgetProps) {
         <div className="fixed inset-0 z-[90] flex items-end justify-end p-4 sm:p-6">
           <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
           <div
-            className="relative w-full max-w-md rounded-2xl overflow-hidden"
+            className="relative w-full max-w-md rounded-2xl overflow-hidden animate-slideUp"
             style={{
-              background: "rgba(17, 24, 39, 0.88)",
-              border: "1px solid rgba(255,255,255,0.10)",
-              backdropFilter: "blur(12px)",
-              boxShadow: "0 16px 44px rgba(0,0,0,0.35)",
+              background: "rgba(15, 23, 42, 0.92)",
+              border: "1px solid rgba(255,255,255,0.08)",
+              backdropFilter: "blur(16px)",
+              boxShadow: "0 20px 60px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05)",
             }}
           >
-            <div style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-              <div className="px-3 py-2.5 flex items-center justify-between">
-                <div className="flex items-center gap-2">
+            <style>{`
+              @keyframes slideUp {
+                from { opacity: 0; transform: translateY(20px); }
+                to { opacity: 1; transform: translateY(0); }
+              }
+              .animate-slideUp {
+                animation: slideUp 0.4s cubic-bezier(0.23, 1, 0.320, 1);
+              }
+            `}</style>
+            <div style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+              <div className="px-3.5 py-3 flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
                   <span className="inline-block h-2 w-2 rounded-full" style={{ background: statusColor }} />
-                  <p className="text-[12px] font-medium tracking-[0.01em]" style={{ color: "white", opacity: 0.92 }}>Assistant <span style={{ opacity: 0.45, fontWeight: 400 }}>(BETA)</span></p>
+                  <p className="text-[13px] font-light tracking-[0.02em]" style={{ color: "white", opacity: 0.88 }}>AI Assistant</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="flex h-6 w-6 items-center justify-center rounded-md text-[11px] transition-all duration-150"
-                  style={{ color: "rgba(255,255,255,0.5)", border: "1px solid transparent" }}
-                  onMouseEnter={(e) => { e.currentTarget.style.color = "white"; e.currentTarget.style.background = "rgba(255,255,255,0.06)"; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.5)"; e.currentTarget.style.background = "transparent"; }}
+                  className="flex h-7 w-7 items-center justify-center rounded text-[12px] transition-all duration-150"
+                  style={{ color: "rgba(255,255,255,0.45)", border: "1px solid transparent" }}
+                  onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.8)"; e.currentTarget.style.background = "rgba(255,255,255,0.04)"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.45)"; e.currentTarget.style.background = "transparent"; }}
                 >
                   ✕
                 </button>
               </div>
-              <div className="px-3 pb-2">
-                <p className="text-[10px] leading-relaxed" style={{ color: "rgba(255,255,255,0.38)" }}>
-                  Be aware that, for now, each AI session will restart whenever the page is refreshed.
+              <div className="px-3.5 pb-2.5">
+                <p className="text-[9px] leading-relaxed tracking-[0.02em]" style={{ color: "rgba(255,255,255,0.35)" }}>
+                  Sessions restart on page refresh
                 </p>
               </div>
             </div>
 
-            <div className="h-[300px] overflow-y-auto px-3 py-2.5 space-y-2.5" ref={(el) => { if (el) el.scrollTop = el.scrollHeight; }}>
+            <div className="h-[300px] overflow-y-auto px-3.5 py-3 space-y-3" ref={(el) => { if (el) el.scrollTop = el.scrollHeight; }}>
               {messages.map((message, idx) => (
                 message.role === "assistant" ? (
                   <AssistantBubble
@@ -490,18 +501,18 @@ export function AIChatWidget(props: AIChatWidgetProps) {
                 ) : (
                   <div
                     key={`${message.role}-${idx}`}
-                    className="ml-auto max-w-[88%] rounded-lg px-3 py-2.5"
+                    className="ml-auto max-w-[88%] rounded-xl px-3.5 py-2.5 text-[11px] leading-relaxed"
                     style={{
-                      background: "rgba(212,168,67,0.12)",
-                      border: "1px solid rgba(212,168,67,0.35)",
-                      color: "rgba(255,255,255,0.96)",
+                      background: "rgba(212,168,67,0.14)",
+                      border: "1px solid rgba(212,168,67,0.25)",
+                      color: "rgba(255,255,255,0.94)",
                     }}
                   >
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <StatusPill text="You" />
+                    <div className="flex items-baseline justify-between gap-2 mb-1.5 opacity-70">
+                      <StatusPill text="you" />
                       <MessageTimestamp iso={message.createdAt} />
                     </div>
-                    <p className="whitespace-pre-wrap text-[11px] leading-relaxed">{message.content}</p>
+                    <p className="whitespace-pre-wrap">{message.content}</p>
                   </div>
                 )
               ))}
@@ -509,16 +520,16 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             </div>
 
             {pendingActions.length > 0 && (
-              <div className="px-3 pb-2 space-y-2">
+              <div className="px-3.5 pb-2.5 space-y-2.5">
                 <div
-                  className="rounded-lg px-3 py-2"
-                  style={{ background: "rgba(245,158,11,0.12)", border: "1px solid rgba(245,158,11,0.35)", color: "white" }}
+                  className="rounded-xl px-3.5 py-2.5 text-[11px] leading-relaxed"
+                  style={{ background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.2)" }}
                 >
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em]">Pending confirmation</p>
-                  <ul className="mt-1.5 space-y-0.5">
+                  <p className="font-medium uppercase tracking-[0.06em] text-[9px]" style={{ color: "rgba(245,158,11,0.85)", marginBottom: "0.75rem" }}>Pending confirmation</p>
+                  <ul className="space-y-1">
                     {pendingActions.map((action) => (
-                      <li key={action.action_id} className="flex items-center gap-1.5 text-[11px] opacity-85">
-                        <span style={{ color: "rgba(245,158,11,0.9)" }}>›</span>
+                      <li key={action.action_id} className="flex items-center gap-1.5 text-[10px]" style={{ color: "rgba(255,255,255,0.78)" }}>
+                        <span style={{ color: "rgba(245,158,11,0.7)" }}>◆</span>
                         {formatActionLabel(action)}
                       </li>
                     ))}
@@ -528,8 +539,10 @@ export function AIChatWidget(props: AIChatWidgetProps) {
                   <button
                     type="button"
                     onClick={() => { void submitControlAction("cancel"); }}
-                    className="h-[32px] rounded-lg px-3 text-[11px] font-semibold"
-                    style={{ background: "rgba(255,255,255,0.04)", color: "white", border: "1px solid rgba(255,255,255,0.14)" }}
+                    className="h-8 rounded-lg px-3 text-[11px] font-medium transition-all"
+                    style={{ background: "rgba(255,255,255,0.03)", color: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.1)" }}
+                    onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.06)"; e.currentTarget.style.color = "rgba(255,255,255,0.85)"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.color = "rgba(255,255,255,0.7)"; }}
                   >
                     Cancel
                   </button>
@@ -540,8 +553,15 @@ export function AIChatWidget(props: AIChatWidgetProps) {
               </div>
             )}
 
-            <form onSubmit={onSend} className="px-3 pb-2.5 pt-2 flex items-end gap-2" style={{ borderTop: "1px solid var(--border-subtle)" }}>
+            <form onSubmit={onSend} className="px-3.5 pb-3 pt-2.5 flex items-end gap-2" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
               <textarea
+                ref={(el) => {
+                  if (el && input !== undefined) {
+                    el.style.height = "auto";
+                    const scrollHeight = el.scrollHeight;
+                    el.style.height = Math.max(32, Math.min(scrollHeight, 120)) + "px";
+                  }
+                }}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -550,27 +570,47 @@ export function AIChatWidget(props: AIChatWidgetProps) {
                     e.currentTarget.form?.requestSubmit();
                   }
                 }}
-                placeholder="Ask about DotVector and your models."
-                className="flex-1 min-h-[62px] rounded-lg px-2.5 py-2 text-[11px] transition-colors"
-                style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.10)", color: "white" }}
+                placeholder="Ask about your models…"
+                rows={1}
+                className="flex-1 rounded-lg px-3 py-2.5 text-[11px] transition-all resize-none placeholder:font-light leading-5"
+                style={{
+                  background: "rgba(255,255,255,0.02)",
+                  border: "1px solid rgba(255,255,255,0.08)",
+                  color: "white",
+                  outline: "none",
+                  minHeight: "32px",
+                  maxHeight: "120px",
+                  overflow: "auto",
+                  fontFamily: "inherit",
+                }}
+                onFocus={(e) => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.15)"; e.currentTarget.style.background = "rgba(255,255,255,0.03)"; }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; e.currentTarget.style.background = "rgba(255,255,255,0.02)"; }}
               />
               <button
                 type="submit"
                 disabled={busy}
-                className="h-9 w-9 flex-shrink-0 flex items-center justify-center rounded-lg transition-all duration-200 disabled:opacity-40"
+                className="h-8 w-8 flex-shrink-0 flex items-center justify-center rounded-lg transition-all duration-200 disabled:opacity-40"
                 style={{ background: "var(--accent)", color: "var(--bg-base)" }}
+                onMouseEnter={(e) => { if (!busy) e.currentTarget.style.transform = "scale(1.05)"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.transform = "scale(1)"; }}
               >
                 {busy ? (
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.7 }}>
-                    <circle cx="12" cy="12" r="10" strokeDasharray="40" strokeDashoffset="10" />
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.7, animation: "spin 1s linear infinite" }}>
+                    <circle cx="12" cy="12" r="10" />
                   </svg>
                 ) : (
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="22" y1="2" x2="11" y2="13" />
                     <polygon points="22 2 15 22 11 13 2 9 22 2" />
                   </svg>
                 )}
               </button>
+              <style>{`
+                @keyframes spin {
+                  from { transform: rotate(0deg); }
+                  to { transform: rotate(360deg); }
+                }
+              `}</style>
             </form>
           </div>
         </div>

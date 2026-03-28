@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.backend.agent import run_agent
-from backend.backend.authentication import current_active_user
-from backend.backend.database import get_db
-from backend.models.user import User
-from backend.schemas.agent import AgentChatRequest, AgentChatResponse
+from backend.agent import run_agent
+from backend.authentication import current_active_user
+from backend.database import get_db
+from models.user import User
+from schemas.agent import AgentChatRequest, AgentChatResponse
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 

@@ -1,7 +1,7 @@
 from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, JSON, String
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-from backend.backend.database import Base
+from backend.database import Base
 
 class Simulation(Base):
     __tablename__ = "simulations"
