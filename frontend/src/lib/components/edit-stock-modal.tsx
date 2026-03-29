@@ -6,13 +6,16 @@ import { createStock, updateStock } from "@/lib/api";
 import { GoldBtn, Input } from "./ui";
 
 type Props =
-  | { mode: "create"; stateId: number; onClose: () => void; onSaved: () => void }
-  | { mode: "edit"; stock: StockRead; onClose: () => void; onSaved: () => void };
+  | { mode: "create"; stateId: number; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string }
+  | { mode: "edit"; stock: StockRead; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string };
 
 export function EditStockModal(props: Props) {
   const { onClose, onSaved } = props;
-  const [name, setName] = useState(props.mode === "edit" ? props.stock.name : "");
-  const [value, setValue] = useState(props.mode === "edit" ? String(props.stock.initial_value) : "0");
+  const suggestedName = "suggestedName" in props ? props.suggestedName : undefined;
+  const suggestedValue = "suggestedValue" in props ? props.suggestedValue : undefined;
+  const isCreate = props.mode === "create";
+  const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.stock.name));
+  const [value, setValue] = useState(isCreate ? (suggestedValue ?? "0") : (suggestedValue ?? String(props.stock.initial_value)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +42,7 @@ export function EditStockModal(props: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
         className="relative w-full max-w-md rounded-2xl p-6 space-y-4 dv-scale-in"

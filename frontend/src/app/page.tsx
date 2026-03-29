@@ -11,15 +11,6 @@ export default function HomePage() {
         rightSlot={(
           <>
             <Link
-              href="/dashboard"
-              className="text-[13px] font-medium transition-colors duration-200"
-              style={{ color: "white" }}
-              onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.7")}
-              onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
-            >
-              Dashboard
-            </Link>
-            <Link
               href="/auth"
               className="rounded-full px-5 py-1.5 text-[13px] font-semibold transition-all duration-200"
               style={{
@@ -93,22 +84,7 @@ export default function HomePage() {
             >
               Get started
             </Link>
-            <Link
-              href="/dashboard"
-              className="rounded-full px-7 py-2.5 text-[13px] font-medium transition-all duration-200"
-              style={{
-                color: "white",
-                border: "1px solid rgba(255,255,255,0.2)",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.4)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = "rgba(255,255,255,0.2)";
-              }}
-            >
-              Open dashboard
-            </Link>
+          
           </div>
         </div>
       </section>

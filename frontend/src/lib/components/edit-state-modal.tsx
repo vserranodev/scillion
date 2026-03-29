@@ -6,13 +6,16 @@ import { createState, updateState } from "@/lib/api";
 import { GoldBtn, Input } from "./ui";
 
 type Props =
-  | { mode: "create"; onClose: () => void; onSaved: () => void }
-  | { mode: "edit"; state: StateRead; onClose: () => void; onSaved: () => void };
+  | { mode: "create"; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedDescription?: string }
+  | { mode: "edit"; state: StateRead; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedDescription?: string };
 
 export function EditStateModal(props: Props) {
   const { onClose, onSaved } = props;
-  const [name, setName] = useState(props.mode === "edit" ? props.state.name ?? "" : "");
-  const [description, setDescription] = useState(props.mode === "edit" ? props.state.description ?? "" : "");
+  const suggestedName = "suggestedName" in props ? props.suggestedName : undefined;
+  const suggestedDesc = "suggestedDescription" in props ? props.suggestedDescription : undefined;
+  const isEdit = props.mode === "edit";
+  const [name, setName] = useState(isEdit ? props.state.name ?? "" : (suggestedName ?? ""));
+  const [description, setDescription] = useState(isEdit ? (suggestedDesc ?? props.state.description ?? "") : (suggestedDesc ?? ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

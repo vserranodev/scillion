@@ -1377,6 +1377,20 @@ export type AgentChatResponses = {
 
 export type AgentChatResponse2 = AgentChatResponses[keyof AgentChatResponses];
 
+export type GetCommandSchemasData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/commands/schema';
+};
+
+export type GetCommandSchemasResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
 export type GetStatesData = {
     body?: never;
     path?: never;

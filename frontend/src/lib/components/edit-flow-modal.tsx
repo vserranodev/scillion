@@ -14,15 +14,20 @@ import { Input, GoldBtn, Hint, M } from "./ui";
 import { OperandPicker } from "./operand-picker";
 
 type Props =
-  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void }
-  | { mode: "edit"; flow: FlowRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void };
+  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockId?: number; suggestedOperands?: Operand[] }
+  | { mode: "edit"; flow: FlowRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockId?: number; suggestedOperands?: Operand[] };
 
 export function EditFlowModal(props: Props) {
   const { onClose, onSaved, stocks, auxVars } = props;
-  const [name, setName] = useState(props.mode === "edit" ? props.flow.name : "");
-  const [stockId, setStockId] = useState(props.mode === "edit" ? String(props.flow.stock_id) : "");
-  const [operation, setOperation] = useState(props.mode === "edit" ? props.flow.operation : "");
-  const [operands, setOperands] = useState<Operand[]>([]);
+  const isCreate = props.mode === "create";
+  const suggestedName = "suggestedName" in props ? props.suggestedName : undefined;
+  const suggestedOp = "suggestedOperation" in props ? props.suggestedOperation : undefined;
+  const suggestedStk = "suggestedStockId" in props ? props.suggestedStockId : undefined;
+  const suggestedOps = "suggestedOperands" in props ? props.suggestedOperands : undefined;
+  const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.flow.name));
+  const [stockId, setStockId] = useState(isCreate ? (suggestedStk ? String(suggestedStk) : "") : (suggestedStk ? String(suggestedStk) : String(props.flow.stock_id)));
+  const [operation, setOperation] = useState(isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.flow.operation));
+  const [operands, setOperands] = useState<Operand[]>(suggestedOps ? suggestedOps : (isCreate ? [] : []));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -104,7 +109,7 @@ export function EditFlowModal(props: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
         className="relative w-full max-w-md rounded-2xl p-6 space-y-4 dv-scale-in"

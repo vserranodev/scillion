@@ -467,5 +467,22 @@ compiled.update_state(
 
 # Step 3: Resume the graph
 final_result = compiled.invoke(None, config=config)
+
+
+
+
+------
+Benchmark lazy prompt yolo
+
+Hi, I would like to add some variables to my model, what parameters and values and equations do u suggest would fit my current model?
+
+-------
+
+-------
+
+/create_auxiliary_variable add a new aux_variable whose value is the equation of the multiplication of its two parameters, which will be the stock resources that we have with the birth rate variable we already have
+
+
+-------
 # Graph continues from where it paused, with the human input in state
 ```

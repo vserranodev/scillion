@@ -684,6 +684,7 @@ export default function StateDetailPage() {
         }
         patternsScore={latestPatternsScore}
         latestSuggestion={latestAgentSuggestion}
+        onDataChanged={load}
       />
     </Shell>
   );

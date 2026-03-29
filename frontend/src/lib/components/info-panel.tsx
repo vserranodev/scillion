@@ -72,7 +72,7 @@ export function InfoModal({
         </div>
 
         {/* Scrollable Content */}
-        <div className="overflow-y-auto p-6 md:p-8 custom-scrollbar bg-gradient-to-b from-transparent to-white/[0.01]">
+        <div className="overflow-y-auto p-6 md:p-8 custom-scrollbar">
           {activeTab === "theory" ? <TheoryContent /> : <TutorialContent />}
         </div>
       </div>
@@ -91,52 +91,49 @@ export function TheoryContent() {
         </p>
 
         <div className="grid md:grid-cols-3 gap-4 mb-6">
-          <div className="p-5 rounded-xl bg-gradient-to-b from-white/[0.03] to-transparent border border-white/5 hover:border-amber-500/30 transition-colors">
+          <div className="p-5 rounded-xl bg-white/[0.02] border border-white/8 hover:border-amber-500/25 transition-colors">
             <div className="text-amber-500 mb-3">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
                 <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>
                 <line x1="12" y1="12" x2="12" y2="17"/>
                 <line x1="9" y1="14.5" x2="15" y2="14.5"/>
               </svg>
             </div>
-            <h4 className="font-bold text-white mb-2">Stocks (Accumulators)</h4>
-            <p className="text-xs text-white/50">
-              Imagine a bathtub. The water it holds is your <strong>Stock</strong>. In business, this is your user base, cash on hand, or inventory. They are the "memory" of the system that accumulates over time.
-            </p>
-          </div>
-          
-          <div className="p-5 rounded-xl bg-gradient-to-b from-white/[0.03] to-transparent border border-white/5 hover:border-emerald-500/30 transition-colors">
-            <div className="text-emerald-500 text-2xl mb-3">⇄</div>
-            <h4 className="font-bold text-white mb-2">Flows (Dynamics)</h4>
-            <p className="text-xs text-white/50">
-              These are the faucets and drains. An inflow (customer acquisition) fills the stock, while an outflow (churn) empties it. They dictate the mathematical rate of change per unit of time.
+            <h4 className="font-bold text-white mb-3 text-sm">Stocks</h4>
+            <p className="text-[11px] text-white/60 leading-relaxed">
+              The accumulators of your system. Example: <code className="bg-black/30 px-1.5 py-0.5 rounded text-amber-300 font-mono text-[10px]">Users</code>, <code className="bg-black/30 px-1.5 py-0.5 rounded text-amber-300 font-mono text-[10px]">Cash</code>. They hold state between time steps.
             </p>
           </div>
 
-          <div className="p-5 rounded-xl bg-gradient-to-b from-white/[0.03] to-transparent border border-white/5 hover:border-blue-500/30 transition-colors">
-            <div className="text-blue-500 text-2xl mb-3">ƒ</div>
-            <h4 className="font-bold text-white mb-2">Parameters (Levers)</h4>
-            <p className="text-xs text-white/50">
-              Variables you control (ad spend, price) or that define your environment (conversion rate). These variables feed into Flows to determine how much "water" enters or leaves.
+          <div className="p-5 rounded-xl bg-white/[0.02] border border-white/8 hover:border-emerald-500/25 transition-colors">
+            <div className="text-emerald-500 text-xl mb-3">⇄</div>
+            <h4 className="font-bold text-white mb-3 text-sm">Flows</h4>
+            <p className="text-[11px] text-white/60 leading-relaxed">
+              The rates of change. Example: <code className="bg-black/30 px-1.5 py-0.5 rounded text-emerald-300 font-mono text-[10px]">new_customers</code>, <code className="bg-black/30 px-1.5 py-0.5 rounded text-emerald-300 font-mono text-[10px]">cash_outflow</code>. They drive dynamics.
+            </p>
+          </div>
+
+          <div className="p-5 rounded-xl bg-white/[0.02] border border-white/8 hover:border-blue-500/25 transition-colors">
+            <div className="text-blue-400 text-lg mb-3">ƒ</div>
+            <h4 className="font-bold text-white mb-3 text-sm">Parameters</h4>
+            <p className="text-[11px] text-white/60 leading-relaxed">
+              Variables you could control in isolation. Example: <code className="bg-black/30 px-1.5 py-0.5 rounded text-blue-300 font-mono text-[10px]">marketing_budget</code>, <code className="bg-black/30 px-1.5 py-0.5 rounded text-blue-300 font-mono text-[10px]">conversion_rate</code>.
             </p>
           </div>
         </div>
       </div>
       
-      <div className="p-6 rounded-xl bg-gradient-to-br from-primary to-gold border border-white/10 relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/20 blur-3xl rounded-full mix-blend-screen pointer-events-none" />
-        <h4 className="font-bold text-white text-lg mb-3 flex items-center gap-2">
+      <div className="p-6 rounded-xl bg-white/[0.03] border border-amber-500/20">
+        <h4 className="font-bold text-white text-base mb-3 flex items-center gap-2">
           <span className="text-amber-500">◈</span> Autodifferentiation
         </h4>
-        <p className="text-sm text-white/70 mb-4">
-          In a standard simulation, finding out how Price affects your Final Cash requires guessing or running thousands of trials. 
-          Dotvector builds a hidden <strong>Computational Graph</strong> in the background. Every mathematical operation "remembers" its origin.
+        <p className="text-[12px] text-white/70 mb-4 leading-relaxed">
+          Dotvector builds a <code className="bg-black/30 px-1.5 py-0.5 rounded text-amber-300 font-mono text-[10px]">Computational Graph</code> during simulation. Every operation "remembers" its origin, allowing the engine to calculate exact gradients after the simulation completes.
         </p>
-        <p className="text-sm text-white/70 mb-4">
-          Once the simulation ends, the engine travels back in time, calculating the exact contribution of every element in the model, this is, the gradient. to the final result. In milliseconds, the optimizer knows exactly in which direction and with what force to move your variables to reach your goal.
+        <p className="text-[12px] text-white/70 leading-relaxed">
+          The optimizer then uses these gradients to precisely adjust your <code className="bg-black/30 px-1.5 py-0.5 rounded text-blue-300 font-mono text-[10px]">parameters</code> toward your goal in milliseconds.
         </p>
-        
       </div>
     </div>
   );
@@ -145,10 +142,10 @@ export function TutorialContent() {
   return (
     <div className="space-y-8 text-white/80 leading-relaxed text-sm">
       <div className="border-b border-white/5 pb-4">
-        <h3 className="text-xl font-bold text-white mb-2">System Construction Guide</h3>
+        <h3 className="text-xl font-bold text-white mb-2">System construction guide</h3>
         <p className="text-white/60">
-          Building a simulation model in Dotvector follows a logical flow from left to right. 
-          Follow these steps to define, simulate, and optimize your business or physical system.
+          Building a simulation model in Dotvector follows a logical flow. 
+          Follow these steps to define, simulate and optimize your system's mechanics.
         </p>
       </div>
 
@@ -219,21 +216,21 @@ export function TutorialContent() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="p-3 rounded-lg border border-violet-500/20 bg-violet-500/[0.03]">
               <p className="text-[11px] font-bold text-violet-400 uppercase mb-1">Simulation</p>
-              <p className="text-[10px] text-white/50">Run a "Forward Pass" to see the projected state of your stocks over time (e.g., 12 months).</p>
+              <p className="text-[10px] text-white/50">Run a simulation to see the projected state of your model over time (e.g., 12 months).</p>
             </div>
             <div className="p-3 rounded-lg border border-violet-500/20 bg-violet-500/[0.03]">
               <p className="text-[11px] font-bold text-violet-400 uppercase mb-1">Optimization</p>
-              <p className="text-[10px] text-white/50">Pick a target (Maximize Cash) and let the Gradient Descent engine find the best parameter values.</p>
+              <p className="text-[10px] text-white/50">Pick a target (maximize_cash, f.e.) and let the autodifferentiation engine find the most optimal parameter values.</p>
             </div>
           </div>
         </div>
 
         {/* Step 5: Patterns (SINDy) */}
         <div className="relative pl-12 py-4">
-          <div className="absolute left-0 top-4 w-10 h-10 rounded-full bg-[#0a0c12] border border-pink-500/30 text-pink-500 flex items-center justify-center font-bold font-mono text-sm z-10 shadow-[0_0_15px_rgba(236,72,153,0.1)]">5</div>
+          <div className="absolute left-0 top-4 w-10 h-10 rounded-full bg-[#0a0c12] border border-white-500/30 text-white-500 flex items-center justify-center font-bold font-mono text-sm z-10 shadow-[0_0_15px_rgba(236,72,153,0.1)]">5</div>
           <h4 className="font-bold text-white text-base">Pattern recognition from data (BETA)</h4>
           <p className="text-xs text-white/50 mt-2 mb-3">
-            <strong>You don't know how to model the equations of your system?</strong> If you have historical data but don't know the underlying equation, use the <strong className="text-pink-400/90">Pattern recognition</strong> tool (powered by the SINDy algorithm).
+            <strong>You don't know how to model the equations of your system?</strong> If you have historical data but don't know the underlying equation, use the <strong className="text-white-400/90">Pattern recognition</strong> tool (powered by the SINDy algorithm).
           </p>
           
           <div className="bg-white/[0.02] border border-pink-500/10 rounded-lg p-4 space-y-1">

@@ -14,15 +14,19 @@ import { Input, GoldBtn, Hint, M } from "./ui";
 import { OperandPicker } from "./operand-picker";
 
 type Props =
-  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void }
-  | { mode: "edit"; variable: AuxiliaryVariableRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void };
+  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedOperation?: string; suggestedName?: string; suggestedOperands?: Operand[] }
+  | { mode: "edit"; variable: AuxiliaryVariableRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedOperation?: string; suggestedName?: string; suggestedOperands?: Operand[] };
 
 export function EditVariableModal(props: Props) {
   const { onClose, onSaved, stocks, auxVars } = props;
-  const [name, setName] = useState(props.mode === "edit" ? props.variable.name : "");
-  const [value, setValue] = useState(props.mode === "edit" ? String(props.variable.value) : "0");
-  const [operation, setOperation] = useState(props.mode === "edit" ? props.variable.operation ?? "" : "");
-  const [operands, setOperands] = useState<Operand[]>([]);
+  const suggestedName = "suggestedName" in props ? props.suggestedName : undefined;
+  const suggestedOp = "suggestedOperation" in props ? props.suggestedOperation : undefined;
+  const suggestedOps = "suggestedOperands" in props ? props.suggestedOperands : undefined;
+  const isCreate = props.mode === "create";
+  const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.variable.name));
+  const [value, setValue] = useState(isCreate ? "0" : String(props.variable.value));
+  const [operation, setOperation] = useState(isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.variable.operation ?? ""));
+  const [operands, setOperands] = useState<Operand[]>(suggestedOps ? suggestedOps : (isCreate ? [] : []));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,7 +110,7 @@ export function EditVariableModal(props: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
         className="relative w-full max-w-md rounded-2xl p-6 space-y-4 dv-scale-in"

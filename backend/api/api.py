@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from api.routers.agent import router as agent_router
 from api.routers.auxiliary_variable import router as auxiliary_variable_router
+from api.routers.commands import router as commands_router
 from api.routers.flow import router as flow_router
 from api.routers.simulation import router as simulation_router
 from api.routers.patterns import router as patterns_router
@@ -22,6 +23,7 @@ app.add_middleware(
 
 app.include_router(user_router, prefix="/api/v1")
 app.include_router(agent_router, prefix="/api/v1")
+app.include_router(commands_router, prefix="/api/v1")
 app.include_router(state_router, prefix="/api/v1")
 app.include_router(stock_router, prefix="/api/v1")
 app.include_router(auxiliary_variable_router, prefix="/api/v1")

@@ -114,6 +114,7 @@ export function PatternsModal({
   const [result, setResult] = useState<PatternsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editedEquations, setEditedEquations] = useState<Record<string, string>>({});
+  const [showInfo, setShowInfo] = useState(true);
 
   const previews: EquationPreview[] = useMemo(() => {
     return Object.entries(editedEquations).map(([target, operation]) => ({
@@ -199,11 +200,54 @@ export function PatternsModal({
         style={{ background: "var(--bg-raised)", border: "1px solid var(--border-default)" }}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-[15px] font-semibold" style={{ color: "white" }}>SINDy Patterns</h3>
-          <button type="button" onClick={onClose} className="text-[13px]" style={{ color: "white", opacity: 0.7 }}>
-            ✕
-          </button>
+          <h3 className="text-[15px] font-semibold" style={{ color: "white" }}>SIND algorithm pattern recognition</h3>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowInfo(!showInfo)}
+              className="flex h-6 w-6 items-center justify-center rounded-md transition-all duration-200"
+              style={{
+                color: showInfo ? "var(--accent)" : "rgba(255,255,255,0.5)",
+                background: "rgba(255,255,255,0.04)",
+                border: "1px solid rgba(255,255,255,0.1)"
+              }}
+              title={showInfo ? "Hide info" : "Show info"}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="16" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12.01" y2="8" />
+              </svg>
+            </button>
+            <button type="button" onClick={onClose} className="text-[13px]" style={{ color: "white", opacity: 0.7 }}>
+              ✕
+            </button>
+          </div>
         </div>
+
+        {/* Info Section */}
+        {showInfo && (
+        <div className="mb-4 rounded-lg px-4 py-3 animate-in fade-in duration-200" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.08)" }}>
+          <p className="text-[11px] font-semibold mb-2" style={{ color: "white" }}>How it works</p>
+          <p className="text-[10px] leading-relaxed mb-3" style={{ color: "rgba(255,255,255,0.65)" }}>
+            SINDy (Sparse Identification of Nonlinear Dynamics) discovers mathematical equations from your historical data. Upload a CSV with time-series observations, and the algorithm will find the simplest equations that explain how your variables change over time.
+          </p>
+          <p className="text-[10px] font-semibold mb-2" style={{ color: "white" }}>CSV format</p>
+          <ul className="text-[10px] leading-relaxed space-y-1" style={{ color: "rgba(255,255,255,0.65)" }}>
+            <li>• <strong>Headers:</strong> first row with variable names (e.g., <code style={{background: "rgba(0,0,0,0.3)", padding: "2px 4px", borderRadius: "2px", fontFamily: "monospace"}}>Users, Revenue, Budget</code>)</li>
+            <li>• <strong>Data rows:</strong> numeric values only. One row = one time step.</li>
+            <li>• <strong>Time series:</strong> rows must be in chronological order (oldest first).</li>
+            <li>• <strong>Datetime:</strong> order rows by time, SINDy infers Δt (time step) presumably automatically.</li>
+            <li>• <strong>Separator:</strong> comma (,) or semicolon (;). Min. 20 rows recommended.</li>
+          </ul>
+          <p className="text-[10px] font-semibold mt-3 mb-1" style={{ color: "white" }}>Parameters</p>
+          <ul className="text-[10px] leading-relaxed space-y-1" style={{ color: "rgba(255,255,255,0.65)" }}>
+            <li>• <strong>Threshold:</strong> Sparsity control (0.01–0.5). Lower = more terms in equations.</li>
+            <li>• <strong>Degree:</strong> Max polynomial degree (1–5). Higher = more complex patterns that could fit your data, slower.</li>
+            <li>• <strong>Min. R²:</strong> Quality threshold (0.6–0.95). Equations won't be saved below the R² score threshold.</li>
+          </ul>
+        </div>
+        )}
 
         <form onSubmit={handleAnalyze} className="space-y-3">
           <div>
