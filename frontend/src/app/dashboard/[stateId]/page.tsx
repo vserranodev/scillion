@@ -558,6 +558,18 @@ export default function StateDetailPage() {
         </Card>
 
           {/* OPTIMIZATION PANEL */}
+          <div className="relative">
+          {process.env.NEXT_PUBLIC_DEBUG?.toLowerCase() === "false" && (
+            <div className="absolute inset-0 z-10 rounded-2xl flex flex-col items-center justify-center gap-3 backdrop-blur-[2px]"
+              style={{ background: "rgba(7,10,20,0.72)", border: "1px solid rgba(129,140,248,0.25)" }}>
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="rgba(129,140,248,0.7)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+              <p className="text-[12px] font-semibold" style={{ color: "rgba(255,255,255,0.7)" }}>Upgrade to unlock</p>
+              <p className="text-[10px] text-center max-w-[160px]" style={{ color: "rgba(255,255,255,0.35)" }}>Optimization engine is only available on personalized plans.</p>
+            </div>
+          )}
           <Card accentBorder="violet" className="bg-[#0a0c12] border-violet-500/10 shadow-2xl shadow-violet-500/5 flex flex-col">
             <CardHeader label="Optimization engine" icon="◎" />
             <form onSubmit={handleOptimize} className="mt-6 flex-1 flex flex-col space-y-4">
@@ -626,6 +638,7 @@ export default function StateDetailPage() {
             </form>
 
           </Card>
+          </div>
         </div>
       </div>
 

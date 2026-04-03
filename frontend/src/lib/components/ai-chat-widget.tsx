@@ -12,6 +12,7 @@ import { EditStockModal } from "./edit-stock-modal";
 import { EditVariableModal } from "./edit-variable-modal";
 import { EditFlowModal } from "./edit-flow-modal";
 import { BlueprintPickerModal } from "./blueprint-picker-modal";
+import { getApiBaseUrl } from "@/lib/utils";
 
 type ChatRole = "user" | "assistant";
 
@@ -333,16 +334,31 @@ function UserFriendlyChatError(rawError: unknown): string {
   const lower = text.toLowerCase();
 
   if (lower.includes("401") || lower.includes("not authenticated") || lower.includes("forbidden")) {
-    return "Your session expired. Please log in again to continue chatting.";
+    return "Your session expired. Please log in again to continue.";
   }
   if (lower.includes("failed to fetch") || lower.includes("networkerror") || lower.includes("network")) {
-    return "I cannot reach the assistant service right now. Check your connection status.";
+    return "Can't reach the server right now. Check your connection and try again.";
   }
   if (lower.includes("500") || lower.includes("timeout") || lower.includes("unavailable")) {
-    return "The assistant is temporarily unavailable. Please retry in a few moments.";
+    return "The server is temporarily unavailable. Please retry in a moment.";
+  }
+  if (lower.includes("foreign key") || lower.includes("integrity") || lower.includes("constraint")) {
+    return "This item is still being used elsewhere and can't be removed. Remove dependent items first.";
+  }
+  if (lower.includes("not found") || lower.includes("404")) {
+    return "The item you're trying to change no longer exists. Refresh the page and try again.";
+  }
+  if (lower.includes("unique") || lower.includes("duplicate") || lower.includes("already exists")) {
+    return "Something with that name already exists. Please choose a different name.";
+  }
+  if (lower.includes("stock_id") || lower.includes("operand") || lower.includes("operation")) {
+    return "The model structure is incomplete — a formula is missing a required input. Please review and try again.";
+  }
+  if (lower.includes("recursion") || lower.includes("graph")) {
+    return "The request was too complex to process. Try breaking it into smaller steps.";
   }
 
-  return "I could not process your request right now. Please try again.";
+  return "Something went wrong. Please try again or rephrase your request.";
 }
 
 function getAuthHeaders(): Record<string, string> {
@@ -661,29 +677,26 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   }, []);
 
   useEffect(() => {
-    if (selectedChatId) {
-      getAgentChat({ path: { chat_id: selectedChatId } })
-        .then((res) => {
-          if (res.data?.messages && res.data.messages.length > 0) {
-            setMessages(res.data.messages.map((m: any) => ({
-              role: m.role,
-              content: m.content,
-              createdAt: new Date().toISOString(), // or use a timestamp if available
-            })));
-          }
-        })
-        .catch(console.error);
-    } else {
-      // Reset to default message if no chat
-      setMessages([
-        {
-          role: "assistant",
-          content: "Hey there!",
-          createdAt: new Date().toISOString(),
-        },
-      ]);
+    if (!selectedChatId) {
+      setMessages([{ role: "assistant", content: "Hey there!", createdAt: new Date().toISOString() }]);
+      return;
     }
-  }, [props.chatId]);
+    const chatId = selectedChatId;
+    getAgentChat({ path: { chat_id: chatId } })
+      .then((res) => {
+        if (chatId !== selectedChatId) return; // switched chat before fetch completed
+        if (res.data?.messages && res.data.messages.length > 0) {
+          setMessages(res.data.messages.map((m: any) => ({
+            role: m.role,
+            content: m.content,
+            createdAt: new Date().toISOString(),
+          })));
+        } else {
+          setMessages([{ role: "assistant", content: "Hey there!", createdAt: new Date().toISOString() }]);
+        }
+      })
+      .catch(console.error);
+  }, [selectedChatId]);
 
   async function loadEntityData() {
     try {
@@ -895,7 +908,7 @@ Respond with ONLY valid JSON, no other text.`;
     setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), thinking: [] }]);
 
     try {
-      const resp = await fetch("http://127.0.0.1:8000/api/v1/agent/chat/stream", {
+      const resp = await fetch(`${getApiBaseUrl()}/api/v1/agent/chat/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         body: JSON.stringify({ chat_id: selectedChatId, state_id: props.stateId, session_id: props.sessionId, message: trimmed }),
@@ -1036,29 +1049,47 @@ Respond with ONLY valid JSON, no other text.`;
         if (base) setEditingStock({ ...base, name: (p.name as string) ?? base.name, initial_value: (p.initial_value as number) ?? base.initial_value, description: (p.description as string | null) ?? base.description });
         break;
       }
-      case "create_auxiliary_variable":
+      case "create_auxiliary_variable": {
+        const auxOperandActions = pendingActions.filter((a) => a.tool_name === "create_auxiliary_variable_operand");
+        const auxSuggestedOperands = auxOperandActions.map((a) => {
+          const ap = a.parameters ?? {};
+          if (ap.operand_stock_id) { const s = stocks.find((s) => s.id === ap.operand_stock_id); return s ? { kind: "stock" as const, id: s.id, name: s.name } : null; }
+          if (ap.operand_auxiliary_variable_id) { const v = auxVars.find((v) => v.id === ap.operand_auxiliary_variable_id); return v ? { kind: "aux" as const, id: v.id, name: v.name } : null; }
+          return null;
+        }).filter(Boolean) as Array<{ kind: "stock" | "aux"; id: number; name: string }>;
         setParsedContext({
           suggestedName: p.name,
           suggestedValue: p.value != null ? String(p.value) : undefined,
           suggestedOperation: p.operation,
+          suggestedOperands: auxSuggestedOperands.length > 0 ? auxSuggestedOperands : undefined,
           suggestedDescription: p.description,
         });
         setCreatingVar(true);
         break;
+      }
       case "update_auxiliary_variable": {
         const base = auxVars.find((v) => v.id === (p.variable_id as number));
         if (base) setEditingVar({ ...base, name: (p.name as string) ?? base.name, value: (p.value as number) ?? base.value, operation: (p.operation as string | null) ?? base.operation, description: (p.description as string | null) ?? base.description });
         break;
       }
-      case "create_flow":
+      case "create_flow": {
+        const flowOperandActions = pendingActions.filter((a) => a.tool_name === "create_flow_operand");
+        const flowSuggestedOperands = flowOperandActions.map((a) => {
+          const ap = a.parameters ?? {};
+          if (ap.operand_stock_id) { const s = stocks.find((s) => s.id === ap.operand_stock_id); return s ? { kind: "stock" as const, id: s.id, name: s.name } : null; }
+          if (ap.operand_auxiliary_variable_id) { const v = auxVars.find((v) => v.id === ap.operand_auxiliary_variable_id); return v ? { kind: "aux" as const, id: v.id, name: v.name } : null; }
+          return null;
+        }).filter(Boolean) as Array<{ kind: "stock" | "aux"; id: number; name: string }>;
         setParsedContext({
           suggestedName: p.name,
           suggestedOperation: p.operation,
           suggestedStockId: p.stock_id,
+          suggestedOperands: flowSuggestedOperands.length > 0 ? flowSuggestedOperands : undefined,
           suggestedDescription: p.description,
         });
         setCreatingFlow(true);
         break;
+      }
       case "update_flow": {
         const base = flows.find((f) => f.id === (p.flow_id as number));
         if (base) setEditingFlow({ ...base, name: (p.name as string) ?? base.name, operation: (p.operation as string) ?? base.operation, stock_id: (p.stock_id as number) ?? base.stock_id, description: (p.description as string | null) ?? base.description });
@@ -1217,7 +1248,7 @@ return (
                 </div>
                 {/* Cards */}
                 <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
-                  {pendingActions.map((action) => (
+                  {pendingActions.filter((a) => !a.tool_name.endsWith("_operand")).map((action) => (
                     <ActionCard
                       key={action.action_id}
                       action={action}

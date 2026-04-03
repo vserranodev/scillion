@@ -198,6 +198,20 @@ async def get_operands_by_auxiliary_variable_tool(db_session: AsyncSession, user
     operands = await get_operands_by_auxiliary_variable(db_session, auxiliary_variable_id=auxiliary_variable_id, user_id=user_id)
     return [{"id": o.id, "auxiliary_variable_id": o.auxiliary_variable_id, "position": o.position, "operand_stock_id": o.operand_stock_id, "operand_auxiliary_variable_id": o.operand_auxiliary_variable_id} for o in operands]
 
+async def get_memory_by_chat_id(
+    db_session: AsyncSession,
+    chat_id: int,
+    user_id: int,
+):
+    """Fetch memory by chat_id only — session_id-agnostic, survives page reloads."""
+    query = select(AgentMemory).where(
+        AgentMemory.chat_id == chat_id,
+        AgentMemory.user_id == user_id,
+    )
+    result = await db_session.execute(query)
+    return result.scalar_one_or_none()
+
+
 async def _get_memory_tool(
     db_session: AsyncSession,
     session_id: str,
@@ -227,9 +241,13 @@ async def get_memory_tool(
     state_id: int | None = None,
 ) -> AgentMemory:
     """
-    Fetches/initializes memory for a chat or per state/session fallback.
+    Fetches/initializes memory. If chat_id is provided, fetches by chat_id
+    (session-agnostic so memory survives page reloads).
     """
-    memory = await _get_memory_tool(db_session, session_id, user_id, chat_id, state_id)
+    if chat_id is not None:
+        memory = await get_memory_by_chat_id(db_session, chat_id=chat_id, user_id=user_id)
+    else:
+        memory = await _get_memory_tool(db_session, session_id, user_id, chat_id, state_id)
 
     if not memory:
         memory = AgentMemory(

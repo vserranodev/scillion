@@ -11,6 +11,21 @@ import {
 } from "@/lib/api";
 import type { Operand } from "./ui";
 import { Input, GoldBtn, Hint, M } from "./ui";
+
+function toNamedFormula(formula: string, ops: Operand[]): string {
+  let result = formula;
+  for (let i = ops.length - 1; i >= 0; i--)
+    result = result.replaceAll(`x${i}`, ops[i].name);
+  return result;
+}
+
+function toIndexedFormula(formula: string, ops: Operand[]): string {
+  let result = formula;
+  const sorted = [...ops.entries()].sort((a, b) => b[1].name.length - a[1].name.length);
+  for (const [i, op] of sorted)
+    result = result.replaceAll(op.name, `x${i}`);
+  return result;
+}
 import { OperandPicker } from "./operand-picker";
 
 type Props =
@@ -27,9 +42,15 @@ export function EditFlowModal(props: Props) {
   const suggestedDescription = "suggestedDescription" in props ? props.suggestedDescription : undefined;
   const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.flow.name));
   const [stockId, setStockId] = useState(isCreate ? (suggestedStk ? String(suggestedStk) : "") : (suggestedStk ? String(suggestedStk) : String(props.flow.stock_id)));
-  const [operation, setOperation] = useState(isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.flow.operation));
+  const initOps = suggestedOps ?? (isCreate ? [] : []);
+  const initOp = (() => {
+    const raw = isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.flow.operation);
+    return initOps.length > 0 ? toNamedFormula(raw, initOps) : raw;
+  })();
+  const initOperands = initOps.filter((op) => initOp.includes(op.name));
+  const [operation, setOperation] = useState(initOp);
   const [description, setDescription] = useState(isCreate ? (suggestedDescription ?? "") : (suggestedDescription ?? props.flow.description ?? ""));
-  const [operands, setOperands] = useState<Operand[]>(suggestedOps ? suggestedOps : (isCreate ? [] : []));
+  const [operands, setOperands] = useState<Operand[]>(initOperands);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +72,17 @@ export function EditFlowModal(props: Props) {
           return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `aux ${op.operand_auxiliary_variable_id}` };
         }),
       );
+      setOperation((prev) => {
+        const resolved = sorted.map((op) => {
+          if (op.operand_stock_id != null) {
+            const s = stocks.find((s) => s.id === op.operand_stock_id);
+            return { kind: "stock" as const, id: op.operand_stock_id, name: s?.name ?? `stock ${op.operand_stock_id}` };
+          }
+          const a = auxVars.find((a) => a.id === op.operand_auxiliary_variable_id);
+          return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `aux ${op.operand_auxiliary_variable_id}` };
+        });
+        return toNamedFormula(prev, resolved);
+      });
     })();
   }, [flowId, stocks, auxVars]);
 
@@ -62,9 +94,9 @@ export function EditFlowModal(props: Props) {
     if (props.mode === "edit") {
       const patchRes = await updateFlow({
         path: { flow_id: props.flow.id },
-        body: { name: name.trim(), stock_id: parseInt(stockId, 10), operation: operation.trim(), description: description.trim() || null },
+        body: { name: name.trim(), stock_id: parseInt(stockId, 10), operation: toIndexedFormula(operation.trim(), operands), description: description.trim() || null },
       });
-      if (patchRes.error) { setError("Failed to update flow"); setBusy(false); return; }
+      if (patchRes.error) { setError("Couldn't save the flow. Check all fields are filled in correctly."); setBusy(false); return; }
 
       const oldRes = await getFlowOperands({ path: { flow_id: props.flow.id } });
       if (oldRes.data) {
@@ -88,9 +120,9 @@ export function EditFlowModal(props: Props) {
       }
     } else {
       const createRes = await createFlow({
-        body: { state_id: props.stateId, stock_id: parseInt(stockId, 10), name: name.trim(), operation: operation.trim(), description: description.trim() || null },
+        body: { state_id: props.stateId, stock_id: parseInt(stockId, 10), name: name.trim(), operation: toIndexedFormula(operation.trim(), operands), description: description.trim() || null },
       });
-      if (createRes.error) { setError("Failed to create flow"); setBusy(false); return; }
+      if (createRes.error) { setError("Couldn't create the flow. Make sure a name, stock, and formula are set."); setBusy(false); return; }
       const newId = createRes.data!.id;
       for (let i = 0; i < operands.length; i++) {
         const op = operands[i];
@@ -161,7 +193,7 @@ export function EditFlowModal(props: Props) {
             type="text"
             value={operation}
             onChange={(e) => setOperation(e.target.value)}
-            placeholder="x0 * x1"
+            placeholder="interest_rate * return_on_investment"
             className="w-full h-10 rounded-lg px-3 text-[12px] font-mono transition-all"
             style={{
               background: "var(--bg-surface)",
@@ -182,7 +214,7 @@ export function EditFlowModal(props: Props) {
           onInsert={(token) => setOperation((prev) => prev ? `${prev} ${token}` : token)}
         />
 
-        <Hint>Click a name above to add it to the formula — it becomes <M>x0</M>, <M>x1</M>… Use <M>+</M> <M>-</M> <M>*</M> <M>/</M>... between them.</Hint>
+        <Hint>Click a name above to add it to the formula. Use <M>+</M> <M>-</M> <M>*</M> <M>/</M><M>+</M> between them.</Hint>
 
         <div>
           <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>

@@ -714,8 +714,9 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
     "- Example: creating flow `production_adjustment` (new) with stock_id=5 (existing) → in create_flow_operand, set flow_id=`production_adjustment` (name placeholder). But stock_id=5 is the real integer.\n\n"
 
     "### Operand wiring (mandatory)\n"
-    "- Every `xN` in an operation string requires one operand at position N in the same proposal.\n"
-    "- `x0 * x1` → 2 operands (positions 0 and 1). `x0 * x1 * x2` → 3 operands. No exceptions.\n"
+    "- Every `xN` in an operation string requires exactly one operand at position N. No more, no less.\n"
+    "- `x0 * x1` → exactly 2 operands (positions 0 and 1). `x0 * 100` → exactly 1 operand (position 0 only). `x0 * x1 - x2 + x3` → 4 operands.\n"
+    "- NEVER propose an operand for a position that does not appear in the operation string. Surplus operands cause validation errors.\n"
     "- Each operand must have either `operand_stock_id` OR `operand_auxiliary_variable_id` (not both, not neither).\n\n"
 
     "### Formula quality\n"
@@ -832,22 +833,32 @@ def _node_validate_plan(state: AgentState) -> dict:
                         f"Fetch {read_hint} to get real IDs."
                     )
 
-    # Operand completeness check
+    # Operand completeness check — must match exactly, no missing and no surplus
     total_positions = 0
     for action in actions:
         if action.tool_name in ("create_flow", "create_auxiliary_variable"):
             op = action.parameters.get("operation") or ""
-            total_positions += len(re.findall(r'x\d+', op))
-
-    total_operands = sum(
-        1 for a in actions
-        if a.tool_name in ("create_flow_operand", "create_auxiliary_variable_operand")
-    )
-    if total_positions > total_operands:
-        errors.append(
-            f"Operations require {total_positions} operand(stocks) but only {total_operands} are planned. "
-            "Add create_flow_operand / create_auxiliary_variable_operand for every x0, x1, x2 position."
-        )
+            used = {int(m) for m in re.findall(r'x(\d+)', op)}
+            total_positions += len(used)
+            # Check that proposed operand positions match the used xN indices
+            operand_positions = set()
+            for oa in actions:
+                if oa.tool_name in ("create_flow_operand", "create_auxiliary_variable_operand"):
+                    pos = oa.parameters.get("position")
+                    if pos is not None:
+                        operand_positions.add(int(pos))
+            missing = used - operand_positions
+            surplus = operand_positions - used
+            if missing:
+                errors.append(
+                    f"Operation '{op}' references positions {sorted(missing)} but no operand is planned for them. "
+                    "Add create_flow_operand / create_auxiliary_variable_operand for every referenced xN."
+                )
+            if surplus:
+                errors.append(
+                    f"Operation '{op}' does not use positions {sorted(surplus)} but operands are planned for them. "
+                    "Remove unused create_flow_operand / create_auxiliary_variable_operand actions."
+                )
 
     _trace(state.trace_id, "validate_plan", errors=len(errors), actions=len(actions))
     return {"validation_errors": errors}
@@ -1242,7 +1253,7 @@ def _format_answer(
             summary = _summarise_proposals([a for a in executed_actions if a.write_action])
             return f"Done. Applied the following changes:\n\n{summary}"
         return None
-    return "I couldn't build a safe proposal from that. Could you clarify exactly what you want?"
+    return "I've entered in a confused state. Could you clarify exactly what you want?"
 
 
 async def _generate_answer(

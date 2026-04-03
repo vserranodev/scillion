@@ -4,7 +4,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.agent import run_agent, run_agent_stream
-from models.crud.agent import get_memory_tool, get_chat, create_chat, list_chats
+from models.crud.agent import get_memory_tool, get_chat, create_chat, list_chats, get_memory_by_chat_id
 from models.agent import AgentMemory
 from backend.authentication import current_active_user
 from backend.database import get_db
@@ -137,13 +137,16 @@ async def get_agent_chat(
     if not chat:
         raise HTTPException(status_code=404, detail="Chat not found")
 
+    memory = await get_memory_by_chat_id(db_session=db_session, chat_id=chat_id, user_id=current_user.id)
+    messages = memory.messages if memory else []
+
     return ChatRead(
         id=chat.id,
         user_id=chat.user_id,
         name=chat.name,
         description=chat.description,
         status=chat.status,
-        messages=chat.messages,
+        messages=messages,
         chat_metadata=chat.chat_metadata,
         created_at=chat.created_at.isoformat() if chat.created_at else "",
         updated_at=chat.updated_at.isoformat() if chat.updated_at else "",

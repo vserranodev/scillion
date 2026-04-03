@@ -21,9 +21,8 @@ export function OperandPicker({
   onInsert?: (token: string) => void;
 }) {
   function handleAdd(kind: "stock" | "aux", id: number, name: string) {
-    const nextIdx = operands.length;
     onChange([...operands, { kind, id, name }]);
-    onInsert?.(`x${nextIdx}`);
+    onInsert?.(name);
   }
 
   function handleRemove(idx: number) {
@@ -40,7 +39,7 @@ export function OperandPicker({
 
   return (
     <div className="space-y-2">
-      {/* Selected operands — legend: x0 = name, x1 = name … */}
+      {/* Selected operands — legend: consumption_rate * (impact - resources) … */}
       {operands.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {operands.map((op, i) => (
@@ -53,8 +52,6 @@ export function OperandPicker({
                 color: "white",
               }}
             >
-              <span style={{ color: "var(--accent)", opacity: 0.8 }}>x{i}</span>
-              <span style={{ opacity: 0.35 }}>=</span>
               <span
                 className="flex items-center justify-center rounded px-1 py-[2px] text-[10px]"
                 style={{
