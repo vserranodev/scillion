@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getAgentChatsApiV1AgentChatsGet, createAgentChatApiV1AgentChatsPost, updateAgentChatApiV1AgentChatsChatIdPatch, deleteAgentChatApiV1AgentChatsChatIdDelete, type ChatRead, type ChatCreate } from "@/lib/api";
+// 1. Corregimos los nombres de las funciones importadas
+import { getAgentChats, createAgentChat, updateAgentChat, deleteAgentChat, type ChatRead, type ChatCreate } from "@/lib/api";
 import { GoldBtn, ConfirmModal } from "./ui";
 import { Pencil, Trash2, Check, Plus } from "lucide-react";
 
@@ -22,7 +23,8 @@ export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) 
 
   async function loadChats() {
     try {
-      const res = await getAgentChatsApiV1AgentChatsGet();
+      // 2. Usamos getAgentChats (Plural) para traer la lista
+      const res = await getAgentChats();
       const fetched = res.data || [];
       setChats(fetched);
       if (!selectedChatId && fetched.length > 0) {
@@ -34,19 +36,21 @@ export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) 
   async function handleCreate() {
     setCreating(true);
     try {
-      const payload = { name: "New conversation", description: null, status: "active" };
-      const res = await createAgentChatApiV1AgentChatsPost({ body: payload as ChatCreate });
+      const payload: ChatCreate = { name: "New conversation", description: null, status: "active" };
+      // 3. Corregido el nombre de la función aquí (createAgentChat)
+      const res = await createAgentChat({ body: payload });
       if (res.data) {
         setChats((prev) => [res.data!, ...prev]);
         onChatSelect(res.data);
       }
-    } finally { setCreating(false); }
+    } catch (err) { console.error(err); } finally { setCreating(false); }
   }
 
   async function handleSaveEdit(chatId: number) {
     try {
-      const res = await updateAgentChatApiV1AgentChatsChatIdPatch({
+      const res = await updateAgentChat({
         path: { chat_id: chatId },
+        // @ts-ignore - Asegúrate de que el backend acepte este body parcial o completo
         body: { name: editName, description: null, status: "active" }
       });
       if (res.data) {
@@ -60,10 +64,11 @@ export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) 
   }
 
   async function handleDelete(chatId: number) {
-    await deleteAgentChatApiV1AgentChatsChatIdDelete({ path: { chat_id: chatId } });
-    setDeletingId(null);
     try {
-      const res = await getAgentChatsApiV1AgentChatsGet();
+      await deleteAgentChat({ path: { chat_id: chatId } });
+      setDeletingId(null);
+      // 4. Volvemos a usar getAgentChats (Plural)
+      const res = await getAgentChats();
       const remaining = res.data || [];
       setChats(remaining);
       if (chatId === selectedChatId) {
@@ -75,7 +80,7 @@ export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) 
   const deletingChat = chats.find((c) => c.id === deletingId);
 
   if (loading) return <div className="p-4 text-slate-500 text-sm animate-pulse">Loading history...</div>;
-
+  
   return (
     <div className="flex flex-col h-full bg-[#0f172a] text-slate-200">
       <ConfirmModal

@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { agentChatApiV1AgentChatPost, getCommandSchemas, getStocks, getAuxiliaryVariables, getFlows, getState, getAgentChatApiV1AgentChatsChatIdGet, type AgentAction, type StockRead, type AuxiliaryVariableRead, type FlowRead, type StateRead, type ChatRead } from "@/lib/api";
+import { agentChat, getCommandSchemas, getStocks, getAuxiliaryVariables, getFlows, getState, getAgentChat, type AgentAction, type StockRead, type AuxiliaryVariableRead, type FlowRead, type StateRead, type ChatRead } from "@/lib/api";
 import { GoldBtn } from "./ui";
 import { NoticeToast } from "./notice-toast";
 import { CommandList } from "./command-list";
@@ -358,7 +358,7 @@ function agentChatApi(body: {
   confirm_action_ids?: string[];
   cancel_pending?: boolean;
 }) {
-  return agentChatApiV1AgentChatPost({ body, headers: getAuthHeaders() });
+  return agentChat({ body, headers: getAuthHeaders() });
 }
 
 function renderInline(text: string): ReactNode {
@@ -662,7 +662,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
 
   useEffect(() => {
     if (selectedChatId) {
-      getAgentChatApiV1AgentChatsChatIdGet({ path: { chat_id: selectedChatId } })
+      getAgentChat({ path: { chat_id: selectedChatId } })
         .then((res) => {
           if (res.data?.messages && res.data.messages.length > 0) {
             setMessages(res.data.messages.map((m: any) => ({
