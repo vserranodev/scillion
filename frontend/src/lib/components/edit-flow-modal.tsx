@@ -182,7 +182,7 @@ export function EditFlowModal(props: Props) {
           onInsert={(token) => setOperation((prev) => prev ? `${prev} ${token}` : token)}
         />
 
-        <Hint>Click a name above to add it to the formula — it becomes <M>x0</M>, <M>x1</M>… Use <M>+</M> <M>-</M> <M>*</M> <M>/</M> between them.</Hint>
+        <Hint>Click a name above to add it to the formula — it becomes <M>x0</M>, <M>x1</M>… Use <M>+</M> <M>-</M> <M>*</M> <M>/</M>... between them.</Hint>
 
         <div>
           <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>

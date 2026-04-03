@@ -1460,98 +1460,98 @@ export type RegisterUserResponses = {
 
 export type RegisterUserResponse = RegisterUserResponses[keyof RegisterUserResponses];
 
-export type AgentChatApiV1AgentChatPostData = {
+export type AgentChatData = {
     body: AgentChatRequest;
     path?: never;
     query?: never;
     url: '/api/v1/agent/chat';
 };
 
-export type AgentChatApiV1AgentChatPostErrors = {
+export type AgentChatErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type AgentChatApiV1AgentChatPostError = AgentChatApiV1AgentChatPostErrors[keyof AgentChatApiV1AgentChatPostErrors];
+export type AgentChatError = AgentChatErrors[keyof AgentChatErrors];
 
-export type AgentChatApiV1AgentChatPostResponses = {
+export type AgentChatResponses = {
     /**
      * Successful Response
      */
     200: AgentChatResponse;
 };
 
-export type AgentChatApiV1AgentChatPostResponse = AgentChatApiV1AgentChatPostResponses[keyof AgentChatApiV1AgentChatPostResponses];
+export type AgentChatResponse2 = AgentChatResponses[keyof AgentChatResponses];
 
-export type AgentChatStreamApiV1AgentChatStreamPostData = {
+export type AgentChatStreamData = {
     body: AgentChatRequest;
     path?: never;
     query?: never;
     url: '/api/v1/agent/chat/stream';
 };
 
-export type AgentChatStreamApiV1AgentChatStreamPostErrors = {
+export type AgentChatStreamErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type AgentChatStreamApiV1AgentChatStreamPostError = AgentChatStreamApiV1AgentChatStreamPostErrors[keyof AgentChatStreamApiV1AgentChatStreamPostErrors];
+export type AgentChatStreamError = AgentChatStreamErrors[keyof AgentChatStreamErrors];
 
-export type AgentChatStreamApiV1AgentChatStreamPostResponses = {
+export type AgentChatStreamResponses = {
     /**
      * Successful Response
      */
     200: unknown;
 };
 
-export type GetAgentChatsApiV1AgentChatsGetData = {
+export type GetAgentChatsData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/api/v1/agent/chats';
 };
 
-export type GetAgentChatsApiV1AgentChatsGetResponses = {
+export type GetAgentChatsResponses = {
     /**
-     * Response Get Agent Chats Api V1 Agent Chats Get
+     * Response Getagentchats
      *
      * Successful Response
      */
     200: Array<ChatRead>;
 };
 
-export type GetAgentChatsApiV1AgentChatsGetResponse = GetAgentChatsApiV1AgentChatsGetResponses[keyof GetAgentChatsApiV1AgentChatsGetResponses];
+export type GetAgentChatsResponse = GetAgentChatsResponses[keyof GetAgentChatsResponses];
 
-export type CreateAgentChatApiV1AgentChatsPostData = {
+export type CreateAgentChatData = {
     body: ChatCreate;
     path?: never;
     query?: never;
     url: '/api/v1/agent/chats';
 };
 
-export type CreateAgentChatApiV1AgentChatsPostErrors = {
+export type CreateAgentChatErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type CreateAgentChatApiV1AgentChatsPostError = CreateAgentChatApiV1AgentChatsPostErrors[keyof CreateAgentChatApiV1AgentChatsPostErrors];
+export type CreateAgentChatError = CreateAgentChatErrors[keyof CreateAgentChatErrors];
 
-export type CreateAgentChatApiV1AgentChatsPostResponses = {
+export type CreateAgentChatResponses = {
     /**
      * Successful Response
      */
     200: ChatRead;
 };
 
-export type CreateAgentChatApiV1AgentChatsPostResponse = CreateAgentChatApiV1AgentChatsPostResponses[keyof CreateAgentChatApiV1AgentChatsPostResponses];
+export type CreateAgentChatResponse = CreateAgentChatResponses[keyof CreateAgentChatResponses];
 
-export type DeleteAgentChatApiV1AgentChatsChatIdDeleteData = {
+export type DeleteAgentChatData = {
     body?: never;
     path: {
         /**
@@ -1563,23 +1563,23 @@ export type DeleteAgentChatApiV1AgentChatsChatIdDeleteData = {
     url: '/api/v1/agent/chats/{chat_id}';
 };
 
-export type DeleteAgentChatApiV1AgentChatsChatIdDeleteErrors = {
+export type DeleteAgentChatErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type DeleteAgentChatApiV1AgentChatsChatIdDeleteError = DeleteAgentChatApiV1AgentChatsChatIdDeleteErrors[keyof DeleteAgentChatApiV1AgentChatsChatIdDeleteErrors];
+export type DeleteAgentChatError = DeleteAgentChatErrors[keyof DeleteAgentChatErrors];
 
-export type DeleteAgentChatApiV1AgentChatsChatIdDeleteResponses = {
+export type DeleteAgentChatResponses = {
     /**
      * Successful Response
      */
     200: unknown;
 };
 
-export type GetAgentChatApiV1AgentChatsChatIdGetData = {
+export type GetAgentChatData = {
     body?: never;
     path: {
         /**
@@ -1591,25 +1591,25 @@ export type GetAgentChatApiV1AgentChatsChatIdGetData = {
     url: '/api/v1/agent/chats/{chat_id}';
 };
 
-export type GetAgentChatApiV1AgentChatsChatIdGetErrors = {
+export type GetAgentChatErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type GetAgentChatApiV1AgentChatsChatIdGetError = GetAgentChatApiV1AgentChatsChatIdGetErrors[keyof GetAgentChatApiV1AgentChatsChatIdGetErrors];
+export type GetAgentChatError = GetAgentChatErrors[keyof GetAgentChatErrors];
 
-export type GetAgentChatApiV1AgentChatsChatIdGetResponses = {
+export type GetAgentChatResponses = {
     /**
      * Successful Response
      */
     200: ChatRead;
 };
 
-export type GetAgentChatApiV1AgentChatsChatIdGetResponse = GetAgentChatApiV1AgentChatsChatIdGetResponses[keyof GetAgentChatApiV1AgentChatsChatIdGetResponses];
+export type GetAgentChatResponse = GetAgentChatResponses[keyof GetAgentChatResponses];
 
-export type UpdateAgentChatApiV1AgentChatsChatIdPatchData = {
+export type UpdateAgentChatData = {
     body: ChatCreate;
     path: {
         /**
@@ -1621,23 +1621,23 @@ export type UpdateAgentChatApiV1AgentChatsChatIdPatchData = {
     url: '/api/v1/agent/chats/{chat_id}';
 };
 
-export type UpdateAgentChatApiV1AgentChatsChatIdPatchErrors = {
+export type UpdateAgentChatErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type UpdateAgentChatApiV1AgentChatsChatIdPatchError = UpdateAgentChatApiV1AgentChatsChatIdPatchErrors[keyof UpdateAgentChatApiV1AgentChatsChatIdPatchErrors];
+export type UpdateAgentChatError = UpdateAgentChatErrors[keyof UpdateAgentChatErrors];
 
-export type UpdateAgentChatApiV1AgentChatsChatIdPatchResponses = {
+export type UpdateAgentChatResponses = {
     /**
      * Successful Response
      */
     200: ChatRead;
 };
 
-export type UpdateAgentChatApiV1AgentChatsChatIdPatchResponse = UpdateAgentChatApiV1AgentChatsChatIdPatchResponses[keyof UpdateAgentChatApiV1AgentChatsChatIdPatchResponses];
+export type UpdateAgentChatResponse = UpdateAgentChatResponses[keyof UpdateAgentChatResponses];
 
 export type ListBlueprintsData = {
     body?: never;

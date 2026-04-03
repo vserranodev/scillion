@@ -14,7 +14,7 @@ from schemas.agent import AgentChatRequest, AgentChatResponse, ChatCreate, ChatR
 router = APIRouter(prefix="/agent", tags=["agent"])
 
 
-@router.post("/chat", response_model=AgentChatResponse)
+@router.post("/chat", response_model=AgentChatResponse, operation_id="agentChat")
 async def agent_chat(
     request: AgentChatRequest,
     db_session: AsyncSession = Depends(get_db),
@@ -47,7 +47,7 @@ async def agent_chat(
     return response
 
 
-@router.post("/chat/stream")
+@router.post("/chat/stream", operation_id="agentChatStream")
 async def agent_chat_stream(
     request: AgentChatRequest,
     db_session: AsyncSession = Depends(get_db),
@@ -78,7 +78,7 @@ async def agent_chat_stream(
     return StreamingResponse(generate(), media_type="text/event-stream")
 
 
-@router.post("/chats", response_model=ChatRead)
+@router.post("/chats", response_model=ChatRead, operation_id="createAgentChat")
 async def create_agent_chat(
     payload: ChatCreate,
     db_session: AsyncSession = Depends(get_db),
@@ -105,7 +105,7 @@ async def create_agent_chat(
     )
 
 
-@router.get("/chats", response_model=list[ChatRead])
+@router.get("/chats", response_model=list[ChatRead], operation_id="getAgentChats")
 async def get_agent_chats(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
@@ -127,7 +127,7 @@ async def get_agent_chats(
     ]
 
 
-@router.get("/chats/{chat_id}", response_model=ChatRead)
+@router.get("/chats/{chat_id}", response_model=ChatRead, operation_id="getAgentChat")
 async def get_agent_chat(
     chat_id: int,
     db_session: AsyncSession = Depends(get_db),
@@ -150,7 +150,7 @@ async def get_agent_chat(
     )
 
 
-@router.patch("/chats/{chat_id}", response_model=ChatRead)
+@router.patch("/chats/{chat_id}", response_model=ChatRead, operation_id="updateAgentChat")
 async def update_agent_chat(
     chat_id: int,
     payload: ChatCreate,
@@ -180,7 +180,7 @@ async def update_agent_chat(
     )
 
 
-@router.delete("/chats/{chat_id}")
+@router.delete("/chats/{chat_id}", operation_id="deleteAgentChat")
 async def delete_agent_chat(
     chat_id: int,
     db_session: AsyncSession = Depends(get_db),
