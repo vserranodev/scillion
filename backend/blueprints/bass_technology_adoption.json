@@ -1,0 +1,66 @@
+{
+  "id": "bass_technology_adoption",
+  "name": "Bass Diffusion Model",
+  "description": "Classic model of how new products/technologies spread through a population via innovation (advertising) and imitation (word-of-mouth). Used by Apple, Tesla, etc.",
+  "category": "marketing",
+  "stocks": [
+    {
+      "key": "potential_adopters",
+      "name": "Potential Adopters",
+      "initial_value": 1000000,
+      "description": "Market size - people who haven't adopted yet"
+    },
+    {
+      "key": "adopters",
+      "name": "Adopters",
+      "initial_value": 100,
+      "description": "People who have adopted the innovation"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "market_size",
+      "name": "Total Market Size",
+      "value": 1000100,
+      "description": "Total addressable market (m)"
+    },
+    {
+      "key": "innovation_coef",
+      "name": "Innovation Coefficient (p)",
+      "value": 0.03,
+      "description": "External influence (advertising effect)"
+    },
+    {
+      "key": "imitation_coef",
+      "name": "Imitation Coefficient (q)",
+      "value": 0.38,
+      "description": "Internal influence (word-of-mouth effect)"
+    }
+  ],
+  "flows": [
+    {
+      "key": "adoption_from_innovation",
+      "name": "Innovation-Driven Adoption",
+      "stock_key": "potential_adopters",
+      "operation": "x0 * x1",
+      "description": "Adoption from advertising: p·(m-N)",
+      "operands": [
+        { "position": 0, "aux_key": "innovation_coef" },
+        { "position": 1, "stock_key": "potential_adopters" }
+      ]
+    },
+    {
+      "key": "adoption_from_imitation",
+      "name": "Imitation-Driven Adoption",
+      "stock_key": "potential_adopters",
+      "operation": "x0 * x1 * x2 / x3",
+      "description": "Word-of-mouth adoption: q·N·(m-N)/m",
+      "operands": [
+        { "position": 0, "aux_key": "imitation_coef" },
+        { "position": 1, "stock_key": "adopters" },
+        { "position": 2, "stock_key": "potential_adopters" },
+        { "position": 3, "aux_key": "market_size" }
+      ]
+    }
+  ]
+}

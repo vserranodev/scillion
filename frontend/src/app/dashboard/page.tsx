@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DelBtn, EditBtn, EditStateModal, Navbar, AIChatWidget } from "@/lib/components";
+import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, ConfirmModal } from "@/lib/components";
 import {
   getStates,
   deleteState,
+  type ChatRead,
   type StateRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken } from "@/lib/utils";
@@ -131,7 +132,18 @@ export default function DashboardPage() {
 
   const [creatingState, setCreatingState] = useState(false);
   const [editingState, setEditingState] = useState<StateRead | null>(null);
+  const [deletingStateId, setDeletingStateId] = useState<number | null>(null);
   const [agentContext, setAgentContext] = useState<{ stateId: number; sessionId: string } | null>(null);
+  const [selectedChat, setSelectedChat] = useState<ChatRead | null>(null);
+  const chatIndicator = selectedChat ? (
+    <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 animate-in fade-in slide-in-from-right-2">
+      <div className="w-1.5 h-1.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.4)]" />
+      <span className="text-[10px] font-bold text-amber-200/80 uppercase tracking-widest">
+        {selectedChat.name}
+      </span>
+    </div>
+  ) : null;
+
 
   useEffect(() => {
     const stateId = localStorage.getItem("lastAgentStateId");
@@ -166,8 +178,8 @@ export default function DashboardPage() {
   }, []);
 
   async function handleDeleteState(stateId: number) {
-    if (!confirm("Delete this state?")) return;
     const result = await deleteState({ path: { state_id: stateId } });
+    setDeletingStateId(null);
     if (result.error) {
       setError("Failed to delete state.");
     } else {
@@ -302,7 +314,7 @@ export default function DashboardPage() {
                 state={state}
                 onClick={() => router.push(`/dashboard/${state.id}`)}
                 onEdit={() => setEditingState(state)}
-                onDelete={() => handleDeleteState(state.id)}
+                onDelete={() => setDeletingStateId(state.id)}
               />
             ))}
           </div>
@@ -310,6 +322,14 @@ export default function DashboardPage() {
       </div>
 
       {/* ── Modals ── */}
+      <ConfirmModal
+        open={deletingStateId !== null}
+        title="Delete this model?"
+        description="All stocks, variables, flows and simulations will be permanently removed."
+        confirmLabel="Delete"
+        onConfirm={() => deletingStateId !== null && handleDeleteState(deletingStateId)}
+        onCancel={() => setDeletingStateId(null)}
+      />
       {creatingState && (
         <EditStateModal
           mode="create"
@@ -327,7 +347,7 @@ export default function DashboardPage() {
       )}
 
       {agentContext && (
-        <AIChatWidget stateId={agentContext.stateId} sessionId={agentContext.sessionId} />
+        <AIChatWidget showChatManager stateId={agentContext.stateId} sessionId={agentContext.sessionId} />
       )}
     </main>
   );

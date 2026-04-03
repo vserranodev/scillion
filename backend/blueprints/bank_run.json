@@ -1,0 +1,146 @@
+{
+  "id": "bank_run",
+  "name": "Bank Run & Contagion Model",
+  "description": "Model of banking crisis dynamics showing depositor confidence, liquidity spirals, and systemic contagion. Based on Diamond-Dybvig.",
+  "category": "economics",
+  "stocks": [
+    {
+      "key": "bank_deposits",
+      "name": "Total Deposits",
+      "initial_value": 10000,
+      "description": "Customer deposits in bank (millions)"
+    },
+    {
+      "key": "liquid_reserves",
+      "name": "Liquid Reserves",
+      "initial_value": 2000,
+      "description": "Cash and liquid assets (millions)"
+    },
+    {
+      "key": "illiquid_assets",
+      "name": "Illiquid Assets (Loans)",
+      "initial_value": 8000,
+      "description": "Long-term loans (millions)"
+    },
+    {
+      "key": "confidence",
+      "name": "Depositor Confidence",
+      "initial_value": 90,
+      "description": "Public confidence index (0-100)"
+    },
+    {
+      "key": "contagion",
+      "name": "Systemic Contagion",
+      "initial_value": 0,
+      "description": "Fear spreading to other banks"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "normal_withdrawal",
+      "name": "Normal Withdrawal Rate",
+      "value": 0.02,
+      "description": "Regular withdrawal rate"
+    },
+    {
+      "key": "panic_multiplier",
+      "name": "Panic Withdrawal Multiplier",
+      "value": 0.1,
+      "description": "Extra withdrawals when confidence low"
+    },
+    {
+      "key": "deposit_growth",
+      "name": "New Deposit Rate",
+      "value": 0.015,
+      "description": "Rate of new deposits"
+    },
+    {
+      "key": "loan_recovery",
+      "name": "Loan Recovery Rate",
+      "value": 0.01,
+      "description": "Rate loans are repaid"
+    },
+    {
+      "key": "confidence_recovery",
+      "name": "Confidence Recovery Rate",
+      "value": 0.05,
+      "description": "How fast confidence rebuilds"
+    },
+    {
+      "key": "news_sensitivity",
+      "name": "News Sensitivity",
+      "value": 0.1,
+      "description": "How much bad news affects confidence"
+    }
+  ],
+  "flows": [
+    {
+      "key": "normal_withdrawals",
+      "name": "Normal Withdrawals",
+      "stock_key": "bank_deposits",
+      "operation": "x0 * x1",
+      "description": "Regular customer withdrawals",
+      "operands": [
+        { "position": 0, "stock_key": "bank_deposits" },
+        { "position": 1, "aux_key": "normal_withdrawal" }
+      ]
+    },
+    {
+      "key": "panic_withdrawals",
+      "name": "Panic Withdrawals",
+      "stock_key": "bank_deposits",
+      "operation": "x0 * x1 / x2",
+      "description": "Fear-driven withdrawals (inverse of confidence)",
+      "operands": [
+        { "position": 0, "stock_key": "bank_deposits" },
+        { "position": 1, "aux_key": "panic_multiplier" },
+        { "position": 2, "stock_key": "confidence" }
+      ]
+    },
+    {
+      "key": "new_deposits",
+      "name": "New Deposits",
+      "stock_key": "bank_deposits",
+      "operation": "x0 * x1 * x2",
+      "description": "Deposits when confident",
+      "operands": [
+        { "position": 0, "stock_key": "bank_deposits" },
+        { "position": 1, "aux_key": "deposit_growth" },
+        { "position": 2, "stock_key": "confidence" }
+      ]
+    },
+    {
+      "key": "loan_repayments",
+      "name": "Loan Repayments",
+      "stock_key": "illiquid_assets",
+      "operation": "x0 * x1",
+      "description": "Loans being repaid",
+      "operands": [
+        { "position": 0, "stock_key": "illiquid_assets" },
+        { "position": 1, "aux_key": "loan_recovery" }
+      ]
+    },
+    {
+      "key": "confidence_erosion",
+      "name": "Confidence Erosion",
+      "stock_key": "confidence",
+      "operation": "x0 * x1",
+      "description": "Confidence lost from contagion",
+      "operands": [
+        { "position": 0, "stock_key": "contagion" },
+        { "position": 1, "aux_key": "news_sensitivity" }
+      ]
+    },
+    {
+      "key": "confidence_rebuild",
+      "name": "Confidence Recovery",
+      "stock_key": "confidence",
+      "operation": "x0 * x1",
+      "description": "Confidence gradually recovering",
+      "operands": [
+        { "position": 0, "stock_key": "liquid_reserves" },
+        { "position": 1, "aux_key": "confidence_recovery" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "id": "market_competition",
+  "name": "Competitive Market Dynamics",
+  "description": "Duopoly competition model showing market share dynamics, pricing wars, and brand loyalty effects. Based on Lanchester combat models.",
+  "category": "business",
+  "stocks": [
+    {
+      "key": "company_a_share",
+      "name": "Company A Market Share",
+      "initial_value": 40,
+      "description": "Market share percentage of Company A"
+    },
+    {
+      "key": "company_b_share",
+      "name": "Company B Market Share",
+      "initial_value": 35,
+      "description": "Market share percentage of Company B"
+    },
+    {
+      "key": "unattached_market",
+      "name": "Unattached Customers",
+      "initial_value": 25,
+      "description": "Market percentage not loyal to either"
+    },
+    {
+      "key": "company_a_brand",
+      "name": "Company A Brand Equity",
+      "initial_value": 50,
+      "description": "Brand strength index (0-100)"
+    },
+    {
+      "key": "company_b_brand",
+      "name": "Company B Brand Equity",
+      "initial_value": 45,
+      "description": "Brand strength index (0-100)"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "a_marketing",
+      "name": "Company A Marketing Spend",
+      "value": 0.05,
+      "description": "A's marketing effectiveness"
+    },
+    {
+      "key": "b_marketing",
+      "name": "Company B Marketing Spend",
+      "value": 0.04,
+      "description": "B's marketing effectiveness"
+    },
+    {
+      "key": "switching_rate",
+      "name": "Customer Switching Rate",
+      "value": 0.1,
+      "description": "Base rate of customer switching"
+    },
+    {
+      "key": "loyalty_factor",
+      "name": "Brand Loyalty Factor",
+      "value": 0.02,
+      "description": "Effect of brand on retention"
+    },
+    {
+      "key": "market_growth",
+      "name": "Market Growth Rate",
+      "value": 0.03,
+      "description": "Overall market expansion rate"
+    }
+  ],
+  "flows": [
+    {
+      "key": "a_acquisition",
+      "name": "A Customer Acquisition",
+      "stock_key": "company_a_share",
+      "operation": "x0 * x1 * x2",
+      "description": "A gaining from unattached market",
+      "operands": [
+        { "position": 0, "stock_key": "unattached_market" },
+        { "position": 1, "aux_key": "a_marketing" },
+        { "position": 2, "stock_key": "company_a_brand" }
+      ]
+    },
+    {
+      "key": "a_churn",
+      "name": "A Customer Loss",
+      "stock_key": "company_a_share",
+      "operation": "x0 * x1",
+      "description": "A losing customers",
+      "operands": [
+        { "position": 0, "stock_key": "company_a_share" },
+        { "position": 1, "aux_key": "switching_rate" }
+      ]
+    },
+    {
+      "key": "b_acquisition",
+      "name": "B Customer Acquisition",
+      "stock_key": "company_b_share",
+      "operation": "x0 * x1 * x2",
+      "description": "B gaining from unattached market",
+      "operands": [
+        { "position": 0, "stock_key": "unattached_market" },
+        { "position": 1, "aux_key": "b_marketing" },
+        { "position": 2, "stock_key": "company_b_brand" }
+      ]
+    },
+    {
+      "key": "b_churn",
+      "name": "B Customer Loss",
+      "stock_key": "company_b_share",
+      "operation": "x0 * x1",
+      "description": "B losing customers",
+      "operands": [
+        { "position": 0, "stock_key": "company_b_share" },
+        { "position": 1, "aux_key": "switching_rate" }
+      ]
+    },
+    {
+      "key": "a_brand_building",
+      "name": "A Brand Building",
+      "stock_key": "company_a_brand",
+      "operation": "x0 * x1",
+      "description": "A's brand equity growth",
+      "operands": [
+        { "position": 0, "stock_key": "company_a_share" },
+        { "position": 1, "aux_key": "loyalty_factor" }
+      ]
+    },
+    {
+      "key": "b_brand_building",
+      "name": "B Brand Building",
+      "stock_key": "company_b_brand",
+      "operation": "x0 * x1",
+      "description": "B's brand equity growth",
+      "operands": [
+        { "position": 0, "stock_key": "company_b_share" },
+        { "position": 1, "aux_key": "loyalty_factor" }
+      ]
+    }
+  ]
+}

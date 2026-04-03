@@ -1,15 +1,20 @@
 from pydantic import BaseModel, Field, ConfigDict
 from datetime import datetime
 
-class StockCreate(BaseModel):
+
+class StockBase(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=255)
     initial_value: float = 0.0
+    description: str | None = Field(default=None, max_length=255)
+
+
+class StockCreate(StockBase):
     state_id: int
+
 
 class StockRead(BaseModel):
     id: int
-    name: str 
+    name: str
     created_at: datetime | None
     description: str | None
     initial_value: float
@@ -17,8 +22,8 @@ class StockRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+
 class StockUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=255)
     initial_value: float | None = None
-

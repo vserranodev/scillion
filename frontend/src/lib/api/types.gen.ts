@@ -49,9 +49,13 @@ export type AgentAction = {
  */
 export type AgentChatRequest = {
     /**
+     * Chat Id
+     */
+    chat_id?: number | null;
+    /**
      * State Id
      */
-    state_id: number;
+    state_id?: number | null;
     /**
      * Session Id
      */
@@ -74,6 +78,10 @@ export type AgentChatRequest = {
  * AgentChatResponse
  */
 export type AgentChatResponse = {
+    /**
+     * Chat Id
+     */
+    chat_id?: number | null;
     /**
      * Session Id
      */
@@ -127,17 +135,9 @@ export type AgentChatResponse = {
  */
 export type AuxiliaryVariableCreate = {
     /**
-     * State Id
-     */
-    state_id: number;
-    /**
      * Name
      */
     name: string;
-    /**
-     * Description
-     */
-    description?: string | null;
     /**
      * Value
      */
@@ -146,6 +146,14 @@ export type AuxiliaryVariableCreate = {
      * Operation
      */
     operation?: string | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * State Id
+     */
+    state_id: number;
 };
 
 /**
@@ -153,21 +161,21 @@ export type AuxiliaryVariableCreate = {
  */
 export type AuxiliaryVariableOperandCreate = {
     /**
-     * Auxiliary Variable Id
-     */
-    auxiliary_variable_id: number;
-    /**
-     * Operand Auxiliary Variable Id
-     */
-    operand_auxiliary_variable_id?: number | null;
-    /**
-     * Operand Stock Id
-     */
-    operand_stock_id?: number | null;
-    /**
      * Position
      */
     position: number;
+    /**
+     * Operand Stock Id
+     */
+    operand_stock_id?: number | string | null;
+    /**
+     * Operand Auxiliary Variable Id
+     */
+    operand_auxiliary_variable_id?: number | string | null;
+    /**
+     * Auxiliary Variable Id
+     */
+    auxiliary_variable_id: number;
 };
 
 /**
@@ -194,24 +202,6 @@ export type AuxiliaryVariableOperandRead = {
      * Position
      */
     position: number;
-};
-
-/**
- * AuxiliaryVariableOperandUpdate
- */
-export type AuxiliaryVariableOperandUpdate = {
-    /**
-     * Operand Auxiliary Variable Id
-     */
-    operand_auxiliary_variable_id?: number | null;
-    /**
-     * Operand Stock Id
-     */
-    operand_stock_id?: number | null;
-    /**
-     * Position
-     */
-    position?: number | null;
 };
 
 /**
@@ -271,17 +261,133 @@ export type AuxiliaryVariableUpdate = {
 };
 
 /**
+ * BlueprintSummary
+ *
+ * Lightweight representation returned by the list endpoint.
+ */
+export type BlueprintSummary = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Category
+     */
+    category: string;
+    /**
+     * Stock Count
+     */
+    stock_count: number;
+    /**
+     * Aux Variable Count
+     */
+    aux_variable_count: number;
+    /**
+     * Flow Count
+     */
+    flow_count: number;
+};
+
+/**
+ * ChatCreate
+ */
+export type ChatCreate = {
+    /**
+     * User Id
+     */
+    user_id?: number | null;
+    /**
+     * Name
+     */
+    name?: string;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Status
+     */
+    status?: string;
+};
+
+/**
  * ChatMessage
  */
 export type ChatMessage = {
     /**
      * Role
      */
-    role: 'user' | 'assistant';
+    role: string;
     /**
      * Content
      */
-    content: string;
+    content?: string | null;
+    /**
+     * Tool Calls
+     */
+    tool_calls?: Array<{
+        [key: string]: unknown;
+    }> | null;
+    /**
+     * Tool Call Id
+     */
+    tool_call_id?: string | null;
+    /**
+     * Name
+     */
+    name?: string | null;
+};
+
+/**
+ * ChatRead
+ */
+export type ChatRead = {
+    /**
+     * User Id
+     */
+    user_id: number;
+    /**
+     * Name
+     */
+    name?: string;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Status
+     */
+    status?: string;
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Messages
+     */
+    messages?: Array<ChatMessage>;
+    /**
+     * Chat Metadata
+     */
+    chat_metadata?: {
+        [key: string]: unknown;
+    };
+    /**
+     * Created At
+     */
+    created_at: string;
+    /**
+     * Updated At
+     */
+    updated_at: string;
 };
 
 /**
@@ -301,6 +407,18 @@ export type ErrorModel = {
  */
 export type FlowCreate = {
     /**
+     * Name
+     */
+    name: string;
+    /**
+     * Operation
+     */
+    operation: string;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
      * State Id
      */
     state_id: number;
@@ -308,18 +426,6 @@ export type FlowCreate = {
      * Stock Id
      */
     stock_id: number;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Description
-     */
-    description?: string | null;
-    /**
-     * Operation
-     */
-    operation: string;
 };
 
 /**
@@ -327,21 +433,21 @@ export type FlowCreate = {
  */
 export type FlowOperandCreate = {
     /**
-     * Flow Id
-     */
-    flow_id: number;
-    /**
-     * Operand Auxiliary Variable Id
-     */
-    operand_auxiliary_variable_id?: number | null;
-    /**
-     * Operand Stock Id
-     */
-    operand_stock_id?: number | null;
-    /**
      * Position
      */
     position: number;
+    /**
+     * Operand Stock Id
+     */
+    operand_stock_id?: number | string | null;
+    /**
+     * Operand Auxiliary Variable Id
+     */
+    operand_auxiliary_variable_id?: number | string | null;
+    /**
+     * Flow Id
+     */
+    flow_id: number | string;
 };
 
 /**
@@ -368,24 +474,6 @@ export type FlowOperandRead = {
      * Position
      */
     position: number;
-};
-
-/**
- * FlowOperandUpdate
- */
-export type FlowOperandUpdate = {
-    /**
-     * Operand Auxiliary Variable Id
-     */
-    operand_auxiliary_variable_id?: number | null;
-    /**
-     * Operand Stock Id
-     */
-    operand_stock_id?: number | null;
-    /**
-     * Position
-     */
-    position?: number | null;
 };
 
 /**
@@ -480,6 +568,26 @@ export type LoginTokenResponse = {
      * Token Type
      */
     token_type?: string;
+};
+
+/**
+ * OperandUpdate
+ *
+ * Shared update schema for flow and auxiliary variable operands.
+ */
+export type OperandUpdate = {
+    /**
+     * Operand Stock Id
+     */
+    operand_stock_id?: number | null;
+    /**
+     * Operand Auxiliary Variable Id
+     */
+    operand_auxiliary_variable_id?: number | null;
+    /**
+     * Position
+     */
+    position?: number | null;
 };
 
 /**
@@ -907,13 +1015,13 @@ export type StockCreate = {
      */
     name: string;
     /**
-     * Description
-     */
-    description?: string | null;
-    /**
      * Initial Value
      */
     initial_value?: number;
+    /**
+     * Description
+     */
+    description?: string | null;
     /**
      * State Id
      */
@@ -1352,30 +1460,230 @@ export type RegisterUserResponses = {
 
 export type RegisterUserResponse = RegisterUserResponses[keyof RegisterUserResponses];
 
-export type AgentChatData = {
+export type AgentChatApiV1AgentChatPostData = {
     body: AgentChatRequest;
     path?: never;
     query?: never;
     url: '/api/v1/agent/chat';
 };
 
-export type AgentChatErrors = {
+export type AgentChatApiV1AgentChatPostErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type AgentChatError = AgentChatErrors[keyof AgentChatErrors];
+export type AgentChatApiV1AgentChatPostError = AgentChatApiV1AgentChatPostErrors[keyof AgentChatApiV1AgentChatPostErrors];
 
-export type AgentChatResponses = {
+export type AgentChatApiV1AgentChatPostResponses = {
     /**
      * Successful Response
      */
     200: AgentChatResponse;
 };
 
-export type AgentChatResponse2 = AgentChatResponses[keyof AgentChatResponses];
+export type AgentChatApiV1AgentChatPostResponse = AgentChatApiV1AgentChatPostResponses[keyof AgentChatApiV1AgentChatPostResponses];
+
+export type AgentChatStreamApiV1AgentChatStreamPostData = {
+    body: AgentChatRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agent/chat/stream';
+};
+
+export type AgentChatStreamApiV1AgentChatStreamPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AgentChatStreamApiV1AgentChatStreamPostError = AgentChatStreamApiV1AgentChatStreamPostErrors[keyof AgentChatStreamApiV1AgentChatStreamPostErrors];
+
+export type AgentChatStreamApiV1AgentChatStreamPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type GetAgentChatsApiV1AgentChatsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agent/chats';
+};
+
+export type GetAgentChatsApiV1AgentChatsGetResponses = {
+    /**
+     * Response Get Agent Chats Api V1 Agent Chats Get
+     *
+     * Successful Response
+     */
+    200: Array<ChatRead>;
+};
+
+export type GetAgentChatsApiV1AgentChatsGetResponse = GetAgentChatsApiV1AgentChatsGetResponses[keyof GetAgentChatsApiV1AgentChatsGetResponses];
+
+export type CreateAgentChatApiV1AgentChatsPostData = {
+    body: ChatCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/agent/chats';
+};
+
+export type CreateAgentChatApiV1AgentChatsPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateAgentChatApiV1AgentChatsPostError = CreateAgentChatApiV1AgentChatsPostErrors[keyof CreateAgentChatApiV1AgentChatsPostErrors];
+
+export type CreateAgentChatApiV1AgentChatsPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChatRead;
+};
+
+export type CreateAgentChatApiV1AgentChatsPostResponse = CreateAgentChatApiV1AgentChatsPostResponses[keyof CreateAgentChatApiV1AgentChatsPostResponses];
+
+export type DeleteAgentChatApiV1AgentChatsChatIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Chat Id
+         */
+        chat_id: number;
+    };
+    query?: never;
+    url: '/api/v1/agent/chats/{chat_id}';
+};
+
+export type DeleteAgentChatApiV1AgentChatsChatIdDeleteErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteAgentChatApiV1AgentChatsChatIdDeleteError = DeleteAgentChatApiV1AgentChatsChatIdDeleteErrors[keyof DeleteAgentChatApiV1AgentChatsChatIdDeleteErrors];
+
+export type DeleteAgentChatApiV1AgentChatsChatIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type GetAgentChatApiV1AgentChatsChatIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Chat Id
+         */
+        chat_id: number;
+    };
+    query?: never;
+    url: '/api/v1/agent/chats/{chat_id}';
+};
+
+export type GetAgentChatApiV1AgentChatsChatIdGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetAgentChatApiV1AgentChatsChatIdGetError = GetAgentChatApiV1AgentChatsChatIdGetErrors[keyof GetAgentChatApiV1AgentChatsChatIdGetErrors];
+
+export type GetAgentChatApiV1AgentChatsChatIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChatRead;
+};
+
+export type GetAgentChatApiV1AgentChatsChatIdGetResponse = GetAgentChatApiV1AgentChatsChatIdGetResponses[keyof GetAgentChatApiV1AgentChatsChatIdGetResponses];
+
+export type UpdateAgentChatApiV1AgentChatsChatIdPatchData = {
+    body: ChatCreate;
+    path: {
+        /**
+         * Chat Id
+         */
+        chat_id: number;
+    };
+    query?: never;
+    url: '/api/v1/agent/chats/{chat_id}';
+};
+
+export type UpdateAgentChatApiV1AgentChatsChatIdPatchErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateAgentChatApiV1AgentChatsChatIdPatchError = UpdateAgentChatApiV1AgentChatsChatIdPatchErrors[keyof UpdateAgentChatApiV1AgentChatsChatIdPatchErrors];
+
+export type UpdateAgentChatApiV1AgentChatsChatIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChatRead;
+};
+
+export type UpdateAgentChatApiV1AgentChatsChatIdPatchResponse = UpdateAgentChatApiV1AgentChatsChatIdPatchResponses[keyof UpdateAgentChatApiV1AgentChatsChatIdPatchResponses];
+
+export type ListBlueprintsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/blueprints';
+};
+
+export type ListBlueprintsResponses = {
+    /**
+     * Response List Blueprints
+     *
+     * Successful Response
+     */
+    200: Array<BlueprintSummary>;
+};
+
+export type ListBlueprintsResponse = ListBlueprintsResponses[keyof ListBlueprintsResponses];
+
+export type ApplyBlueprintData = {
+    body?: never;
+    path: {
+        /**
+         * Blueprint Id
+         */
+        blueprint_id: string;
+    };
+    query?: never;
+    url: '/api/v1/blueprints/{blueprint_id}/apply';
+};
+
+export type ApplyBlueprintErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ApplyBlueprintError = ApplyBlueprintErrors[keyof ApplyBlueprintErrors];
+
+export type ApplyBlueprintResponses = {
+    /**
+     * Successful Response
+     */
+    201: unknown;
+};
 
 export type GetCommandSchemasData = {
     body?: never;
@@ -1941,7 +2249,7 @@ export type GetAuxiliaryVariableOperandResponses = {
 export type GetAuxiliaryVariableOperandResponse = GetAuxiliaryVariableOperandResponses[keyof GetAuxiliaryVariableOperandResponses];
 
 export type UpdateAuxiliaryVariableOperandData = {
-    body: AuxiliaryVariableOperandUpdate;
+    body: OperandUpdate;
     path: {
         /**
          * Operand Id
@@ -2240,7 +2548,7 @@ export type GetFlowOperandResponses = {
 export type GetFlowOperandResponse = GetFlowOperandResponses[keyof GetFlowOperandResponses];
 
 export type UpdateFlowOperandData = {
-    body: FlowOperandUpdate;
+    body: OperandUpdate;
     path: {
         /**
          * Operand Id

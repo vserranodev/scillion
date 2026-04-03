@@ -1,0 +1,155 @@
+{
+  "id": "workforce_dynamics",
+  "name": "Workforce Planning Model",
+  "description": "HR planning model showing hiring, training, turnover, and productivity dynamics. Models the 'experience curve' and institutional knowledge.",
+  "category": "business",
+  "stocks": [
+    {
+      "key": "recruits",
+      "name": "New Recruits",
+      "initial_value": 20,
+      "description": "Employees in onboarding"
+    },
+    {
+      "key": "junior_staff",
+      "name": "Junior Staff",
+      "initial_value": 100,
+      "description": "Junior level employees"
+    },
+    {
+      "key": "senior_staff",
+      "name": "Senior Staff",
+      "initial_value": 80,
+      "description": "Senior level employees"
+    },
+    {
+      "key": "institutional_knowledge",
+      "name": "Institutional Knowledge",
+      "initial_value": 500,
+      "description": "Accumulated organizational knowledge"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "hiring_rate",
+      "name": "Hiring Rate",
+      "value": 10,
+      "description": "New hires per period"
+    },
+    {
+      "key": "onboarding_time",
+      "name": "Onboarding Rate",
+      "value": 0.25,
+      "description": "Fraction completing onboarding per period"
+    },
+    {
+      "key": "promotion_rate",
+      "name": "Promotion Rate",
+      "value": 0.1,
+      "description": "Fraction promoted from junior to senior"
+    },
+    {
+      "key": "junior_turnover",
+      "name": "Junior Turnover Rate",
+      "value": 0.15,
+      "description": "Annual turnover rate for juniors"
+    },
+    {
+      "key": "senior_turnover",
+      "name": "Senior Turnover Rate",
+      "value": 0.05,
+      "description": "Annual turnover rate for seniors"
+    },
+    {
+      "key": "knowledge_creation",
+      "name": "Knowledge Creation Rate",
+      "value": 0.02,
+      "description": "Rate of new knowledge creation"
+    },
+    {
+      "key": "knowledge_loss_factor",
+      "name": "Knowledge Loss Factor",
+      "value": 5,
+      "description": "Knowledge lost per departing senior"
+    }
+  ],
+  "flows": [
+    {
+      "key": "new_hires",
+      "name": "New Hires",
+      "stock_key": "recruits",
+      "operation": "x0",
+      "description": "New employees hired",
+      "operands": [
+        { "position": 0, "aux_key": "hiring_rate" }
+      ]
+    },
+    {
+      "key": "onboarding_complete",
+      "name": "Onboarding Complete",
+      "stock_key": "recruits",
+      "operation": "x0 * x1",
+      "description": "Recruits becoming junior staff",
+      "operands": [
+        { "position": 0, "stock_key": "recruits" },
+        { "position": 1, "aux_key": "onboarding_time" }
+      ]
+    },
+    {
+      "key": "promotions",
+      "name": "Promotions",
+      "stock_key": "junior_staff",
+      "operation": "x0 * x1",
+      "description": "Juniors promoted to senior",
+      "operands": [
+        { "position": 0, "stock_key": "junior_staff" },
+        { "position": 1, "aux_key": "promotion_rate" }
+      ]
+    },
+    {
+      "key": "junior_attrition",
+      "name": "Junior Attrition",
+      "stock_key": "junior_staff",
+      "operation": "x0 * x1",
+      "description": "Junior employees leaving",
+      "operands": [
+        { "position": 0, "stock_key": "junior_staff" },
+        { "position": 1, "aux_key": "junior_turnover" }
+      ]
+    },
+    {
+      "key": "senior_attrition",
+      "name": "Senior Attrition",
+      "stock_key": "senior_staff",
+      "operation": "x0 * x1",
+      "description": "Senior employees leaving",
+      "operands": [
+        { "position": 0, "stock_key": "senior_staff" },
+        { "position": 1, "aux_key": "senior_turnover" }
+      ]
+    },
+    {
+      "key": "knowledge_growth",
+      "name": "Knowledge Creation",
+      "stock_key": "institutional_knowledge",
+      "operation": "x0 * x1",
+      "description": "New knowledge from senior staff",
+      "operands": [
+        { "position": 0, "stock_key": "senior_staff" },
+        { "position": 1, "aux_key": "knowledge_creation" }
+      ]
+    },
+    {
+      "key": "knowledge_drain",
+      "name": "Knowledge Drain",
+      "stock_key": "institutional_knowledge",
+      "operation": "x0 * x1 * x2",
+      "description": "Knowledge lost from departures",
+      "operands": [
+        { "position": 0, "stock_key": "senior_staff" },
+        { "position": 1, "aux_key": "senior_turnover" },
+        { "position": 2, "aux_key": "knowledge_loss_factor" }
+      ]
+    }
+  ]
+}

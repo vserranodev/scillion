@@ -535,6 +535,22 @@ class Patterns:
             differentiation_method = SmoothedFiniteDifference()
 
         dataframe = data.select_dtypes(include="number").replace([float("inf"), float("-inf")], float("nan")).dropna()
+
+        if dataframe.empty:
+            raise ValueError(
+                "All simulation data contains invalid values (NaN or Inf). "
+                "Check your model for division by zero or diverging flows, then re-run the simulation."
+            )
+
+        # Drop constant columns — they carry no regression signal and cause SVD failures
+        dataframe = dataframe.loc[:, dataframe.nunique() > 1]
+
+        if dataframe.shape[1] == 0:
+            raise ValueError(
+                "All variables are constant in the simulation data. "
+                "Ensure your model has dynamic flows, then re-run."
+            )
+
         columns = [column.replace(" ", "_") for column in dataframe.columns.tolist()]
         variables = columns
         x = dataframe.to_numpy(dtype=float)

@@ -1,0 +1,83 @@
+{
+  "id": "supply_chain",
+  "name": "Simple Supply Chain",
+  "description": "Basic supply chain model with inventory, orders, and fulfillment delays.",
+  "category": "business",
+  "stocks": [
+    {
+      "key": "inventory",
+      "name": "Inventory",
+      "initial_value": 500,
+      "description": "Current stock of goods on hand"
+    },
+    {
+      "key": "orders_backlog",
+      "name": "Orders Backlog",
+      "initial_value": 0,
+      "description": "Unfulfilled customer orders"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "demand_rate",
+      "name": "Demand Rate",
+      "value": 50,
+      "description": "Units demanded per time step"
+    },
+    {
+      "key": "production_rate",
+      "name": "Production Rate",
+      "value": 50,
+      "description": "Units produced per time step"
+    },
+    {
+      "key": "fulfillment_fraction",
+      "name": "Fulfillment Fraction",
+      "value": 0.8,
+      "description": "Fraction of backlog fulfilled per time step"
+    }
+  ],
+  "flows": [
+    {
+      "key": "production",
+      "name": "Production",
+      "stock_key": "inventory",
+      "operation": "x0",
+      "description": "New goods added to inventory",
+      "operands": [
+        { "position": 0, "aux_key": "production_rate" }
+      ]
+    },
+    {
+      "key": "shipments",
+      "name": "Shipments",
+      "stock_key": "inventory",
+      "operation": "x0",
+      "description": "Goods shipped out to customers",
+      "operands": [
+        { "position": 0, "aux_key": "demand_rate" }
+      ]
+    },
+    {
+      "key": "incoming_orders",
+      "name": "Incoming Orders",
+      "stock_key": "orders_backlog",
+      "operation": "x0",
+      "description": "New customer orders received",
+      "operands": [
+        { "position": 0, "aux_key": "demand_rate" }
+      ]
+    },
+    {
+      "key": "fulfilled_orders",
+      "name": "Fulfilled Orders",
+      "stock_key": "orders_backlog",
+      "operation": "x0 * x1",
+      "description": "Backlog orders fulfilled",
+      "operands": [
+        { "position": 0, "stock_key": "orders_backlog" },
+        { "position": 1, "aux_key": "fulfillment_fraction" }
+      ]
+    }
+  ]
+}

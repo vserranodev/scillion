@@ -1,0 +1,95 @@
+{
+  "id": "seir_epidemic",
+  "name": "SEIR Epidemic with Exposed Period",
+  "description": "Extended compartmental model including an Exposed (latent) period before infectiousness. Models diseases like COVID-19, influenza with incubation periods.",
+  "category": "epidemiology",
+  "stocks": [
+    {
+      "key": "susceptible",
+      "name": "Susceptible",
+      "initial_value": 9990,
+      "description": "Population at risk of infection"
+    },
+    {
+      "key": "exposed",
+      "name": "Exposed",
+      "initial_value": 10,
+      "description": "Infected but not yet infectious (incubation)"
+    },
+    {
+      "key": "infected",
+      "name": "Infected",
+      "initial_value": 0,
+      "description": "Actively infectious population"
+    },
+    {
+      "key": "recovered",
+      "name": "Recovered",
+      "initial_value": 0,
+      "description": "Recovered with immunity"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "total_population",
+      "name": "Total Population",
+      "value": 10000,
+      "description": "Total population N"
+    },
+    {
+      "key": "beta",
+      "name": "Transmission Rate (β)",
+      "value": 0.4,
+      "description": "Effective contact rate"
+    },
+    {
+      "key": "sigma",
+      "name": "Incubation Rate (σ)",
+      "value": 0.2,
+      "description": "Rate of progression from exposed to infectious (1/incubation period)"
+    },
+    {
+      "key": "gamma",
+      "name": "Recovery Rate (γ)",
+      "value": 0.1,
+      "description": "Recovery rate (1/infectious period)"
+    }
+  ],
+  "flows": [
+    {
+      "key": "exposure",
+      "name": "New Exposures",
+      "stock_key": "susceptible",
+      "operation": "x0 * x1 * x2 / x3",
+      "description": "S → E: β·S·I/N",
+      "operands": [
+        { "position": 0, "aux_key": "beta" },
+        { "position": 1, "stock_key": "susceptible" },
+        { "position": 2, "stock_key": "infected" },
+        { "position": 3, "aux_key": "total_population" }
+      ]
+    },
+    {
+      "key": "infection_onset",
+      "name": "Infection Onset",
+      "stock_key": "exposed",
+      "operation": "x0 * x1",
+      "description": "E → I: σ·E",
+      "operands": [
+        { "position": 0, "aux_key": "sigma" },
+        { "position": 1, "stock_key": "exposed" }
+      ]
+    },
+    {
+      "key": "recovery",
+      "name": "Recovery",
+      "stock_key": "infected",
+      "operation": "x0 * x1",
+      "description": "I → R: γ·I",
+      "operands": [
+        { "position": 0, "aux_key": "gamma" },
+        { "position": 1, "stock_key": "infected" }
+      ]
+    }
+  ]
+}

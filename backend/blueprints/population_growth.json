@@ -1,0 +1,52 @@
+{
+  "id": "population_growth",
+  "name": "Population Growth",
+  "description": "Classic Malthusian population model. Population grows proportionally to birth rate and declines by death rate.",
+  "category": "ecology",
+  "stocks": [
+    {
+      "key": "population",
+      "name": "Population",
+      "initial_value": 1000,
+      "description": "Total population count"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "birth_rate",
+      "name": "Birth Rate",
+      "value": 0.03,
+      "description": "Fractional birth rate per time step"
+    },
+    {
+      "key": "death_rate",
+      "name": "Death Rate",
+      "value": 0.02,
+      "description": "Fractional death rate per time step"
+    }
+  ],
+  "flows": [
+    {
+      "key": "births",
+      "name": "Births",
+      "stock_key": "population",
+      "operation": "x0 * x1",
+      "description": "New individuals entering the population",
+      "operands": [
+        { "position": 0, "stock_key": "population" },
+        { "position": 1, "aux_key": "birth_rate" }
+      ]
+    },
+    {
+      "key": "deaths",
+      "name": "Deaths",
+      "stock_key": "population",
+      "operation": "x0 * x1",
+      "description": "Individuals leaving the population",
+      "operands": [
+        { "position": 0, "stock_key": "population" },
+        { "position": 1, "aux_key": "death_rate" }
+      ]
+    }
+  ]
+}

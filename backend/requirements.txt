@@ -25,3 +25,4 @@ langchain
 langchain-anthropic
 langchain-core
 langchain-openai
+pgvector 

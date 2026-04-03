@@ -1,0 +1,35 @@
+{
+  "id": "bullwhip_logistics",
+  "name": "Supply Chain Bullwhip",
+  "description": "Visualizes inventory instability across Retail, Wholesale, and Factory stages.",
+  "category": "logistics",
+  "stocks": [
+    { "key": "retail_inventory", "name": "Retail Inventory", "initial_value": 200 },
+    { "key": "factory_inventory", "name": "Factory Inventory", "initial_value": 1000 }
+  ],
+  "auxiliary_variables": [
+    { "key": "consumer_demand", "name": "Consumer Demand", "value": 20 },
+    { "key": "order_amplification", "name": "Order Multiplier", "value": 1.5, "description": "The 'Panic' factor in reordering" }
+  ],
+  "flows": [
+    {
+      "key": "retail_sales",
+      "name": "Retail Sales",
+      "stock_key": "retail_inventory",
+      "operation": "x0",
+      "description": "Outflow from retail to consumers",
+      "operands": [{ "position": 0, "aux_key": "consumer_demand" }]
+    },
+    {
+      "key": "factory_shipment",
+      "name": "Factory to Retail",
+      "stock_key": "retail_inventory",
+      "operation": "x0 * x1",
+      "description": "Inventory moving from factory to retail based on amplified demand",
+      "operands": [
+        { "position": 0, "aux_key": "consumer_demand" },
+        { "position": 1, "aux_key": "order_amplification" }
+      ]
+    }
+  ]
+}

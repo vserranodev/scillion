@@ -6,16 +6,18 @@ import { createStock, updateStock } from "@/lib/api";
 import { GoldBtn, Input } from "./ui";
 
 type Props =
-  | { mode: "create"; stateId: number; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string }
-  | { mode: "edit"; stock: StockRead; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string };
+  | { mode: "create"; stateId: number; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string; suggestedDescription?: string }
+  | { mode: "edit"; stock: StockRead; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string; suggestedDescription?: string };
 
 export function EditStockModal(props: Props) {
   const { onClose, onSaved } = props;
   const suggestedName = "suggestedName" in props ? props.suggestedName : undefined;
   const suggestedValue = "suggestedValue" in props ? props.suggestedValue : undefined;
+  const suggestedDescription = "suggestedDescription" in props ? props.suggestedDescription : undefined;
   const isCreate = props.mode === "create";
   const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.stock.name));
   const [value, setValue] = useState(isCreate ? (suggestedValue ?? "0") : (suggestedValue ?? String(props.stock.initial_value)));
+  const [description, setDescription] = useState(isCreate ? (suggestedDescription ?? "") : (suggestedDescription ?? props.stock.description ?? ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,12 +29,12 @@ export function EditStockModal(props: Props) {
     if (props.mode === "edit") {
       const result = await updateStock({
         path: { stock_id: props.stock.id },
-        body: { name: name.trim(), initial_value: parseFloat(value) || 0 },
+        body: { name: name.trim(), initial_value: parseFloat(value) || 0, description: description.trim() || null },
       });
       if (result.error) { setError("Failed to update stock."); setBusy(false); return; }
     } else {
       const result = await createStock({
-        body: { state_id: props.stateId, name: name.trim(), initial_value: parseFloat(value) || 0 },
+        body: { state_id: props.stateId, name: name.trim(), initial_value: parseFloat(value) || 0, description: description.trim() || null },
       });
       if (result.error) { setError("Failed to create stock."); setBusy(false); return; }
     }
@@ -70,6 +72,22 @@ export function EditStockModal(props: Props) {
         <div className="flex items-end gap-2.5">
           <Input label="Name" value={name} onChange={setName} placeholder="population" grow required />
           <Input label="Value" value={value} onChange={setValue} placeholder="100" w="w-24" />
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>
+            Description <span style={{ fontWeight: 400, opacity: 0.5 }}>(optional)</span>
+          </label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What this stock represents…"
+            rows={2}
+            className="w-full rounded-lg px-3 py-2 text-[12px] resize-none transition-all"
+            style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(255,255,255,0.85)", outline: "none", fontFamily: "inherit" }}
+            onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
+            onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
+          />
         </div>
 
         <div className="flex justify-end gap-2.5 pt-2">

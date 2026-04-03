@@ -1,0 +1,104 @@
+{
+  "id": "solow_economic_growth",
+  "name": "Solow-Swan Economic Growth Model",
+  "description": "Neoclassical economic growth model showing how capital accumulation, population growth, and technological progress drive long-term economic output.",
+  "category": "economics",
+  "stocks": [
+    {
+      "key": "capital",
+      "name": "Capital Stock",
+      "initial_value": 100,
+      "description": "Total productive capital (K)"
+    },
+    {
+      "key": "labor",
+      "name": "Labor Force",
+      "initial_value": 100,
+      "description": "Total workforce (L)"
+    },
+    {
+      "key": "technology",
+      "name": "Technology Level",
+      "initial_value": 1,
+      "description": "Total factor productivity (A)"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "savings_rate",
+      "name": "Savings Rate",
+      "value": 0.25,
+      "description": "Fraction of output saved and invested (s)"
+    },
+    {
+      "key": "depreciation",
+      "name": "Depreciation Rate",
+      "value": 0.05,
+      "description": "Annual capital depreciation rate (δ)"
+    },
+    {
+      "key": "labor_growth",
+      "name": "Labor Growth Rate",
+      "value": 0.02,
+      "description": "Population/workforce growth rate (n)"
+    },
+    {
+      "key": "tech_growth",
+      "name": "Technology Growth Rate",
+      "value": 0.01,
+      "description": "Rate of technological progress (g)"
+    },
+    {
+      "key": "capital_share",
+      "name": "Capital Share (α)",
+      "value": 0.33,
+      "description": "Capital's share in production (Cobb-Douglas exponent)"
+    }
+  ],
+  "flows": [
+    {
+      "key": "investment",
+      "name": "Investment",
+      "stock_key": "capital",
+      "operation": "x0 * x1",
+      "description": "New capital from savings: s·Y (simplified as s·K for linear approximation)",
+      "operands": [
+        { "position": 0, "aux_key": "savings_rate" },
+        { "position": 1, "stock_key": "capital" }
+      ]
+    },
+    {
+      "key": "capital_depreciation",
+      "name": "Capital Depreciation",
+      "stock_key": "capital",
+      "operation": "x0 * x1",
+      "description": "Capital wearing out: δ·K",
+      "operands": [
+        { "position": 0, "aux_key": "depreciation" },
+        { "position": 1, "stock_key": "capital" }
+      ]
+    },
+    {
+      "key": "labor_increase",
+      "name": "Labor Force Growth",
+      "stock_key": "labor",
+      "operation": "x0 * x1",
+      "description": "Workforce expansion: n·L",
+      "operands": [
+        { "position": 0, "aux_key": "labor_growth" },
+        { "position": 1, "stock_key": "labor" }
+      ]
+    },
+    {
+      "key": "tech_progress",
+      "name": "Technological Progress",
+      "stock_key": "technology",
+      "operation": "x0 * x1",
+      "description": "Innovation: g·A",
+      "operands": [
+        { "position": 0, "aux_key": "tech_growth" },
+        { "position": 1, "stock_key": "technology" }
+      ]
+    }
+  ]
+}

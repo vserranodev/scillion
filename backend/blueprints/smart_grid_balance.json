@@ -1,0 +1,36 @@
+{
+  "id": "smart_grid_balance",
+  "name": "Renewable Energy Grid",
+  "description": "Balancing intermittent solar supply with industrial load and battery storage.",
+  "category": "energy",
+  "stocks": [
+    { "key": "battery_storage", "name": "Battery (MWh)", "initial_value": 100 },
+    { "key": "cumulative_carbon", "name": "Carbon Footprint", "initial_value": 0 }
+  ],
+  "auxiliary_variables": [
+    { "key": "solar_output", "name": "Solar Intensity", "value": 50 },
+    { "key": "factory_demand", "name": "Energy Demand", "value": 80 },
+    { "key": "fossil_fuel_backup", "name": "Grid Carbon Intensity", "value": 0.4 }
+  ],
+  "flows": [
+    {
+      "key": "battery_charging",
+      "name": "Solar Charge",
+      "stock_key": "battery_storage",
+      "operation": "x0",
+      "operands": [{ "position": 0, "aux_key": "solar_output" }]
+    },
+    {
+      "key": "carbon_emission",
+      "name": "Supplemental Emissions",
+      "stock_key": "cumulative_carbon",
+      "operation": "(x0 - x1) * x2",
+      "description": "Emissions generated when demand exceeds solar supply",
+      "operands": [
+        { "position": 0, "aux_key": "factory_demand" },
+        { "position": 1, "aux_key": "solar_output" },
+        { "position": 2, "aux_key": "fossil_fuel_backup" }
+      ]
+    }
+  ]
+}

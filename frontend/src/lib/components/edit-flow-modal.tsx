@@ -14,8 +14,8 @@ import { Input, GoldBtn, Hint, M } from "./ui";
 import { OperandPicker } from "./operand-picker";
 
 type Props =
-  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockId?: number; suggestedOperands?: Operand[] }
-  | { mode: "edit"; flow: FlowRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockId?: number; suggestedOperands?: Operand[] };
+  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockId?: number; suggestedOperands?: Operand[]; suggestedDescription?: string }
+  | { mode: "edit"; flow: FlowRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockId?: number; suggestedOperands?: Operand[]; suggestedDescription?: string };
 
 export function EditFlowModal(props: Props) {
   const { onClose, onSaved, stocks, auxVars } = props;
@@ -24,9 +24,11 @@ export function EditFlowModal(props: Props) {
   const suggestedOp = "suggestedOperation" in props ? props.suggestedOperation : undefined;
   const suggestedStk = "suggestedStockId" in props ? props.suggestedStockId : undefined;
   const suggestedOps = "suggestedOperands" in props ? props.suggestedOperands : undefined;
+  const suggestedDescription = "suggestedDescription" in props ? props.suggestedDescription : undefined;
   const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.flow.name));
   const [stockId, setStockId] = useState(isCreate ? (suggestedStk ? String(suggestedStk) : "") : (suggestedStk ? String(suggestedStk) : String(props.flow.stock_id)));
   const [operation, setOperation] = useState(isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.flow.operation));
+  const [description, setDescription] = useState(isCreate ? (suggestedDescription ?? "") : (suggestedDescription ?? props.flow.description ?? ""));
   const [operands, setOperands] = useState<Operand[]>(suggestedOps ? suggestedOps : (isCreate ? [] : []));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +62,7 @@ export function EditFlowModal(props: Props) {
     if (props.mode === "edit") {
       const patchRes = await updateFlow({
         path: { flow_id: props.flow.id },
-        body: { name: name.trim(), stock_id: parseInt(stockId, 10), operation: operation.trim() },
+        body: { name: name.trim(), stock_id: parseInt(stockId, 10), operation: operation.trim(), description: description.trim() || null },
       });
       if (patchRes.error) { setError("Failed to update flow"); setBusy(false); return; }
 
@@ -86,7 +88,7 @@ export function EditFlowModal(props: Props) {
       }
     } else {
       const createRes = await createFlow({
-        body: { state_id: props.stateId, stock_id: parseInt(stockId, 10), name: name.trim(), operation: operation.trim() },
+        body: { state_id: props.stateId, stock_id: parseInt(stockId, 10), name: name.trim(), operation: operation.trim(), description: description.trim() || null },
       });
       if (createRes.error) { setError("Failed to create flow"); setBusy(false); return; }
       const newId = createRes.data!.id;
@@ -172,9 +174,31 @@ export function EditFlowModal(props: Props) {
           />
         </div>
 
-        <OperandPicker operands={operands} onChange={setOperands} stocks={stocks} auxVars={auxVars} />
+        <OperandPicker
+          operands={operands}
+          onChange={setOperands}
+          stocks={stocks}
+          auxVars={auxVars}
+          onInsert={(token) => setOperation((prev) => prev ? `${prev} ${token}` : token)}
+        />
 
-        <Hint>Use <M>x0</M>, <M>x1</M>… in the operation. Each maps to the operand at that position.</Hint>
+        <Hint>Click a name above to add it to the formula — it becomes <M>x0</M>, <M>x1</M>… Use <M>+</M> <M>-</M> <M>*</M> <M>/</M> between them.</Hint>
+
+        <div>
+          <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>
+            Description <span style={{ fontWeight: 400, opacity: 0.5 }}>(optional)</span>
+          </label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What this flow represents…"
+            rows={2}
+            className="w-full rounded-lg px-3 py-2 text-[12px] resize-none transition-all"
+            style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(255,255,255,0.85)", outline: "none", fontFamily: "inherit" }}
+            onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
+            onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
+          />
+        </div>
 
         <div className="flex justify-end gap-2.5 pt-2">
           <button

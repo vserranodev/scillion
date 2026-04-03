@@ -1,0 +1,132 @@
+{
+  "id": "project_management",
+  "name": "Software Project Dynamics",
+  "description": "Brooks's Law model: Adding people to a late project makes it later. Shows how communication overhead, training, and rework affect delivery.",
+  "category": "business",
+  "stocks": [
+    {
+      "key": "backlog",
+      "name": "Requirements Backlog",
+      "initial_value": 1000,
+      "description": "Remaining work items to complete"
+    },
+    {
+      "key": "work_in_progress",
+      "name": "Work In Progress",
+      "initial_value": 50,
+      "description": "Items currently being worked on"
+    },
+    {
+      "key": "completed",
+      "name": "Completed Work",
+      "initial_value": 0,
+      "description": "Items done and verified"
+    },
+    {
+      "key": "defects",
+      "name": "Defect Backlog",
+      "initial_value": 10,
+      "description": "Known bugs/defects to fix"
+    },
+    {
+      "key": "team_size",
+      "name": "Team Size",
+      "initial_value": 10,
+      "description": "Number of developers"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "productivity",
+      "name": "Base Productivity",
+      "value": 2,
+      "description": "Work items per developer per time unit"
+    },
+    {
+      "key": "defect_rate",
+      "name": "Defect Injection Rate",
+      "value": 0.15,
+      "description": "Fraction of completed work with defects"
+    },
+    {
+      "key": "rework_rate",
+      "name": "Rework Rate",
+      "value": 0.3,
+      "description": "Rate at which defects are fixed"
+    },
+    {
+      "key": "communication_overhead",
+      "name": "Communication Overhead",
+      "value": 0.02,
+      "description": "Productivity loss per additional team member"
+    },
+    {
+      "key": "onboarding_time",
+      "name": "Onboarding Delay",
+      "value": 0.1,
+      "description": "Fraction of new hires still onboarding"
+    },
+    {
+      "key": "hiring_rate",
+      "name": "Hiring Rate",
+      "value": 0.5,
+      "description": "New developers per time unit"
+    }
+  ],
+  "flows": [
+    {
+      "key": "work_started",
+      "name": "Work Started",
+      "stock_key": "backlog",
+      "operation": "x0 * x1",
+      "description": "Items pulled from backlog",
+      "operands": [
+        { "position": 0, "stock_key": "team_size" },
+        { "position": 1, "aux_key": "productivity" }
+      ]
+    },
+    {
+      "key": "work_completed",
+      "name": "Work Completed",
+      "stock_key": "work_in_progress",
+      "operation": "x0 * x1",
+      "description": "Items completed",
+      "operands": [
+        { "position": 0, "stock_key": "work_in_progress" },
+        { "position": 1, "aux_key": "productivity" }
+      ]
+    },
+    {
+      "key": "defects_found",
+      "name": "Defects Found",
+      "stock_key": "completed",
+      "operation": "x0 * x1",
+      "description": "Defects discovered in completed work",
+      "operands": [
+        { "position": 0, "stock_key": "completed" },
+        { "position": 1, "aux_key": "defect_rate" }
+      ]
+    },
+    {
+      "key": "defects_fixed",
+      "name": "Defects Fixed",
+      "stock_key": "defects",
+      "operation": "x0 * x1",
+      "description": "Defects resolved",
+      "operands": [
+        { "position": 0, "stock_key": "defects" },
+        { "position": 1, "aux_key": "rework_rate" }
+      ]
+    },
+    {
+      "key": "new_hires",
+      "name": "New Hires",
+      "stock_key": "team_size",
+      "operation": "x0",
+      "description": "Developers added to team",
+      "operands": [
+        { "position": 0, "aux_key": "hiring_rate" }
+      ]
+    }
+  ]
+}

@@ -16,6 +16,7 @@ export {
   ResultKV,
   ResultGroup,
   ResultDivider,
+  ConfirmModal,
 } from "./ui";
 export { NoticeToast } from "./notice-toast";
 
@@ -26,7 +27,9 @@ export { EditStockModal } from "./edit-stock-modal";
 export { EditVariableModal } from "./edit-variable-modal";
 export { EditFlowModal } from "./edit-flow-modal";
 export { PatternsModal } from "./patterns-modal";
-export { AIChatWidget } from "./ai-chat-widget";
+export { ChatManager } from "./chat-manager";
+export { AIChatWidget, type AIChatWidgetProps } from "./ai-chat-widget";
+export { ChatInterface } from "./chat-interface";
 export { InfoModal, TutorialContent, TheoryContent } from "./info-panel";
 export { type Series, LineChart, BarChart } from "./line-chart";
 export { type SimRun, SimulationResultsPanel, OptimizationResultsPanel } from "./simulation-results";

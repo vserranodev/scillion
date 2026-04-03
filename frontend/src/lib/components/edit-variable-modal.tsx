@@ -14,18 +14,21 @@ import { Input, GoldBtn, Hint, M } from "./ui";
 import { OperandPicker } from "./operand-picker";
 
 type Props =
-  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedOperation?: string; suggestedName?: string; suggestedOperands?: Operand[] }
-  | { mode: "edit"; variable: AuxiliaryVariableRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedOperation?: string; suggestedName?: string; suggestedOperands?: Operand[] };
+  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedOperation?: string; suggestedName?: string; suggestedOperands?: Operand[]; suggestedValue?: string; suggestedDescription?: string }
+  | { mode: "edit"; variable: AuxiliaryVariableRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedOperation?: string; suggestedName?: string; suggestedOperands?: Operand[]; suggestedValue?: string; suggestedDescription?: string };
 
 export function EditVariableModal(props: Props) {
   const { onClose, onSaved, stocks, auxVars } = props;
   const suggestedName = "suggestedName" in props ? props.suggestedName : undefined;
   const suggestedOp = "suggestedOperation" in props ? props.suggestedOperation : undefined;
   const suggestedOps = "suggestedOperands" in props ? props.suggestedOperands : undefined;
+  const suggestedVal = "suggestedValue" in props ? props.suggestedValue : undefined;
+  const suggestedDescription = "suggestedDescription" in props ? props.suggestedDescription : undefined;
   const isCreate = props.mode === "create";
   const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.variable.name));
-  const [value, setValue] = useState(isCreate ? "0" : String(props.variable.value));
+  const [value, setValue] = useState(isCreate ? (suggestedVal ?? "0") : (suggestedVal ?? String(props.variable.value)));
   const [operation, setOperation] = useState(isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.variable.operation ?? ""));
+  const [description, setDescription] = useState(isCreate ? (suggestedDescription ?? "") : (suggestedDescription ?? props.variable.description ?? ""));
   const [operands, setOperands] = useState<Operand[]>(suggestedOps ? suggestedOps : (isCreate ? [] : []));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +62,7 @@ export function EditVariableModal(props: Props) {
     if (props.mode === "edit") {
       const patchRes = await updateAuxiliaryVariable({
         path: { variable_id: props.variable.id },
-        body: { name: name.trim(), value: parseFloat(value) || 0, operation: operation.trim() || null },
+        body: { name: name.trim(), value: parseFloat(value) || 0, operation: operation.trim() || null, description: description.trim() || null },
       });
       if (patchRes.error) { setError("Failed to update variable"); setBusy(false); return; }
 
@@ -85,7 +88,7 @@ export function EditVariableModal(props: Props) {
       }
     } else {
       const createRes = await createAuxiliaryVariable({
-        body: { state_id: props.stateId, name: name.trim(), value: parseFloat(value) || 0, operation: operation.trim() || null },
+        body: { state_id: props.stateId, name: name.trim(), value: parseFloat(value) || 0, operation: operation.trim() || null, description: description.trim() || null },
       });
       if (createRes.error) { setError("Failed to create variable"); setBusy(false); return; }
       const newId = createRes.data!.id;
@@ -158,13 +161,31 @@ export function EditVariableModal(props: Props) {
           />
         </div>
 
-        {operation.trim() && (
-          <OperandPicker operands={operands} onChange={setOperands} stocks={stocks} auxVars={auxVars} />
-        )}
+        <OperandPicker
+          operands={operands}
+          onChange={setOperands}
+          stocks={stocks}
+          auxVars={auxVars}
+          onInsert={(token) => setOperation((prev) => prev ? `${prev} ${token}` : token)}
+        />
 
-        {operation.trim() && (
-          <Hint>Use <M>x0</M>, <M>x1</M>… in the operation. Each maps to the operand at that position.</Hint>
-        )}
+        <Hint>Click a name above to add it to the formula — it becomes <M>x0</M>, <M>x1</M>… Use <M>+</M> <M>-</M> <M>*</M> <M>/</M> between them.</Hint>
+
+        <div>
+          <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>
+            Description <span style={{ fontWeight: 400, opacity: 0.5 }}>(optional)</span>
+          </label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What this variable represents…"
+            rows={2}
+            className="w-full rounded-lg px-3 py-2 text-[12px] resize-none transition-all"
+            style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(255,255,255,0.85)", outline: "none", fontFamily: "inherit" }}
+            onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
+            onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
+          />
+        </div>
 
         <div className="flex justify-end gap-2.5 pt-2">
           <button

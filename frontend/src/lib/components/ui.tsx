@@ -80,15 +80,21 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
 /** Page shell */
 export function Shell({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-screen" style={{ background: "var(--bg-base)" }}>
+    <main 
+      className="h-screen flex flex-col overflow-hidden" 
+      style={{ background: "var(--bg-base)" }}
+    >
       <Navbar />
-      <div className="animate-in fade-in duration-700">
+      {/* Using flex-1 and overflow-hidden here is key. 
+         It ensures the ChatInterface takes up the rest of the screen 
+         without pushing the Navbar off the top.
+      */}
+      <div className="flex-1 overflow-y-auto animate-in fade-in duration-700">
         {children}
       </div>
     </main>
   );
 }
-
 /* ═══════════════════════════════════════════════════
    DESIGN SYSTEM — PRIMITIVES
    ═══════════════════════════════════════════════════ */
@@ -257,18 +263,27 @@ export function GoldBtn({
   type,
   onClick,
   disabled,
+  className,
+  size = "default",
 }: {
   children: ReactNode;
   type?: "submit" | "button";
   onClick?: () => void;
   disabled?: boolean;
+  className?: string;
+  size?: "small" | "default";
 }) {
+  const sizeClasses = {
+    small: "h-6 px-2 py-1 text-xs",
+    default: "h-[36px] px-4 text-[11px]",
+  };
+
   return (
     <button
       type={type ?? "button"}
       onClick={onClick}
       disabled={disabled}
-      className="h-[36px] rounded-lg px-4 text-[11px] font-semibold transition-all duration-200 disabled:opacity-40"
+      className={`${sizeClasses[size]} rounded-lg font-semibold transition-all duration-200 disabled:opacity-40 ${className || ""}`}
       style={{ background: "var(--accent)", color: "var(--bg-base)", boxShadow: "0 6px 16px rgba(212, 168, 67, 0.22)" }}
     >
       {children}
@@ -339,6 +354,76 @@ export function M({ children }: { children: React.ReactNode }) {
     >
       {children}
     </code>
+  );
+}
+
+/** Confirmation modal — replaces browser confirm() */
+export function ConfirmModal({
+  open,
+  title,
+  description,
+  confirmLabel = "Delete",
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  title: string;
+  description?: string;
+  confirmLabel?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/60" onClick={onCancel} />
+      <div
+        className="relative w-full max-w-sm rounded-2xl p-6 flex flex-col gap-5 animate-fadeIn"
+        style={{
+          background: "rgba(15, 23, 42, 0.97)",
+          border: "1px solid rgba(255,255,255,0.08)",
+          backdropFilter: "blur(16px)",
+          boxShadow: "0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05)",
+        }}
+      >
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[15px] font-semibold" style={{ color: "rgba(255,255,255,0.95)" }}>{title}</p>
+          {description && (
+            <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>{description}</p>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="h-8 px-4 rounded-lg text-[12px] font-medium transition-all duration-150"
+            style={{
+              background: "rgba(255,255,255,0.06)",
+              border: "1px solid rgba(255,255,255,0.1)",
+              color: "rgba(255,255,255,0.7)",
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.1)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.06)"; }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className="h-8 px-4 rounded-lg text-[12px] font-semibold transition-all duration-150"
+            style={{
+              background: "rgba(239,68,68,0.18)",
+              border: "1px solid rgba(239,68,68,0.35)",
+              color: "rgb(252,165,165)",
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(239,68,68,0.28)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(239,68,68,0.18)"; }}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

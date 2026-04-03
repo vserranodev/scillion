@@ -9,7 +9,6 @@ from backend.authentication import current_active_user
 from backend.agent import (
     SimulationContext,
     analyze_simulation_context,
-    update_session_context,
 )
 from backend.database import get_db
 from backend.engine import (
@@ -280,14 +279,6 @@ async def simulate_endpoint(
                 },
                 stock_value=float(display_value(target_stock.value.value)),
             )
-            update_session_context(
-                user_id=current_user.id,
-                state_id=request.state_id,
-                session_id=request.agent_session_id or "default",
-                stock_value=context.stock_value,
-                source="simulate",
-                stocks=context.stocks,
-            )
             simulation_response.agent_suggestion = analyze_simulation_context(context).model_dump()
 
         db_simulation.status = "completed"
@@ -397,15 +388,6 @@ async def optimize_endpoint(
                     and all(isinstance(item, (int, float)) for item in values)
                 },
                 stock_value=float(display_value(target_stock.value.value)),
-            )
-            update_session_context(
-                user_id=current_user.id,
-                state_id=request.state_id,
-                session_id=request.agent_session_id or "default",
-                stock_value=context.stock_value,
-                source="optimize",
-                stocks=context.stocks,
-                optimization_history=context.optimization_history,
             )
             optimization_response.agent_suggestion = analyze_simulation_context(context).model_dump()
 

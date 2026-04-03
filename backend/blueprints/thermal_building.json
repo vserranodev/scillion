@@ -1,0 +1,112 @@
+{
+  "id": "thermal_building",
+  "name": "Building Thermal Dynamics",
+  "description": "Models heat transfer in buildings including heating/cooling systems, insulation, and solar gain. Essential for HVAC optimization.",
+  "category": "physics",
+  "stocks": [
+    {
+      "key": "indoor_temp",
+      "name": "Indoor Temperature",
+      "initial_value": 20,
+      "description": "Interior temperature (°C)"
+    },
+    {
+      "key": "wall_temp",
+      "name": "Wall Temperature",
+      "initial_value": 18,
+      "description": "Wall mass temperature (°C)"
+    },
+    {
+      "key": "energy_stored",
+      "name": "Thermal Energy Stored",
+      "initial_value": 1000,
+      "description": "Heat stored in building mass (kJ)"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "outdoor_temp",
+      "name": "Outdoor Temperature",
+      "value": 5,
+      "description": "External temperature (°C)"
+    },
+    {
+      "key": "hvac_power",
+      "name": "HVAC Heating Power",
+      "value": 10,
+      "description": "Heating system output (kW)"
+    },
+    {
+      "key": "wall_conductance",
+      "name": "Wall Heat Conductance",
+      "value": 0.5,
+      "description": "Wall U-value (kW/°C)"
+    },
+    {
+      "key": "air_exchange",
+      "name": "Air Exchange Rate",
+      "value": 0.3,
+      "description": "Ventilation heat loss coefficient"
+    },
+    {
+      "key": "solar_gain",
+      "name": "Solar Heat Gain",
+      "value": 2,
+      "description": "Heat from solar radiation (kW)"
+    },
+    {
+      "key": "thermal_mass",
+      "name": "Thermal Mass Factor",
+      "value": 100,
+      "description": "Building thermal capacity (kJ/°C)"
+    }
+  ],
+  "flows": [
+    {
+      "key": "hvac_heating",
+      "name": "HVAC Heating",
+      "stock_key": "indoor_temp",
+      "operation": "x0 / x1",
+      "description": "Heat added by HVAC system",
+      "operands": [
+        { "position": 0, "aux_key": "hvac_power" },
+        { "position": 1, "aux_key": "thermal_mass" }
+      ]
+    },
+    {
+      "key": "wall_loss",
+      "name": "Wall Heat Loss",
+      "stock_key": "indoor_temp",
+      "operation": "x0 * x1 / x2",
+      "description": "Heat lost through walls: U·(Ti-To)/C",
+      "operands": [
+        { "position": 0, "aux_key": "wall_conductance" },
+        { "position": 1, "stock_key": "indoor_temp" },
+        { "position": 2, "aux_key": "thermal_mass" }
+      ]
+    },
+    {
+      "key": "ventilation_loss",
+      "name": "Ventilation Heat Loss",
+      "stock_key": "indoor_temp",
+      "operation": "x0 * x1 / x2",
+      "description": "Heat lost to air exchange",
+      "operands": [
+        { "position": 0, "aux_key": "air_exchange" },
+        { "position": 1, "stock_key": "indoor_temp" },
+        { "position": 2, "aux_key": "thermal_mass" }
+      ]
+    },
+    {
+      "key": "solar_heating",
+      "name": "Solar Heating",
+      "stock_key": "indoor_temp",
+      "operation": "x0 / x1",
+      "description": "Heat gain from sunlight",
+      "operands": [
+        { "position": 0, "aux_key": "solar_gain" },
+        { "position": 1, "aux_key": "thermal_mass" }
+      ]
+    }
+  ]
+}

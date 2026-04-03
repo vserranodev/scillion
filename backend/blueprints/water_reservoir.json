@@ -1,0 +1,129 @@
+{
+  "id": "water_reservoir",
+  "name": "Water Reservoir Management",
+  "description": "Example model for managing water resources including precipitation, evaporation, consumption, and groundwater recharge. Drought planning.",
+  "category": "resources",
+  "stocks": [
+    {
+      "key": "reservoir",
+      "name": "Surface Reservoir",
+      "initial_value": 10000,
+      "description": "Water in reservoir (million cubic meters)"
+    },
+    {
+      "key": "groundwater",
+      "name": "Groundwater Aquifer",
+      "initial_value": 50000,
+      "description": "Water in underground aquifer (MCM)"
+    },
+    {
+      "key": "soil_moisture",
+      "name": "Soil Moisture",
+      "initial_value": 2000,
+      "description": "Water stored in soil (MCM)"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "precipitation",
+      "name": "Annual Precipitation",
+      "value": 1200,
+      "description": "Annual precipitation input (MCM/year)"
+    },
+    {
+      "key": "evaporation_rate",
+      "name": "Evaporation Rate",
+      "value": 0.15,
+      "description": "Annual evaporation fraction"
+    },
+    {
+      "key": "urban_consumption",
+      "name": "Urban Water Demand",
+      "value": 800,
+      "description": "Annual urban water consumption (MCM/year)"
+    },
+    {
+      "key": "agricultural_consumption",
+      "name": "Agricultural Demand",
+      "value": 1500,
+      "description": "Annual agricultural water use (MCM/year)"
+    },
+    {
+      "key": "infiltration_rate",
+      "name": "Infiltration Rate",
+      "value": 0.3,
+      "description": "Fraction of precipitation infiltrating to groundwater"
+    },
+    {
+      "key": "groundwater_extraction",
+      "name": "Groundwater Pumping Rate",
+      "value": 0.02,
+      "description": "Annual groundwater extraction rate"
+    }
+  ],
+  "flows": [
+    {
+      "key": "rainfall_inflow",
+      "name": "Precipitation Input",
+      "stock_key": "reservoir",
+      "operation": "x0",
+      "description": "Water entering from precipitation",
+      "operands": [
+        { "position": 0, "aux_key": "precipitation" }
+      ]
+    },
+    {
+      "key": "evaporation",
+      "name": "Surface Evaporation",
+      "stock_key": "reservoir",
+      "operation": "x0 * x1",
+      "description": "Water lost to evaporation",
+      "operands": [
+        { "position": 0, "stock_key": "reservoir" },
+        { "position": 1, "aux_key": "evaporation_rate" }
+      ]
+    },
+    {
+      "key": "urban_withdrawal",
+      "name": "Urban Consumption",
+      "stock_key": "reservoir",
+      "operation": "x0",
+      "description": "Water for urban use",
+      "operands": [
+        { "position": 0, "aux_key": "urban_consumption" }
+      ]
+    },
+    {
+      "key": "agricultural_withdrawal",
+      "name": "Agricultural Use",
+      "stock_key": "reservoir",
+      "operation": "x0",
+      "description": "Water for agriculture",
+      "operands": [
+        { "position": 0, "aux_key": "agricultural_consumption" }
+      ]
+    },
+    {
+      "key": "infiltration",
+      "name": "Groundwater Recharge",
+      "stock_key": "soil_moisture",
+      "operation": "x0 * x1",
+      "description": "Water infiltrating to groundwater",
+      "operands": [
+        { "position": 0, "aux_key": "precipitation" },
+        { "position": 1, "aux_key": "infiltration_rate" }
+      ]
+    },
+    {
+      "key": "aquifer_pumping",
+      "name": "Groundwater Pumping",
+      "stock_key": "groundwater",
+      "operation": "x0 * x1",
+      "description": "Groundwater extraction",
+      "operands": [
+        { "position": 0, "stock_key": "groundwater" },
+        { "position": 1, "aux_key": "groundwater_extraction" }
+      ]
+    }
+  ]
+}

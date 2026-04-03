@@ -16,6 +16,12 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
+import sys
+import os
+from os.path import abspath, dirname
+
+# Add the current directory (where you run the command) to the Python Path
+sys.path.insert(0, dirname(dirname(abspath(__file__))))
 
 from backend.config import settings
 from backend.database import Base
@@ -25,6 +31,7 @@ import models.stock  # noqa: F401
 import models.flow  # noqa: F401
 import models.auxiliary_variable  # noqa: F401
 import models.simulation  # noqa: F401
+import models.agent  # noqa: F401
 
 # Use app settings from the shared root .env and expose metadata for autogenerate.
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)

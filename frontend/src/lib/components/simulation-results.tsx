@@ -25,6 +25,9 @@ function toGradientBars(raw: Record<string, number | number[] | number[][]>) {
 const fmtDate = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit" }).format(new Date(iso));
 
+const fmtNum = (n: number) =>
+  new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+
 function buildMetrics(values: number[]) {
   return values.map((val, i) => {
     const prev = i > 0 ? values[i - 1] : val;
@@ -68,7 +71,7 @@ function RunStrip({ runs, activeAt, onSelect, onDelete }: { runs: SimRun[]; acti
                 <div className="flex items-center gap-1.5">
                   <span className="font-semibold">{r.target_stock_name}</span>
                   <span className="font-mono font-bold" style={{ color: "var(--accent)" }}>
-                    {typeof r.target_value === "number" ? r.target_value.toFixed(2) : "—"}
+                    {typeof r.target_value === "number" ? fmtNum(r.target_value) : "—"}
                   </span>
                 </div>
               </div>
@@ -117,9 +120,9 @@ function MetricsTable({ values, height = 280 }: { values: number[]; height?: num
         {metrics.slice(-visibleRows).map((m) => (
           <div key={m.step} className="grid grid-cols-4 gap-2 px-3 py-1.5 items-center border-b border-white/[0.02] hover:bg-white/[0.02] transition-colors">
             <span className="text-[11px] font-mono text-white/60">{m.step}</span>
-            <span className="text-[11px] font-mono text-white/80 font-semibold">{m.value.toFixed(2)}</span>
+            <span className="text-[11px] font-mono text-white/80 font-semibold">{fmtNum(m.value)}</span>
             <span className="text-[11px] font-mono" style={{ color: m.delta >= 0 ? "rgba(52, 211, 153, 0.9)" : "rgba(248, 113, 113, 0.9)" }}>
-              {m.delta >= 0 ? "+" : ""}{m.delta.toFixed(2)}
+              {m.delta >= 0 ? "+" : ""}{fmtNum(m.delta)}
             </span>
             <span className="text-[11px] font-mono flex items-center gap-1" style={{ color: m.pct >= 0 ? "rgba(52, 211, 153, 0.9)" : "rgba(248, 113, 113, 0.9)" }}>
               {m.pct >= 0 ? "↑" : "↓"} {Math.abs(m.pct).toFixed(1)}%
@@ -159,7 +162,7 @@ export function SimulationResultsPanel({
           <div className="text-[13px] text-white/40 uppercase tracking-widest font-semibold mb-1">Target result</div>
           <div className="flex items-baseline gap-3">
             <span className="text-1xl sm:text-2xl font-bold tracking-tight text-white tabular-nums">
-              {typeof result.target_value === "number" ? result.target_value.toFixed(2) : "—"}
+              {typeof result.target_value === "number" ? fmtNum(result.target_value) : "—"}
             </span>
             <span className="text-sm text-white/50">(units of) <span><strong>{result.target_stock_name}</strong></span></span>
           </div>
@@ -231,7 +234,7 @@ export function OptimizationResultsPanel({ result }: { result: OptimizationExecu
           <div className="text-[13px] text-white/40 uppercase tracking-widest font-semibold mb-1">Optimized Result</div>
           <div className="flex items-baseline gap-3">
             <span className="text-3xl sm:text-5xl font-bold tracking-tight text-white tabular-nums">
-              {typeof result.target_value === "number" ? result.target_value.toFixed(2) : "—"}
+              {typeof result.target_value === "number" ? fmtNum(result.target_value) : "—"}
             </span>
             <span className="text-sm text-white/50">{result.target_stock_name}</span>
           </div>
@@ -255,7 +258,7 @@ export function OptimizationResultsPanel({ result }: { result: OptimizationExecu
               >
                 <p className="text-[10px] text-white/40 mb-1 truncate">{name}</p>
                 <p className="text-sm font-mono" style={{ color: "var(--accent)" }}>
-                  {typeof result.optimized_parameters[name] === "number" ? (result.optimized_parameters[name] as number).toFixed(2) : String(result.optimized_parameters[name])}
+                  {typeof result.optimized_parameters[name] === "number" ? fmtNum(result.optimized_parameters[name] as number) : String(result.optimized_parameters[name])}
                 </p>
               </button>
             ))}

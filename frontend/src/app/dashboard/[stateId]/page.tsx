@@ -21,6 +21,7 @@ import {
   type AuxiliaryVariableRead,
   type FlowRead,
   type OptimizationExecutionResponse,
+  type ChatRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession } from "@/lib/utils";
 import {
@@ -71,6 +72,8 @@ export default function StateDetailPage() {
   const [auxVars, setAuxVars] = useState<AuxiliaryVariableRead[]>([]);
   const [flows, setFlows] = useState<FlowRead[]>([]);
   const [error, setError] = useState<string | null>(null);
+
+  const [activeChat, setActiveChat] = useState<ChatRead | null>(null);
 
   /* ── edit modals ── */
   const [editingVar, setEditingVar] = useState<AuxiliaryVariableRead | null>(null);
@@ -548,7 +551,7 @@ export default function StateDetailPage() {
 
             <div className="mt-auto pt-6 flex justify-end border-t border-white/5">
               <GoldBtn type="submit" disabled={simBusy}>
-                {simBusy ? "Computing..." : <><span className="hidden sm:inline">Execute simulation </span><span className="sm:hidden">Run </span>simulation<span className="hidden sm:inline"> engine</span></>}
+                {simBusy ? "Computing..." : <><span className="hidden sm:inline">Execute simulation engine</span></>}
               </GoldBtn>
             </div>
           </form>
@@ -615,8 +618,7 @@ export default function StateDetailPage() {
                     </span>
                   ) : (
                     <span className="flex items-center gap-2">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
-                      <span className="hidden sm:inline">Execute optimization</span> Optimize<span className="hidden sm:inline"> engine</span>
+                      <span className="hidden sm:inline"> Execute optimization engine</span>
                     </span>
                   )}
                 </GoldBtn>

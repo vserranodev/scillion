@@ -1,0 +1,94 @@
+{
+  "id": "predator_prey",
+  "name": "Predator-Prey (Lotka-Volterra)",
+  "description": "Classic Lotka-Volterra model showing cyclic dynamics between prey and predator populations.",
+  "category": "ecology",
+  "stocks": [
+    {
+      "key": "prey",
+      "name": "Prey",
+      "initial_value": 100,
+      "description": "Number of prey individuals"
+    },
+    {
+      "key": "predators",
+      "name": "Predators",
+      "initial_value": 20,
+      "description": "Number of predator individuals"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "prey_birth_rate",
+      "name": "Prey Birth Rate",
+      "value": 0.1,
+      "description": "Intrinsic growth rate of prey"
+    },
+    {
+      "key": "predation_rate",
+      "name": "Predation Rate",
+      "value": 0.01,
+      "description": "Rate at which predators consume prey"
+    },
+    {
+      "key": "predator_death_rate",
+      "name": "Predator Death Rate",
+      "value": 0.05,
+      "description": "Natural death rate of predators"
+    },
+    {
+      "key": "conversion_efficiency",
+      "name": "Conversion Efficiency",
+      "value": 0.005,
+      "description": "Efficiency of converting prey into predator births"
+    }
+  ],
+  "flows": [
+    {
+      "key": "prey_growth",
+      "name": "Prey Growth",
+      "stock_key": "prey",
+      "operation": "x0 * x1",
+      "description": "Natural reproduction of prey",
+      "operands": [
+        { "position": 0, "stock_key": "prey" },
+        { "position": 1, "aux_key": "prey_birth_rate" }
+      ]
+    },
+    {
+      "key": "predation",
+      "name": "Predation",
+      "stock_key": "prey",
+      "operation": "x0 * x1 * x2",
+      "description": "Prey consumed by predators",
+      "operands": [
+        { "position": 0, "stock_key": "prey" },
+        { "position": 1, "stock_key": "predators" },
+        { "position": 2, "aux_key": "predation_rate" }
+      ]
+    },
+    {
+      "key": "predator_growth",
+      "name": "Predator Growth",
+      "stock_key": "predators",
+      "operation": "x0 * x1 * x2",
+      "description": "Predator births from consuming prey",
+      "operands": [
+        { "position": 0, "stock_key": "prey" },
+        { "position": 1, "stock_key": "predators" },
+        { "position": 2, "aux_key": "conversion_efficiency" }
+      ]
+    },
+    {
+      "key": "predator_deaths",
+      "name": "Predator Deaths",
+      "stock_key": "predators",
+      "operation": "x0 * x1",
+      "description": "Natural death of predators",
+      "operands": [
+        { "position": 0, "stock_key": "predators" },
+        { "position": 1, "aux_key": "predator_death_rate" }
+      ]
+    }
+  ]
+}

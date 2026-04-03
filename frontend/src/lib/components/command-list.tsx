@@ -15,8 +15,11 @@ export function CommandList({ input, schemas, onSelect }: CommandListProps) {
   const prefix = match?.[1]?.toLowerCase() ?? "";
   const filtered = schemas ? Object.keys(schemas).filter((cmd) => cmd.includes(prefix)) : [];
 
+  useEffect(() => { setSelectedIdx(0); }, [filtered.length]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).tagName === "INPUT") return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
         setSelectedIdx((i) => (i + 1) % filtered.length);

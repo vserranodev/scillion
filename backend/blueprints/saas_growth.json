@@ -1,0 +1,145 @@
+{
+  "id": "saas_growth",
+  "name": "SaaS Business Growth Model",
+  "description": "Model for Software-as-a-Service business dynamics including customer acquisition, churn, and revenue metrics (MRR, CAC, LTV).",
+  "category": "business",
+  "stocks": [
+    {
+      "key": "leads",
+      "name": "Marketing Leads",
+      "initial_value": 1000,
+      "description": "Potential customers in pipeline"
+    },
+    {
+      "key": "trials",
+      "name": "Trial Users",
+      "initial_value": 100,
+      "description": "Users in free trial"
+    },
+    {
+      "key": "paying_customers",
+      "name": "Paying Customers",
+      "initial_value": 50,
+      "description": "Active paying subscribers"
+    },
+    {
+      "key": "churned_customers",
+      "name": "Churned Customers",
+      "initial_value": 0,
+      "description": "Former customers who cancelled"
+    },
+    {
+      "key": "mrr",
+      "name": "Monthly Recurring Revenue",
+      "initial_value": 2500,
+      "description": "Monthly recurring revenue ($)"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "marketing_spend",
+      "name": "Monthly Marketing Spend",
+      "value": 5000,
+      "description": "Monthly budget for lead generation ($)"
+    },
+    {
+      "key": "cost_per_lead",
+      "name": "Cost per Lead",
+      "value": 25,
+      "description": "Cost to acquire one lead ($)"
+    },
+    {
+      "key": "lead_to_trial",
+      "name": "Lead to Trial Rate",
+      "value": 0.15,
+      "description": "Conversion rate from lead to trial"
+    },
+    {
+      "key": "trial_to_paid",
+      "name": "Trial Conversion Rate",
+      "value": 0.20,
+      "description": "Conversion rate from trial to paid"
+    },
+    {
+      "key": "monthly_churn",
+      "name": "Monthly Churn Rate",
+      "value": 0.05,
+      "description": "Percentage of customers churning monthly"
+    },
+    {
+      "key": "arpu",
+      "name": "Average Revenue per User",
+      "value": 50,
+      "description": "Average monthly revenue per customer ($)"
+    }
+  ],
+  "flows": [
+    {
+      "key": "new_leads",
+      "name": "New Leads",
+      "stock_key": "leads",
+      "operation": "x0 / x1",
+      "description": "Leads generated from marketing",
+      "operands": [
+        { "position": 0, "aux_key": "marketing_spend" },
+        { "position": 1, "aux_key": "cost_per_lead" }
+      ]
+    },
+    {
+      "key": "trial_signups",
+      "name": "Trial Signups",
+      "stock_key": "leads",
+      "operation": "x0 * x1",
+      "description": "Leads converting to trials",
+      "operands": [
+        { "position": 0, "stock_key": "leads" },
+        { "position": 1, "aux_key": "lead_to_trial" }
+      ]
+    },
+    {
+      "key": "trial_conversions",
+      "name": "Trial Conversions",
+      "stock_key": "trials",
+      "operation": "x0 * x1",
+      "description": "Trials becoming paying customers",
+      "operands": [
+        { "position": 0, "stock_key": "trials" },
+        { "position": 1, "aux_key": "trial_to_paid" }
+      ]
+    },
+    {
+      "key": "customer_churn",
+      "name": "Customer Churn",
+      "stock_key": "paying_customers",
+      "operation": "x0 * x1",
+      "description": "Customers cancelling subscription",
+      "operands": [
+        { "position": 0, "stock_key": "paying_customers" },
+        { "position": 1, "aux_key": "monthly_churn" }
+      ]
+    },
+    {
+      "key": "revenue_growth",
+      "name": "Revenue from New Customers",
+      "stock_key": "mrr",
+      "operation": "x0 * x1 * x2",
+      "description": "MRR added from conversions",
+      "operands": [
+        { "position": 0, "stock_key": "trials" },
+        { "position": 1, "aux_key": "trial_to_paid" },
+        { "position": 2, "aux_key": "arpu" }
+      ]
+    },
+    {
+      "key": "revenue_churn",
+      "name": "Revenue Lost to Churn",
+      "stock_key": "mrr",
+      "operation": "x0 * x1",
+      "description": "MRR lost from churned customers",
+      "operands": [
+        { "position": 0, "stock_key": "mrr" },
+        { "position": 1, "aux_key": "monthly_churn" }
+      ]
+    }
+  ]
+}

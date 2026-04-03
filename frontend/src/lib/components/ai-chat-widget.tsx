@@ -1,14 +1,17 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { agentChat, getCommandSchemas, getStocks, getAuxiliaryVariables, getFlows, getState, type StockRead, type AuxiliaryVariableRead, type FlowRead, type StateRead } from "@/lib/api";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { agentChatApiV1AgentChatPost, getCommandSchemas, getStocks, getAuxiliaryVariables, getFlows, getState, getAgentChatApiV1AgentChatsChatIdGet, type AgentAction, type StockRead, type AuxiliaryVariableRead, type FlowRead, type StateRead, type ChatRead } from "@/lib/api";
 import { GoldBtn } from "./ui";
 import { NoticeToast } from "./notice-toast";
 import { CommandList } from "./command-list";
+import { ChatManager } from "./chat-manager";
 import { EditStateModal } from "./edit-state-modal";
 import { EditStockModal } from "./edit-stock-modal";
 import { EditVariableModal } from "./edit-variable-modal";
 import { EditFlowModal } from "./edit-flow-modal";
+import { BlueprintPickerModal } from "./blueprint-picker-modal";
 
 type ChatRole = "user" | "assistant";
 
@@ -16,36 +19,292 @@ type ChatMessage = {
   role: ChatRole;
   content: string;
   createdAt: string;
+  thinking?: string[];
 };
 
-type AgentAction = {
-  action_id: string;
-  tool_name: string;
-  write_action: boolean;
-  status: "proposed" | "executed" | "failed" | "cancelled";
-  result_message?: string | null;
-  parameters?: Record<string, unknown>;
+type ActionLocalStatus = "pending" | "accepted" | "rejected";
+
+const ENTITY_LABELS: Record<string, string> = {
+  create_state: "Model",
+  update_state: "Model",
+  create_stock: "Stock",
+  update_stock: "Stock",
+  create_auxiliary_variable: "Variable",
+  update_auxiliary_variable: "Variable",
+  create_auxiliary_variable_operand: "Var operand",
+  update_auxiliary_variable_operand: "Var operand",
+  create_flow: "Flow",
+  update_flow: "Flow",
+  create_flow_operand: "Flow operand",
+  update_flow_operand: "Flow operand",
 };
 
-const TOOL_LABELS: Record<string, string> = {
-  create_state: "Create model",
-  update_state: "Update model",
-  create_stock: "Create stock",
-  update_stock: "Update stock",
-  create_auxiliary_variable: "Create auxiliary variable",
-  update_auxiliary_variable: "Update auxiliary variable",
-  create_auxiliary_variable_operand: "Add auxiliary variable operand",
-  update_auxiliary_variable_operand: "Update auxiliary variable operand",
-  create_flow: "Create flow",
-  update_flow: "Update flow",
-  create_flow_operand: "Add flow operand",
-  update_flow_operand: "Update flow operand",
-};
+const EDITABLE_TOOLS = new Set(["create_stock","update_stock","create_auxiliary_variable","update_auxiliary_variable","create_flow","update_flow"]);
 
-function formatActionLabel(action: AgentAction): string {
-  const label = TOOL_LABELS[action.tool_name] ?? action.tool_name.replace(/_/g, " ");
+function getActionParams(
+  action: AgentAction,
+  stocks: Array<{id: number; name: string}>,
+  auxVars: Array<{id: number; name: string}>,
+  flows: Array<{id: number; name: string}>,
+): Array<{label: string; value: string; code?: boolean}> {
+  const p = action.parameters ?? {};
+  const result: Array<{label: string; value: string; code?: boolean}> = [];
+  const t = action.tool_name;
+  if ((t === "create_stock" || t === "update_stock")) {
+    if (p.initial_value != null) result.push({ label: "value", value: String(p.initial_value) });
+    if (p.description) result.push({ label: "description", value: String(p.description) });
+  } else if (t === "create_auxiliary_variable" || t === "update_auxiliary_variable") {
+    if (p.value != null) result.push({ label: "value", value: String(p.value) });
+    if (p.operation) result.push({ label: "formula", value: String(p.operation), code: true });
+    if (p.description) result.push({ label: "description", value: String(p.description) });
+  } else if (t === "create_flow" || t === "update_flow") {
+    if (p.stock_id) {
+      const s = stocks.find((s) => s.id === p.stock_id);
+      result.push({ label: "stock", value: s?.name ?? `#${p.stock_id}` });
+    }
+    if (p.operation) result.push({ label: "formula", value: String(p.operation), code: true });
+    if (p.description) result.push({ label: "description", value: String(p.description) });
+  } else if (t === "create_flow_operand" || t === "update_flow_operand") {
+    if (p.flow_id) {
+      const f = typeof p.flow_id === "string" ? p.flow_id : flows.find((f) => f.id === p.flow_id)?.name ?? `#${p.flow_id}`;
+      result.push({ label: "flow", value: f });
+    }
+    result.push({ label: "pos", value: `x${p.position ?? 0}` });
+    if (p.operand_stock_id) { const s = stocks.find((s) => s.id === p.operand_stock_id); result.push({ label: "→", value: s?.name ?? `stock #${p.operand_stock_id}` }); }
+    if (p.operand_auxiliary_variable_id) { const a = auxVars.find((a) => a.id === p.operand_auxiliary_variable_id); result.push({ label: "→", value: a?.name ?? `aux #${p.operand_auxiliary_variable_id}` }); }
+  } else if (t === "create_auxiliary_variable_operand" || t === "update_auxiliary_variable_operand") {
+    if (p.auxiliary_variable_id) {
+      const a = typeof p.auxiliary_variable_id === "string" ? p.auxiliary_variable_id : auxVars.find((a) => a.id === p.auxiliary_variable_id)?.name ?? `#${p.auxiliary_variable_id}`;
+      result.push({ label: "var", value: a });
+    }
+    result.push({ label: "pos", value: `x${p.position ?? 0}` });
+    if (p.operand_stock_id) { const s = stocks.find((s) => s.id === p.operand_stock_id); result.push({ label: "→", value: s?.name ?? `stock #${p.operand_stock_id}` }); }
+    if (p.operand_auxiliary_variable_id) { const a = auxVars.find((a) => a.id === p.operand_auxiliary_variable_id); result.push({ label: "→", value: a?.name ?? `aux #${p.operand_auxiliary_variable_id}` }); }
+  }
+  return result;
+}
+
+function ActionCard({
+  action,
+  localStatus,
+  stocks,
+  auxVars,
+  flows,
+  onAccept,
+  onReject,
+  onEdit,
+}: {
+  action: AgentAction;
+  localStatus: "pending" | "accepted" | "rejected";
+  stocks: Array<{id: number; name: string}>;
+  auxVars: Array<{id: number; name: string}>;
+  flows: Array<{id: number; name: string}>;
+  onAccept: () => void;
+  onReject: () => void;
+  onEdit: () => void;
+}) {
+  const isCreate = action.tool_name.startsWith("create_");
+  const entityLabel = ENTITY_LABELS[action.tool_name] ?? action.tool_name.replace(/_/g, " ");
   const name = typeof action.parameters?.name === "string" ? action.parameters.name : null;
-  return name ? `${label}: ${name}` : label;
+  const params = getActionParams(action, stocks, auxVars, flows);
+  const canEdit = EDITABLE_TOOLS.has(action.tool_name);
+
+  const statusColors = {
+    pending:  { border: "rgba(255,255,255,0.1)",  bg: "rgba(255,255,255,0.04)" },
+    accepted: { border: "rgba(74,222,128,0.35)",  bg: "rgba(74,222,128,0.07)" },
+    rejected: { border: "rgba(255,255,255,0.05)", bg: "rgba(255,255,255,0.01)" },
+  };
+
+  const sc = statusColors[localStatus];
+
+  return (
+    <div
+      className="rounded-xl p-3 transition-all duration-200"
+      style={{ border: `1px solid ${sc.border}`, background: sc.bg }}
+    >
+      {/* 1. Entity Type Badge */}
+      <div className="flex items-center gap-2 mb-1.5">
+        <span 
+          className="text-[8px] uppercase tracking-[0.05em] px-1.5 py-0.5 rounded-md font-bold"
+          style={{ 
+            background: isCreate ? "rgba(212,168,67,0.15)" : "rgba(255,255,255,0.05)",
+            color: isCreate ? "var(--accent)" : "rgba(255,255,255,0.7)",
+            border: `1px solid ${isCreate ? "rgba(212,168,67,0.2)" : "rgba(255,255,255,0.1)"}`
+          }}
+        >
+          {isCreate ? "+" : "Δ"} {entityLabel}
+        </span>
+      </div>
+
+      {/* 2. Entity Name */}
+      {name && (
+        <p
+          className="text-[13px] font-semibold mb-2 leading-snug"
+          style={{
+            color: localStatus === "rejected" ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.95)",
+            textDecoration: localStatus === "rejected" ? "line-through" : "none",
+          }}
+        >
+          {name}
+        </p>
+      )}
+
+      {/* 3. Parameters / Values */}
+      {params.length > 0 && (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 mb-2.5">
+          {params.map((param, i) => (
+            <div key={i} className="flex items-baseline gap-1">
+              <span className="text-[9px] uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.5)" }}>
+                {param.label}
+              </span>
+              {param.code ? (
+                <code className="text-[10px] font-mono" style={{ color: "var(--accent)" }}>
+                  {param.value}
+                </code>
+              ) : (
+                <span className="text-[11px]" style={{ color: "rgba(255,255,255,0.88)" }}>
+                  {param.value}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 4. Action buttons */}
+      {localStatus !== "rejected" ? (
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onAccept}
+            className="h-6 rounded px-2 text-[10px] font-medium transition-all"
+            style={{
+              background: localStatus === "accepted" ? "rgba(74,222,128,0.2)" : "rgba(74,222,128,0.08)",
+              color: localStatus === "accepted" ? "rgba(74,222,128,1)" : "rgba(74,222,128,0.7)",
+              border: `1px solid ${localStatus === "accepted" ? "rgba(74,222,128,0.35)" : "rgba(74,222,128,0.15)"}`,
+            }}
+          >
+            {localStatus === "accepted" ? "✓ Accepted" : "✓ Accept"}
+          </button>
+          
+          <button
+            type="button"
+            onClick={onReject}
+            className="h-6 rounded px-2 text-[10px] font-medium transition-all hover:bg-white/5"
+            style={{ 
+              background: "rgba(255,255,255,0.03)", 
+              color: "rgba(255,100,100,0.6)", 
+              border: "1px solid rgba(255,100,100,0.12)" 
+            }}
+          >
+            ✗ Reject
+          </button>
+
+          {canEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="ml-auto h-6 rounded px-2 text-[10px] font-medium transition-all flex items-center gap-1"
+              style={{ 
+                background: "rgba(255,255,255,0.03)", 
+                color: "rgba(255,255,255,0.45)", 
+                border: "1px solid rgba(255,255,255,0.08)" 
+              }}
+              onMouseEnter={(e) => { 
+                e.currentTarget.style.color = "rgba(255,255,255,0.75)"; 
+                e.currentTarget.style.background = "rgba(255,255,255,0.06)"; 
+              }}
+              onMouseLeave={(e) => { 
+                e.currentTarget.style.color = "rgba(255,255,255,0.45)"; 
+                e.currentTarget.style.background = "rgba(255,255,255,0.03)"; 
+              }}
+            >
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+              </svg>
+              Edit
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={onAccept}
+          className="h-6 rounded px-2.5 text-[10px] font-medium transition-all"
+          style={{
+            background: "rgba(255,255,255,0.06)",
+            color: "rgba(255,255,255,0.55)",
+            border: "1px solid rgba(255,255,255,0.12)",
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.85)"; e.currentTarget.style.background = "rgba(255,255,255,0.1)"; }}
+          onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.55)"; e.currentTarget.style.background = "rgba(255,255,255,0.06)"; }}
+        >
+          ↩ Undo
+        </button>
+      )}
+    </div>
+  );
+}
+
+const CMD_ITEMS = [
+  { cmd: "/blueprint", label: "template", color: "rgba(212,168,67,0.85)" },
+  { cmd: "/simulate",  label: "run",      color: "rgba(212,168,67,0.85)" },
+  { cmd: "/optimize",  label: "optimize", color: "rgba(212,168,67,0.85)" },
+  { cmd: "/create_stock",              label: "stock",    color: "rgba(74,222,128,0.85)" },
+  { cmd: "/create_flow",               label: "flow",     color: "rgba(74,222,128,0.85)" },
+  { cmd: "/create_auxiliary_variable", label: "variable", color: "rgba(74,222,128,0.85)" },
+  { cmd: "/update_stock",    label: "edit stock",    color: "rgba(255,255,255,0.6)" },
+  { cmd: "/update_flow",     label: "edit flow",     color: "rgba(255,255,255,0.6)" },
+  { cmd: "/update_variable", label: "edit variable", color: "rgba(255,255,255,0.6)" },
+];
+
+function CommandLegendInline() {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setShow((s) => !s)}
+        className="flex items-center gap-1 h-7 px-2 rounded text-[10px] transition-all"
+        style={{
+          color: show ? "var(--accent)" : "rgba(255,255,255,0.4)",
+          background: show ? "rgba(212,168,67,0.1)" : "transparent",
+          border: `1px solid ${show ? "rgba(212,168,67,0.2)" : "transparent"}`,
+        }}
+        title="Commands"
+      >
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M8 6l4-4 4 4"/><path d="M8 18l4 4 4-4"/><line x1="12" y1="2" x2="12" y2="22"/>
+        </svg>
+        <span className="text-[9px] tracking-wide">Commands</span>
+      </button>
+      {show && (
+        <div
+          className="absolute right-0 top-full mt-2 rounded-xl p-2.5 z-50 w-75 animate-in fade-in duration-150"
+          style={{
+            background: "rgba(10,16,30,0.97)",
+            border: "1px solid rgba(212,168,67,0.2)",
+            boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+          }}
+        >
+          <p className="text-[8px] uppercase tracking-[0.15em] mb-2 px-0.5" style={{ color: "rgba(255,255,255,0.3)" }}>Available commands</p>
+          <div className="flex flex-col gap-0.5">
+            {CMD_ITEMS.map((c) => (
+              <div
+                key={c.cmd}
+                className="flex items-center justify-between px-2 py-1 rounded-lg"
+                style={{ background: "rgba(255,255,255,0.03)" }}
+              >
+                <span className="text-[10px] font-mono" style={{ color: c.color }}>{c.cmd}</span>
+                <span className="text-[9px]" style={{ color: "rgba(255,255,255,0.35)" }}>{c.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 type AgentSuggestion = {
@@ -55,15 +314,18 @@ type AgentSuggestion = {
   confidence?: number;
 } | null;
 
-type AIChatWidgetProps = {
+export type AIChatWidgetProps = {
   stateId: number;
   sessionId: string;
+  chatId?: number;
+  chatName?: string;
   targetLabel?: string;
   targetValue?: string;
   optimizationSummary?: string[];
   patternsScore?: number | null;
   latestSuggestion?: AgentSuggestion;
   onDataChanged?: () => void | Promise<void>;
+  showChatManager?: boolean;
 };
 
 function UserFriendlyChatError(rawError: unknown): string {
@@ -81,6 +343,22 @@ function UserFriendlyChatError(rawError: unknown): string {
   }
 
   return "I could not process your request right now. Please try again.";
+}
+
+function getAuthHeaders(): Record<string, string> {
+  const token = localStorage.getItem("dotvector_access_token");
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+function agentChatApi(body: {
+  chat_id?: number;
+  state_id: number;
+  session_id: string;
+  message: string;
+  confirm_action_ids?: string[];
+  cancel_pending?: boolean;
+}) {
+  return agentChatApiV1AgentChatPost({ body, headers: getAuthHeaders() });
 }
 
 function renderInline(text: string): ReactNode {
@@ -183,6 +461,29 @@ function StatusPill({ text }: { text: string }) {
   );
 }
 
+
+
+const COMMANDS_MAP = {
+  "Strategy": [
+    { cmd: "/blueprint",               desc: "load a template" },
+    { cmd: "/create_state",            desc: "new model"       }
+  ],
+  "Structure": [
+    { cmd: "/create_stock",            desc: "add stock"       },
+    { cmd: "/create_flow",             desc: "add flow"        },
+    { cmd: "/create_auxiliary_variable",desc: "add variable"  }
+  ],
+  "Editing": [
+    { cmd: "/update_stock",            desc: "edit stock"      },
+    { cmd: "/update_flow",             desc: "edit flow"       },
+    { cmd: "/update_variable",         desc: "edit variable"   }
+  ],
+  "Analysis": [
+    { cmd: "/simulate",                desc: "run simulation"  },
+    { cmd: "/optimize",                desc: "optimize values" }
+  ]
+};
+
 function MessageTimestamp({ iso }: { iso: string }) {
   const date = new Date(iso);
   const label = Number.isNaN(date.getTime())
@@ -200,104 +501,9 @@ function MessageTimestamp({ iso }: { iso: string }) {
   );
 }
 
-const THINKING_PHASES = [
-  { after: 0,    text: "Waking up the model…" },
-  { after: 1200, text: "Reading your model's state…" },
-  { after: 2800, text: "Tracing the causal loops…" },
-  { after: 4400, text: "Interrogating stocks and flows…" },
-  { after: 6000, text: "Consulting the differential equations…" },
-  { after: 7600, text: "Calibrating feedback dynamics…" },
-  { after: 9200, text: "Running mental simulations…" },
-  { after: 11000, text: "Almost there — drafting proposals…" },
-  { after: 13000, text: "Checking coherence with existing variables…" },
-  { after: 15000, text: "Still thinking… this one's complex." },
-  { after: 17000, text: "Appreciate your patience. Finalizing insights…" },
-  
-];
-
-function AgentThinking() {
-  const [phaseIdx, setPhaseIdx] = useState(0);
-  const startRef = useRef(Date.now());
-  const phaseIdxRef = useRef(0);
-
-  useEffect(() => {
-    const tick = setInterval(() => {
-      const elapsed = Date.now() - startRef.current;
-      const next = THINKING_PHASES.findLastIndex((p) => elapsed >= p.after);
-      if (next !== phaseIdxRef.current) {
-        phaseIdxRef.current = next;
-        setPhaseIdx(next);
-      }
-    }, 300);
-    return () => clearInterval(tick);
-  }, []);
-
-  return (
-    <div className="flex items-start gap-2.5 max-w-[92%]">
-      <div
-        className="flex-shrink-0 h-5 w-5 rounded-full flex items-center justify-center text-[10px] mt-0.5 animate-pulse"
-        style={{ background: "rgba(212,168,67,0.2)", color: "var(--accent)" }}
-      >
-        ✦
-      </div>
-      <div
-        className="rounded-xl px-3.5 py-2.5 flex flex-col gap-1"
-        style={{ background: "rgba(255,255,255,0.02)", minWidth: "220px" }}
-      >
-        {THINKING_PHASES.slice(0, phaseIdx + 1).map((phase, i) => {
-          const isDone = i < phaseIdx;
-          const isActive = i === phaseIdx;
-          return (
-            <div key={phase.after} className="dv-chain-step flex items-center gap-2">
-              {isDone ? (
-                <svg
-                  width="10" height="10" viewBox="0 0 24 24" fill="none"
-                  stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
-                  style={{ color: "rgba(255,255,255,0.3)", flexShrink: 0 }}
-                >
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              ) : (
-                <span
-                  className="inline-block h-1.5 w-1.5 rounded-full flex-shrink-0"
-                  style={{
-                    background: isActive ? "var(--accent)" : "transparent",
-                    animation: isActive ? "agentPulse 1.5s ease-in-out infinite" : "none",
-                  }}
-                />
-              )}
-              <p
-                className="text-[10px] leading-snug font-light"
-                style={{
-                  color: isDone ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.68)",
-                  transition: "color 0.3s ease",
-                }}
-              >
-                {phase.text}
-              </p>
-            </div>
-          );
-        })}
-      </div>
-      <style>{`
-        @keyframes agentPulse {
-          0%, 100% { opacity: 0.4; transform: scale(0.8); }
-          50% { opacity: 1; transform: scale(1.2); }
-        }
-        @keyframes chainStepIn {
-          from { opacity: 0; transform: translateY(4px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-        .dv-chain-step {
-          animation: chainStepIn 0.24s cubic-bezier(0.23, 1, 0.320, 1) forwards;
-        }
-      `}</style>
-    </div>
-  );
-}
-
-function AssistantBubble({ content, createdAt }: { content: string; createdAt: string }) {
+function AssistantBubble({ content, createdAt, thinking }: { content: string; createdAt: string; thinking?: string[] }) {
   const isTask = content.toLowerCase().startsWith("task executed:");
+  const isStreaming = !content && thinking && thinking.length > 0;
   return (
     <div
       className="max-w-[92%] rounded-xl px-3.5 py-2.5 text-[11px] leading-relaxed transition-all"
@@ -309,9 +515,49 @@ function AssistantBubble({ content, createdAt }: { content: string; createdAt: s
     >
       <div className="flex items-baseline justify-between gap-2 mb-1.5 opacity-75">
         <StatusPill text={isTask ? "task" : "assistant"} />
-        <MessageTimestamp iso={createdAt} />
+        {!isStreaming && <MessageTimestamp iso={createdAt} />}
       </div>
-      {renderAssistantMessage(content)}
+
+      {thinking && thinking.length > 0 && (
+        <div className="mb-2 pl-2 space-y-0.5" style={{ borderLeft: "1px solid rgba(255,255,255,0.07)" }}>
+          {thinking.map((line, i) => {
+            const isLast = i === thinking.length - 1;
+            return (
+              <div key={i} className="dv-think-line flex items-center gap-1.5">
+                {isStreaming && isLast ? (
+                  <span className="inline-block h-1 w-1 rounded-full flex-shrink-0" style={{ background: "var(--accent)", animation: "dvThinkPulse 1.2s ease-in-out infinite" }} />
+                ) : (
+                  <span className="inline-block h-1 w-1 rounded-full flex-shrink-0" style={{ background: "rgba(255,255,255,0.12)" }} />
+                )}
+                <span
+                  className="text-[9px] font-mono"
+                  style={{ color: isStreaming && isLast ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.22)" }}
+                >
+                  {line}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {content ? renderAssistantMessage(content) : (
+        <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: "rgba(255,255,255,0.15)", animation: "dvThinkPulse 1.2s ease-in-out infinite" }} />
+      )}
+
+      <style>{`
+        @keyframes dvThinkPulse {
+          0%, 100% { opacity: 0.3; }
+          50% { opacity: 1; }
+        }
+        .dv-think-line {
+          animation: dvThinkIn 0.18s ease-out forwards;
+        }
+        @keyframes dvThinkIn {
+          from { opacity: 0; transform: translateX(-4px); }
+          to   { opacity: 1; transform: translateX(0); }
+        }
+      `}</style>
     </div>
   );
 }
@@ -359,11 +605,19 @@ function buildAssistantReply(
 }
 
 export function AIChatWidget(props: AIChatWidgetProps) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const { chatId, chatName, stateId, sessionId } = props;
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeAction, setNoticeAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
   const [pendingActions, setPendingActions] = useState<AgentAction[]>([]);
+  const [actionStatuses, setActionStatuses] = useState<Record<string, ActionLocalStatus>>({});
+  const [editingFromActionId, setEditingFromActionId] = useState<string | null>(null);
+  const [selectedChatId, setSelectedChatId] = useState<number | undefined>(props.chatId);
+  const [selectedChatName, setSelectedChatName] = useState<string | undefined>(props.chatName);
+  const [showChatManagerPanel, setShowChatManagerPanel] = useState<boolean>(props.showChatManager ?? false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
@@ -372,12 +626,20 @@ export function AIChatWidget(props: AIChatWidgetProps) {
       createdAt: new Date().toISOString(),
     },
   ]);
+
+  useEffect(() => {
+    if (props.showChatManager !== undefined) {
+      setShowChatManagerPanel(props.showChatManager);
+    }
+  }, [props.showChatManager]);
   const [commandSchemas, setCommandSchemas] = useState<Record<string, any> | null>(null);
   const [stocks, setStocks] = useState<StockRead[]>([]);
   const [auxVars, setAuxVars] = useState<AuxiliaryVariableRead[]>([]);
   const [flows, setFlows] = useState<FlowRead[]>([]);
 
   // Modal states for slash commands
+  const [blueprintPickerOpen, setBlueprintPickerOpen] = useState(false);
+  const [creatingState, setCreatingState] = useState(false);
   const [creatingStock, setCreatingStock] = useState(false);
   const [creatingVar, setCreatingVar] = useState(false);
   const [creatingFlow, setCreatingFlow] = useState(false);
@@ -397,6 +659,31 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   useEffect(() => {
     getCommandSchemas().then((res) => setCommandSchemas(res.data as Record<string, any>)).catch(console.error);
   }, []);
+
+  useEffect(() => {
+    if (selectedChatId) {
+      getAgentChatApiV1AgentChatsChatIdGet({ path: { chat_id: selectedChatId } })
+        .then((res) => {
+          if (res.data?.messages && res.data.messages.length > 0) {
+            setMessages(res.data.messages.map((m: any) => ({
+              role: m.role,
+              content: m.content,
+              createdAt: new Date().toISOString(), // or use a timestamp if available
+            })));
+          }
+        })
+        .catch(console.error);
+    } else {
+      // Reset to default message if no chat
+      setMessages([
+        {
+          role: "assistant",
+          content: "Hey there!",
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+    }
+  }, [props.chatId]);
 
   async function loadEntityData() {
     try {
@@ -443,12 +730,11 @@ Return a JSON object with:
 
 Respond with ONLY valid JSON, no other text.`;
 
-      const res = await agentChat({
-        body: {
-          state_id: props.stateId,
-          session_id: props.sessionId,
-          message: prompt,
-        },
+      const res = await agentChatApi({
+        chat_id: selectedChatId,
+        state_id: props.stateId,
+        session_id: props.sessionId,
+        message: prompt,
       });
 
       if (res.data?.answer) {
@@ -507,7 +793,7 @@ Respond with ONLY valid JSON, no other text.`;
     }
   }
 
-  async function onSend(e: FormEvent) {
+  async function onSend(e: { preventDefault(): void }) {
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed) return;
@@ -537,6 +823,11 @@ Respond with ONLY valid JSON, no other text.`;
 
       // Open appropriate modal
       switch (cmd) {
+        // BLUEPRINT
+        case "blueprint":
+          setBlueprintPickerOpen(true);
+          return;
+
         // CREATE
         case "create_stock":
           setCreatingStock(true);
@@ -548,23 +839,7 @@ Respond with ONLY valid JSON, no other text.`;
           setCreatingFlow(true);
           return;
         case "create_state":
-          // Will be handled by showing a simple create state form or use agent
-          const userMsg: ChatMessage = { role: "user", content: trimmed, createdAt: new Date().toISOString() };
-          setMessages((prev) => [...prev, userMsg]);
-          setInput("");
-          setBusy(true);
-          try {
-            const res = await agentChat({
-              body: { state_id: props.stateId, session_id: props.sessionId, message: trimmed },
-            });
-            if (res.error) throw new Error(UserFriendlyChatError(res.error));
-            setMessages((prev) => [...prev, { role: "assistant", content: res.data?.answer ?? "No response.", createdAt: new Date().toISOString() }]);
-            props.onDataChanged?.();
-          } catch (err) {
-            setNotice(UserFriendlyChatError(err));
-          } finally {
-            setBusy(false);
-          }
+          setCreatingState(true);
           return;
 
         // UPDATE - use parsed context to find and load the entity
@@ -616,51 +891,90 @@ Respond with ONLY valid JSON, no other text.`;
     setInput("");
     setBusy(true);
 
+    // Insert empty assistant bubble; we'll fill it as SSE events arrive
+    setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), thinking: [] }]);
+
     try {
-      const res = await agentChat({
-        body: {
-          state_id: props.stateId,
-          session_id: props.sessionId,
-          message: trimmed,
-        },
+      const resp = await fetch("http://127.0.0.1:8000/api/v1/agent/chat/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify({ chat_id: selectedChatId, state_id: props.stateId, session_id: props.sessionId, message: trimmed }),
       });
 
-      if (res.error) {
-        const errAny = res.error as unknown as { detail?: unknown };
-        const detail = typeof errAny?.detail === "string" ? errAny.detail : "Agent unavailable.";
-        throw new Error(UserFriendlyChatError(detail));
-      }
+      if (!resp.ok || !resp.body) throw new Error(String(resp.status));
 
-      const payload = res.data;
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: payload?.answer ?? "No response.", createdAt: new Date().toISOString() },
-      ]);
-      setPendingActions(Array.isArray(payload?.proposed_actions) ? (payload.proposed_actions as AgentAction[]) : []);
+      const reader  = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer    = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const data = JSON.parse(line.slice(6)) as Record<string, unknown>;
+
+          if (data.type === "thinking") {
+            setMessages((prev) => {
+              const msgs = [...prev];
+              const last = msgs[msgs.length - 1];
+              if (last.role === "assistant")
+                msgs[msgs.length - 1] = { ...last, thinking: [...(last.thinking ?? []), data.text as string] };
+              return msgs;
+            });
+          } else if (data.type === "done") {
+            setMessages((prev) => {
+              const msgs = [...prev];
+              const last = msgs[msgs.length - 1];
+              msgs[msgs.length - 1] = {
+                role: "assistant",
+                content: (data.answer as string) ?? "No response.",
+                createdAt: new Date().toISOString(),
+                thinking: last.thinking,
+              };
+              return msgs;
+            });
+            const newActions = Array.isArray(data.proposed_actions) ? (data.proposed_actions as AgentAction[]) : [];
+            setPendingActions(newActions);
+            const initStatuses: Record<string, ActionLocalStatus> = {};
+            newActions.forEach((a) => { initStatuses[a.action_id] = "pending"; });
+            setActionStatuses(initStatuses);
+          }
+        }
+      }
     } catch (err) {
       const friendlyError = UserFriendlyChatError(err);
       setNotice(friendlyError);
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: `${friendlyError}\n\n${buildAssistantReply(trimmed, props)}`, createdAt: new Date().toISOString() },
-      ]);
+      setMessages((prev) => {
+        const msgs = [...prev];
+        const last = msgs[msgs.length - 1];
+        if (last.role === "assistant" && !last.content)
+          msgs[msgs.length - 1] = { ...last, content: `${friendlyError}\n\n${buildAssistantReply(trimmed, props)}` };
+        return msgs;
+      });
     } finally {
       setBusy(false);
     }
   }
 
-  async function submitControlAction(kind: "confirm" | "cancel") {
-    if (pendingActions.length === 0) return;
+  async function submitControlAction(kind: "execute" | "cancel") {
     setBusy(true);
     try {
-      const res = await agentChat({
-        body: {
-          state_id: props.stateId,
-          session_id: props.sessionId,
-          message: kind === "confirm" ? "confirm" : "cancel",
-          confirm_action_ids: kind === "confirm" ? pendingActions.map((a) => a.action_id) : undefined,
-          cancel_pending: kind === "cancel",
-        },
+      const acceptedIds = pendingActions
+        .filter((a) => actionStatuses[a.action_id] === "accepted")
+        .map((a) => a.action_id);
+
+      const res = await agentChatApi({
+        chat_id: selectedChatId,
+        state_id: props.stateId,
+        session_id: props.sessionId,
+        message: kind === "execute" ? "confirm" : "cancel",
+        confirm_action_ids: kind === "execute" ? acceptedIds : undefined,
+        cancel_pending: kind === "cancel",
       });
 
       if (res.error) {
@@ -669,11 +983,33 @@ Respond with ONLY valid JSON, no other text.`;
       }
 
       const payload = res.data;
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: payload?.answer ?? "No response.", createdAt: new Date().toISOString() },
-      ]);
-      setPendingActions(Array.isArray(payload?.proposed_actions) ? (payload.proposed_actions as AgentAction[]) : []);
+      const executed = Array.isArray(payload?.executed_actions) ? (payload.executed_actions as AgentAction[]) : [];
+
+      let content: string;
+      if (kind === "cancel") {
+        content = "Changes cancelled.";
+      } else if (executed.length > 0) {
+        const lines = executed
+          .filter((a) => a.write_action)
+          .map((a) => {
+            const label = ENTITY_LABELS[a.tool_name] ?? a.tool_name.replace(/_/g, " ");
+            const name = typeof a.parameters?.name === "string" ? ` **${a.parameters.name}**` : "";
+            const verb = a.tool_name.startsWith("create_") ? "Created" : "Updated";
+            const failed = a.status === "failed";
+            return `${failed ? "✗" : "✓"} ${verb} ${label}${name}${failed ? ` — ${a.result_message ?? "failed"}` : ""}`;
+          });
+        content = `Changes applied:\n\n${lines.join("\n")}`;
+      } else {
+        content = payload?.answer ?? "No response.";
+      }
+
+      setMessages((prev) => [...prev, { role: "assistant", content, createdAt: new Date().toISOString() }]);
+      const remaining = Array.isArray(payload?.proposed_actions) ? (payload.proposed_actions as AgentAction[]) : [];
+      setPendingActions(remaining);
+      const initStatuses: Record<string, ActionLocalStatus> = {};
+      remaining.forEach((a) => { initStatuses[a.action_id] = "pending"; });
+      setActionStatuses(initStatuses);
+      if (kind === "execute") props.onDataChanged?.();
     } catch (err) {
       setNotice(UserFriendlyChatError(err));
     } finally {
@@ -681,9 +1017,76 @@ Respond with ONLY valid JSON, no other text.`;
     }
   }
 
-  return (
+  function handleEditAction(action: AgentAction) {
+    const p = action.parameters ?? {};
+    setEditingFromActionId(action.action_id);
+    loadEntityData();
+
+    switch (action.tool_name) {
+      case "create_stock":
+        setParsedContext({
+          suggestedName: p.name,
+          suggestedValue: p.initial_value != null ? String(p.initial_value) : undefined,
+          suggestedDescription: p.description,
+        });
+        setCreatingStock(true);
+        break;
+      case "update_stock": {
+        const base = stocks.find((s) => s.id === (p.stock_id as number));
+        if (base) setEditingStock({ ...base, name: (p.name as string) ?? base.name, initial_value: (p.initial_value as number) ?? base.initial_value, description: (p.description as string | null) ?? base.description });
+        break;
+      }
+      case "create_auxiliary_variable":
+        setParsedContext({
+          suggestedName: p.name,
+          suggestedValue: p.value != null ? String(p.value) : undefined,
+          suggestedOperation: p.operation,
+          suggestedDescription: p.description,
+        });
+        setCreatingVar(true);
+        break;
+      case "update_auxiliary_variable": {
+        const base = auxVars.find((v) => v.id === (p.variable_id as number));
+        if (base) setEditingVar({ ...base, name: (p.name as string) ?? base.name, value: (p.value as number) ?? base.value, operation: (p.operation as string | null) ?? base.operation, description: (p.description as string | null) ?? base.description });
+        break;
+      }
+      case "create_flow":
+        setParsedContext({
+          suggestedName: p.name,
+          suggestedOperation: p.operation,
+          suggestedStockId: p.stock_id,
+          suggestedDescription: p.description,
+        });
+        setCreatingFlow(true);
+        break;
+      case "update_flow": {
+        const base = flows.find((f) => f.id === (p.flow_id as number));
+        if (base) setEditingFlow({ ...base, name: (p.name as string) ?? base.name, operation: (p.operation as string) ?? base.operation, stock_id: (p.stock_id as number) ?? base.stock_id, description: (p.description as string | null) ?? base.description });
+        break;
+      }
+    }
+  }
+
+  function onEditActionSaved(notice: string) {
+    if (editingFromActionId) {
+      setPendingActions((prev) => prev.filter((a) => a.action_id !== editingFromActionId));
+      setActionStatuses((prev) => { const next = { ...prev }; delete next[editingFromActionId]; return next; });
+      setEditingFromActionId(null);
+    }
+    setNotice(notice);
+    setParsedContext(null);
+    void loadEntityData();
+    props.onDataChanged?.();
+  }
+
+return (
     <>
-      <NoticeToast message={notice} onClose={() => setNotice(null)} tone="warning" />
+      <NoticeToast
+        message={notice}
+        onClose={() => { setNotice(null); setNoticeAction(undefined); }}
+        tone={noticeAction ? "success" : "warning"}
+        action={noticeAction}
+      />
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -702,7 +1105,7 @@ Respond with ONLY valid JSON, no other text.`;
         <div className="fixed inset-0 z-[90] flex items-end justify-end p-4 sm:p-6">
           <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
           <div
-            className="relative w-full max-w-md rounded-2xl overflow-hidden animate-slideUp"
+            className="relative w-full max-w-[95vw] sm:max-w-[560px] h-[min(640px,85vh)] flex flex-col rounded-2xl overflow-hidden animate-slideUp"
             style={{
               background: "rgba(15, 23, 42, 0.92)",
               border: "1px solid rgba(255,255,255,0.08)",
@@ -718,42 +1121,68 @@ Respond with ONLY valid JSON, no other text.`;
               .animate-slideUp {
                 animation: slideUp 0.4s cubic-bezier(0.23, 1, 0.320, 1);
               }
+              .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+              .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
             `}</style>
-            <div style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-              <div className="px-3.5 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <span className="inline-block h-2 w-2 rounded-full" style={{ background: statusColor }} />
-                  <p className="text-[13px] font-light tracking-[0.02em]" style={{ color: "white", opacity: 0.88 }}>AI Assistant</p>
+            
+            <div className="flex h-full">
+              {showChatManagerPanel && (
+                <div className="w-[30%] min-w-[220px] max-w-[320px] border-r border-white/10 bg-slate-900/60 p-2 overflow-y-auto">
+                  <ChatManager
+                    onChatSelect={(chat: ChatRead | null) => { setSelectedChatId(chat?.id); setSelectedChatName(chat?.name); }}
+                    selectedChatId={selectedChatId}
+                  />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="flex h-7 w-7 items-center justify-center rounded text-[12px] transition-all duration-150"
-                  style={{ color: "rgba(255,255,255,0.45)", border: "1px solid transparent" }}
-                  onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.8)"; e.currentTarget.style.background = "rgba(255,255,255,0.04)"; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.45)"; e.currentTarget.style.background = "transparent"; }}
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="px-3.5 pb-2.5">
-                <p className="text-[9px] leading-relaxed tracking-[0.02em]" style={{ color: "rgba(255,255,255,0.35)" }}>
-                  Sessions restart on page refresh
-                </p>
+              )}
+              <div className="flex-1 flex flex-col min-h-0">
+                <div style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
+              <div className="mt-1 p-1 flex items-center justify-between border-b border-white/10 h-10">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowChatManagerPanel((prev) => !prev)}
+                    className="h-8 w-8 rounded-lg text-[12px] flex items-center justify-center border border-white/15 hover:bg-white/10"
+                    style={{ color: "rgba(255,255,255,0.9)" }}
+                    aria-label="Toggle chat list"
+                  >
+                    ☰
+                  </button>
+                  <span className="inline-block h-2 w-2 rounded-full" style={{ background: statusColor }} />
+                  <p className="text-[13px] font-light tracking-[0.02em]" style={{ color: "white", opacity: 0.88 }}>{selectedChatName ?? "AI Assistant"}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <CommandLegendInline />
+                  <div className="flex-1" />
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="flex h-7 w-7 items-center justify-center rounded text-[12px] transition-all duration-150"
+                    style={{ color: "rgba(255,255,255,0.45)", border: "1px solid transparent" }}
+                  >
+                    ✕
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="h-[300px] overflow-y-auto px-3.5 py-3 space-y-3" ref={(el) => { if (el) el.scrollTop = el.scrollHeight; }}>
+            {/* AREA DE MENSAJES CORREGIDA */}
+            <div 
+              className="flex-1 overflow-y-auto px-3.5 py-3 space-y-3 min-h-0 custom-scrollbar"
+              ref={(el) => { 
+                if (el) el.scrollTop = el.scrollHeight; 
+              }}
+            >
               {messages.map((message, idx) => (
                 message.role === "assistant" ? (
                   <AssistantBubble
-                    key={`${message.role}-${idx}`}
+                    key={`asst-${idx}`}
                     content={message.content}
                     createdAt={message.createdAt}
+                    thinking={message.thinking}
                   />
                 ) : (
                   <div
-                    key={`${message.role}-${idx}`}
+                    key={`user-${idx}`}
                     className="ml-auto max-w-[88%] rounded-xl px-3.5 py-2.5 text-[11px] leading-relaxed"
                     style={{
                       background: "rgba(212,168,67,0.14)",
@@ -769,40 +1198,78 @@ Respond with ONLY valid JSON, no other text.`;
                   </div>
                 )
               ))}
-              {busy && <AgentThinking />}
             </div>
 
             {pendingActions.length > 0 && (
-              <div className="px-3.5 pb-2.5 space-y-2.5">
-                <div
-                  className="rounded-xl px-3.5 py-2.5 text-[11px] leading-relaxed"
-                  style={{ background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.2)" }}
+              <div
+                className="px-3.5 pb-3"
+                style={{
+                  borderTop: "1px solid rgba(212,168,67,0.18)",
+                  background: "rgba(212,168,67,0.04)",
+                }}
+              >
+                {/* Header */}
+                <div className="flex items-center py-2.5">
+                  <span className="text-[9px] uppercase tracking-[0.12em] font-bold flex items-center gap-1.5" style={{ color: "rgba(245,158,11,0.9)" }}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                    Agent proposal · {pendingActions.length} {pendingActions.length === 1 ? "action" : "actions"}
+                  </span>
+                </div>
+                {/* Cards */}
+                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
+                  {pendingActions.map((action) => (
+                    <ActionCard
+                      key={action.action_id}
+                      action={action}
+                      localStatus={actionStatuses[action.action_id] ?? "pending"}
+                      stocks={stocks}
+                      auxVars={auxVars}
+                      flows={flows}
+                      onAccept={() => setActionStatuses((prev) => ({ ...prev, [action.action_id]: prev[action.action_id] === "accepted" ? "pending" : "accepted" }))}
+                      onReject={() => setActionStatuses((prev) => ({ ...prev, [action.action_id]: "rejected" }))}
+                      onEdit={() => handleEditAction(action)}
+                    />
+                  ))}
+                </div>
+                {/* Footer */}
+              {pendingActions.some((a) => actionStatuses[a.action_id] !== "rejected") && (
+              <div className="flex items-center justify-between gap-2 pt-3 mt-1" style={{ borderTop: "1px solid rgba(255,255,255,0.03)" }}>
+                <button
+                  type="button"
+                  onClick={() => { void submitControlAction("cancel"); }}
+                  className="text-[10px] px-2 py-1 rounded transition-all duration-200"
+                  style={{ 
+                    color: "rgba(255,100,100,0.5)",
+                    background: "rgba(255,100,100,0.05)" 
+                  }}
+                  onMouseEnter={(e) => { 
+                    e.currentTarget.style.color = "rgba(255,100,100,0.9)";
+                    e.currentTarget.style.background = "rgba(255,100,100,0.1)";
+                  }}
+                  onMouseLeave={(e) => { 
+                    e.currentTarget.style.color = "rgba(255,100,100,0.5)";
+                    e.currentTarget.style.background = "rgba(255,100,100,0.05)";
+                  }}
                 >
-                  <p className="font-medium uppercase tracking-[0.06em] text-[9px]" style={{ color: "rgba(245,158,11,0.85)", marginBottom: "0.75rem" }}>Pending confirmation</p>
-                  <ul className="space-y-1">
-                    {pendingActions.map((action) => (
-                      <li key={action.action_id} className="flex items-center gap-1.5 text-[10px]" style={{ color: "rgba(255,255,255,0.78)" }}>
-                        <span style={{ color: "rgba(245,158,11,0.7)" }}>◆</span>
-                        {formatActionLabel(action)}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div className="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => { void submitControlAction("cancel"); }}
-                    className="h-8 rounded-lg px-3 text-[11px] font-medium transition-all"
-                    style={{ background: "rgba(255,255,255,0.03)", color: "rgba(255,255,255,0.7)", border: "1px solid rgba(255,255,255,0.1)" }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.06)"; e.currentTarget.style.color = "rgba(255,255,255,0.85)"; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.03)"; e.currentTarget.style.color = "rgba(255,255,255,0.7)"; }}
-                  >
-                    Cancel
-                  </button>
-                  <GoldBtn type="button" onClick={() => { void submitControlAction("confirm"); }} disabled={busy}>
-                    Confirm
-                  </GoldBtn>
-                </div>
+                  Discard Proposal
+                </button>
+                
+                <GoldBtn
+                  type="button"
+                  onClick={() => { void submitControlAction("execute"); }}
+                  disabled={busy || !pendingActions.some((a) => actionStatuses[a.action_id] === "accepted")}
+                >
+                  {(() => {
+                    const selectedCount = pendingActions.filter((a) => actionStatuses[a.action_id] === "accepted").length;
+                    if (busy) return "Applying...";
+                    if (selectedCount === 0) return "Select Actions";
+                    return selectedCount === pendingActions.length
+                      ? `Apply all (${selectedCount})`
+                      : `Apply ${selectedCount} ${selectedCount === 1 ? 'Change' : 'Changes'}`;
+                  })()}
+                </GoldBtn>
+              </div>
+              )}
               </div>
             )}
 
@@ -834,6 +1301,28 @@ Respond with ONLY valid JSON, no other text.`;
             )}
 
             {/* Modals for slash commands */}
+            {blueprintPickerOpen && (
+              <BlueprintPickerModal
+                onClose={() => setBlueprintPickerOpen(false)}
+                onApplied={(stateId, stateName) => {
+                  setBlueprintPickerOpen(false);
+                  setNotice(`"${stateName}" created`);
+                  setNoticeAction({ label: "Go to template model", onClick: () => router.push(`/dashboard/${stateId}`) });
+                  props.onDataChanged?.();
+                }}
+              />
+            )}
+
+            {creatingState && (
+              <EditStateModal
+                mode="create"
+                onClose={() => { setCreatingState(false); setParsedContext(null); }}
+                onSaved={() => { setCreatingState(false); setParsedContext(null); setNotice("✓ State created"); props.onDataChanged?.(); }}
+                suggestedName={parsedContext?.suggestedName}
+                suggestedDescription={parsedContext?.suggestedDescription}
+              />
+            )}
+
             {editingState && (
               <EditStateModal
                 mode="edit"
@@ -849,10 +1338,11 @@ Respond with ONLY valid JSON, no other text.`;
               <EditStockModal
                 mode="create"
                 stateId={props.stateId}
-                onClose={() => { setCreatingStock(false); setParsedContext(null); }}
-                onSaved={() => { setCreatingStock(false); setParsedContext(null); setNotice("✓ Stock created"); loadEntityData(); props.onDataChanged?.(); }}
+                onClose={() => { setCreatingStock(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                onSaved={() => { setCreatingStock(false); editingFromActionId ? onEditActionSaved("✓ Stock created") : (setParsedContext(null), setNotice("✓ Stock created"), void loadEntityData(), props.onDataChanged?.()); }}
                 suggestedName={parsedContext?.suggestedName}
                 suggestedValue={parsedContext?.suggestedValue}
+                suggestedDescription={parsedContext?.suggestedDescription}
               />
             )}
             {creatingVar && (
@@ -861,11 +1351,13 @@ Respond with ONLY valid JSON, no other text.`;
                 stateId={props.stateId}
                 stocks={stocks}
                 auxVars={auxVars}
-                onClose={() => { setCreatingVar(false); setParsedContext(null); }}
-                onSaved={() => { setCreatingVar(false); setParsedContext(null); setNotice("✓ Variable created"); loadEntityData(); props.onDataChanged?.(); }}
+                onClose={() => { setCreatingVar(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                onSaved={() => { setCreatingVar(false); editingFromActionId ? onEditActionSaved("✓ Variable created") : (setParsedContext(null), setNotice("✓ Variable created"), void loadEntityData(), props.onDataChanged?.()); }}
                 suggestedOperation={parsedContext?.suggestedOperation}
                 suggestedName={parsedContext?.suggestedName}
+                suggestedValue={parsedContext?.suggestedValue}
                 suggestedOperands={parsedContext?.suggestedOperands}
+                suggestedDescription={parsedContext?.suggestedDescription}
               />
             )}
             {creatingFlow && (
@@ -874,12 +1366,13 @@ Respond with ONLY valid JSON, no other text.`;
                 stateId={props.stateId}
                 stocks={stocks}
                 auxVars={auxVars}
-                onClose={() => { setCreatingFlow(false); setParsedContext(null); }}
-                onSaved={() => { setCreatingFlow(false); setParsedContext(null); setNotice("✓ Flow created"); loadEntityData(); props.onDataChanged?.(); }}
+                onClose={() => { setCreatingFlow(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                onSaved={() => { setCreatingFlow(false); editingFromActionId ? onEditActionSaved("✓ Flow created") : (setParsedContext(null), setNotice("✓ Flow created"), void loadEntityData(), props.onDataChanged?.()); }}
                 suggestedName={parsedContext?.suggestedName}
                 suggestedOperation={parsedContext?.suggestedOperation}
                 suggestedStockId={parsedContext?.suggestedStockId}
                 suggestedOperands={parsedContext?.suggestedOperands}
+                suggestedDescription={parsedContext?.suggestedDescription}
               />
             )}
 
@@ -887,8 +1380,8 @@ Respond with ONLY valid JSON, no other text.`;
               <EditStockModal
                 mode="edit"
                 stock={editingStock}
-                onClose={() => { setEditingStock(null); setParsedContext(null); }}
-                onSaved={() => { setEditingStock(null); setParsedContext(null); setNotice("✓ Stock updated"); loadEntityData(); props.onDataChanged?.(); }}
+                onClose={() => { setEditingStock(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                onSaved={() => { setEditingStock(null); editingFromActionId ? onEditActionSaved("✓ Stock updated") : (setParsedContext(null), setNotice("✓ Stock updated"), void loadEntityData(), props.onDataChanged?.()); }}
                 suggestedName={parsedContext?.suggestedName}
                 suggestedValue={parsedContext?.suggestedValue}
               />
@@ -900,8 +1393,8 @@ Respond with ONLY valid JSON, no other text.`;
                 variable={editingVar}
                 stocks={stocks}
                 auxVars={auxVars}
-                onClose={() => { setEditingVar(null); setParsedContext(null); }}
-                onSaved={() => { setEditingVar(null); setParsedContext(null); setNotice("✓ Variable updated"); loadEntityData(); props.onDataChanged?.(); }}
+                onClose={() => { setEditingVar(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                onSaved={() => { setEditingVar(null); editingFromActionId ? onEditActionSaved("✓ Variable updated") : (setParsedContext(null), setNotice("✓ Variable updated"), void loadEntityData(), props.onDataChanged?.()); }}
                 suggestedOperation={parsedContext?.suggestedOperation}
                 suggestedName={parsedContext?.suggestedName}
                 suggestedOperands={parsedContext?.suggestedOperands}
@@ -914,8 +1407,8 @@ Respond with ONLY valid JSON, no other text.`;
                 flow={editingFlow}
                 stocks={stocks}
                 auxVars={auxVars}
-                onClose={() => { setEditingFlow(null); setParsedContext(null); }}
-                onSaved={() => { setEditingFlow(null); setParsedContext(null); setNotice("✓ Flow updated"); loadEntityData(); props.onDataChanged?.(); }}
+                onClose={() => { setEditingFlow(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                onSaved={() => { setEditingFlow(null); editingFromActionId ? onEditActionSaved("✓ Flow updated") : (setParsedContext(null), setNotice("✓ Flow updated"), void loadEntityData(), props.onDataChanged?.()); }}
                 suggestedName={parsedContext?.suggestedName}
                 suggestedOperation={parsedContext?.suggestedOperation}
                 suggestedStockId={parsedContext?.suggestedStockId}
@@ -925,7 +1418,18 @@ Respond with ONLY valid JSON, no other text.`;
 
             <form onSubmit={onSend} className="px-3.5 pb-3 pt-2.5 flex items-end gap-2" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
               <div style={{ position: "relative", flex: "1 1 auto", minWidth: 0, display: "flex", alignItems: "flex-end" }}>
-                <CommandList input={input} schemas={commandSchemas} onSelect={(cmd) => setInput(`/${cmd} `)} />
+                <CommandList
+                  input={input}
+                  schemas={commandSchemas}
+                  onSelect={(cmd) => {
+                    if (cmd === "blueprint") {
+                      setInput("");
+                      setBlueprintPickerOpen(true);
+                    } else {
+                      setInput(`/${cmd} `);
+                    }
+                  }}
+                />
                 <textarea
                 ref={(el) => {
                   if (el && input !== undefined) {
@@ -987,6 +1491,8 @@ Respond with ONLY valid JSON, no other text.`;
             </form>
           </div>
         </div>
+      </div>
+    </div>
       )}
     </>
   );

@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     NEXT_PUBLIC_API_BASE_URL: str
     FRONTEND_URL: str = "http://localhost:3000"
     OPENAI_API_KEY: str | None = None
-    OPENAI_MODEL: str = "gpt-4o-mini"
+    OPENAI_MODEL: str = "gpt-4o"
     ANTHROPIC_API_KEY: str | None = None
     ANTHROPIC_MODEL: str = "claude-sonnet-4-6"
 

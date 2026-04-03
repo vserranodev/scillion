@@ -11,7 +11,7 @@ from schemas.flow import (
     FlowCreate,
     FlowUpdate,
     FlowOperandCreate,
-    FlowOperandUpdate,
+    OperandUpdate,
 )
 
 
@@ -168,8 +168,8 @@ async def get_operands_by_flow(db_session: AsyncSession, flow_id: int, user_id: 
 async def update_flow_operand(
     db_session: AsyncSession,
     operand_id: int,
-    operand_schema: FlowOperandUpdate,
-    user_id: int,
+    operand_schema: OperandUpdate,
+    user_id: int, 
 ):
     db_object = await get_flow_operand(db_session, operand_id, user_id=user_id)
     if db_object:

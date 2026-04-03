@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AgentChatData, AgentChatErrors, AgentChatResponses, CreateAuxiliaryVariableData, CreateAuxiliaryVariableErrors, CreateAuxiliaryVariableOperandData, CreateAuxiliaryVariableOperandErrors, CreateAuxiliaryVariableOperandResponses, CreateAuxiliaryVariableResponses, CreateFlowData, CreateFlowErrors, CreateFlowOperandData, CreateFlowOperandErrors, CreateFlowOperandResponses, CreateFlowResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStockData, CreateStockErrors, CreateStockResponses, DeleteAuxiliaryVariableData, DeleteAuxiliaryVariableErrors, DeleteAuxiliaryVariableOperandData, DeleteAuxiliaryVariableOperandErrors, DeleteAuxiliaryVariableOperandResponses, DeleteAuxiliaryVariableResponses, DeleteFlowData, DeleteFlowErrors, DeleteFlowOperandData, DeleteFlowOperandErrors, DeleteFlowOperandResponses, DeleteFlowResponses, DeleteSimulationData, DeleteSimulationErrors, DeleteSimulationResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStockData, DeleteStockErrors, DeleteStockResponses, DeleteUserByIdData, DeleteUserByIdErrors, DeleteUserByIdResponses, DiscoverPatternsData, DiscoverPatternsErrors, DiscoverPatternsResponses, GetAuxiliaryVariableData, GetAuxiliaryVariableErrors, GetAuxiliaryVariableOperandData, GetAuxiliaryVariableOperandErrors, GetAuxiliaryVariableOperandResponses, GetAuxiliaryVariableOperandsData, GetAuxiliaryVariableOperandsErrors, GetAuxiliaryVariableOperandsResponses, GetAuxiliaryVariableResponses, GetAuxiliaryVariablesData, GetAuxiliaryVariablesErrors, GetAuxiliaryVariablesResponses, GetCommandSchemasData, GetCommandSchemasResponses, GetCurrentUserData, GetCurrentUserErrors, GetCurrentUserResponses, GetFlowData, GetFlowErrors, GetFlowOperandData, GetFlowOperandErrors, GetFlowOperandResponses, GetFlowOperandsData, GetFlowOperandsErrors, GetFlowOperandsResponses, GetFlowResponses, GetFlowsData, GetFlowsErrors, GetFlowsResponses, GetOptimizationsData, GetOptimizationsErrors, GetOptimizationsResponses, GetSimulationsData, GetSimulationsErrors, GetSimulationsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStatesData, GetStatesResponses, GetStockData, GetStockErrors, GetStockResponses, GetStocksData, GetStocksErrors, GetStocksResponses, GetUserByIdData, GetUserByIdErrors, GetUserByIdResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, OptimizeStateData, OptimizeStateErrors, OptimizeStateResponses, RegisterUserData, RegisterUserErrors, RegisterUserResponses, SimulateStateData, SimulateStateErrors, SimulateStateResponses, UpdateAuxiliaryVariableData, UpdateAuxiliaryVariableErrors, UpdateAuxiliaryVariableOperandData, UpdateAuxiliaryVariableOperandErrors, UpdateAuxiliaryVariableOperandResponses, UpdateAuxiliaryVariableResponses, UpdateCurrentUserData, UpdateCurrentUserErrors, UpdateCurrentUserResponses, UpdateFlowData, UpdateFlowErrors, UpdateFlowOperandData, UpdateFlowOperandErrors, UpdateFlowOperandResponses, UpdateFlowResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStockData, UpdateStockErrors, UpdateStockResponses, UpdateUserByIdData, UpdateUserByIdErrors, UpdateUserByIdResponses } from './types.gen';
+import type { AgentChatApiV1AgentChatPostData, AgentChatApiV1AgentChatPostErrors, AgentChatApiV1AgentChatPostResponses, AgentChatStreamApiV1AgentChatStreamPostData, AgentChatStreamApiV1AgentChatStreamPostErrors, AgentChatStreamApiV1AgentChatStreamPostResponses, ApplyBlueprintData, ApplyBlueprintErrors, ApplyBlueprintResponses, CreateAgentChatApiV1AgentChatsPostData, CreateAgentChatApiV1AgentChatsPostErrors, CreateAgentChatApiV1AgentChatsPostResponses, CreateAuxiliaryVariableData, CreateAuxiliaryVariableErrors, CreateAuxiliaryVariableOperandData, CreateAuxiliaryVariableOperandErrors, CreateAuxiliaryVariableOperandResponses, CreateAuxiliaryVariableResponses, CreateFlowData, CreateFlowErrors, CreateFlowOperandData, CreateFlowOperandErrors, CreateFlowOperandResponses, CreateFlowResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStockData, CreateStockErrors, CreateStockResponses, DeleteAgentChatApiV1AgentChatsChatIdDeleteData, DeleteAgentChatApiV1AgentChatsChatIdDeleteErrors, DeleteAgentChatApiV1AgentChatsChatIdDeleteResponses, DeleteAuxiliaryVariableData, DeleteAuxiliaryVariableErrors, DeleteAuxiliaryVariableOperandData, DeleteAuxiliaryVariableOperandErrors, DeleteAuxiliaryVariableOperandResponses, DeleteAuxiliaryVariableResponses, DeleteFlowData, DeleteFlowErrors, DeleteFlowOperandData, DeleteFlowOperandErrors, DeleteFlowOperandResponses, DeleteFlowResponses, DeleteSimulationData, DeleteSimulationErrors, DeleteSimulationResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStockData, DeleteStockErrors, DeleteStockResponses, DeleteUserByIdData, DeleteUserByIdErrors, DeleteUserByIdResponses, DiscoverPatternsData, DiscoverPatternsErrors, DiscoverPatternsResponses, GetAgentChatApiV1AgentChatsChatIdGetData, GetAgentChatApiV1AgentChatsChatIdGetErrors, GetAgentChatApiV1AgentChatsChatIdGetResponses, GetAgentChatsApiV1AgentChatsGetData, GetAgentChatsApiV1AgentChatsGetResponses, GetAuxiliaryVariableData, GetAuxiliaryVariableErrors, GetAuxiliaryVariableOperandData, GetAuxiliaryVariableOperandErrors, GetAuxiliaryVariableOperandResponses, GetAuxiliaryVariableOperandsData, GetAuxiliaryVariableOperandsErrors, GetAuxiliaryVariableOperandsResponses, GetAuxiliaryVariableResponses, GetAuxiliaryVariablesData, GetAuxiliaryVariablesErrors, GetAuxiliaryVariablesResponses, GetCommandSchemasData, GetCommandSchemasResponses, GetCurrentUserData, GetCurrentUserErrors, GetCurrentUserResponses, GetFlowData, GetFlowErrors, GetFlowOperandData, GetFlowOperandErrors, GetFlowOperandResponses, GetFlowOperandsData, GetFlowOperandsErrors, GetFlowOperandsResponses, GetFlowResponses, GetFlowsData, GetFlowsErrors, GetFlowsResponses, GetOptimizationsData, GetOptimizationsErrors, GetOptimizationsResponses, GetSimulationsData, GetSimulationsErrors, GetSimulationsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStatesData, GetStatesResponses, GetStockData, GetStockErrors, GetStockResponses, GetStocksData, GetStocksErrors, GetStocksResponses, GetUserByIdData, GetUserByIdErrors, GetUserByIdResponses, ListBlueprintsData, ListBlueprintsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, OptimizeStateData, OptimizeStateErrors, OptimizeStateResponses, RegisterUserData, RegisterUserErrors, RegisterUserResponses, SimulateStateData, SimulateStateErrors, SimulateStateResponses, UpdateAgentChatApiV1AgentChatsChatIdPatchData, UpdateAgentChatApiV1AgentChatsChatIdPatchErrors, UpdateAgentChatApiV1AgentChatsChatIdPatchResponses, UpdateAuxiliaryVariableData, UpdateAuxiliaryVariableErrors, UpdateAuxiliaryVariableOperandData, UpdateAuxiliaryVariableOperandErrors, UpdateAuxiliaryVariableOperandResponses, UpdateAuxiliaryVariableResponses, UpdateCurrentUserData, UpdateCurrentUserErrors, UpdateCurrentUserResponses, UpdateFlowData, UpdateFlowErrors, UpdateFlowOperandData, UpdateFlowOperandErrors, UpdateFlowOperandResponses, UpdateFlowResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStockData, UpdateStockErrors, UpdateStockResponses, UpdateUserByIdData, UpdateUserByIdErrors, UpdateUserByIdResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -105,9 +105,9 @@ export const registerUser = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * agent_chat
+ * Agent Chat
  */
-export const agentChat = <ThrowOnError extends boolean = false>(options: Options<AgentChatData, ThrowOnError>) => (options.client ?? client).post<AgentChatResponses, AgentChatErrors, ThrowOnError>({
+export const agentChatApiV1AgentChatPost = <ThrowOnError extends boolean = false>(options: Options<AgentChatApiV1AgentChatPostData, ThrowOnError>) => (options.client ?? client).post<AgentChatApiV1AgentChatPostResponses, AgentChatApiV1AgentChatPostErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/agent/chat',
     ...options,
@@ -115,6 +115,86 @@ export const agentChat = <ThrowOnError extends boolean = false>(options: Options
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * Agent Chat Stream
+ */
+export const agentChatStreamApiV1AgentChatStreamPost = <ThrowOnError extends boolean = false>(options: Options<AgentChatStreamApiV1AgentChatStreamPostData, ThrowOnError>) => (options.client ?? client).post<AgentChatStreamApiV1AgentChatStreamPostResponses, AgentChatStreamApiV1AgentChatStreamPostErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/agent/chat/stream',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get Agent Chats
+ */
+export const getAgentChatsApiV1AgentChatsGet = <ThrowOnError extends boolean = false>(options?: Options<GetAgentChatsApiV1AgentChatsGetData, ThrowOnError>) => (options?.client ?? client).get<GetAgentChatsApiV1AgentChatsGetResponses, unknown, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/agent/chats',
+    ...options
+});
+
+/**
+ * Create Agent Chat
+ */
+export const createAgentChatApiV1AgentChatsPost = <ThrowOnError extends boolean = false>(options: Options<CreateAgentChatApiV1AgentChatsPostData, ThrowOnError>) => (options.client ?? client).post<CreateAgentChatApiV1AgentChatsPostResponses, CreateAgentChatApiV1AgentChatsPostErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/agent/chats',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete Agent Chat
+ */
+export const deleteAgentChatApiV1AgentChatsChatIdDelete = <ThrowOnError extends boolean = false>(options: Options<DeleteAgentChatApiV1AgentChatsChatIdDeleteData, ThrowOnError>) => (options.client ?? client).delete<DeleteAgentChatApiV1AgentChatsChatIdDeleteResponses, DeleteAgentChatApiV1AgentChatsChatIdDeleteErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/agent/chats/{chat_id}',
+    ...options
+});
+
+/**
+ * Get Agent Chat
+ */
+export const getAgentChatApiV1AgentChatsChatIdGet = <ThrowOnError extends boolean = false>(options: Options<GetAgentChatApiV1AgentChatsChatIdGetData, ThrowOnError>) => (options.client ?? client).get<GetAgentChatApiV1AgentChatsChatIdGetResponses, GetAgentChatApiV1AgentChatsChatIdGetErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/agent/chats/{chat_id}',
+    ...options
+});
+
+/**
+ * Update Agent Chat
+ */
+export const updateAgentChatApiV1AgentChatsChatIdPatch = <ThrowOnError extends boolean = false>(options: Options<UpdateAgentChatApiV1AgentChatsChatIdPatchData, ThrowOnError>) => (options.client ?? client).patch<UpdateAgentChatApiV1AgentChatsChatIdPatchResponses, UpdateAgentChatApiV1AgentChatsChatIdPatchErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/agent/chats/{chat_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * list_blueprints
+ */
+export const listBlueprints = <ThrowOnError extends boolean = false>(options?: Options<ListBlueprintsData, ThrowOnError>) => (options?.client ?? client).get<ListBlueprintsResponses, unknown, ThrowOnError>({ url: '/api/v1/blueprints', ...options });
+
+/**
+ * apply_blueprint
+ */
+export const applyBlueprint = <ThrowOnError extends boolean = false>(options: Options<ApplyBlueprintData, ThrowOnError>) => (options.client ?? client).post<ApplyBlueprintResponses, ApplyBlueprintErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/blueprints/{blueprint_id}/apply',
+    ...options
 });
 
 /**

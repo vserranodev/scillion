@@ -1,23 +1,57 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Literal
+from typing import Any, Literal, Annotated
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
+from langchain_core.messages import BaseMessage
+from langgraph.graph.message import add_messages
+
+from schemas.state import StateUpdate
+from schemas.stock import StockBase, StockUpdate
+from schemas.flow import FlowBase, FlowUpdate, FlowOperandCreate, OperandUpdate
+from schemas.auxiliary_variable import AuxiliaryVariableBase, AuxiliaryVariableUpdate, AuxiliaryVariableOperandCreate
+import operator
+
+class AgentState(BaseModel):
+    model_config = {"arbitrary_types_allowed": True}
+    trace_id: str = Field(default="") 
+    messages: Annotated[list[BaseMessage], add_messages] = Field(default_factory=list)
+    db_snapshot: Annotated[dict[str, Any], operator.ior] = Field(default_factory=dict)
+
+    intent:            str = "write_plan"   
+
+    # gather context
+    fetch_iteration:  int = 0
+    read_tool_calls:   list[ToolCall] = Field(default_factory=list)
+    
+
+    # plan & validate
+    plan_iteration:    int = 0
+    validation_errors: list[str] = Field(default_factory=list)
+    planned_actions:   list[AgentAction] = Field(default_factory=list)
+
+    # Outputs
+    proposed_actions:  list[AgentAction] = Field(default_factory=list)
+    direct_answer:     str | None = None
 
 
 class ChatMessage(BaseModel):
-    role: Literal["user", "assistant"]
-    content: str
+    role: str
+    content: str | None = None  
+    
+    tool_calls: list[dict] | None = None   
+    tool_call_id: str | None = None        
+    name: str | None = None
 
 
 class ToolCall(BaseModel):
     id: str
     name: str
-    args: Dict[str, Any] = Field(default_factory=dict)
+    args: dict[str, Any] = Field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------
-# Simulation / analysis
+# Simulation and optimization schemas
 # ---------------------------------------------------------------------------
 
 class SimulationContext(BaseModel):
@@ -35,7 +69,7 @@ class AgentSuggestion(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Tool execution
+# Tool execution schemas
 # ---------------------------------------------------------------------------
 
 class AgentToolResult(BaseModel):
@@ -55,126 +89,94 @@ class AgentAction(BaseModel):
     payload: dict[str, Any] | list[dict[str, Any]] | None = None
 
 
-# ---------------------------------------------------------------------------
-# Write action input schemas
-# Validated before any DB write. Mirrors domain schema constraints but
-# excludes context-injected fields (state_id, user_id).
-# ---------------------------------------------------------------------------
-
-class CreateStateInput(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=255)
+class CreateStockInput(StockBase):
+    pass
 
 
-class UpdateStateInput(BaseModel):
+class CreateAuxiliaryVariableInput(AuxiliaryVariableBase):
+    pass
+
+
+class CreateFlowInput(FlowBase):
+    stock_id: int
+    # LLM-specific guidance overrides
+    name: str = Field(min_length=1, max_length=120, description="REQUIRED. Descriptive snake_case name (e.g. 'births', 'deaths'). Never omit.")
+    operation: str = Field(min_length=1, max_length=255, description="Use ONLY x0, x1, x2… placeholders (e.g. 'x0 * x1'). Never use words.")
+
+
+class UpdateStateInput(StateUpdate):
     state_id: int
-    name: str | None = Field(default=None, min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=255)
 
 
-class CreateStockInput(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    initial_value: float = 0.0
-    description: str | None = Field(default=None, max_length=255)
-
-
-class UpdateStockInput(BaseModel):
+class UpdateStockInput(StockUpdate):
     stock_id: int
-    name: str | None = Field(default=None, min_length=1, max_length=120)
-    initial_value: float | None = None
-    description: str | None = Field(default=None, max_length=255)
+    name: str | None = Field(default=None, min_length=1, max_length=120, description="NEVER pass null.")
+    initial_value: float | None = Field(default=None, description="Provide only if changing the value.")
 
 
-class CreateAuxiliaryVariableInput(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    value: float = 0.0
-    operation: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=255)
-
-
-class UpdateAuxiliaryVariableInput(BaseModel):
+class UpdateAuxiliaryVariableInput(AuxiliaryVariableUpdate):
     variable_id: int
-    name: str | None = Field(default=None, min_length=1, max_length=120)
-    value: float | None = None
-    operation: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=255)
+    name: str | None = Field(default=None, min_length=1, max_length=120, description="Only provide if renaming. NEVER pass null.")
+    value: float | None = Field(default=None, description="Only provide if changing the value.")
+    operation: str | None = Field(default=None, min_length=1, max_length=255, description="Use ONLY x0, x1, x2… placeholders. Omit if not changing.")
 
 
-class CreateFlowInput(BaseModel):
-    stock_id: int
-    name: str = Field(min_length=1, max_length=120)
-    operation: str = Field(min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=255)
-
-
-class UpdateFlowInput(BaseModel):
+class UpdateFlowInput(FlowUpdate):
     flow_id: int
-    stock_id: int | None = None
-    name: str | None = Field(default=None, min_length=1, max_length=120)
-    operation: str | None = Field(default=None, min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=255)
+    name: str | None = Field(default=None, min_length=1, max_length=120, description="Only provide if renaming. NEVER pass null.")
+    operation: str | None = Field(default=None, min_length=1, max_length=255, description="Use ONLY x0, x1, x2… placeholders. Omit if not changing.")
+    stock_id: int | None = Field(default=None, description="Only provide if changing the target stock.")
 
 
-class CreateFlowOperandInput(BaseModel):
-    flow_id: int
-    position: int = Field(ge=0)
-    operand_stock_id: int | None = None
-    operand_auxiliary_variable_id: int | None = None
-
-    @model_validator(mode="after")
-    def validate_single_operand(self) -> "CreateFlowOperandInput":
-        if (self.operand_stock_id is None) == (self.operand_auxiliary_variable_id is None):
-            raise ValueError("Provide exactly one of: operand_stock_id or operand_auxiliary_variable_id.")
-        return self
-
-
-class UpdateFlowOperandInput(BaseModel):
+class UpdateOperandInput(OperandUpdate):
     operand_id: int
-    position: int | None = Field(default=None, ge=0)
-    operand_stock_id: int | None = None
-    operand_auxiliary_variable_id: int | None = None
-
-
-class CreateAuxiliaryVariableOperandInput(BaseModel):
-    auxiliary_variable_id: int
-    position: int = Field(ge=0)
-    operand_stock_id: int | None = None
-    operand_auxiliary_variable_id: int | None = None
-
-    @model_validator(mode="after")
-    def validate_single_operand(self) -> "CreateAuxiliaryVariableOperandInput":
-        if (self.operand_stock_id is None) == (self.operand_auxiliary_variable_id is None):
-            raise ValueError("Provide exactly one of: operand_stock_id or operand_auxiliary_variable_id.")
-        return self
-
-
-class UpdateAuxiliaryVariableOperandInput(BaseModel):
-    operand_id: int
-    position: int | None = Field(default=None, ge=0)
-    operand_stock_id: int | None = None
-    operand_auxiliary_variable_id: int | None = None
 
 # ---------------------------------------------------------------------------
 # HTTP request / response
 # ---------------------------------------------------------------------------
 
 class AgentChatRequest(BaseModel):
-    state_id: int
+    chat_id: int | None = None
+    state_id: int | None = None
     session_id: str = "default"
     message: str = Field(min_length=1, max_length=4000)
-    confirm_action_ids: List[str] | None = None
+    confirm_action_ids: list[str] | None = None
     cancel_pending: bool = False
 
 
+class ChatBase(BaseModel):
+    user_id: int
+    name: str = "Untitled chat"
+    description: str | None = None
+    status: str = "active"
+
+
+class ChatCreate(ChatBase):
+    user_id: int | None = None
+
+
+class ChatRead(ChatBase):
+    id: int
+    messages: list[ChatMessage] = Field(default_factory=list)
+    chat_metadata: dict[str, Any] = Field(default_factory=dict)
+    created_at: str
+    updated_at: str
+
+
 class AgentChatResponse(BaseModel):
+    chat_id: int | None = None
     session_id: str
     answer: str
-    messages: List[ChatMessage]
-    context: Dict[str, Any]
+    messages: list[ChatMessage]
+    context: dict[str, Any]
     pending_confirmation: bool = False
-    proposed_actions: List[AgentAction] = Field(default_factory=list)
-    executed_actions: List[AgentAction] = Field(default_factory=list)
+    proposed_actions: list[AgentAction] = Field(default_factory=list)
+    executed_actions: list[AgentAction] = Field(default_factory=list)
     trace_id: str
     langgraph_enabled: bool
     llm_enabled: bool
     llm_status_reason: str
+
+
+
+AgentChatRequest.model_rebuild()

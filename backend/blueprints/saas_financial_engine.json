@@ -1,0 +1,52 @@
+{
+  "id": "saas_financial_engine",
+  "name": "SaaS Growth & Burn Model",
+  "description": "Enterprise SaaS model focusing on the relationship between Customer Acquisition, Churn, and Cash Runway.",
+  "category": "finance",
+  "stocks": [
+    { "key": "cash_reserve", "name": "Cash Reserve", "initial_value": 500000, "description": "Current bank balance" },
+    { "key": "active_customers", "name": "Active Customers", "initial_value": 100, "description": "Current subscriber base" }
+  ],
+  "auxiliary_variables": [
+    { "key": "cac", "name": "CAC", "value": 500, "description": "Customer Acquisition Cost" },
+    { "key": "arpu", "name": "ARPU", "value": 50, "description": "Average Revenue Per User (Monthly)" },
+    { "key": "churn_rate", "name": "Monthly Churn Rate", "value": 0.05, "description": "Percentage of customers leaving monthly" },
+    { "key": "marketing_spend", "name": "Marketing Monthly Spend", "value": 10000, "description": "Fixed monthly marketing budget" }
+  ],
+  "flows": [
+    {
+      "key": "customer_acquisition",
+      "name": "New Customers",
+      "stock_key": "active_customers",
+      "operation": "x0 / x1",
+      "description": "Monthly new signups based on spend/CAC",
+      "operands": [
+        { "position": 0, "aux_key": "marketing_spend" },
+        { "position": 1, "aux_key": "cac" }
+      ]
+    },
+    {
+      "key": "revenue_generation",
+      "name": "Net Cash Flow",
+      "stock_key": "cash_reserve",
+      "operation": "(x0 * x1) - x2",
+      "description": "Monthly MRR minus Marketing Spend",
+      "operands": [
+        { "position": 0, "stock_key": "active_customers" },
+        { "position": 1, "aux_key": "arpu" },
+        { "position": 2, "aux_key": "marketing_spend" }
+      ]
+    },
+    {
+      "key": "churn_loss",
+      "name": "Customer Churn",
+      "stock_key": "active_customers",
+      "operation": "x0 * x1",
+      "description": "Customers lost to churn",
+      "operands": [
+        { "position": 0, "stock_key": "active_customers" },
+        { "position": 1, "aux_key": "churn_rate" }
+      ]
+    }
+  ]
+}

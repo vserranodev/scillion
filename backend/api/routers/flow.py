@@ -20,7 +20,7 @@ from schemas.flow import (
     FlowCreate,
     FlowOperandCreate,
     FlowOperandRead,
-    FlowOperandUpdate,
+    OperandUpdate,
     FlowRead,
     FlowUpdate,
 )
@@ -158,7 +158,7 @@ async def update_flow_endpoint(
 )
 async def update_flow_operand_endpoint(
     operand_id: int,
-    schema: FlowOperandUpdate,
+    schema: OperandUpdate,
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):

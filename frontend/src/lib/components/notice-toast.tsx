@@ -7,11 +7,13 @@ export function NoticeToast({
   onClose,
   tone = "warning",
   autoCloseMs = 4200,
+  action,
 }: {
   message: string | null;
   onClose: () => void;
-  tone?: "warning" | "error" | "info";
+  tone?: "warning" | "error" | "info" | "success";
   autoCloseMs?: number;
+  action?: { label: string; onClick: () => void };
 }) {
   useEffect(() => {
     if (!message) return;
@@ -23,10 +25,12 @@ export function NoticeToast({
 
   const palette =
     tone === "error"
-      ? { border: "rgba(248,113,113,0.45)", bg: "rgba(248,113,113,0.14)", icon: "⚠", title: "Error" }
+      ? { border: "rgba(248,113,113,0.6)", bg: "rgba(248,113,113,0.22)", icon: "⚠", title: "Error" }
       : tone === "info"
-        ? { border: "rgba(96,165,250,0.45)", bg: "rgba(96,165,250,0.14)", icon: "ℹ", title: "Notice" }
-        : { border: "rgba(245,158,11,0.45)", bg: "rgba(245,158,11,0.14)", icon: "⚠", title: "Warning" };
+        ? { border: "rgba(96,165,250,0.6)", bg: "rgba(96,165,250,0.22)", icon: "ℹ", title: "Notice" }
+        : tone === "success"
+          ? { border: "rgba(52,211,153,0.6)", bg: "rgba(52,211,153,0.22)", icon: "✓", title: "Done" }
+          : { border: "rgba(245,158,11,0.6)", bg: "rgba(245,158,11,0.22)", icon: "⚠", title: "Warning" };
 
   return (
     <div className="fixed right-5 top-5 z-[140] w-[min(420px,calc(100vw-2rem))] dv-slide-right">
@@ -34,8 +38,9 @@ export function NoticeToast({
         className="rounded-xl px-3.5 py-3 shadow-xl"
         style={{
           border: `1px solid ${palette.border}`,
-          background: palette.bg,
-          backdropFilter: "blur(8px)",
+          background: `linear-gradient(135deg, rgba(10,18,32,0.92) 0%, rgba(10,18,32,0.88) 100%), ${palette.bg}`,
+          backdropFilter: "blur(12px)",
+          boxShadow: "0 8px 32px rgba(0,0,0,0.4)",
         }}
       >
         <div className="flex items-start gap-2.5">
@@ -47,6 +52,18 @@ export function NoticeToast({
             <p className="mt-0.5 text-[12px] leading-relaxed" style={{ color: "white" }}>
               {message}
             </p>
+            {action && (
+              <button
+                type="button"
+                onClick={() => { action.onClick(); onClose(); }}
+                className="mt-1.5 text-[11px] font-semibold transition-opacity duration-150"
+                style={{ color: palette.border.replace("0.45", "1"), opacity: 0.9 }}
+                onMouseEnter={(e) => { e.currentTarget.style.opacity = "1"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.opacity = "0.9"; }}
+              >
+                {action.label} →
+              </button>
+            )}
           </div>
           <button
             type="button"

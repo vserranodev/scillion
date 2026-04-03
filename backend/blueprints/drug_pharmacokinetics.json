@@ -1,0 +1,111 @@
+{
+  "id": "drug_pharmacokinetics",
+  "name": "Two-Compartment Pharmacokinetics",
+  "description": "ADME model (Absorption, Distribution, Metabolism, Excretion) for drug dosing. Used by pharma for clinical trials and dosing optimization.",
+  "category": "medicine",
+  "stocks": [
+    {
+      "key": "dose_site",
+      "name": "Drug at Dose Site",
+      "initial_value": 100,
+      "description": "Drug amount at absorption site (mg)"
+    },
+    {
+      "key": "central_compartment",
+      "name": "Central Compartment (Blood)",
+      "initial_value": 0,
+      "description": "Drug in blood/plasma (mg)"
+    },
+    {
+      "key": "peripheral_compartment",
+      "name": "Peripheral Compartment (Tissue)",
+      "initial_value": 0,
+      "description": "Drug in tissues (mg)"
+    },
+    {
+      "key": "eliminated",
+      "name": "Drug Eliminated",
+      "initial_value": 0,
+      "description": "Cumulative drug eliminated (mg)"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "ka",
+      "name": "Absorption Rate (ka)",
+      "value": 1.5,
+      "description": "First-order absorption rate constant (1/h)"
+    },
+    {
+      "key": "k12",
+      "name": "Distribution Rate (k12)",
+      "value": 0.5,
+      "description": "Central to peripheral rate (1/h)"
+    },
+    {
+      "key": "k21",
+      "name": "Return Rate (k21)",
+      "value": 0.3,
+      "description": "Peripheral to central rate (1/h)"
+    },
+    {
+      "key": "ke",
+      "name": "Elimination Rate (ke)",
+      "value": 0.2,
+      "description": "Elimination rate constant (1/h)"
+    },
+    {
+      "key": "bioavailability",
+      "name": "Bioavailability (F)",
+      "value": 0.8,
+      "description": "Fraction of dose reaching systemic circulation"
+    }
+  ],
+  "flows": [
+    {
+      "key": "absorption",
+      "name": "Drug Absorption",
+      "stock_key": "dose_site",
+      "operation": "x0 * x1 * x2",
+      "description": "Drug absorbed from dose site: ka·F·A",
+      "operands": [
+        { "position": 0, "aux_key": "ka" },
+        { "position": 1, "aux_key": "bioavailability" },
+        { "position": 2, "stock_key": "dose_site" }
+      ]
+    },
+    {
+      "key": "distribution",
+      "name": "Distribution to Tissue",
+      "stock_key": "central_compartment",
+      "operation": "x0 * x1",
+      "description": "Drug moving to tissues: k12·C",
+      "operands": [
+        { "position": 0, "aux_key": "k12" },
+        { "position": 1, "stock_key": "central_compartment" }
+      ]
+    },
+    {
+      "key": "redistribution",
+      "name": "Return from Tissue",
+      "stock_key": "peripheral_compartment",
+      "operation": "x0 * x1",
+      "description": "Drug returning from tissues: k21·P",
+      "operands": [
+        { "position": 0, "aux_key": "k21" },
+        { "position": 1, "stock_key": "peripheral_compartment" }
+      ]
+    },
+    {
+      "key": "elimination",
+      "name": "Drug Elimination",
+      "stock_key": "central_compartment",
+      "operation": "x0 * x1",
+      "description": "Drug cleared from body: ke·C",
+      "operands": [
+        { "position": 0, "aux_key": "ke" },
+        { "position": 1, "stock_key": "central_compartment" }
+      ]
+    }
+  ]
+}
