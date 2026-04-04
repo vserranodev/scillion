@@ -11,7 +11,6 @@ import {
   deleteStock,
   deleteAuxiliaryVariable,
   deleteFlow,
-  simulateState,
   optimizeState,
   getSimulations,
   getOptimizations,
@@ -47,6 +46,7 @@ import {
   NoticeToast,
   SimulationHistoryPanel,
   SimulationResultsModal,
+  SimulationEngineCard,
 } from "@/lib/components";
 
 /* ─────────────── helpers ─────────────── */
@@ -199,47 +199,24 @@ export default function StateDetailPage() {
   }, [stateId]);
 
   /* ── simulation ── */
-  const [simSteps, setSimSteps] = useState("12");
-  const [simDt, setSimDt] = useState("1");
-  const [simTarget, setSimTarget] = useState("");
   const [simResult, setSimResult] = useState<SimRun | null>(null);
   const [simHistory, setSimHistory] = useState<SimRun[]>([]);
   const [activeResultTab, setActiveResultTab] = useState<"sim" | "opt">("sim");
-  const [simBusy, setSimBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeAction, setNoticeAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
   const [showSimHistoryModal, setShowSimHistoryModal] = useState(false);
   const [showSimResultsModal, setShowSimResultsModal] = useState(false);
   const [selectedSimulation, setSelectedSimulation] = useState<SimulationRead | null>(null);
-  async function handleSimulate(e: FormEvent) {
-    e.preventDefault(); if (!simTarget) return;
-    setSimBusy(true); setError(null);
-    const simulationBody: Record<string, unknown> = {
-      state_id: stateId,
-      steps: parseInt(simSteps, 10) || 12,
-      dt: parseFloat(simDt) || 1,
-      target_stock_id: parseInt(simTarget, 10),
-      with_agent: true,
-      agent_session_id: agentSessionId,
-    };
-    const res = await simulateState({ body: simulationBody as never });
-    if (res.response?.status === 401) { await handleAuthError(); return; }
-    if (res.error) {
-      setError("Simulation failed.");
-    } else {
-      const run: SimRun = { ...(res.data as NonNullable<typeof res.data>), runAt: new Date().toISOString() };
-      setSimResult(run);
-      setSimHistory((prev) => [run, ...prev].slice(0, 5));
-      setActiveResultTab("sim");
-      setNotice("✓ Simulation completed successfully!");
-      setNoticeAction({
-        label: "View results",
-        onClick: () => setShowSimHistoryModal(true),
-      });
-      const suggestion = (res.data as unknown as { agent_suggestion?: { status?: "ok" | "warning" | "critical"; findings?: string[]; actions?: string[]; confidence?: number } | null })?.agent_suggestion;
-      setLatestAgentSuggestion(suggestion ?? null);
-    }
-    setSimBusy(false);
+  function handleSimulateResult(run: SimRun, suggestion: any) {
+    setSimResult(run);
+    setSimHistory((prev) => [run, ...prev].slice(0, 5));
+    setActiveResultTab("sim");
+    setNotice("✓ Simulation completed successfully!");
+    setNoticeAction({
+      label: "View results",
+      onClick: () => setShowSimHistoryModal(true),
+    });
+    setLatestAgentSuggestion(suggestion ?? null);
   }
 
   /* ── optimization ── */
@@ -510,71 +487,19 @@ export default function StateDetailPage() {
 
         {/* ── Execution Engines ── */}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-          
+
           {/* ── SIMULATION PANEL ── */}
-        <Card accentBorder="emerald" className="bg-[#0a0c12] border-emerald-500/10 shadow-2xl shadow-emerald-500/5 flex flex-col">
-          <div className="flex items-center justify-between pb-4 border-b border-white/5">
-            <CardHeader label="Simulation Engine" icon="⏵" />
-            <div className="flex items-center gap-2">
-              {simHistory.length > 0 && (
-                <button
-                  onClick={() => setShowSimHistoryModal(true)}
-                  className="flex items-center justify-center w-8 h-8 rounded-lg transition-colors"
-                  style={{
-                    background: "rgba(255,255,255,0.05)",
-                    color: "rgba(255,255,255,0.6)",
-                  }}
-                  title="Browse all simulations"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="12" cy="12" r="1"></circle>
-                    <circle cx="19" cy="12" r="1"></circle>
-                    <circle cx="5" cy="12" r="1"></circle>
-                  </svg>
-                </button>
-              )}
-            </div>
-          </div>
-
-          <form onSubmit={handleSimulate} className="mt-6 flex-1 flex flex-col">
-            {/* Stacked Inputs para mayor recorrido vertical */}
-            <div className="flex flex-col gap-5 mb-6">
-              <Input 
-                label="STEPS" 
-                value={simSteps} 
-                onChange={setSimSteps} 
-                placeholder="12"
-              />
-              <Input
-                label={<>Δ<sub style={{fontSize: "0.85em", textTransform: "lowercase"}}>t</sub></>}
-                value={simDt}
-                onChange={setSimDt}
-                placeholder="1"
-              />
-            </div>
-
-            <div className="mb-6">
-              <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-2 block">
-                Target Stock
-              </label>
-              <select 
-                value={simTarget} 
-                onChange={(e) => setSimTarget(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-lg h-10 px-3 text-sm text-white outline-none focus:border-emerald-500/50 transition-colors"
-                required
-              >
-                <option value="">Select Target...</option>
-                {stocks.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </div>
-
-            <div className="mt-auto pt-6 flex justify-end border-t border-white/5">
-              <GoldBtn type="submit" disabled={simBusy}>
-                {simBusy ? "Computing..." : <><span className="hidden sm:inline">Execute simulation engine</span></>}
-              </GoldBtn>
-            </div>
-          </form>
-        </Card>
+          <SimulationEngineCard
+            stateId={stateId}
+            stocks={stocks}
+            auxVars={auxVars}
+            flows={flows}
+            onSimulate={handleSimulateResult}
+            onError={(msg) => setError(msg)}
+            onShowHistory={() => setShowSimHistoryModal(true)}
+            simHistory={simHistory}
+            agentSessionId={agentSessionId}
+          />
 
           {/* OPTIMIZATION PANEL */}
           <div className="relative">

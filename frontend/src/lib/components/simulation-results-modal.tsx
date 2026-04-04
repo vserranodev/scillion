@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { SimulationRead } from "@/lib/api";
 import { LineChart, type Series } from "./line-chart";
+import { formatNumber } from "@/lib/utils";
 
 type SimulationResultsModalProps = {
   simulation: SimulationRead;
@@ -129,7 +130,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                 {simulation.results && typeof simulation.results === "object" && (
                   <p className="text-[12px] mt-4" style={{ color: "rgba(255,255,255,0.7)" }}>
                     Final value: <span className="font-mono font-semibold" style={{ color: "#d4a843" }}>
-                      {((simulation.results as Record<string, any>).target_value ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}
+                      {formatNumber((simulation.results as Record<string, any>).target_value ?? 0)}
                     </span> resources of {(simulation.results as Record<string, any>).target_stock_name}
                   </p>
                 )}
@@ -168,7 +169,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                           Starting value
                         </span>
                         <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.8)" }}>
-                          {stat.initial.toFixed(2)}
+                          {formatNumber(stat.initial)}
                         </span>
                       </div>
                       <div className="flex justify-between items-center">
@@ -176,7 +177,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                           Final value
                         </span>
                         <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.8)" }}>
-                          {stat.final.toFixed(2)}
+                          {formatNumber(stat.final)}
                         </span>
                       </div>
 
@@ -230,7 +231,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                               color: stat.change >= 0 ? "rgba(74,222,128,0.9)" : "rgba(255,100,100,0.9)",
                             }}
                           >
-                            {stat.change >= 0 ? "+" : ""}{stat.change.toFixed(2)}
+                            {stat.change >= 0 ? "+" : ""}{formatNumber(stat.change)}
                           </span>
                           <span
                             className="text-[9px] font-mono font-semibold mt-0.5"

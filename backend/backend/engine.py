@@ -444,7 +444,7 @@ class State:
             for flow in stock.flows:
                 flow.update(attach_graph=attach_graph)
 
-    def simulate(self, steps, dt=1.0, attach_graph=False):
+    def simulate(self, steps, dt=1.0, attach_graph=False, constraints: dict=None):
         # Initialize history with stocks
         history = {stock.name: [display_value(stock.value.value)] for stock in self.stocks}
 
@@ -460,6 +460,35 @@ class State:
 
         for _ in range(steps):
             self.step(dt, attach_graph=attach_graph)
+
+            if constraints:
+                # Apply constraints to stocks
+                for stock in self.stocks:
+                    if stock.name in constraints:
+                        boundaries = constraints[stock.name]
+                        if "min" in boundaries:
+                            stock.value.value = np.maximum(stock.value.value, boundaries["min"])
+                        if "max" in boundaries:
+                            stock.value.value = np.minimum(stock.value.value, boundaries["max"])
+
+                # Apply constraints to auxiliary variables
+                for aux_var in self.auxiliary_variables:
+                    if aux_var.name in constraints:
+                        boundaries = constraints[aux_var.name]
+                        if "min" in boundaries:
+                            aux_var.value.value = np.maximum(aux_var.value.value, boundaries["min"])
+                        if "max" in boundaries:
+                            aux_var.value.value = np.minimum(aux_var.value.value, boundaries["max"])
+
+                # Apply constraints to flows
+                for stock in self.stocks:
+                    for flow in stock.flows:
+                        if flow.name in constraints:
+                            boundaries = constraints[flow.name]
+                            if "min" in boundaries:
+                                flow.value.value = np.maximum(flow.value.value, boundaries["min"])
+                            if "max" in boundaries:
+                                flow.value.value = np.minimum(flow.value.value, boundaries["max"])
 
             # Append stock values
             for stock in self.stocks:

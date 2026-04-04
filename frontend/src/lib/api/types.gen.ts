@@ -864,6 +864,16 @@ export type SimulationExecutionRequest = {
      * Agent Session Id
      */
     agent_session_id?: string | null;
+    /**
+     * Constraints
+     *
+     * Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}
+     */
+    constraints?: {
+        [key: string]: {
+            [key: string]: number;
+        };
+    } | null;
 };
 
 /**

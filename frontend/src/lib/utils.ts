@@ -2,6 +2,20 @@ import { client } from "./api/client.gen";
 
 const ACCESS_TOKEN_KEY = "dotvector_access_token";
 
+// Number formatting utilities
+export function formatNumber(value: number): string {
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+export function parseInputNumber(input: string): number | undefined {
+  if (!input) return undefined;
+  const parsed = parseFloat(input.replace(/,/g, ""));
+  return isNaN(parsed) ? undefined : parsed;
+}
+
 export function getApiBaseUrl(): string {
   return process.env.NEXT_PUBLIC_API_URL || "";
 }

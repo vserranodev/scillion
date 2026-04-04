@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type { ComponentType, CSSProperties } from "react";
+import { formatNumber } from "@/lib/utils";
 
 type PlotProps = {
   data: Array<Record<string, unknown>>;
@@ -120,6 +121,7 @@ export function LineChart({
   const traces = series.map((single_series, index) => ({
     x: Array.from({ length: single_series.values.length }, (_, step) => step),
     y: single_series.values,
+    customdata: single_series.values.map(v => formatNumber(v)),
     name: single_series.name,
     type: "scatter" as const,
     mode: "lines" as const,
@@ -127,7 +129,7 @@ export function LineChart({
       color: color || COLOR_PALETTE[index % COLOR_PALETTE.length],
       width: 1.5,
     },
-    hovertemplate: `%{y:.4f}<extra>${single_series.name}</extra>`,
+    hovertemplate: `%{customdata}<extra>${single_series.name}</extra>`,
   }));
 
   // Calculate Y-axis bounds with padding if not provided
@@ -186,10 +188,11 @@ export function BarChart({
   const traces = [{
     x: items.map((i) => i.value),
     y: items.map((i) => i.label),
+    customdata: items.map((i) => formatNumber(i.value)),
     type: "bar" as const,
     orientation: "h" as const,
     marker: { color: items.map((_, i) => COLOR_PALETTE[i % COLOR_PALETTE.length]), opacity: 0.82 },
-    hovertemplate: "%{x:.6f}<extra></extra>",
+    hovertemplate: "%{customdata}<extra></extra>",
   }];
 
   const layout = {

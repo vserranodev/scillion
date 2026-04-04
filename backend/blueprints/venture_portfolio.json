@@ -279,7 +279,21 @@
       "name": "Capital Write-Downs",
       "stock_key": "deployed_capital",
       "operation": "Deployed Capital * Monthly Company Failure Rate * Capital Write Down Fraction",
-      "description": "Deployed capital lost when portfolio companies fail (dollar-based)"
+      "description": "Deployed capital lost when portfolio companies fail (dollar-based)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Deployed Capital"
+        },
+        {
+          "position": 1,
+          "aux_name": "Monthly Company Failure Rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "Capital Write Down Fraction"
+        }
+      ]
     },
     {
       "key": "exit_proceeds_to_nav",

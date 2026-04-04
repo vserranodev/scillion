@@ -42,7 +42,17 @@
       "key": "marketing_qualification",
       "name": "Qualification",
       "stock_key": "mql_count",
-      "operation": "Lead Pool * MQL Conversion Percent"
+      "operation": "Lead Pool * MQL Conversion Percent",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Lead Pool"
+        },
+        {
+          "position": 1,
+          "aux_name": "MQL Conversion Percent"
+        }
+      ]
     },
     {
       "key": "revenue_closed",

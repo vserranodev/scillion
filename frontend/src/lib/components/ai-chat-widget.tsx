@@ -1156,11 +1156,11 @@ return (
         style={{
           background: "var(--accent)",
           color: "var(--bg-base)",
-          boxShadow: "0 8px 24px rgba(212, 168, 67, 0.25)"
+          boxShadow: "0 8px 24px rgba(2, 2, 1, 0.25)"
         }}
         title="Chat with AI"
       >
-        ✦
+      🛠️
       </button>
 
       {open && (

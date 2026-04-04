@@ -138,7 +138,17 @@
       "name": "Loan Repayments",
       "stock_key": "illiquid_assets",
       "operation": "Illiquid Assets Loans * Loan Recovery Rate",
-      "description": "Loans being repaid"
+      "description": "Loans being repaid",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Illiquid Assets Loans"
+        },
+        {
+          "position": 1,
+          "aux_name": "Loan Recovery Rate"
+        }
+      ]
     },
     {
       "key": "confidence_erosion",

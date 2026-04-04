@@ -324,7 +324,7 @@ async def simulate_endpoint(
         logger.info(f"State built successfully. Stocks: {len(simulation_stocks_by_id)}, Variables: {len(simulation_variables_by_id)}")
 
         logger.info(f"Running simulation for {request.steps} steps with dt={request.dt}")
-        history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph)
+        history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=request.constraints)
         logger.info(f"Simulation completed successfully")
 
         target_stock = _get_simulation_target_stock(

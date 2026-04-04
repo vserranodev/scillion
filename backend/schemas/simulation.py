@@ -8,6 +8,10 @@ class SimulationCreate(BaseModel):
     state_id: int
     steps: int = Field(default=10, ge=1)
     dt: float = Field(default=1.0, gt=0)
+    constraints: dict[str, dict[str, float]] | None = Field(
+        default=None,
+        description="Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}"
+    )
 
 
 class SimulationRead(BaseModel):
@@ -72,6 +76,10 @@ class SimulationExecutionRequest(BaseModel):
     attach_graph: bool = Field(default=False)
     with_agent: bool = False
     agent_session_id: str | None = None
+    constraints: dict[str, dict[str, float]] | None = Field(
+        default=None,
+        description="Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}"
+    )
 
 
 class SimulationExecutionResponse(BaseModel):
