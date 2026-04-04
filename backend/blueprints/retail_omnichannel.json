@@ -4,185 +4,251 @@
   "description": "Three loops: store & digital inventory balancing, customer loyalty and lifetime value, and staff capacity & productivity. Markdowns and promotions connect all three.",
   "category": "operations",
   "stocks": [
-    { "key": "store_inventory",       "name": "In-Store Inventory",        "initial_value": 15000,  "description": "Units available in physical stores" },
-    { "key": "warehouse_inventory",   "name": "Warehouse Inventory",       "initial_value": 40000,  "description": "Central warehouse stock" },
-    { "key": "online_inventory",      "name": "Online Available Stock",    "initial_value": 12000,  "description": "Units allocated to e-commerce channel" },
-    { "key": "loyal_customers",       "name": "Loyalty Program Members",   "initial_value": 8000,   "description": "Active loyalty card holders" },
-    { "key": "customer_ltv",          "name": "Avg Customer LTV",          "initial_value": 420,    "description": "USD average lifetime value per loyal customer" },
-    { "key": "store_staff",           "name": "Store Staff Headcount",     "initial_value": 45,     "description": "Full-time equivalent store employees" },
-    { "key": "markdown_budget",       "name": "Markdown Budget",           "initial_value": 20000,  "description": "Budget allocated to promotional markdowns" },
-    { "key": "promo_effectiveness",   "name": "Promotion Effectiveness",   "initial_value": 0.6,    "description": "Normalised 0–1 current promo performance" },
-    { "key": "return_backlog",        "name": "Return Processing Backlog", "initial_value": 200,    "description": "Units pending return processing" },
-    { "key": "supplier_lead_time",    "name": "Supplier Lead Time",        "initial_value": 14,     "description": "Days from order to warehouse receipt" }
+    {
+      "key": "store_inventory",
+      "name": "In-Store Inventory",
+      "initial_value": 15000,
+      "description": "Units available in physical stores"
+    },
+    {
+      "key": "warehouse_inventory",
+      "name": "Warehouse Inventory",
+      "initial_value": 40000,
+      "description": "Central warehouse stock"
+    },
+    {
+      "key": "online_inventory",
+      "name": "Online Available Stock",
+      "initial_value": 12000,
+      "description": "Units allocated to e-commerce channel"
+    },
+    {
+      "key": "loyal_customers",
+      "name": "Loyalty Program Members",
+      "initial_value": 8000,
+      "description": "Active loyalty card holders"
+    },
+    {
+      "key": "customer_ltv",
+      "name": "Avg Customer LTV",
+      "initial_value": 420,
+      "description": "USD average lifetime value per loyal customer"
+    },
+    {
+      "key": "store_staff",
+      "name": "Store Staff Headcount",
+      "initial_value": 45,
+      "description": "Full-time equivalent store employees"
+    },
+    {
+      "key": "markdown_budget",
+      "name": "Markdown Budget",
+      "initial_value": 20000,
+      "description": "Budget allocated to promotional markdowns"
+    },
+    {
+      "key": "promo_effectiveness",
+      "name": "Promotion Effectiveness",
+      "initial_value": 0.6,
+      "description": "Normalised 0\u20131 current promo performance"
+    },
+    {
+      "key": "return_backlog",
+      "name": "Return Processing Backlog",
+      "initial_value": 200,
+      "description": "Units pending return processing"
+    },
+    {
+      "key": "supplier_lead_time",
+      "name": "Supplier Lead Time",
+      "initial_value": 14,
+      "description": "Days from order to warehouse receipt"
+    }
   ],
   "auxiliary_variables": [
-    { "key": "daily_store_demand",    "name": "Daily Store Demand",        "value": 120,    "description": "Units sold per day in stores" },
-    { "key": "daily_online_demand",   "name": "Daily Online Demand",       "value": 80,     "description": "Units sold per day online" },
-    { "key": "replenishment_trigger", "name": "Replenishment Threshold",   "value": 3000,   "description": "Store inventory level triggering warehouse transfer" },
-    { "key": "transfer_batch_size",   "name": "Transfer Batch Size",       "value": 2000,   "description": "Units moved per warehouse-to-store transfer" },
-    { "key": "return_rate",           "name": "Product Return Rate",       "value": 0.08,   "description": "Fraction of sales returned" },
-    { "key": "loyalty_signup_rate",   "name": "Loyalty Signup Rate",       "value": 0.05,   "description": "Fraction of buyers joining loyalty per month" },
-    { "key": "loyalty_churn_rate",    "name": "Loyalty Churn Rate",        "value": 0.02,   "description": "Fraction of members lapsing per month" },
-    { "key": "ltv_growth_rate",       "name": "LTV Growth Rate",           "value": 0.03,   "description": "Monthly LTV increase per loyal customer" },
-    { "key": "staff_productivity",    "name": "Staff Productivity",        "value": 25,     "description": "Units processed per staff per day" },
-    { "key": "hiring_lead_time_cost", "name": "Cost Per Staff Hire",       "value": 1500,   "description": "Recruitment cost per new hire" },
-    { "key": "staff_attrition_rate",  "name": "Staff Attrition Rate",      "value": 0.03,   "description": "Monthly staff turnover fraction" },
-    { "key": "markdown_depth",        "name": "Markdown Depth",            "value": 0.25,   "description": "Average discount fraction" },
-    { "key": "promo_decay_rate",      "name": "Promo Effectiveness Decay", "value": 0.05,   "description": "Monthly decay of promo effectiveness" },
-    { "key": "restock_order_qty",     "name": "Restock Order Quantity",    "value": 10000,  "description": "Units ordered per supplier replenishment" }
+    {
+      "key": "daily_store_demand",
+      "name": "Daily Store Demand",
+      "value": 120,
+      "description": "Units sold per day in stores"
+    },
+    {
+      "key": "daily_online_demand",
+      "name": "Daily Online Demand",
+      "value": 80,
+      "description": "Units sold per day online"
+    },
+    {
+      "key": "replenishment_trigger",
+      "name": "Replenishment Threshold",
+      "value": 3000,
+      "description": "Store inventory level triggering warehouse transfer"
+    },
+    {
+      "key": "transfer_batch_size",
+      "name": "Transfer Batch Size",
+      "value": 2000,
+      "description": "Units moved per warehouse-to-store transfer"
+    },
+    {
+      "key": "return_rate",
+      "name": "Product Return Rate",
+      "value": 0.08,
+      "description": "Fraction of sales returned"
+    },
+    {
+      "key": "loyalty_signup_rate",
+      "name": "Loyalty Signup Rate",
+      "value": 0.05,
+      "description": "Fraction of buyers joining loyalty per month"
+    },
+    {
+      "key": "loyalty_churn_rate",
+      "name": "Loyalty Churn Rate",
+      "value": 0.02,
+      "description": "Fraction of members lapsing per month"
+    },
+    {
+      "key": "ltv_growth_rate",
+      "name": "LTV Growth Rate",
+      "value": 0.03,
+      "description": "Monthly LTV increase per loyal customer"
+    },
+    {
+      "key": "staff_productivity",
+      "name": "Staff Productivity",
+      "value": 25,
+      "description": "Units processed per staff per day"
+    },
+    {
+      "key": "hiring_lead_time_cost",
+      "name": "Cost Per Staff Hire",
+      "value": 1500,
+      "description": "Recruitment cost per new hire"
+    },
+    {
+      "key": "staff_attrition_rate",
+      "name": "Staff Attrition Rate",
+      "value": 0.03,
+      "description": "Monthly staff turnover fraction"
+    },
+    {
+      "key": "markdown_depth",
+      "name": "Markdown Depth",
+      "value": 0.25,
+      "description": "Average discount fraction"
+    },
+    {
+      "key": "promo_decay_rate",
+      "name": "Promo Effectiveness Decay",
+      "value": 0.05,
+      "description": "Monthly decay of promo effectiveness"
+    },
+    {
+      "key": "restock_order_qty",
+      "name": "Restock Order Quantity",
+      "value": 10000,
+      "description": "Units ordered per supplier replenishment"
+    }
   ],
   "flows": [
     {
       "key": "store_sales",
       "name": "Store Sales",
       "stock_key": "store_inventory",
-      "operation": "x0 * x1",
-      "description": "Daily store sales adjusted by promo effectiveness",
-      "operands": [
-        { "position": 0, "aux_key": "daily_store_demand" },
-        { "position": 1, "stock_key": "promo_effectiveness" }
-      ]
+      "operation": "daily_store_demand * promo_effectiveness",
+      "description": "Daily store sales adjusted by promo effectiveness"
     },
     {
       "key": "online_sales",
       "name": "Online Sales",
       "stock_key": "online_inventory",
-      "operation": "x0 * x1",
-      "description": "Daily online sales adjusted by promo effectiveness",
-      "operands": [
-        { "position": 0, "aux_key": "daily_online_demand" },
-        { "position": 1, "stock_key": "promo_effectiveness" }
-      ]
+      "operation": "daily_online_demand * promo_effectiveness",
+      "description": "Daily online sales adjusted by promo effectiveness"
     },
     {
       "key": "warehouse_to_store",
       "name": "Warehouse to Store Transfer",
       "stock_key": "store_inventory",
-      "operation": "x0",
-      "description": "Batch replenishment from warehouse when threshold hit",
-      "operands": [
-        { "position": 0, "aux_key": "transfer_batch_size" }
-      ]
+      "operation": "transfer_batch_size",
+      "description": "Batch replenishment from warehouse when threshold hit"
     },
     {
       "key": "warehouse_depletion",
       "name": "Warehouse Depletion via Transfer",
       "stock_key": "warehouse_inventory",
-      "operation": "x0",
-      "description": "Units leaving warehouse to stores and online",
-      "operands": [
-        { "position": 0, "aux_key": "transfer_batch_size" }
-      ]
+      "operation": "transfer_batch_size",
+      "description": "Units leaving warehouse to stores and online"
     },
     {
       "key": "supplier_restock",
       "name": "Supplier Restock",
       "stock_key": "warehouse_inventory",
-      "operation": "x0",
-      "description": "New stock arriving from supplier",
-      "operands": [
-        { "position": 0, "aux_key": "restock_order_qty" }
-      ]
+      "operation": "restock_order_qty",
+      "description": "New stock arriving from supplier"
     },
     {
       "key": "returns_inflow",
       "name": "Returns Received",
       "stock_key": "return_backlog",
-      "operation": "x0 * x1",
-      "description": "Products returned from both channels",
-      "operands": [
-        { "position": 0, "aux_key": "daily_store_demand" },
-        { "position": 1, "aux_key": "return_rate" }
-      ]
+      "operation": "daily_store_demand * return_rate",
+      "description": "Products returned from both channels"
     },
     {
       "key": "returns_processed",
       "name": "Returns to Warehouse",
       "stock_key": "return_backlog",
-      "operation": "x0 * x1",
-      "description": "Returns cleared and restocked by staff",
-      "operands": [
-        { "position": 0, "stock_key": "store_staff" },
-        { "position": 1, "aux_key": "staff_productivity" }
-      ]
+      "operation": "store_staff * staff_productivity",
+      "description": "Returns cleared and restocked by staff"
     },
     {
       "key": "loyalty_growth",
       "name": "Loyalty Signups",
       "stock_key": "loyal_customers",
-      "operation": "x0 * x1 * x2",
-      "description": "New loyalty members from store and online sales",
-      "operands": [
-        { "position": 0, "aux_key": "daily_store_demand" },
-        { "position": 1, "stock_key": "promo_effectiveness" },
-        { "position": 2, "aux_key": "loyalty_signup_rate" }
-      ]
+      "operation": "daily_store_demand * promo_effectiveness * loyalty_signup_rate",
+      "description": "New loyalty members from store and online sales"
     },
     {
       "key": "loyalty_churn",
       "name": "Loyalty Lapse",
       "stock_key": "loyal_customers",
-      "operation": "x0 * x1",
-      "description": "Members lapsing due to inactivity",
-      "operands": [
-        { "position": 0, "stock_key": "loyal_customers" },
-        { "position": 1, "aux_key": "loyalty_churn_rate" }
-      ]
+      "operation": "loyal_customers * loyalty_churn_rate",
+      "description": "Members lapsing due to inactivity"
     },
     {
       "key": "ltv_increase",
       "name": "LTV Appreciation",
       "stock_key": "customer_ltv",
-      "operation": "x0 * x1",
-      "description": "LTV growing as loyal customers transact more",
-      "operands": [
-        { "position": 0, "stock_key": "customer_ltv" },
-        { "position": 1, "aux_key": "ltv_growth_rate" }
-      ]
+      "operation": "customer_ltv * ltv_growth_rate",
+      "description": "LTV growing as loyal customers transact more"
     },
     {
       "key": "staff_hiring",
       "name": "Staff Hiring",
       "stock_key": "store_staff",
-      "operation": "x0 * x1",
-      "description": "New hires driven by demand growth",
-      "operands": [
-        { "position": 0, "aux_key": "daily_store_demand" },
-        { "position": 1, "aux_key": "loyalty_signup_rate" }
-      ]
+      "operation": "daily_store_demand * loyalty_signup_rate",
+      "description": "New hires driven by demand growth"
     },
     {
       "key": "staff_attrition",
       "name": "Staff Attrition",
       "stock_key": "store_staff",
-      "operation": "x0 * x1",
-      "description": "Staff leaving monthly",
-      "operands": [
-        { "position": 0, "stock_key": "store_staff" },
-        { "position": 1, "aux_key": "staff_attrition_rate" }
-      ]
+      "operation": "store_staff * staff_attrition_rate",
+      "description": "Staff leaving monthly"
     },
     {
       "key": "promo_decay",
       "name": "Promotion Decay",
       "stock_key": "promo_effectiveness",
-      "operation": "x0 * x1",
-      "description": "Effectiveness declining as promotions age",
-      "operands": [
-        { "position": 0, "stock_key": "promo_effectiveness" },
-        { "position": 1, "aux_key": "promo_decay_rate" }
-      ]
+      "operation": "promo_effectiveness * promo_decay_rate",
+      "description": "Effectiveness declining as promotions age"
     },
     {
       "key": "promo_refresh",
       "name": "Promotion Refresh",
       "stock_key": "promo_effectiveness",
-      "operation": "x0 * x1",
-      "description": "Effectiveness restored by spending markdown budget",
-      "operands": [
-        { "position": 0, "stock_key": "markdown_budget" },
-        { "position": 1, "aux_key": "markdown_depth" }
-      ]
+      "operation": "markdown_budget * markdown_depth",
+      "description": "Effectiveness restored by spending markdown budget"
     }
   ]
 }

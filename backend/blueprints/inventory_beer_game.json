@@ -65,6 +65,29 @@
       "name": "Production Capacity",
       "value": 20,
       "description": "Maximum factory output per period"
+    },
+    {
+      "key": "retailer_inventory_gap",
+      "name": "Retailer Inventory Gap",
+      "value": 0,
+      "operation": "target_inventory - retailer_inventory",
+      "operands": [
+        { "position": 0, "aux_key": "target_inventory" },
+        { "position": 1, "stock_key": "retailer_inventory" }
+      ],
+      "description": "Difference between target and actual inventory (drives reordering)"
+    },
+    {
+      "key": "desired_order_rate",
+      "name": "Desired Order Rate",
+      "value": 10,
+      "operation": "customer_demand + retailer_inventory_gap / adjustment_time",
+      "operands": [
+        { "position": 0, "aux_key": "customer_demand" },
+        { "position": 1, "aux_key": "retailer_inventory_gap" },
+        { "position": 2, "aux_key": "adjustment_time" }
+      ],
+      "description": "Demand plus inventory correction rate"
     }
   ],
   "flows": [
@@ -72,64 +95,43 @@
       "key": "customer_orders",
       "name": "Customer Orders",
       "stock_key": "retailer_inventory",
-      "operation": "x0",
-      "description": "Sales to end customers",
-      "operands": [
-        { "position": 0, "aux_key": "customer_demand" }
-      ]
+      "operation": "customer_demand",
+      "description": "Sales to end customers"
     },
     {
       "key": "retailer_receives",
       "name": "Retailer Receives",
       "stock_key": "retailer_inventory",
-      "operation": "x0 * x1",
-      "description": "Shipments from wholesaler",
-      "operands": [
-        { "position": 0, "stock_key": "wholesaler_inventory" },
-        { "position": 1, "aux_key": "shipping_delay" }
-      ]
+      "operation": "wholesaler_inventory * shipping_delay",
+      "description": "Shipments from wholesaler"
     },
     {
       "key": "wholesaler_receives",
       "name": "Wholesaler Receives",
       "stock_key": "wholesaler_inventory",
-      "operation": "x0 * x1",
-      "description": "Shipments from distributor",
-      "operands": [
-        { "position": 0, "stock_key": "distributor_inventory" },
-        { "position": 1, "aux_key": "shipping_delay" }
-      ]
+      "operation": "distributor_inventory * shipping_delay",
+      "description": "Shipments from distributor"
     },
     {
       "key": "distributor_receives",
       "name": "Distributor Receives",
       "stock_key": "distributor_inventory",
-      "operation": "x0 * x1",
-      "description": "Shipments from factory",
-      "operands": [
-        { "position": 0, "stock_key": "factory_inventory" },
-        { "position": 1, "aux_key": "shipping_delay" }
-      ]
+      "operation": "factory_inventory * shipping_delay",
+      "description": "Shipments from factory"
     },
     {
       "key": "factory_production",
       "name": "Factory Production",
       "stock_key": "factory_inventory",
-      "operation": "x0",
-      "description": "New units produced",
-      "operands": [
-        { "position": 0, "aux_key": "production_capacity" }
-      ]
+      "operation": "production_capacity",
+      "description": "New units produced"
     },
     {
       "key": "backlog_growth",
       "name": "Backlog Accumulation",
       "stock_key": "retailer_backlog",
-      "operation": "x0",
-      "description": "Unfilled orders accumulating",
-      "operands": [
-        { "position": 0, "aux_key": "customer_demand" }
-      ]
+      "operation": "customer_demand",
+      "description": "Unfilled orders accumulating"
     }
   ]
 }

@@ -42,25 +42,15 @@
       "key": "adoption_from_innovation",
       "name": "Innovation-Driven Adoption",
       "stock_key": "potential_adopters",
-      "operation": "x0 * x1",
-      "description": "Adoption from advertising: p·(m-N)",
-      "operands": [
-        { "position": 0, "aux_key": "innovation_coef" },
-        { "position": 1, "stock_key": "potential_adopters" }
-      ]
+      "operation": "innovation_coef * potential_adopters",
+      "description": "Adoption from advertising: p\u00b7(m-N)"
     },
     {
       "key": "adoption_from_imitation",
       "name": "Imitation-Driven Adoption",
       "stock_key": "potential_adopters",
-      "operation": "x0 * x1 * x2 / x3",
-      "description": "Word-of-mouth adoption: q·N·(m-N)/m",
-      "operands": [
-        { "position": 0, "aux_key": "imitation_coef" },
-        { "position": 1, "stock_key": "adopters" },
-        { "position": 2, "stock_key": "potential_adopters" },
-        { "position": 3, "aux_key": "market_size" }
-      ]
+      "operation": "imitation_coef * adopters * potential_adopters / market_size",
+      "description": "Word-of-mouth adoption: q\u00b7N\u00b7(m-N)/m"
     }
   ]
 }

@@ -78,68 +78,43 @@
       "key": "births",
       "name": "Births",
       "stock_key": "population",
-      "operation": "x0 * x1",
-      "description": "Natural population increase",
-      "operands": [
-        { "position": 0, "stock_key": "population" },
-        { "position": 1, "aux_key": "birth_rate" }
-      ]
+      "operation": "population * birth_rate",
+      "description": "Natural population increase"
     },
     {
       "key": "deaths",
       "name": "Deaths",
       "stock_key": "population",
-      "operation": "x0 * x1",
-      "description": "Natural population decrease",
-      "operands": [
-        { "position": 0, "stock_key": "population" },
-        { "position": 1, "aux_key": "death_rate" }
-      ]
+      "operation": "population * death_rate",
+      "description": "Natural population decrease"
     },
     {
       "key": "in_migration",
       "name": "In-Migration",
       "stock_key": "population",
-      "operation": "x0 * x1 * x2",
-      "description": "People moving to the city",
-      "operands": [
-        { "position": 0, "stock_key": "population" },
-        { "position": 1, "aux_key": "migration_factor" },
-        { "position": 2, "aux_key": "attractiveness" }
-      ]
+      "operation": "population * migration_factor * attractiveness",
+      "description": "People moving to the city"
     },
     {
       "key": "new_businesses",
       "name": "New Businesses",
       "stock_key": "businesses",
-      "operation": "x0 * x1",
-      "description": "Business formation",
-      "operands": [
-        { "position": 0, "stock_key": "businesses" },
-        { "position": 1, "aux_key": "business_growth" }
-      ]
+      "operation": "businesses * business_growth",
+      "description": "Business formation"
     },
     {
       "key": "new_housing",
       "name": "New Housing",
       "stock_key": "housing",
-      "operation": "x0 * x1",
-      "description": "Housing construction",
-      "operands": [
-        { "position": 0, "stock_key": "housing" },
-        { "position": 1, "aux_key": "housing_construction" }
-      ]
+      "operation": "housing * housing_construction",
+      "description": "Housing construction"
     },
     {
       "key": "infrastructure_wear",
       "name": "Infrastructure Wear",
       "stock_key": "infrastructure",
-      "operation": "x0 * x1",
-      "description": "Infrastructure deterioration",
-      "operands": [
-        { "position": 0, "stock_key": "infrastructure" },
-        { "position": 1, "aux_key": "infrastructure_decay" }
-      ]
+      "operation": "infrastructure * infrastructure_decay",
+      "description": "Infrastructure deterioration"
     }
   ]
 }

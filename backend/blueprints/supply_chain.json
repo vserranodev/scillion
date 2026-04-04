@@ -4,104 +4,147 @@
   "description": "Multi-echelon supply chain showing warehouse inventory, supplier pipeline, reorder dynamics, and demand variability. Models the tension between service level, stockouts, and carrying costs.",
   "category": "operations",
   "stocks": [
-    { "key": "warehouse_inventory", "name": "Warehouse Inventory",   "initial_value": 3000, "description": "Finished goods on hand (units)" },
-    { "key": "restock_pipeline",    "name": "Restock Pipeline",       "initial_value": 1200, "description": "Units ordered from supplier, in transit" },
-    { "key": "orders_backlog",      "name": "Customer Backlog",       "initial_value": 0,    "description": "Unfulfilled customer orders (units)" },
-    { "key": "supplier_capacity",   "name": "Supplier Capacity",      "initial_value": 500,  "description": "Max units supplier can ship per period" },
-    { "key": "demand_forecast",     "name": "Demand Forecast",        "initial_value": 400,  "description": "Rolling internal forecast of customer demand" }
+    {
+      "key": "warehouse_inventory",
+      "name": "Warehouse Inventory",
+      "initial_value": 3000,
+      "description": "Finished goods on hand (units)"
+    },
+    {
+      "key": "restock_pipeline",
+      "name": "Restock Pipeline",
+      "initial_value": 1200,
+      "description": "Units ordered from supplier, in transit"
+    },
+    {
+      "key": "orders_backlog",
+      "name": "Customer Backlog",
+      "initial_value": 0,
+      "description": "Unfulfilled customer orders (units)"
+    },
+    {
+      "key": "supplier_capacity",
+      "name": "Supplier Capacity",
+      "initial_value": 500,
+      "description": "Max units supplier can ship per period"
+    },
+    {
+      "key": "demand_forecast",
+      "name": "Demand Forecast",
+      "initial_value": 400,
+      "description": "Rolling internal forecast of customer demand"
+    }
   ],
   "auxiliary_variables": [
-    { "key": "actual_demand",          "name": "Actual Customer Demand",    "value": 420,  "description": "Real units demanded per period (above forecast)" },
-    { "key": "lead_time_fraction",     "name": "Pipeline Arrival Rate",      "value": 0.5,  "description": "Fraction of pipeline arriving each period (lead time ~2 periods)" },
-    { "key": "backlog_clearance_rate", "name": "Backlog Clearance Rate",     "value": 0.3,  "description": "Fraction of backlog fulfilled per period when inventory available" },
-    { "key": "capacity_growth_rate",   "name": "Capacity Growth Rate",       "value": 0.05, "description": "Supplier capacity improvement per period" },
-    { "key": "forecast_lag",           "name": "Forecast Adjustment Rate",   "value": 0.1,  "description": "Speed at which forecast adapts to realised demand" }
+    {
+      "key": "actual_demand",
+      "name": "Actual Customer Demand",
+      "value": 420,
+      "description": "Real units demanded per period (above forecast)"
+    },
+    {
+      "key": "lead_time_fraction",
+      "name": "Pipeline Arrival Rate",
+      "value": 0.5,
+      "description": "Fraction of pipeline arriving each period (lead time ~2 periods)"
+    },
+    {
+      "key": "backlog_clearance_rate",
+      "name": "Backlog Clearance Rate",
+      "value": 0.3,
+      "description": "Fraction of backlog fulfilled per period when inventory available"
+    },
+    {
+      "key": "capacity_growth_rate",
+      "name": "Capacity Growth Rate",
+      "value": 0.05,
+      "description": "Supplier capacity improvement per period"
+    },
+    {
+      "key": "forecast_lag",
+      "name": "Forecast Adjustment Rate",
+      "value": 0.1,
+      "description": "Speed at which forecast adapts to realised demand"
+    },
+    {
+      "key": "inventory_coverage",
+      "name": "Inventory Coverage",
+      "value": 7.14,
+      "operation": "warehouse_inventory / actual_demand",
+      "operands": [
+        { "position": 0, "stock_key": "warehouse_inventory" },
+        { "position": 1, "aux_key": "actual_demand" }
+      ],
+      "description": "Number of periods inventory covers demand"
+    },
+    {
+      "key": "forecast_accuracy",
+      "name": "Forecast Error",
+      "value": 20,
+      "operation": "actual_demand - demand_forecast",
+      "operands": [
+        { "position": 0, "aux_key": "actual_demand" },
+        { "position": 1, "stock_key": "demand_forecast" }
+      ],
+      "description": "Difference between actual and forecasted demand"
+    }
   ],
   "flows": [
     {
       "key": "goods_received",
       "name": "Goods Received",
       "stock_key": "warehouse_inventory",
-      "operation": "x0 * x1",
-      "description": "Pipeline goods arriving at warehouse each period",
-      "operands": [
-        { "position": 0, "stock_key": "restock_pipeline" },
-        { "position": 1, "aux_key": "lead_time_fraction" }
-      ]
+      "operation": "restock_pipeline * lead_time_fraction",
+      "description": "Pipeline goods arriving at warehouse each period"
     },
     {
       "key": "goods_shipped",
       "name": "Goods Shipped",
       "stock_key": "warehouse_inventory",
-      "operation": "x0",
-      "description": "Units shipped to fulfil customer demand",
-      "operands": [
-        { "position": 0, "aux_key": "actual_demand" }
-      ]
+      "operation": "actual_demand",
+      "description": "Units shipped to fulfil customer demand"
     },
     {
       "key": "pipeline_inflow",
       "name": "Orders Placed with Supplier",
       "stock_key": "restock_pipeline",
-      "operation": "x0",
-      "description": "New replenishment orders submitted to supplier",
-      "operands": [
-        { "position": 0, "stock_key": "supplier_capacity" }
-      ]
+      "operation": "supplier_capacity",
+      "description": "New replenishment orders submitted to supplier"
     },
     {
       "key": "pipeline_delivery",
       "name": "Pipeline Delivered",
       "stock_key": "restock_pipeline",
-      "operation": "x0 * x1",
-      "description": "Goods leaving transit pipeline into warehouse (mirrors goods_received)",
-      "operands": [
-        { "position": 0, "stock_key": "restock_pipeline" },
-        { "position": 1, "aux_key": "lead_time_fraction" }
-      ]
+      "operation": "restock_pipeline * lead_time_fraction",
+      "description": "Goods leaving transit pipeline into warehouse (mirrors goods_received)"
     },
     {
       "key": "backlog_inflow",
       "name": "Orders Added to Backlog",
       "stock_key": "orders_backlog",
-      "operation": "x0",
-      "description": "Unmet demand accumulating as backlog each period",
-      "operands": [
-        { "position": 0, "aux_key": "actual_demand" }
-      ]
+      "operation": "actual_demand",
+      "description": "Unmet demand accumulating as backlog each period"
     },
     {
       "key": "backlog_clearance",
       "name": "Backlog Fulfillment",
       "stock_key": "orders_backlog",
-      "operation": "x0 * x1",
-      "description": "Backlogged orders filled as inventory becomes available",
-      "operands": [
-        { "position": 0, "stock_key": "orders_backlog" },
-        { "position": 1, "aux_key": "backlog_clearance_rate" }
-      ]
+      "operation": "orders_backlog * backlog_clearance_rate",
+      "description": "Backlogged orders filled as inventory becomes available"
     },
     {
       "key": "capacity_growth",
       "name": "Supplier Capacity Growth",
       "stock_key": "supplier_capacity",
-      "operation": "x0 * x1",
-      "description": "Supplier scaling output capacity over time",
-      "operands": [
-        { "position": 0, "stock_key": "supplier_capacity" },
-        { "position": 1, "aux_key": "capacity_growth_rate" }
-      ]
+      "operation": "supplier_capacity * capacity_growth_rate",
+      "description": "Supplier scaling output capacity over time"
     },
     {
       "key": "forecast_update",
       "name": "Forecast Update",
       "stock_key": "demand_forecast",
-      "operation": "x0 * x1",
-      "description": "Rolling forecast converging toward actual demand",
-      "operands": [
-        { "position": 0, "aux_key": "actual_demand" },
-        { "position": 1, "aux_key": "forecast_lag" }
-      ]
+      "operation": "actual_demand * forecast_lag",
+      "description": "Rolling forecast converging toward actual demand"
     }
   ]
 }

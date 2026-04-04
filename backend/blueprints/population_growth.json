@@ -23,6 +23,17 @@
       "name": "Death Rate",
       "value": 0.02,
       "description": "Fractional death rate per time step"
+    },
+    {
+      "key": "net_growth_rate",
+      "name": "Net Growth Rate",
+      "value": 0.01,
+      "operation": "birth_rate - death_rate",
+      "operands": [
+        { "position": 0, "aux_key": "birth_rate" },
+        { "position": 1, "aux_key": "death_rate" }
+      ],
+      "description": "Combined effect of births and deaths on population"
     }
   ],
   "flows": [
@@ -30,23 +41,15 @@
       "key": "births",
       "name": "Births",
       "stock_key": "population",
-      "operation": "x0 * x1",
-      "description": "New individuals entering the population",
-      "operands": [
-        { "position": 0, "stock_key": "population" },
-        { "position": 1, "aux_key": "birth_rate" }
-      ]
+      "operation": "population * birth_rate",
+      "description": "New individuals entering the population"
     },
     {
       "key": "deaths",
       "name": "Deaths",
       "stock_key": "population",
-      "operation": "x0 * x1",
-      "description": "Individuals leaving the population",
-      "operands": [
-        { "position": 0, "stock_key": "population" },
-        { "position": 1, "aux_key": "death_rate" }
-      ]
+      "operation": "population * death_rate",
+      "description": "Individuals leaving the population"
     }
   ]
 }

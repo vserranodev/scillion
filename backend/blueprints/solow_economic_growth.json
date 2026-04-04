@@ -34,7 +34,7 @@
       "key": "depreciation",
       "name": "Depreciation Rate",
       "value": 0.05,
-      "description": "Annual capital depreciation rate (δ)"
+      "description": "Annual capital depreciation rate (\u03b4)"
     },
     {
       "key": "labor_growth",
@@ -50,9 +50,31 @@
     },
     {
       "key": "capital_share",
-      "name": "Capital Share (α)",
+      "name": "Capital Share (\u03b1)",
       "value": 0.33,
       "description": "Capital's share in production (Cobb-Douglas exponent)"
+    },
+    {
+      "key": "capital_per_worker",
+      "name": "Capital per Worker",
+      "value": 1,
+      "operation": "capital / labor",
+      "operands": [
+        { "position": 0, "stock_key": "capital" },
+        { "position": 1, "stock_key": "labor" }
+      ],
+      "description": "Capital intensity: K/L (productivity base)"
+    },
+    {
+      "key": "effective_labor",
+      "name": "Effective Labor Force",
+      "value": 100,
+      "operation": "labor * technology",
+      "operands": [
+        { "position": 0, "stock_key": "labor" },
+        { "position": 1, "stock_key": "technology" }
+      ],
+      "description": "Labor weighted by technological progress: L\u00b7A"
     }
   ],
   "flows": [
@@ -60,45 +82,29 @@
       "key": "investment",
       "name": "Investment",
       "stock_key": "capital",
-      "operation": "x0 * x1",
-      "description": "New capital from savings: s·Y (simplified as s·K for linear approximation)",
-      "operands": [
-        { "position": 0, "aux_key": "savings_rate" },
-        { "position": 1, "stock_key": "capital" }
-      ]
+      "operation": "savings_rate * capital",
+      "description": "New capital from savings: s\u00b7Y (simplified as s\u00b7K for linear approximation)"
     },
     {
       "key": "capital_depreciation",
       "name": "Capital Depreciation",
       "stock_key": "capital",
-      "operation": "x0 * x1",
-      "description": "Capital wearing out: δ·K",
-      "operands": [
-        { "position": 0, "aux_key": "depreciation" },
-        { "position": 1, "stock_key": "capital" }
-      ]
+      "operation": "depreciation * capital",
+      "description": "Capital wearing out: \u03b4\u00b7K"
     },
     {
       "key": "labor_increase",
       "name": "Labor Force Growth",
       "stock_key": "labor",
-      "operation": "x0 * x1",
-      "description": "Workforce expansion: n·L",
-      "operands": [
-        { "position": 0, "aux_key": "labor_growth" },
-        { "position": 1, "stock_key": "labor" }
-      ]
+      "operation": "labor_growth * labor",
+      "description": "Workforce expansion: n\u00b7L"
     },
     {
       "key": "tech_progress",
       "name": "Technological Progress",
       "stock_key": "technology",
-      "operation": "x0 * x1",
-      "description": "Innovation: g·A",
-      "operands": [
-        { "position": 0, "aux_key": "tech_growth" },
-        { "position": 1, "stock_key": "technology" }
-      ]
+      "operation": "tech_growth * technology",
+      "description": "Innovation: g\u00b7A"
     }
   ]
 }

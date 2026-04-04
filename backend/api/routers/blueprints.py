@@ -6,17 +6,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.authentication import current_active_user
 from backend.database import get_db
-from models.crud.auxiliary_variable import (
-    create_auxiliary_variable,
-    create_auxiliary_variable_operand,
-)
-from models.crud.flow import create_flow, create_flow_operand
+from models.crud.auxiliary_variable import create_auxiliary_variable
+from models.crud.flow import create_flow
 from models.crud.state import create_state
 from models.crud.stock import create_stock
 from models.user import User
 from schemas.auxiliary_variable import AuxiliaryVariableCreate
 from schemas.blueprint import Blueprint, BlueprintSummary
-from schemas.flow import FlowCreate, FlowOperandCreate
+from schemas.flow import FlowCreate
 from schemas.state import StateCreate
 from schemas.stock import StockCreate
 
@@ -99,45 +96,32 @@ async def apply_blueprint(
         stock_id_map[s.key] = db_stock.id
 
     # 3. Create auxiliary variables — track key → db id
-    aux_id_map: dict[str, int] = {}
-    for av in bp.auxiliary_variables:
+    for parameter in bp.auxiliary_variables:
         db_av = await create_auxiliary_variable(
             db_session,
             AuxiliaryVariableCreate(
                 state_id=db_state.id,
-                name=av.name,
-                value=av.value,
-                description=av.description,
-                operation=av.operation,
+                name=parameter.name,
+                value=parameter.value,
+                description=parameter.description,
+                operation=parameter.operation,
             ),
             user_id=current_user.id,
         )
-        aux_id_map[av.key] = db_av.id
 
-    # 4. Create flows + their operands
-    for fl in bp.flows:
+    # 4. Create flows - track key → db id
+    for flow in bp.flows:
         db_flow = await create_flow(
             db_session,
             FlowCreate(
                 state_id=db_state.id,
-                stock_id=stock_id_map[fl.stock_key],
-                name=fl.name,
-                operation=fl.operation,
-                description=fl.description,
+                stock_id=stock_id_map[flow.stock_key],
+                name=flow.name,
+                operation=flow.operation,
+                description=flow.description,
             ),
             user_id=current_user.id,
         )
-        for op in fl.operands:
-            await create_flow_operand(
-                db_session,
-                FlowOperandCreate(
-                    flow_id=db_flow.id,
-                    position=op.position,
-                    operand_stock_id=stock_id_map[op.stock_key] if op.stock_key else None,
-                    operand_auxiliary_variable_id=aux_id_map[op.aux_key] if op.aux_key else None,
-                ),
-                user_id=current_user.id,
-            )
 
     await db_session.commit()
     await db_session.refresh(db_state)
@@ -146,6 +130,6 @@ async def apply_blueprint(
         "state_id": db_state.id,
         "state_name": db_state.name,
         "stocks_created": len(stock_id_map),
-        "aux_variables_created": len(aux_id_map),
+        "aux_variables_created": len(bp.auxiliary_variables),
         "flows_created": len(bp.flows),
     }

@@ -65,6 +65,28 @@
       "name": "Market Growth Rate",
       "value": 0.03,
       "description": "Overall market expansion rate"
+    },
+    {
+      "key": "total_attached_market",
+      "name": "Total Attached Market",
+      "value": 75,
+      "operation": "company_a_share + company_b_share",
+      "operands": [
+        { "position": 0, "stock_key": "company_a_share" },
+        { "position": 1, "stock_key": "company_b_share" }
+      ],
+      "description": "Combined market share of both companies"
+    },
+    {
+      "key": "competitive_advantage",
+      "name": "A's Competitive Advantage",
+      "value": 5,
+      "operation": "company_a_brand - company_b_brand",
+      "operands": [
+        { "position": 0, "stock_key": "company_a_brand" },
+        { "position": 1, "stock_key": "company_b_brand" }
+      ],
+      "description": "Difference in brand strength (positive favors A)"
     }
   ],
   "flows": [
@@ -72,69 +94,43 @@
       "key": "a_acquisition",
       "name": "A Customer Acquisition",
       "stock_key": "company_a_share",
-      "operation": "x0 * x1 * x2",
-      "description": "A gaining from unattached market",
-      "operands": [
-        { "position": 0, "stock_key": "unattached_market" },
-        { "position": 1, "aux_key": "a_marketing" },
-        { "position": 2, "stock_key": "company_a_brand" }
-      ]
+      "operation": "unattached_market * a_marketing * company_a_brand",
+      "description": "A gaining from unattached market"
     },
     {
       "key": "a_churn",
       "name": "A Customer Loss",
       "stock_key": "company_a_share",
-      "operation": "x0 * x1",
-      "description": "A losing customers",
-      "operands": [
-        { "position": 0, "stock_key": "company_a_share" },
-        { "position": 1, "aux_key": "switching_rate" }
-      ]
+      "operation": "company_a_share * switching_rate",
+      "description": "A losing customers"
     },
     {
       "key": "b_acquisition",
       "name": "B Customer Acquisition",
       "stock_key": "company_b_share",
-      "operation": "x0 * x1 * x2",
-      "description": "B gaining from unattached market",
-      "operands": [
-        { "position": 0, "stock_key": "unattached_market" },
-        { "position": 1, "aux_key": "b_marketing" },
-        { "position": 2, "stock_key": "company_b_brand" }
-      ]
+      "operation": "unattached_market * b_marketing * company_b_brand",
+      "description": "B gaining from unattached market"
     },
     {
       "key": "b_churn",
       "name": "B Customer Loss",
       "stock_key": "company_b_share",
-      "operation": "x0 * x1",
-      "description": "B losing customers",
-      "operands": [
-        { "position": 0, "stock_key": "company_b_share" },
-        { "position": 1, "aux_key": "switching_rate" }
-      ]
+      "operation": "company_b_share * switching_rate",
+      "description": "B losing customers"
     },
     {
       "key": "a_brand_building",
       "name": "A Brand Building",
       "stock_key": "company_a_brand",
-      "operation": "x0 * x1",
-      "description": "A's brand equity growth",
-      "operands": [
-        { "position": 0, "stock_key": "company_a_share" },
-        { "position": 1, "aux_key": "loyalty_factor" }
-      ]
+      "operation": "company_a_share * loyalty_factor",
+      "description": "A's brand equity growth"
     },
     {
       "key": "b_brand_building",
       "name": "B Brand Building",
       "stock_key": "company_b_brand",
-      "operation": "x0 * x1",
-      "description": "B's brand equity growth",
-      "operands": [
-        { "position": 0, "stock_key": "company_b_share" },
-        { "position": 1, "aux_key": "loyalty_factor" }
-      ]
+      "operation": "company_b_share * loyalty_factor",
+      "description": "B's brand equity growth"
     }
   ]
 }

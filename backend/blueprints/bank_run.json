@@ -78,69 +78,43 @@
       "key": "normal_withdrawals",
       "name": "Normal Withdrawals",
       "stock_key": "bank_deposits",
-      "operation": "x0 * x1",
-      "description": "Regular customer withdrawals",
-      "operands": [
-        { "position": 0, "stock_key": "bank_deposits" },
-        { "position": 1, "aux_key": "normal_withdrawal" }
-      ]
+      "operation": "bank_deposits * normal_withdrawal",
+      "description": "Regular customer withdrawals"
     },
     {
       "key": "panic_withdrawals",
       "name": "Panic Withdrawals",
       "stock_key": "bank_deposits",
-      "operation": "x0 * x1 / x2",
-      "description": "Fear-driven withdrawals (inverse of confidence)",
-      "operands": [
-        { "position": 0, "stock_key": "bank_deposits" },
-        { "position": 1, "aux_key": "panic_multiplier" },
-        { "position": 2, "stock_key": "confidence" }
-      ]
+      "operation": "bank_deposits * panic_multiplier / confidence",
+      "description": "Fear-driven withdrawals (inverse of confidence)"
     },
     {
       "key": "new_deposits",
       "name": "New Deposits",
       "stock_key": "bank_deposits",
-      "operation": "x0 * x1 * x2",
-      "description": "Deposits when confident",
-      "operands": [
-        { "position": 0, "stock_key": "bank_deposits" },
-        { "position": 1, "aux_key": "deposit_growth" },
-        { "position": 2, "stock_key": "confidence" }
-      ]
+      "operation": "bank_deposits * deposit_growth * confidence",
+      "description": "Deposits when confident"
     },
     {
       "key": "loan_repayments",
       "name": "Loan Repayments",
       "stock_key": "illiquid_assets",
-      "operation": "x0 * x1",
-      "description": "Loans being repaid",
-      "operands": [
-        { "position": 0, "stock_key": "illiquid_assets" },
-        { "position": 1, "aux_key": "loan_recovery" }
-      ]
+      "operation": "illiquid_assets * loan_recovery",
+      "description": "Loans being repaid"
     },
     {
       "key": "confidence_erosion",
       "name": "Confidence Erosion",
       "stock_key": "confidence",
-      "operation": "x0 * x1",
-      "description": "Confidence lost from contagion",
-      "operands": [
-        { "position": 0, "stock_key": "contagion" },
-        { "position": 1, "aux_key": "news_sensitivity" }
-      ]
+      "operation": "contagion * news_sensitivity",
+      "description": "Confidence lost from contagion"
     },
     {
       "key": "confidence_rebuild",
       "name": "Confidence Recovery",
       "stock_key": "confidence",
-      "operation": "x0 * x1",
-      "description": "Confidence gradually recovering",
-      "operands": [
-        { "position": 0, "stock_key": "liquid_reserves" },
-        { "position": 1, "aux_key": "confidence_recovery" }
-      ]
+      "operation": "liquid_reserves * confidence_recovery",
+      "description": "Confidence gradually recovering"
     }
   ]
 }

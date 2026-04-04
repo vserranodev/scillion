@@ -4,36 +4,51 @@
   "description": "Revenue funnel model tracking Leads to MQL to SQL conversion.",
   "category": "sales",
   "stocks": [
-    { "key": "leads_pool", "name": "Lead Pool", "initial_value": 500 },
-    { "key": "mql_count", "name": "Marketing Qualified Leads", "initial_value": 50 },
-    { "key": "closed_won", "name": "Closed Won Revenue", "initial_value": 0 }
+    {
+      "key": "leads_pool",
+      "name": "Lead Pool",
+      "initial_value": 500
+    },
+    {
+      "key": "mql_count",
+      "name": "Marketing Qualified Leads",
+      "initial_value": 50
+    },
+    {
+      "key": "closed_won",
+      "name": "Closed Won Revenue",
+      "initial_value": 0
+    }
   ],
   "auxiliary_variables": [
-    { "key": "qualification_rate", "name": "MQL Conversion %", "value": 0.15 },
-    { "key": "closing_rate", "name": "Win Rate", "value": 0.20 },
-    { "key": "avg_deal_size", "name": "ACV", "value": 15000 }
+    {
+      "key": "qualification_rate",
+      "name": "MQL Conversion %",
+      "value": 0.15
+    },
+    {
+      "key": "closing_rate",
+      "name": "Win Rate",
+      "value": 0.2
+    },
+    {
+      "key": "avg_deal_size",
+      "name": "ACV",
+      "value": 15000
+    }
   ],
   "flows": [
     {
       "key": "marketing_qualification",
       "name": "Qualification",
       "stock_key": "mql_count",
-      "operation": "x0 * x1",
-      "operands": [
-        { "position": 0, "stock_key": "leads_pool" },
-        { "position": 1, "aux_key": "qualification_rate" }
-      ]
+      "operation": "leads_pool * qualification_rate"
     },
     {
       "key": "revenue_closed",
       "name": "Deals Won",
       "stock_key": "closed_won",
-      "operation": "x0 * x1 * x2",
-      "operands": [
-        { "position": 0, "stock_key": "mql_count" },
-        { "position": 1, "aux_key": "closing_rate" },
-        { "position": 2, "aux_key": "avg_deal_size" }
-      ]
+      "operation": "mql_count * closing_rate * avg_deal_size"
     }
   ]
 }

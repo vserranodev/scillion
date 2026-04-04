@@ -13,6 +13,7 @@ class BlueprintStock(StockBase):
 
 class BlueprintAuxiliaryVariable(AuxiliaryVariableBase):
     key: str
+    operands: list[BlueprintOperand] = Field(default_factory=list)
 
 
 class BlueprintOperand(BaseModel):
@@ -30,7 +31,7 @@ class BlueprintOperand(BaseModel):
 class BlueprintFlow(FlowBase):
     key: str
     stock_key: str          # symbolic ref — resolved to stock_id at apply time
-    operands: list[BlueprintOperand] = Field(default_factory=list)
+    operands: list[BlueprintOperand] = Field(default_factory=list)  # deprecated: LEGACY
 
 
 class Blueprint(BaseModel):
@@ -46,6 +47,8 @@ class Blueprint(BaseModel):
     def validate_references(self) -> "Blueprint":
         stock_keys = {s.key for s in self.stocks}
         aux_keys = {a.key for a in self.auxiliary_variables}
+
+        # Validate flow operands
         for flow in self.flows:
             if flow.stock_key not in stock_keys:
                 raise ValueError(
@@ -60,6 +63,19 @@ class Blueprint(BaseModel):
                     raise ValueError(
                         f"Operand in flow '{flow.key}' references unknown aux_key '{op.aux_key}'."
                     )
+
+        # Validate auxiliary variable operands
+        for aux in self.auxiliary_variables:
+            for op in aux.operands:
+                if op.stock_key and op.stock_key not in stock_keys:
+                    raise ValueError(
+                        f"Operand in auxiliary variable '{aux.key}' references unknown stock_key '{op.stock_key}'."
+                    )
+                if op.aux_key and op.aux_key not in aux_keys:
+                    raise ValueError(
+                        f"Operand in auxiliary variable '{aux.key}' references unknown aux_key '{op.aux_key}'."
+                    )
+
         return self
 
 

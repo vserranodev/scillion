@@ -41,6 +41,17 @@
       "name": "Conversion Efficiency",
       "value": 0.005,
       "description": "Efficiency of converting prey into predator births"
+    },
+    {
+      "key": "prey_death_rate",
+      "name": "Prey Death Rate from Predation",
+      "value": 0.002,
+      "operation": "predation_rate * predators",
+      "operands": [
+        { "position": 0, "aux_key": "predation_rate" },
+        { "position": 1, "stock_key": "predators" }
+      ],
+      "description": "Effective prey death rate based on predator population"
     }
   ],
   "flows": [
@@ -48,47 +59,29 @@
       "key": "prey_growth",
       "name": "Prey Growth",
       "stock_key": "prey",
-      "operation": "x0 * x1",
-      "description": "Natural reproduction of prey",
-      "operands": [
-        { "position": 0, "stock_key": "prey" },
-        { "position": 1, "aux_key": "prey_birth_rate" }
-      ]
+      "operation": "prey * prey_birth_rate",
+      "description": "Natural reproduction of prey"
     },
     {
       "key": "predation",
       "name": "Predation",
       "stock_key": "prey",
-      "operation": "x0 * x1 * x2",
-      "description": "Prey consumed by predators",
-      "operands": [
-        { "position": 0, "stock_key": "prey" },
-        { "position": 1, "stock_key": "predators" },
-        { "position": 2, "aux_key": "predation_rate" }
-      ]
+      "operation": "prey * predators * predation_rate",
+      "description": "Prey consumed by predators"
     },
     {
       "key": "predator_growth",
       "name": "Predator Growth",
       "stock_key": "predators",
-      "operation": "x0 * x1 * x2",
-      "description": "Predator births from consuming prey",
-      "operands": [
-        { "position": 0, "stock_key": "prey" },
-        { "position": 1, "stock_key": "predators" },
-        { "position": 2, "aux_key": "conversion_efficiency" }
-      ]
+      "operation": "prey * predators * conversion_efficiency",
+      "description": "Predator births from consuming prey"
     },
     {
       "key": "predator_deaths",
       "name": "Predator Deaths",
       "stock_key": "predators",
-      "operation": "x0 * x1",
-      "description": "Natural death of predators",
-      "operands": [
-        { "position": 0, "stock_key": "predators" },
-        { "position": 1, "aux_key": "predator_death_rate" }
-      ]
+      "operation": "predators * predator_death_rate",
+      "description": "Natural death of predators"
     }
   ]
 }

@@ -57,7 +57,7 @@
     {
       "key": "trial_to_paid",
       "name": "Trial Conversion Rate",
-      "value": 0.20,
+      "value": 0.2,
       "description": "Conversion rate from trial to paid"
     },
     {
@@ -71,6 +71,28 @@
       "name": "Average Revenue per User",
       "value": 50,
       "description": "Average monthly revenue per customer ($)"
+    },
+    {
+      "key": "customer_lifetime_value",
+      "name": "Customer Lifetime Value",
+      "value": 1000,
+      "operation": "arpu / monthly_churn",
+      "operands": [
+        { "position": 0, "aux_key": "arpu" },
+        { "position": 1, "aux_key": "monthly_churn" }
+      ],
+      "description": "Total expected revenue per customer (ARPU / churn rate)"
+    },
+    {
+      "key": "effective_conversion",
+      "name": "Effective Conversion Rate",
+      "value": 0.03,
+      "operation": "lead_to_trial * trial_to_paid",
+      "operands": [
+        { "position": 0, "aux_key": "lead_to_trial" },
+        { "position": 1, "aux_key": "trial_to_paid" }
+      ],
+      "description": "Combined rate of converting leads to paying customers"
     }
   ],
   "flows": [
@@ -78,68 +100,43 @@
       "key": "new_leads",
       "name": "New Leads",
       "stock_key": "leads",
-      "operation": "x0 / x1",
-      "description": "Leads generated from marketing",
-      "operands": [
-        { "position": 0, "aux_key": "marketing_spend" },
-        { "position": 1, "aux_key": "cost_per_lead" }
-      ]
+      "operation": "marketing_spend / cost_per_lead",
+      "description": "Leads generated from marketing"
     },
     {
       "key": "trial_signups",
       "name": "Trial Signups",
       "stock_key": "leads",
-      "operation": "x0 * x1",
-      "description": "Leads converting to trials",
-      "operands": [
-        { "position": 0, "stock_key": "leads" },
-        { "position": 1, "aux_key": "lead_to_trial" }
-      ]
+      "operation": "leads * lead_to_trial",
+      "description": "Leads converting to trials"
     },
     {
       "key": "trial_conversions",
       "name": "Trial Conversions",
       "stock_key": "trials",
-      "operation": "x0 * x1",
-      "description": "Trials becoming paying customers",
-      "operands": [
-        { "position": 0, "stock_key": "trials" },
-        { "position": 1, "aux_key": "trial_to_paid" }
-      ]
+      "operation": "trials * trial_to_paid",
+      "description": "Trials becoming paying customers"
     },
     {
       "key": "customer_churn",
       "name": "Customer Churn",
       "stock_key": "paying_customers",
-      "operation": "x0 * x1",
-      "description": "Customers cancelling subscription",
-      "operands": [
-        { "position": 0, "stock_key": "paying_customers" },
-        { "position": 1, "aux_key": "monthly_churn" }
-      ]
+      "operation": "paying_customers * monthly_churn",
+      "description": "Customers cancelling subscription"
     },
     {
       "key": "revenue_growth",
       "name": "Revenue from New Customers",
       "stock_key": "mrr",
-      "operation": "x0 * x1 * x2",
-      "description": "MRR added from conversions",
-      "operands": [
-        { "position": 0, "stock_key": "trials" },
-        { "position": 1, "aux_key": "trial_to_paid" },
-        { "position": 2, "aux_key": "arpu" }
-      ]
+      "operation": "trials * trial_to_paid * arpu",
+      "description": "MRR added from conversions"
     },
     {
       "key": "revenue_churn",
       "name": "Revenue Lost to Churn",
       "stock_key": "mrr",
-      "operation": "x0 * x1",
-      "description": "MRR lost from churned customers",
-      "operands": [
-        { "position": 0, "stock_key": "mrr" },
-        { "position": 1, "aux_key": "monthly_churn" }
-      ]
+      "operation": "mrr * monthly_churn",
+      "description": "MRR lost from churned customers"
     }
   ]
 }

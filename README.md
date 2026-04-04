@@ -12,7 +12,7 @@ DotVector is a framework that combines **automatic differentiation (autograd)** 
   Element is just the mathematical layer from which the computations of the model are made. The intention is to not have to interact with this class, just interact with the "Business" classes (Aux.Variable, Stock, Flows and State) in order to make the model declaration logical from a Business perspective.
 - **`AuxiliaryVariable`** — Auxiliary variable in system dynamics. Wraps an operation over operands and updates dynamically.
 - **`Stock`** — Stock in system dynamics. Represents an accumulated quantity that changes through flows.
-- **`Flow`** — Flow in system dynamics. Represents a rate of change and can consume ordered operands (auxiliary variables or stocks).
+- **`Flow`** — Flow in system dynamics. Represents a rate of change with a formula using entity names (e.g., `population * birth_rate`). Operands are automatically resolved from formula names.
 - **`State`** — System state, made up of a set of stocks.
 
 ## Project Structure
@@ -80,6 +80,39 @@ dotvector/
 ├── claude.md
 └── README.md
 ```
+
+## Named Formulas (Entity-Based Operations)
+
+DotVector uses **entity names** in formulas instead of positional placeholders.
+
+**Old format (deprecated)**: `x0 * x1 - x2`
+**New format**: `population * birth_rate - deaths`
+
+### Why named formulas?
+
+- **Readable**: Formulas are self-documenting. Anyone can understand `revenue = customers * price` without looking up operand positions.
+- **Maintainable**: Renaming entities automatically updates formula meaning.
+- **Type-safe**: Formula names must match actual entity names in the model.
+
+### How operands work
+
+When you create a flow or auxiliary variable with a formula like `customers * churn_rate`, the system:
+
+1. **Parses the formula** and extracts entity names: `["customers", "churn_rate"]`
+2. **Resolves names to entities**: Looks up the corresponding stock or auxiliary variable IDs in the database
+3. **Stores operands** with their positions for efficient evaluation during simulation
+
+Example:
+```
+Flow: "churn"
+Formula: "customers * churn_rate"
+Entities: Stock("customers"), AuxiliaryVariable("churn_rate")
+→ Creates 2 operands: position 0 → customers ID, position 1 → churn_rate ID
+```
+
+During simulation, the engine automatically matches operand names to values and evaluates the formula.
+
+---
 
 ## Technical Implementation
 
@@ -155,14 +188,14 @@ Example:
 
 A flow answers: "how much should this stock change per time step?"
 
-Flow formulas consume ordered operands (auxiliary variables and/or stocks).
+Flow formulas use **entity names** (stocks and auxiliary variables) directly. Operands are automatically resolved from the formula text.
 
 Concrete example:
 
-- `acquisition = +marketing * conversion`
+- `acquisition = +marketing * conversion_rate`
 - `churn = -customers * churn_rate`
 
-Both are formulas, but their sign defines whether they add to or subtract from the target stock.
+Both formulas reference actual entity names (`customers`, `conversion_rate`, etc.), and the system automatically wires them as operands. Sign defines whether they add to or subtract from the target stock.
 
 #### `Stock` (stock / accumulated quantity)
 
@@ -230,10 +263,10 @@ The goal here is to explain it in plain words first, then connect each step to t
 3. Defining business dynamics as `Flow` objects.
 
    - A `Flow` is just an `AuxiliaryVariable` with "rate of change" meaning.
-   - Each flow receives a callable + operands (for example `lambda m, c: m * c`).
+   - Each flow has a **formula using entity names** (for example `marketing_spend * conversion_rate`).
 
    * *Concept:* Flows are the equations that move a stocks value.
-   * *In code:* A `Flow` is just a formula. For example, `Acquisition = Marketing Spend * Conversion Rate`. Positive flows fill the "stock bucket"; negative flows drain it.
+   * *In code:* A `Flow` formula uses the actual names of stocks and auxiliary variables. For example, `acquisition = marketing_spend * conversion_rate`. The system automatically resolves these names to entity IDs and creates operands. Positive flows fill the "stock bucket"; negative flows drain it.
 4. Attach each flow to the stock it updates.
 
    - Positive formulas increase the stock.
@@ -287,6 +320,13 @@ The state runs:
 - `for _ in range(months): state.step()`
 
 After this loop, each stock contains the final simulated state for the configured horizon.
+
+**History tracking**: The simulation records a complete history of all entities (stocks, flows, auxiliary variables) at each timestep, including:
+- Stock values over time
+- Flow values (rates of change) over time
+- Auxiliary variable values over time
+
+This history enables trajectory visualization and analysis of how the system evolved.
 
 #### Phase D: Choosing a target to optimize and running backpropagation to optimize that target
 

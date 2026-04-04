@@ -1,0 +1,499 @@
+{
+  "id": "business_operations",
+  "name": "Integrated Business Operations Model",
+  "description": "Comprehensive business model showing interdependencies between Finance, Development, Production, Sales/Growth, HR, and Customer Success departments. Models real business dynamics: cash flow, product development, team capacity, customer acquisition, and retention.",
+  "category": "business",
+  "stocks": [
+    {
+      "key": "cash_reserves",
+      "name": "Cash Reserves",
+      "initial_value": 500000,
+      "description": "Available cash for operations ($)"
+    },
+    {
+      "key": "accounts_receivable",
+      "name": "Accounts Receivable",
+      "initial_value": 100000,
+      "description": "Outstanding customer invoices ($)"
+    },
+    {
+      "key": "product_inventory",
+      "name": "Product Inventory",
+      "initial_value": 1000,
+      "description": "Finished goods ready to ship (units)"
+    },
+    {
+      "key": "engineers",
+      "name": "Engineering Team",
+      "initial_value": 15,
+      "description": "Software developers on staff"
+    },
+    {
+      "key": "engineers_onboarding",
+      "name": "Engineers Onboarding",
+      "initial_value": 2,
+      "description": "New engineers in training pipeline"
+    },
+    {
+      "key": "technical_debt",
+      "name": "Technical Debt Backlog",
+      "initial_value": 500,
+      "description": "Accumulated technical debt (story points)"
+    },
+    {
+      "key": "production_capacity",
+      "name": "Production Capacity",
+      "initial_value": 500,
+      "description": "Max units producible per month"
+    },
+    {
+      "key": "product_defects",
+      "name": "Known Defects",
+      "initial_value": 25,
+      "description": "Open bugs/issues in products"
+    },
+    {
+      "key": "sales_team",
+      "name": "Sales Team Size",
+      "initial_value": 8,
+      "description": "Active sales representatives"
+    },
+    {
+      "key": "marketing_leads",
+      "name": "Marketing Leads",
+      "initial_value": 500,
+      "description": "Qualified sales leads in pipeline"
+    },
+    {
+      "key": "paying_customers",
+      "name": "Paying Customers",
+      "initial_value": 200,
+      "description": "Active subscription customers"
+    },
+    {
+      "key": "customer_satisfaction",
+      "name": "Customer Satisfaction Index",
+      "initial_value": 75,
+      "description": "NPS/satisfaction score (0-100)"
+    },
+    {
+      "key": "support_tickets",
+      "name": "Open Support Tickets",
+      "initial_value": 40,
+      "description": "Unresolved customer issues"
+    },
+    {
+      "key": "employee_retention",
+      "name": "Employee Retention Rate",
+      "initial_value": 90,
+      "description": "Percentage of employees staying (%)"
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "key": "monthly_revenue",
+      "name": "Monthly Revenue per Customer",
+      "value": 500,
+      "description": "Average MRR per paying customer ($)"
+    },
+    {
+      "key": "monthly_operating_costs",
+      "name": "Monthly Operating Costs",
+      "value": 80000,
+      "description": "Fixed operational expenses ($)"
+    },
+    {
+      "key": "payroll_cost_per_employee",
+      "name": "Average Employee Cost",
+      "value": 8000,
+      "description": "Monthly salary + benefits per employee ($)"
+    },
+    {
+      "key": "collection_rate",
+      "name": "Collection Rate",
+      "value": 0.8,
+      "description": "Fraction of invoices collected monthly"
+    },
+    {
+      "key": "customer_acquisition_cost",
+      "name": "Customer Acquisition Cost",
+      "value": 2000,
+      "description": "Cost to acquire one customer ($)"
+    },
+    {
+      "key": "conversion_rate",
+      "name": "Lead to Customer Conversion Rate",
+      "value": 0.15,
+      "description": "Fraction of leads becoming customers"
+    },
+    {
+      "key": "monthly_churn_rate",
+      "name": "Monthly Customer Churn Rate",
+      "value": 0.05,
+      "description": "Percentage of customers leaving monthly"
+    },
+    {
+      "key": "engineer_productivity",
+      "name": "Engineer Productivity",
+      "value": 40,
+      "description": "Story points completed per engineer per month"
+    },
+    {
+      "key": "onboarding_completion_rate",
+      "name": "Engineer Onboarding Completion Rate",
+      "value": 0.5,
+      "description": "Fraction of onboarding engineers completing per month"
+    },
+    {
+      "key": "engineer_turnover_rate",
+      "name": "Engineer Turnover Rate",
+      "value": 0.08,
+      "description": "Fraction of engineers leaving per month"
+    },
+    {
+      "key": "new_engineer_hiring_rate",
+      "name": "New Engineer Hiring Rate",
+      "value": 1,
+      "description": "New engineers hired per month"
+    },
+    {
+      "key": "bug_discovery_rate",
+      "name": "Bug Discovery Rate",
+      "value": 0.3,
+      "description": "New bugs found per feature delivered (ratio)"
+    },
+    {
+      "key": "bug_fix_rate",
+      "name": "Bug Fix Rate",
+      "value": 0.2,
+      "description": "Fraction of bugs fixed monthly"
+    },
+    {
+      "key": "technical_debt_creation",
+      "name": "Technical Debt Creation Rate",
+      "value": 0.1,
+      "description": "Debt incurred per feature (ratio to engineer effort)"
+    },
+    {
+      "key": "production_units_per_capacity",
+      "name": "Production Efficiency",
+      "value": 0.9,
+      "description": "Actual output as fraction of capacity"
+    },
+    {
+      "key": "defect_impact_on_sales",
+      "name": "Defect Impact on Conversions",
+      "value": 0.02,
+      "description": "Conversion rate reduction per 10 defects"
+    },
+    {
+      "key": "support_team_size",
+      "name": "Customer Support Team",
+      "value": 4,
+      "description": "Support staff members"
+    },
+    {
+      "key": "ticket_resolution_rate",
+      "name": "Ticket Resolution Rate",
+      "value": 0.3,
+      "description": "Fraction of support tickets resolved per month"
+    },
+    {
+      "key": "customer_satisfaction_impact_per_ticket",
+      "name": "Satisfaction Impact per Ticket",
+      "value": 0.5,
+      "description": "Satisfaction decrease per unresolved ticket (per 10)"
+    },
+    {
+      "key": "salary_increase_pressure",
+      "name": "Salary Increase Pressure",
+      "value": 0.02,
+      "description": "Monthly payroll cost increase due to inflation/retention"
+    },
+    {
+      "key": "monthly_cash_burn",
+      "name": "Monthly Cash Burn",
+      "value": 0,
+      "operation": "monthly_operating_costs + engineers * payroll_cost_per_employee + support_team_size * payroll_cost_per_employee",
+      "operands": [
+        { "position": 0, "aux_key": "monthly_operating_costs" },
+        { "position": 1, "stock_key": "engineers" },
+        { "position": 2, "aux_key": "payroll_cost_per_employee" },
+        { "position": 3, "aux_key": "support_team_size" }
+      ],
+      "description": "Total monthly cash outflows"
+    },
+    {
+      "key": "monthly_net_cash_flow",
+      "name": "Monthly Net Cash Flow",
+      "value": 0,
+      "operation": "paying_customers * monthly_revenue * collection_rate - monthly_cash_burn",
+      "operands": [
+        { "position": 0, "stock_key": "paying_customers" },
+        { "position": 1, "aux_key": "monthly_revenue" },
+        { "position": 2, "aux_key": "collection_rate" },
+        { "position": 3, "aux_key": "monthly_cash_burn" }
+      ],
+      "description": "Revenue minus all costs (runway indicator)"
+    },
+    {
+      "key": "cash_runway_months",
+      "name": "Cash Runway (Months)",
+      "value": 6.25,
+      "operation": "cash_reserves / monthly_cash_burn",
+      "operands": [
+        { "position": 0, "stock_key": "cash_reserves" },
+        { "position": 1, "aux_key": "monthly_cash_burn" }
+      ],
+      "description": "How many months of operations cash covers"
+    },
+    {
+      "key": "customer_lifetime_value",
+      "name": "Customer Lifetime Value",
+      "value": 10000,
+      "operation": "monthly_revenue / monthly_churn_rate",
+      "operands": [
+        { "position": 0, "aux_key": "monthly_revenue" },
+        { "position": 1, "aux_key": "monthly_churn_rate" }
+      ],
+      "description": "Total expected revenue per customer"
+    },
+    {
+      "key": "cac_payback_period",
+      "name": "CAC Payback Period (Months)",
+      "value": 4,
+      "operation": "customer_acquisition_cost / monthly_revenue",
+      "operands": [
+        { "position": 0, "aux_key": "customer_acquisition_cost" },
+        { "position": 1, "aux_key": "monthly_revenue" }
+      ],
+      "description": "Months to recover customer acquisition cost"
+    },
+    {
+      "key": "engineering_capacity_utilization",
+      "name": "Engineering Capacity Utilization",
+      "value": 0.7,
+      "operation": "engineer_productivity / 60",
+      "operands": [
+        { "position": 0, "aux_key": "engineer_productivity" }
+      ],
+      "description": "Percentage of engineer time used for features vs. maintenance"
+    },
+    {
+      "key": "technical_debt_to_capacity_ratio",
+      "name": "Technical Debt Ratio",
+      "value": 1.25,
+      "operation": "technical_debt / (engineers * engineer_productivity * 3)",
+      "operands": [
+        { "position": 0, "stock_key": "technical_debt" },
+        { "position": 1, "stock_key": "engineers" },
+        { "position": 2, "aux_key": "engineer_productivity" }
+      ],
+      "description": "Debt accumulation vs. team capacity (higher = risky)"
+    },
+    {
+      "key": "defect_density",
+      "name": "Defect Density (per 100 customers)",
+      "value": 12.5,
+      "operation": "product_defects / paying_customers * 100",
+      "operands": [
+        { "position": 0, "stock_key": "product_defects" },
+        { "position": 1, "stock_key": "paying_customers" }
+      ],
+      "description": "Known bugs relative to customer base"
+    },
+    {
+      "key": "revenue_per_engineer",
+      "name": "Revenue per Engineer",
+      "value": 33333,
+      "operation": "paying_customers * monthly_revenue / engineers",
+      "operands": [
+        { "position": 0, "stock_key": "paying_customers" },
+        { "position": 1, "aux_key": "monthly_revenue" },
+        { "position": 2, "stock_key": "engineers" }
+      ],
+      "description": "Generated revenue per team member"
+    },
+    {
+      "key": "team_productivity_ratio",
+      "name": "Team Productivity Ratio",
+      "value": 1.875,
+      "operation": "engineers / sales_team",
+      "operands": [
+        { "position": 0, "stock_key": "engineers" },
+        { "position": 1, "stock_key": "sales_team" }
+      ],
+      "description": "Engineering vs. sales headcount ratio"
+    }
+  ],
+  "flows": [
+    {
+      "key": "total_revenue",
+      "name": "Total Monthly Revenue",
+      "stock_key": "accounts_receivable",
+      "operation": "paying_customers * monthly_revenue",
+      "description": "Revenue from all paying customers"
+    },
+    {
+      "key": "cash_collection",
+      "name": "Cash Collection from AR",
+      "stock_key": "cash_reserves",
+      "operation": "accounts_receivable * collection_rate",
+      "description": "Cash received from customer payments"
+    },
+    {
+      "key": "ar_decrease",
+      "name": "AR Reduction",
+      "stock_key": "accounts_receivable",
+      "operation": "accounts_receivable * collection_rate",
+      "description": "Collected invoices reduce AR"
+    },
+    {
+      "key": "operating_expenses",
+      "name": "Operating Expenses",
+      "stock_key": "cash_reserves",
+      "operation": "monthly_operating_costs",
+      "description": "Fixed monthly operational costs"
+    },
+    {
+      "key": "payroll_expense",
+      "name": "Payroll Expense",
+      "stock_key": "cash_reserves",
+      "operation": "engineers * payroll_cost_per_employee + support_team_size * payroll_cost_per_employee",
+      "description": "Monthly salaries for technical and support staff"
+    },
+    {
+      "key": "new_leads_generated",
+      "name": "New Leads Generated",
+      "stock_key": "marketing_leads",
+      "operation": "sales_team * 50",
+      "description": "Sales team generates qualified leads"
+    },
+    {
+      "key": "leads_converted",
+      "name": "Leads Converted to Customers",
+      "stock_key": "marketing_leads",
+      "operation": "marketing_leads * conversion_rate",
+      "description": "Leads moving to paying customers"
+    },
+    {
+      "key": "new_customers",
+      "name": "New Customers",
+      "stock_key": "paying_customers",
+      "operation": "marketing_leads * conversion_rate",
+      "description": "New subscriptions acquired"
+    },
+    {
+      "key": "customer_churn",
+      "name": "Customer Churn",
+      "stock_key": "paying_customers",
+      "operation": "paying_customers * monthly_churn_rate",
+      "description": "Customers leaving due to dissatisfaction or completion"
+    },
+    {
+      "key": "engineering_features",
+      "name": "Features Delivered",
+      "stock_key": "technical_debt",
+      "operation": "engineers * engineer_productivity",
+      "description": "New features and improvements shipped"
+    },
+    {
+      "key": "new_engineer_onboarding",
+      "name": "New Engineers Onboarding",
+      "stock_key": "engineers_onboarding",
+      "operation": "new_engineer_hiring_rate",
+      "description": "Engineers entering training pipeline"
+    },
+    {
+      "key": "engineer_onboarding_complete",
+      "name": "Engineers Complete Onboarding",
+      "stock_key": "engineers_onboarding",
+      "operation": "engineers_onboarding * onboarding_completion_rate",
+      "description": "Trained engineers joining productive team"
+    },
+    {
+      "key": "engineers_ready",
+      "name": "Onboarded Engineers Join Team",
+      "stock_key": "engineers",
+      "operation": "engineers_onboarding * onboarding_completion_rate",
+      "description": "New engineers become productive"
+    },
+    {
+      "key": "engineer_attrition",
+      "name": "Engineer Attrition",
+      "stock_key": "engineers",
+      "operation": "engineers * engineer_turnover_rate",
+      "description": "Engineers leaving organization"
+    },
+    {
+      "key": "bugs_discovered",
+      "name": "Bugs Discovered",
+      "stock_key": "product_defects",
+      "operation": "engineers * engineer_productivity * bug_discovery_rate",
+      "description": "New defects found in production"
+    },
+    {
+      "key": "bugs_fixed",
+      "name": "Bugs Fixed",
+      "stock_key": "product_defects",
+      "operation": "product_defects * bug_fix_rate",
+      "description": "Defects resolved by engineering"
+    },
+    {
+      "key": "tech_debt_accumulation",
+      "name": "Technical Debt Accumulation",
+      "stock_key": "technical_debt",
+      "operation": "engineers * engineer_productivity * technical_debt_creation",
+      "description": "Shortcuts and debt from fast development"
+    },
+    {
+      "key": "production_output",
+      "name": "Units Produced",
+      "stock_key": "product_inventory",
+      "operation": "production_capacity * production_units_per_capacity",
+      "description": "Manufacturing output per month"
+    },
+    {
+      "key": "inventory_consumed",
+      "name": "Inventory Shipped",
+      "stock_key": "product_inventory",
+      "operation": "paying_customers * 5",
+      "description": "Inventory used to fulfill orders"
+    },
+    {
+      "key": "satisfaction_improvement",
+      "name": "Satisfaction Improvement",
+      "stock_key": "customer_satisfaction",
+      "operation": "ticket_resolution_rate * support_team_size * 2",
+      "description": "CS team improving satisfaction"
+    },
+    {
+      "key": "satisfaction_decline",
+      "name": "Satisfaction Decline",
+      "stock_key": "customer_satisfaction",
+      "operation": "support_tickets * customer_satisfaction_impact_per_ticket",
+      "description": "Unresolved issues reducing satisfaction"
+    },
+    {
+      "key": "support_tickets_created",
+      "name": "New Support Tickets",
+      "stock_key": "support_tickets",
+      "operation": "paying_customers * 0.2 + product_defects * 0.1",
+      "description": "Customer issues from defects and complexity"
+    },
+    {
+      "key": "support_tickets_resolved",
+      "name": "Support Tickets Resolved",
+      "stock_key": "support_tickets",
+      "operation": "support_tickets * ticket_resolution_rate",
+      "description": "CS team resolving customer issues"
+    },
+    {
+      "key": "payroll_inflation",
+      "name": "Payroll Cost Increase",
+      "stock_key": "payroll_cost_per_employee",
+      "operation": "payroll_cost_per_employee * salary_increase_pressure",
+      "description": "Salary inflation over time"
+    }
+  ]
+}

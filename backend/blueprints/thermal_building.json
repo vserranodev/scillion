@@ -8,13 +8,13 @@
       "key": "indoor_temp",
       "name": "Indoor Temperature",
       "initial_value": 20,
-      "description": "Interior temperature (°C)"
+      "description": "Interior temperature (\u00b0C)"
     },
     {
       "key": "wall_temp",
       "name": "Wall Temperature",
       "initial_value": 18,
-      "description": "Wall mass temperature (°C)"
+      "description": "Wall mass temperature (\u00b0C)"
     },
     {
       "key": "energy_stored",
@@ -28,7 +28,7 @@
       "key": "outdoor_temp",
       "name": "Outdoor Temperature",
       "value": 5,
-      "description": "External temperature (°C)"
+      "description": "External temperature (\u00b0C)"
     },
     {
       "key": "hvac_power",
@@ -40,7 +40,7 @@
       "key": "wall_conductance",
       "name": "Wall Heat Conductance",
       "value": 0.5,
-      "description": "Wall U-value (kW/°C)"
+      "description": "Wall U-value (kW/\u00b0C)"
     },
     {
       "key": "air_exchange",
@@ -58,7 +58,29 @@
       "key": "thermal_mass",
       "name": "Thermal Mass Factor",
       "value": 100,
-      "description": "Building thermal capacity (kJ/°C)"
+      "description": "Building thermal capacity (kJ/\u00b0C)"
+    },
+    {
+      "key": "temperature_difference",
+      "name": "Indoor-Outdoor Temperature Difference",
+      "value": 15,
+      "operation": "indoor_temp - outdoor_temp",
+      "operands": [
+        { "position": 0, "stock_key": "indoor_temp" },
+        { "position": 1, "aux_key": "outdoor_temp" }
+      ],
+      "description": "Temperature gradient driving heat loss"
+    },
+    {
+      "key": "total_loss_coefficient",
+      "name": "Total Heat Loss Coefficient",
+      "value": 0.8,
+      "operation": "wall_conductance + air_exchange",
+      "operands": [
+        { "position": 0, "aux_key": "wall_conductance" },
+        { "position": 1, "aux_key": "air_exchange" }
+      ],
+      "description": "Combined wall and ventilation heat loss rate"
     }
   ],
   "flows": [
@@ -66,47 +88,29 @@
       "key": "hvac_heating",
       "name": "HVAC Heating",
       "stock_key": "indoor_temp",
-      "operation": "x0 / x1",
-      "description": "Heat added by HVAC system",
-      "operands": [
-        { "position": 0, "aux_key": "hvac_power" },
-        { "position": 1, "aux_key": "thermal_mass" }
-      ]
+      "operation": "hvac_power / thermal_mass",
+      "description": "Heat added by HVAC system"
     },
     {
       "key": "wall_loss",
       "name": "Wall Heat Loss",
       "stock_key": "indoor_temp",
-      "operation": "x0 * x1 / x2",
-      "description": "Heat lost through walls: U·(Ti-To)/C",
-      "operands": [
-        { "position": 0, "aux_key": "wall_conductance" },
-        { "position": 1, "stock_key": "indoor_temp" },
-        { "position": 2, "aux_key": "thermal_mass" }
-      ]
+      "operation": "wall_conductance * indoor_temp / thermal_mass",
+      "description": "Heat lost through walls: U\u00b7(Ti-To)/C"
     },
     {
       "key": "ventilation_loss",
       "name": "Ventilation Heat Loss",
       "stock_key": "indoor_temp",
-      "operation": "x0 * x1 / x2",
-      "description": "Heat lost to air exchange",
-      "operands": [
-        { "position": 0, "aux_key": "air_exchange" },
-        { "position": 1, "stock_key": "indoor_temp" },
-        { "position": 2, "aux_key": "thermal_mass" }
-      ]
+      "operation": "air_exchange * indoor_temp / thermal_mass",
+      "description": "Heat lost to air exchange"
     },
     {
       "key": "solar_heating",
       "name": "Solar Heating",
       "stock_key": "indoor_temp",
-      "operation": "x0 / x1",
-      "description": "Heat gain from sunlight",
-      "operands": [
-        { "position": 0, "aux_key": "solar_gain" },
-        { "position": 1, "aux_key": "thermal_mass" }
-      ]
+      "operation": "solar_gain / thermal_mass",
+      "description": "Heat gain from sunlight"
     }
   ]
 }
