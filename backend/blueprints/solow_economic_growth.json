@@ -58,10 +58,16 @@
       "key": "capital_per_worker",
       "name": "Capital per Worker",
       "value": 1,
-      "operation": "capital / labor",
+      "operation": "Capital Stock / Labor Force",
       "operands": [
-        { "position": 0, "stock_key": "capital" },
-        { "position": 1, "stock_key": "labor" }
+        {
+          "position": 0,
+          "stock_name": "Capital Stock"
+        },
+        {
+          "position": 1,
+          "stock_name": "Labor Force"
+        }
       ],
       "description": "Capital intensity: K/L (productivity base)"
     },
@@ -69,10 +75,16 @@
       "key": "effective_labor",
       "name": "Effective Labor Force",
       "value": 100,
-      "operation": "labor * technology",
+      "operation": "Labor Force * Technology Level",
       "operands": [
-        { "position": 0, "stock_key": "labor" },
-        { "position": 1, "stock_key": "technology" }
+        {
+          "position": 0,
+          "stock_name": "Labor Force"
+        },
+        {
+          "position": 1,
+          "stock_name": "Technology Level"
+        }
       ],
       "description": "Labor weighted by technological progress: L\u00b7A"
     }
@@ -82,28 +94,68 @@
       "key": "investment",
       "name": "Investment",
       "stock_key": "capital",
-      "operation": "savings_rate * capital",
+      "operation": "Savings Rate * Capital Stock",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Savings Rate"
+        },
+        {
+          "position": 1,
+          "stock_name": "Capital Stock"
+        }
+      ],
       "description": "New capital from savings: s\u00b7Y (simplified as s\u00b7K for linear approximation)"
     },
     {
       "key": "capital_depreciation",
       "name": "Capital Depreciation",
       "stock_key": "capital",
-      "operation": "depreciation * capital",
+      "operation": "Depreciation Rate * Capital Stock",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Depreciation Rate"
+        },
+        {
+          "position": 1,
+          "stock_name": "Capital Stock"
+        }
+      ],
       "description": "Capital wearing out: \u03b4\u00b7K"
     },
     {
       "key": "labor_increase",
       "name": "Labor Force Growth",
       "stock_key": "labor",
-      "operation": "labor_growth * labor",
+      "operation": "Labor Growth Rate * Labor Force",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Labor Growth Rate"
+        },
+        {
+          "position": 1,
+          "stock_name": "Labor Force"
+        }
+      ],
       "description": "Workforce expansion: n\u00b7L"
     },
     {
       "key": "tech_progress",
       "name": "Technological Progress",
       "stock_key": "technology",
-      "operation": "tech_growth * technology",
+      "operation": "Technology Growth Rate * Technology Level",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Technology Growth Rate"
+        },
+        {
+          "position": 1,
+          "stock_name": "Technology Level"
+        }
+      ],
       "description": "Innovation: g\u00b7A"
     }
   ]

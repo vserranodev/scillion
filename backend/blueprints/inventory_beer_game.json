@@ -70,10 +70,16 @@
       "key": "retailer_inventory_gap",
       "name": "Retailer Inventory Gap",
       "value": 0,
-      "operation": "target_inventory - retailer_inventory",
+      "operation": "Target Inventory - Retailer Inventory",
       "operands": [
-        { "position": 0, "aux_key": "target_inventory" },
-        { "position": 1, "stock_key": "retailer_inventory" }
+        {
+          "position": 0,
+          "aux_name": "Target Inventory"
+        },
+        {
+          "position": 1,
+          "stock_name": "Retailer Inventory"
+        }
       ],
       "description": "Difference between target and actual inventory (drives reordering)"
     },
@@ -81,11 +87,20 @@
       "key": "desired_order_rate",
       "name": "Desired Order Rate",
       "value": 10,
-      "operation": "customer_demand + retailer_inventory_gap / adjustment_time",
+      "operation": "Customer Demand + Retailer Inventory Gap / Inventory Adjustment Time",
       "operands": [
-        { "position": 0, "aux_key": "customer_demand" },
-        { "position": 1, "aux_key": "retailer_inventory_gap" },
-        { "position": 2, "aux_key": "adjustment_time" }
+        {
+          "position": 0,
+          "aux_name": "Customer Demand"
+        },
+        {
+          "position": 1,
+          "aux_name": "Retailer Inventory Gap"
+        },
+        {
+          "position": 2,
+          "aux_name": "Inventory Adjustment Time"
+        }
       ],
       "description": "Demand plus inventory correction rate"
     }
@@ -95,42 +110,90 @@
       "key": "customer_orders",
       "name": "Customer Orders",
       "stock_key": "retailer_inventory",
-      "operation": "customer_demand",
+      "operation": "Customer Demand",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Customer Demand"
+        }
+      ],
       "description": "Sales to end customers"
     },
     {
       "key": "retailer_receives",
       "name": "Retailer Receives",
       "stock_key": "retailer_inventory",
-      "operation": "wholesaler_inventory * shipping_delay",
+      "operation": "Wholesaler Inventory * Shipping Delay Factor",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Wholesaler Inventory"
+        },
+        {
+          "position": 1,
+          "aux_name": "Shipping Delay Factor"
+        }
+      ],
       "description": "Shipments from wholesaler"
     },
     {
       "key": "wholesaler_receives",
       "name": "Wholesaler Receives",
       "stock_key": "wholesaler_inventory",
-      "operation": "distributor_inventory * shipping_delay",
+      "operation": "Distributor Inventory * Shipping Delay Factor",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Distributor Inventory"
+        },
+        {
+          "position": 1,
+          "aux_name": "Shipping Delay Factor"
+        }
+      ],
       "description": "Shipments from distributor"
     },
     {
       "key": "distributor_receives",
       "name": "Distributor Receives",
       "stock_key": "distributor_inventory",
-      "operation": "factory_inventory * shipping_delay",
+      "operation": "Factory Inventory * Shipping Delay Factor",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Factory Inventory"
+        },
+        {
+          "position": 1,
+          "aux_name": "Shipping Delay Factor"
+        }
+      ],
       "description": "Shipments from factory"
     },
     {
       "key": "factory_production",
       "name": "Factory Production",
       "stock_key": "factory_inventory",
-      "operation": "production_capacity",
+      "operation": "Production Capacity",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Production Capacity"
+        }
+      ],
       "description": "New units produced"
     },
     {
       "key": "backlog_growth",
       "name": "Backlog Accumulation",
       "stock_key": "retailer_backlog",
-      "operation": "customer_demand",
+      "operation": "Customer Demand",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Customer Demand"
+        }
+      ],
       "description": "Unfilled orders accumulating"
     }
   ]

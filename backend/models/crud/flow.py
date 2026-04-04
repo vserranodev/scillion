@@ -15,11 +15,12 @@ from schemas.flow import (
 )
 
 
-async def create_flow(db_session: AsyncSession, flow_schema: FlowCreate, user_id: int):
-    try:
-        parse_operation(flow_schema.operation)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+async def create_flow(db_session: AsyncSession, flow_schema: FlowCreate, user_id: int, skip_operation_validation: bool = False):
+    if not skip_operation_validation:
+        try:
+            parse_operation(flow_schema.operation)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     state_result = await db_session.execute(
         select(State).where(State.id == flow_schema.state_id, State.user_id == user_id)

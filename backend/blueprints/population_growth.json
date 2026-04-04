@@ -28,10 +28,16 @@
       "key": "net_growth_rate",
       "name": "Net Growth Rate",
       "value": 0.01,
-      "operation": "birth_rate - death_rate",
+      "operation": "Birth Rate - Death Rate",
       "operands": [
-        { "position": 0, "aux_key": "birth_rate" },
-        { "position": 1, "aux_key": "death_rate" }
+        {
+          "position": 0,
+          "aux_name": "Birth Rate"
+        },
+        {
+          "position": 1,
+          "aux_name": "Death Rate"
+        }
       ],
       "description": "Combined effect of births and deaths on population"
     }
@@ -41,14 +47,34 @@
       "key": "births",
       "name": "Births",
       "stock_key": "population",
-      "operation": "population * birth_rate",
+      "operation": "Population * Birth Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Population"
+        },
+        {
+          "position": 1,
+          "aux_name": "Birth Rate"
+        }
+      ],
       "description": "New individuals entering the population"
     },
     {
       "key": "deaths",
       "name": "Deaths",
       "stock_key": "population",
-      "operation": "population * death_rate",
+      "operation": "Population * Death Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Population"
+        },
+        {
+          "position": 1,
+          "aux_name": "Death Rate"
+        }
+      ],
       "description": "Individuals leaving the population"
     }
   ]

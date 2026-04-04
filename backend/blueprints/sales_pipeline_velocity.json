@@ -23,7 +23,7 @@
   "auxiliary_variables": [
     {
       "key": "qualification_rate",
-      "name": "MQL Conversion %",
+      "name": "MQL Conversion Percent",
       "value": 0.15
     },
     {
@@ -42,13 +42,27 @@
       "key": "marketing_qualification",
       "name": "Qualification",
       "stock_key": "mql_count",
-      "operation": "leads_pool * qualification_rate"
+      "operation": "Lead Pool * MQL Conversion Percent"
     },
     {
       "key": "revenue_closed",
       "name": "Deals Won",
       "stock_key": "closed_won",
-      "operation": "mql_count * closing_rate * avg_deal_size"
+      "operation": "Marketing Qualified Leads * Win Rate * ACV",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Marketing Qualified Leads"
+        },
+        {
+          "position": 1,
+          "aux_name": "Win Rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "ACV"
+        }
+      ]
     }
   ]
 }

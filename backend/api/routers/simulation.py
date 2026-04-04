@@ -51,35 +51,76 @@ router = APIRouter(prefix="/simulation", tags=["simulation"])
 
 def _wrap_named_operation(raw_operation, formula: str, operands: list):
     """
-    Wrap an operation callable to accept operands by name instead of position.
+    Wrap an operation to evaluate using operand values.
 
-    Extracts variable names from formula and maps them to operand objects.
-    The returned callable passes values to raw_operation as named kwargs.
+    Converts display names (with spaces) to numbered placeholders (v0, v1, ...)
+    for safe evaluation.
     """
-    var_names = list(dict.fromkeys(re.findall(r'\b[a-zA-Z_][a-zA-Z0-9_]*\b', formula)))
     name_map = {obj.name: obj for obj in operands}
+    var_names = list(name_map.keys())
+
     logger.info(f"Wrapping operation: formula='{formula}'")
-    logger.info(f"  Variables needed: {var_names}")
-    logger.info(f"  Operands available: {list(name_map.keys())}")
-    missing = set(var_names) - set(name_map.keys())
-    if missing:
-        logger.warning(f"  ⚠️  Missing operands: {missing}")
+    logger.info(f"  Operands available: {var_names}")
+
+    # Build formula with numbered placeholders instead of display names
+    # Sort by length descending to avoid partial replacements (longest names first)
+    normalized_formula = formula
+    name_to_placeholder = {}
+    sorted_names_with_idx = sorted(enumerate(var_names), key=lambda x: len(x[1]), reverse=True)
+
+    print(f"[WRAP] Original formula: '{formula}'", flush=True)
+    print(f"[WRAP] Operand names: {var_names}", flush=True)
+
+    for idx, name in sorted_names_with_idx:
+        placeholder = f"v{idx}"
+        name_to_placeholder[name] = placeholder
+        # For names with spaces, we can't use \b word boundaries
+        # Instead, match the exact string and handle boundaries differently
+        # Match the name surrounded by non-alphanumeric chars, or at string start/end
+        pattern = r'(?<![a-zA-Z0-9_])' + re.escape(name) + r'(?![a-zA-Z0-9_])'
+        print(f"[WRAP] Replacing '{name}' with '{placeholder}' using pattern: {pattern}", flush=True)
+        before = normalized_formula
+        normalized_formula = re.sub(pattern, placeholder, normalized_formula)
+        print(f"[WRAP]   Before: '{before}' → After: '{normalized_formula}'", flush=True)
+
+    print(f"[WRAP] Final normalized formula: '{normalized_formula}'", flush=True)
+    print(f"[WRAP] Name mapping: {name_to_placeholder}", flush=True)
 
     def operation_with_names(*args, **kwargs):
-        # Engine calls with positional args, but we use named kwargs
-        # Extract values by operand name from the name_map
-        kwargs_for_call = {
-            name: name_map[name].value if hasattr(name_map[name], 'value') else name_map[name]
-            for name in var_names if name in name_map
-        }
-        logger.debug(f"Calling operation with kwargs keys: {list(kwargs_for_call.keys())}")
-        try:
-            result = raw_operation(**kwargs_for_call)
-            logger.debug(f"Operation result: {result}")
-            return result
-        except Exception as e:
-            logger.error(f"Operation call failed: {e}", exc_info=True)
-            raise
+        # Build scope with numbered placeholders
+        scope = {}
+        for name, placeholder in name_to_placeholder.items():
+            obj = name_map[name]
+            if hasattr(obj, 'value'):
+                scope[placeholder] = obj.value
+            else:
+                scope[placeholder] = obj
+
+        logger.debug(f"Evaluating with scope: {list(scope.keys())}")
+
+        if raw_operation is None:
+            # Direct evaluation of normalized formula
+            # If no operands (empty scope), return 0 as default for flows
+            if not scope:
+                print(f"[WRAP] No operands for formula '{formula}', returning 0", flush=True)
+                return 0
+
+            try:
+                result = eval(normalized_formula, {"__builtins__": {}}, scope)
+                logger.debug(f"Formula result: {result}")
+                return result
+            except Exception as e:
+                logger.error(f"Formula evaluation failed for '{normalized_formula}': {e}", exc_info=True)
+                raise
+        else:
+            # Call wrapped operation with named operands
+            try:
+                result = raw_operation(**scope)
+                logger.debug(f"Operation result: {result}")
+                return result
+            except Exception as e:
+                logger.error(f"Operation call failed: {e}", exc_info=True)
+                raise
 
     return operation_with_names
 
@@ -174,9 +215,8 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
                 if not dependencies_resolved:
                     continue
 
-                operation_callable = build_operation(db_auxiliary_variable.operation)
                 logger.debug(f"Building auxiliary variable '{db_auxiliary_variable.name}' with operation: {db_auxiliary_variable.operation}")
-                wrapped_operation = _wrap_named_operation(operation_callable, db_auxiliary_variable.operation, simulation_auxiliary_operands)
+                wrapped_operation = _wrap_named_operation(None, db_auxiliary_variable.operation, simulation_auxiliary_operands)
                 simulation_variables_by_id[auxiliary_variable_id] = engine_auxiliary_variable(
                     name=db_auxiliary_variable.name,
                     operands=simulation_auxiliary_operands,
@@ -195,7 +235,6 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
         # Phase 3: build flows using already-built stocks and auxiliary variables.
         for db_flow in db_state_object.flows:
             logger.debug(f"Building flow '{db_flow.name}' with operation: {db_flow.operation}")
-            operation_callable = build_operation(db_flow.operation)
             ordered_flow_operands = sorted(db_flow.operands, key=lambda item: item.position)
 
             simulation_operands = []
@@ -208,7 +247,7 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
                     simulation_operands.append(simulation_stocks_by_id[operand.operand_stock_id])
 
             logger.debug(f"Flow '{db_flow.name}' has {len(simulation_operands)} operands: {[op.name for op in simulation_operands]}")
-            wrapped_operation = _wrap_named_operation(operation_callable, db_flow.operation, simulation_operands)
+            wrapped_operation = _wrap_named_operation(None, db_flow.operation, simulation_operands)
             simulation_flow = engine_flow(
                 name=db_flow.name,
                 operation=wrapped_operation,

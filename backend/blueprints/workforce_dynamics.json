@@ -94,11 +94,20 @@
       "key": "total_staff",
       "name": "Total Staff",
       "value": 200,
-      "operation": "recruits + junior_staff + senior_staff",
+      "operation": "New Recruits + Junior Staff + Senior Staff",
       "operands": [
-        { "position": 0, "stock_key": "recruits" },
-        { "position": 1, "stock_key": "junior_staff" },
-        { "position": 2, "stock_key": "senior_staff" }
+        {
+          "position": 0,
+          "stock_name": "New Recruits"
+        },
+        {
+          "position": 1,
+          "stock_name": "Junior Staff"
+        },
+        {
+          "position": 2,
+          "stock_name": "Senior Staff"
+        }
       ],
       "description": "Total headcount across all levels"
     },
@@ -106,11 +115,20 @@
       "key": "senior_ratio",
       "name": "Senior Staff Ratio",
       "value": 0.44,
-      "operation": "senior_staff / (junior_staff + senior_staff)",
+      "operation": "Senior Staff / (Junior Staff + Senior Staff)",
       "operands": [
-        { "position": 0, "stock_key": "senior_staff" },
-        { "position": 1, "stock_key": "junior_staff" },
-        { "position": 2, "stock_key": "senior_staff" }
+        {
+          "position": 0,
+          "stock_name": "Senior Staff"
+        },
+        {
+          "position": 1,
+          "stock_name": "Junior Staff"
+        },
+        {
+          "position": 2,
+          "stock_name": "Senior Staff"
+        }
       ],
       "description": "Proportion of senior staff (experience level indicator)"
     }
@@ -120,77 +138,203 @@
       "key": "new_hires",
       "name": "New Hires",
       "stock_key": "recruits",
-      "operation": "hiring_rate",
+      "operation": "Hiring Rate",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Hiring Rate"
+        }
+      ],
       "description": "New employees entering the onboarding pool"
     },
     {
       "key": "onboarding_complete_outflow",
       "name": "Onboarding Complete (Recruits Out)",
       "stock_key": "recruits",
-      "operation": "recruits * onboarding_rate",
+      "operation": "New Recruits * Onboarding Completion Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "New Recruits"
+        },
+        {
+          "position": 1,
+          "aux_name": "Onboarding Completion Rate"
+        }
+      ],
       "description": "Recruits graduating out of onboarding"
     },
     {
       "key": "junior_staff_inflow",
       "name": "Onboarding Complete (Juniors In)",
       "stock_key": "junior_staff",
-      "operation": "recruits * onboarding_rate",
+      "operation": "New Recruits * Onboarding Completion Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "New Recruits"
+        },
+        {
+          "position": 1,
+          "aux_name": "Onboarding Completion Rate"
+        }
+      ],
       "description": "Newly onboarded employees joining junior staff"
     },
     {
       "key": "junior_attrition",
       "name": "Junior Attrition",
       "stock_key": "junior_staff",
-      "operation": "junior_staff * junior_turnover",
+      "operation": "Junior Staff * Junior Turnover Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Junior Staff"
+        },
+        {
+          "position": 1,
+          "aux_name": "Junior Turnover Rate"
+        }
+      ],
       "description": "Junior employees voluntarily leaving"
     },
     {
       "key": "promotions_outflow",
       "name": "Promotions (Juniors Out)",
       "stock_key": "junior_staff",
-      "operation": "junior_staff * promotion_rate",
+      "operation": "Junior Staff * Promotion Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Junior Staff"
+        },
+        {
+          "position": 1,
+          "aux_name": "Promotion Rate"
+        }
+      ],
       "description": "Juniors leaving junior tier via promotion"
     },
     {
       "key": "senior_staff_inflow",
       "name": "Promotions (Seniors In)",
       "stock_key": "senior_staff",
-      "operation": "junior_staff * promotion_rate",
+      "operation": "Junior Staff * Promotion Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Junior Staff"
+        },
+        {
+          "position": 1,
+          "aux_name": "Promotion Rate"
+        }
+      ],
       "description": "Juniors joining senior tier after promotion"
     },
     {
       "key": "senior_attrition",
       "name": "Senior Attrition",
       "stock_key": "senior_staff",
-      "operation": "senior_staff * senior_turnover",
+      "operation": "Senior Staff * Senior Turnover Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Senior Staff"
+        },
+        {
+          "position": 1,
+          "aux_name": "Senior Turnover Rate"
+        }
+      ],
       "description": "Senior employees leaving \u2014 highest knowledge risk"
     },
     {
       "key": "knowledge_growth",
       "name": "Knowledge Creation",
       "stock_key": "institutional_knowledge",
-      "operation": "senior_staff * knowledge_creation",
+      "operation": "Senior Staff * Knowledge Creation Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Senior Staff"
+        },
+        {
+          "position": 1,
+          "aux_name": "Knowledge Creation Rate"
+        }
+      ],
       "description": "New knowledge generated by senior staff each period"
     },
     {
       "key": "knowledge_drain",
       "name": "Knowledge Drain",
       "stock_key": "institutional_knowledge",
-      "operation": "senior_staff * senior_turnover * knowledge_loss_factor",
+      "operation": "Senior Staff * Senior Turnover Rate * Knowledge Loss Factor",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Senior Staff"
+        },
+        {
+          "position": 1,
+          "aux_name": "Senior Turnover Rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "Knowledge Loss Factor"
+        }
+      ],
       "description": "Knowledge lost when senior employees depart"
     },
     {
       "key": "productivity_growth",
       "name": "Productivity Growth",
       "stock_key": "total_productivity",
-      "operation": "junior_staff * junior_productivity + senior_staff * senior_productivity",
+      "operation": "Junior Staff * Junior Productivity Unit + Senior Staff * Senior Productivity Unit",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Junior Staff"
+        },
+        {
+          "position": 1,
+          "aux_name": "Junior Productivity Unit"
+        },
+        {
+          "position": 2,
+          "stock_name": "Senior Staff"
+        },
+        {
+          "position": 3,
+          "aux_name": "Senior Productivity Unit"
+        }
+      ],
       "description": "Productivity added as junior and senior staff grow"
     },
     {
       "key": "productivity_attrition",
       "name": "Productivity Lost to Turnover",
       "stock_key": "total_productivity",
-      "operation": "junior_staff * junior_turnover + senior_staff * senior_turnover",
+      "operation": "Junior Staff * Junior Turnover Rate + Senior Staff * Senior Turnover Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Junior Staff"
+        },
+        {
+          "position": 1,
+          "aux_name": "Junior Turnover Rate"
+        },
+        {
+          "position": 2,
+          "stock_name": "Senior Staff"
+        },
+        {
+          "position": 3,
+          "aux_name": "Senior Turnover Rate"
+        }
+      ],
       "description": "Productivity lost as junior and senior staff leave"
     }
   ]

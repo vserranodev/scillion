@@ -32,13 +32,13 @@
       "key": "worker_fatigue",
       "name": "Worker Fatigue Index",
       "initial_value": 0.2,
-      "description": "Normalised 0\u20131 cumulative fatigue level"
+      "description": "Normalised 0–1 cumulative fatigue level"
     },
     {
       "key": "equipment_health",
       "name": "Equipment Health",
       "initial_value": 0.9,
-      "description": "Normalised 0\u20131 asset condition"
+      "description": "Normalised 0–1 asset condition"
     },
     {
       "key": "defect_backlog",
@@ -50,7 +50,7 @@
       "key": "quality_score",
       "name": "Quality Score",
       "initial_value": 0.95,
-      "description": "Rolling first-pass yield rate (0\u20131)"
+      "description": "Rolling first-pass yield rate (0–1)"
     },
     {
       "key": "maintenance_budget",
@@ -150,112 +150,174 @@
       "key": "material_procurement",
       "name": "Material Procurement",
       "stock_key": "raw_material_inventory",
-      "operation": "material_order_rate",
+      "operation": "Material Order Rate",
+      "operands": [
+        {"position": 0, "aux_name": "Material Order Rate"}
+      ],
       "description": "Raw material arriving from suppliers each month"
     },
     {
       "key": "material_consumption_flow",
       "name": "Material Into Production",
       "stock_key": "raw_material_inventory",
-      "operation": "workforce_size * production_rate_base * material_per_unit",
+      "operation": "Workforce Size * Base Production Rate * Material Per Unit",
+      "operands": [
+        {"position": 0, "stock_name": "Workforce Size"},
+        {"position": 1, "aux_name": "Base Production Rate"},
+        {"position": 2, "aux_name": "Material Per Unit"}
+      ],
       "description": "Raw material consumed as workforce starts new production"
     },
     {
       "key": "wip_inflow",
       "name": "Production Start",
       "stock_key": "wip_inventory",
-      "operation": "workforce_size * production_rate_base * equipment_health",
-      "description": "Units entering WIP \u2014 workforce output scaled by equipment health"
+      "operation": "Workforce Size * Base Production Rate * Equipment Health",
+      "operands": [
+        {"position": 0, "stock_name": "Workforce Size"},
+        {"position": 1, "aux_name": "Base Production Rate"},
+        {"position": 2, "stock_name": "Equipment Health"}
+      ],
+      "description": "Units entering WIP — workforce output scaled by equipment health"
     },
     {
       "key": "wip_outflow",
       "name": "WIP Completion (WIP Out)",
       "stock_key": "wip_inventory",
-      "operation": "wip_inventory * quality_score",
-      "description": "Units leaving WIP after processing \u2014 quality-adjusted throughput"
+      "operation": "Work In Progress * Quality Score",
+      "operands": [
+        {"position": 0, "stock_name": "Work In Progress"},
+        {"position": 1, "stock_name": "Quality Score"}
+      ],
+      "description": "Units leaving WIP after processing — quality-adjusted throughput"
     },
     {
       "key": "wip_to_finished",
       "name": "Production Completion (FG In)",
       "stock_key": "finished_goods",
-      "operation": "wip_inventory * quality_score",
+      "operation": "Work In Progress * Quality Score",
+      "operands": [
+        {"position": 0, "stock_name": "Work In Progress"},
+        {"position": 1, "stock_name": "Quality Score"}
+      ],
       "description": "Good units completing into finished goods inventory"
     },
     {
       "key": "finished_shipment",
       "name": "Goods Shipped",
       "stock_key": "finished_goods",
-      "operation": "shipment_demand",
+      "operation": "Monthly Shipment Demand",
+      "operands": [
+        {"position": 0, "aux_name": "Monthly Shipment Demand"}
+      ],
       "description": "Units shipped to fulfil customer demand each month"
     },
     {
       "key": "defect_generation",
       "name": "Defects Generated",
       "stock_key": "defect_backlog",
-      "operation": "wip_inventory * defect_rate_base * worker_fatigue",
-      "description": "Defective units flagged during QC \u2014 rises with fatigue"
+      "operation": "Work In Progress * Base Defect Rate * Worker Fatigue Index",
+      "operands": [
+        {"position": 0, "stock_name": "Work In Progress"},
+        {"position": 1, "aux_name": "Base Defect Rate"},
+        {"position": 2, "stock_name": "Worker Fatigue Index"}
+      ],
+      "description": "Defective units flagged during QC — rises with fatigue"
     },
     {
       "key": "rework_completion",
       "name": "Rework Completed",
       "stock_key": "defect_backlog",
-      "operation": "rework_capacity",
+      "operation": "Rework Capacity",
+      "operands": [
+        {"position": 0, "aux_name": "Rework Capacity"}
+      ],
       "description": "Defective units successfully reworked and cleared"
     },
     {
       "key": "equipment_degradation",
       "name": "Equipment Degradation",
       "stock_key": "equipment_health",
-      "operation": "equipment_wear_rate * overtime_multiplier",
+      "operation": "Equipment Wear Rate * Overtime Load Multiplier",
+      "operands": [
+        {"position": 0, "aux_name": "Equipment Wear Rate"},
+        {"position": 1, "aux_name": "Overtime Load Multiplier"}
+      ],
       "description": "Equipment health lost under overtime production load"
     },
     {
       "key": "equipment_maintenance",
       "name": "Equipment Maintenance",
       "stock_key": "equipment_health",
-      "operation": "maintenance_budget * maintenance_effectiveness",
+      "operation": "Maintenance Budget * Maintenance Effectiveness",
+      "operands": [
+        {"position": 0, "stock_name": "Maintenance Budget"},
+        {"position": 1, "aux_name": "Maintenance Effectiveness"}
+      ],
       "description": "Equipment health restored from maintenance budget spend"
     },
     {
       "key": "maintenance_budget_replenishment",
       "name": "Maintenance Budget Replenishment",
       "stock_key": "maintenance_budget",
-      "operation": "maintenance_spend_rate",
+      "operation": "Monthly Maintenance Spend",
+      "operands": [
+        {"position": 0, "aux_name": "Monthly Maintenance Spend"}
+      ],
       "description": "Monthly maintenance budget allocation from operations"
     },
     {
       "key": "maintenance_budget_spend",
       "name": "Maintenance Budget Spent",
       "stock_key": "maintenance_budget",
-      "operation": "maintenance_budget * maintenance_effectiveness",
+      "operation": "Maintenance Budget * Maintenance Effectiveness",
+      "operands": [
+        {"position": 0, "stock_name": "Maintenance Budget"},
+        {"position": 1, "aux_name": "Maintenance Effectiveness"}
+      ],
       "description": "Budget consumed by maintenance activities each month"
     },
     {
       "key": "fatigue_accumulation",
       "name": "Fatigue Accumulation",
       "stock_key": "worker_fatigue",
-      "operation": "fatigue_growth_rate * overtime_multiplier",
+      "operation": "Fatigue Growth Rate * Overtime Load Multiplier",
+      "operands": [
+        {"position": 0, "aux_name": "Fatigue Growth Rate"},
+        {"position": 1, "aux_name": "Overtime Load Multiplier"}
+      ],
       "description": "Fatigue index rising with overtime production load"
     },
     {
       "key": "fatigue_recovery",
       "name": "Fatigue Recovery",
       "stock_key": "worker_fatigue",
-      "operation": "worker_fatigue * fatigue_recovery_rate",
+      "operation": "Worker Fatigue Index * Fatigue Recovery Rate",
+      "operands": [
+        {"position": 0, "stock_name": "Worker Fatigue Index"},
+        {"position": 1, "aux_name": "Fatigue Recovery Rate"}
+      ],
       "description": "Natural fatigue recovery through rest and scheduling"
     },
     {
       "key": "workforce_hiring",
       "name": "Workforce Hiring",
       "stock_key": "workforce_size",
-      "operation": "hiring_rate",
+      "operation": "Monthly Hiring Rate",
+      "operands": [
+        {"position": 0, "aux_name": "Monthly Hiring Rate"}
+      ],
       "description": "New workers onboarded monthly"
     },
     {
       "key": "workforce_attrition",
       "name": "Workforce Attrition",
       "stock_key": "workforce_size",
-      "operation": "workforce_size * attrition_rate",
+      "operation": "Workforce Size * Workforce Attrition Rate",
+      "operands": [
+        {"position": 0, "stock_name": "Workforce Size"},
+        {"position": 1, "aux_name": "Workforce Attrition Rate"}
+      ],
       "description": "Workers leaving due to fatigue and natural attrition"
     }
   ]

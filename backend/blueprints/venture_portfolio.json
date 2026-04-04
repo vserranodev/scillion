@@ -128,7 +128,7 @@
     },
     {
       "key": "write_down_fraction",
-      "name": "Capital Write-Down Fraction",
+      "name": "Capital Write Down Fraction",
       "value": 0.8,
       "description": "Fraction of per-company capital lost on failure"
     },
@@ -150,113 +150,255 @@
       "key": "capital_deployment",
       "name": "Capital Deployment",
       "stock_key": "deployed_capital",
-      "operation": "deployment_pace",
-      "description": "Monthly capital invested into new deals from dry powder"
+      "operation": "Monthly Deployment Pace",
+      "description": "Monthly capital invested into new deals from dry powder",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Monthly Deployment Pace"
+        }
+      ]
     },
     {
       "key": "dry_powder_draw",
       "name": "Dry Powder Drawdown",
       "stock_key": "dry_powder",
-      "operation": "deployment_pace",
-      "description": "Capital leaving dry powder as new investments are made"
+      "operation": "Monthly Deployment Pace",
+      "description": "Capital leaving dry powder as new investments are made",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Monthly Deployment Pace"
+        }
+      ]
     },
     {
       "key": "capital_calls",
       "name": "LP Capital Calls",
       "stock_key": "dry_powder",
-      "operation": "lp_commitments * capital_call_rate",
-      "description": "Cash called from LP commitments into the fund"
+      "operation": "LP Commitments * Monthly Capital Call Rate",
+      "description": "Cash called from LP commitments into the fund",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "LP Commitments"
+        },
+        {
+          "position": 1,
+          "aux_name": "Monthly Capital Call Rate"
+        }
+      ]
     },
     {
       "key": "new_investments",
       "name": "New Investments",
       "stock_key": "portfolio_companies",
-      "operation": "deal_pipeline * conversion_to_deal",
-      "description": "Pipeline companies converting into funded portfolio"
+      "operation": "Deal Pipeline * Pipeline Conversion Rate",
+      "description": "Pipeline companies converting into funded portfolio",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Deal Pipeline"
+        },
+        {
+          "position": 1,
+          "aux_name": "Pipeline Conversion Rate"
+        }
+      ]
     },
     {
       "key": "company_failures_outflow",
       "name": "Company Failures",
       "stock_key": "portfolio_companies",
-      "operation": "portfolio_companies * failure_rate",
-      "description": "Active portfolio companies failing out each month"
+      "operation": "Active Portfolio Companies * Monthly Company Failure Rate",
+      "description": "Active portfolio companies failing out each month",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Active Portfolio Companies"
+        },
+        {
+          "position": 1,
+          "aux_name": "Monthly Company Failure Rate"
+        }
+      ]
     },
     {
       "key": "company_failures_inflow",
       "name": "Failed Companies Logged",
       "stock_key": "failed_companies",
-      "operation": "portfolio_companies * failure_rate",
-      "description": "Failures recorded in the write-off ledger"
+      "operation": "Active Portfolio Companies * Monthly Company Failure Rate",
+      "description": "Failures recorded in the write-off ledger",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Active Portfolio Companies"
+        },
+        {
+          "position": 1,
+          "aux_name": "Monthly Company Failure Rate"
+        }
+      ]
     },
     {
       "key": "company_exits_outflow",
       "name": "Company Exits",
       "stock_key": "portfolio_companies",
-      "operation": "portfolio_companies * exit_rate",
-      "description": "Successful exits leaving the active portfolio"
+      "operation": "Active Portfolio Companies * Monthly Exit Rate",
+      "description": "Successful exits leaving the active portfolio",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Active Portfolio Companies"
+        },
+        {
+          "position": 1,
+          "aux_name": "Monthly Exit Rate"
+        }
+      ]
     },
     {
       "key": "company_exits_inflow",
       "name": "Exits Logged",
       "stock_key": "exited_companies",
-      "operation": "portfolio_companies * exit_rate",
-      "description": "Successful exits recorded in the exit ledger"
+      "operation": "Active Portfolio Companies * Monthly Exit Rate",
+      "description": "Successful exits recorded in the exit ledger",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Active Portfolio Companies"
+        },
+        {
+          "position": 1,
+          "aux_name": "Monthly Exit Rate"
+        }
+      ]
     },
     {
       "key": "capital_loss_from_failures",
       "name": "Capital Write-Downs",
       "stock_key": "deployed_capital",
-      "operation": "deployed_capital * failure_rate * write_down_fraction",
+      "operation": "Deployed Capital * Monthly Company Failure Rate * Capital Write Down Fraction",
       "description": "Deployed capital lost when portfolio companies fail (dollar-based)"
     },
     {
       "key": "exit_proceeds_to_nav",
       "name": "Exit Proceeds to NAV",
       "stock_key": "fund_nav",
-      "operation": "deployed_capital * exit_rate * exit_multiple",
-      "description": "NAV uplift from exits \u2014 based on capital returned \u00d7 MOIC"
+      "operation": "Deployed Capital * Monthly Exit Rate * Exit MOIC Multiple",
+      "description": "NAV uplift from exits \u2014 based on capital returned \u00d7 MOIC",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Deployed Capital"
+        },
+        {
+          "position": 1,
+          "aux_name": "Monthly Exit Rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "Exit MOIC Multiple"
+        }
+      ]
     },
     {
       "key": "nav_markup",
       "name": "Portfolio Markup",
       "stock_key": "fund_nav",
-      "operation": "fund_nav * nav_markup_rate",
-      "description": "Ongoing NAV appreciation from portfolio company performance"
+      "operation": "Fund NAV * Monthly Portfolio Markup",
+      "description": "Ongoing NAV appreciation from portfolio company performance",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Fund NAV"
+        },
+        {
+          "position": 1,
+          "aux_name": "Monthly Portfolio Markup"
+        }
+      ]
     },
     {
       "key": "nav_ops_drain",
       "name": "Operating Cost Drain",
       "stock_key": "fund_nav",
-      "operation": "ops_cost_rate",
-      "description": "Fixed monthly fund operating costs reducing NAV"
+      "operation": "Monthly Operating Cost",
+      "description": "Fixed monthly fund operating costs reducing NAV",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Monthly Operating Cost"
+        }
+      ]
     },
     {
       "key": "exit_capital_recycled",
       "name": "Exit Proceeds Recycled",
       "stock_key": "dry_powder",
-      "operation": "deployed_capital * exit_rate * recycling_fraction",
-      "description": "Fraction of exit proceeds returned to dry powder for redeployment"
+      "operation": "Deployed Capital * Monthly Exit Rate * Exit Proceeds Recycled",
+      "description": "Fraction of exit proceeds returned to dry powder for redeployment",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Deployed Capital"
+        },
+        {
+          "position": 1,
+          "aux_name": "Monthly Exit Rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "Exit Proceeds Recycled"
+        }
+      ]
     },
     {
       "key": "pipeline_inflow",
       "name": "Pipeline Sourcing",
       "stock_key": "deal_pipeline",
-      "operation": "pipeline_sourcing_rate",
-      "description": "New deals sourced into active diligence"
+      "operation": "Pipeline Sourcing Rate",
+      "description": "New deals sourced into active diligence",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Pipeline Sourcing Rate"
+        }
+      ]
     },
     {
       "key": "pipeline_conversion_outflow",
       "name": "Pipeline to Investment",
       "stock_key": "deal_pipeline",
-      "operation": "deal_pipeline * conversion_to_deal",
-      "description": "Deals converting out of pipeline into the portfolio"
+      "operation": "Deal Pipeline * Pipeline Conversion Rate",
+      "description": "Deals converting out of pipeline into the portfolio",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Deal Pipeline"
+        },
+        {
+          "position": 1,
+          "aux_name": "Pipeline Conversion Rate"
+        }
+      ]
     },
     {
       "key": "portfolio_revenue_growth",
       "name": "Portfolio Revenue Growth",
       "stock_key": "portfolio_revenue",
-      "operation": "portfolio_revenue * portfolio_growth_rate",
-      "description": "Compounding revenue growth across active portfolio companies"
+      "operation": "Aggregate Portfolio Revenue * Portfolio Revenue Growth",
+      "description": "Compounding revenue growth across active portfolio companies",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Aggregate Portfolio Revenue"
+        },
+        {
+          "position": 1,
+          "aux_name": "Portfolio Revenue Growth"
+        }
+      ]
     }
   ]
 }

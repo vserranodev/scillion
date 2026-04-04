@@ -78,43 +78,107 @@
       "key": "births",
       "name": "Births",
       "stock_key": "population",
-      "operation": "population * birth_rate",
-      "description": "Natural population increase"
+      "operation": "Urban Population * Birth Rate",
+      "description": "Natural population increase",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Urban Population"
+        },
+        {
+          "position": 1,
+          "aux_name": "Birth Rate"
+        }
+      ]
     },
     {
       "key": "deaths",
       "name": "Deaths",
       "stock_key": "population",
-      "operation": "population * death_rate",
-      "description": "Natural population decrease"
+      "operation": "Urban Population * Death Rate",
+      "description": "Natural population decrease",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Urban Population"
+        },
+        {
+          "position": 1,
+          "aux_name": "Death Rate"
+        }
+      ]
     },
     {
       "key": "in_migration",
       "name": "In-Migration",
       "stock_key": "population",
-      "operation": "population * migration_factor * attractiveness",
-      "description": "People moving to the city"
+      "operation": "Urban Population * Migration Factor * City Attractiveness",
+      "description": "People moving to the city",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Urban Population"
+        },
+        {
+          "position": 1,
+          "aux_name": "Migration Factor"
+        },
+        {
+          "position": 2,
+          "aux_name": "City Attractiveness"
+        }
+      ]
     },
     {
       "key": "new_businesses",
       "name": "New Businesses",
       "stock_key": "businesses",
-      "operation": "businesses * business_growth",
-      "description": "Business formation"
+      "operation": "Business Units * Business Growth Rate",
+      "description": "Business formation",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Business Units"
+        },
+        {
+          "position": 1,
+          "aux_name": "Business Growth Rate"
+        }
+      ]
     },
     {
       "key": "new_housing",
       "name": "New Housing",
       "stock_key": "housing",
-      "operation": "housing * housing_construction",
-      "description": "Housing construction"
+      "operation": "Housing Units * Housing Construction Rate",
+      "description": "Housing construction",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Housing Units"
+        },
+        {
+          "position": 1,
+          "aux_name": "Housing Construction Rate"
+        }
+      ]
     },
     {
       "key": "infrastructure_wear",
       "name": "Infrastructure Wear",
       "stock_key": "infrastructure",
-      "operation": "infrastructure * infrastructure_decay",
-      "description": "Infrastructure deterioration"
+      "operation": "Infrastructure Quality * Infrastructure Decay Rate",
+      "description": "Infrastructure deterioration",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Infrastructure Quality"
+        },
+        {
+          "position": 1,
+          "aux_name": "Infrastructure Decay Rate"
+        }
+      ]
     }
   ]
 }

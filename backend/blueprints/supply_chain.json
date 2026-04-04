@@ -70,10 +70,16 @@
       "key": "inventory_coverage",
       "name": "Inventory Coverage",
       "value": 7.14,
-      "operation": "warehouse_inventory / actual_demand",
+      "operation": "Warehouse Inventory / Actual Customer Demand",
       "operands": [
-        { "position": 0, "stock_key": "warehouse_inventory" },
-        { "position": 1, "aux_key": "actual_demand" }
+        {
+          "position": 0,
+          "stock_name": "Warehouse Inventory"
+        },
+        {
+          "position": 1,
+          "aux_name": "Actual Customer Demand"
+        }
       ],
       "description": "Number of periods inventory covers demand"
     },
@@ -81,10 +87,16 @@
       "key": "forecast_accuracy",
       "name": "Forecast Error",
       "value": 20,
-      "operation": "actual_demand - demand_forecast",
+      "operation": "Actual Customer Demand - Demand Forecast",
       "operands": [
-        { "position": 0, "aux_key": "actual_demand" },
-        { "position": 1, "stock_key": "demand_forecast" }
+        {
+          "position": 0,
+          "aux_name": "Actual Customer Demand"
+        },
+        {
+          "position": 1,
+          "stock_name": "Demand Forecast"
+        }
       ],
       "description": "Difference between actual and forecasted demand"
     }
@@ -94,56 +106,124 @@
       "key": "goods_received",
       "name": "Goods Received",
       "stock_key": "warehouse_inventory",
-      "operation": "restock_pipeline * lead_time_fraction",
+      "operation": "Restock Pipeline * Pipeline Arrival Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Restock Pipeline"
+        },
+        {
+          "position": 1,
+          "aux_name": "Pipeline Arrival Rate"
+        }
+      ],
       "description": "Pipeline goods arriving at warehouse each period"
     },
     {
       "key": "goods_shipped",
       "name": "Goods Shipped",
       "stock_key": "warehouse_inventory",
-      "operation": "actual_demand",
+      "operation": "Actual Customer Demand",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Actual Customer Demand"
+        }
+      ],
       "description": "Units shipped to fulfil customer demand"
     },
     {
       "key": "pipeline_inflow",
       "name": "Orders Placed with Supplier",
       "stock_key": "restock_pipeline",
-      "operation": "supplier_capacity",
+      "operation": "Supplier Capacity",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Supplier Capacity"
+        }
+      ],
       "description": "New replenishment orders submitted to supplier"
     },
     {
       "key": "pipeline_delivery",
       "name": "Pipeline Delivered",
       "stock_key": "restock_pipeline",
-      "operation": "restock_pipeline * lead_time_fraction",
+      "operation": "Restock Pipeline * Pipeline Arrival Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Restock Pipeline"
+        },
+        {
+          "position": 1,
+          "aux_name": "Pipeline Arrival Rate"
+        }
+      ],
       "description": "Goods leaving transit pipeline into warehouse (mirrors goods_received)"
     },
     {
       "key": "backlog_inflow",
       "name": "Orders Added to Backlog",
       "stock_key": "orders_backlog",
-      "operation": "actual_demand",
+      "operation": "Actual Customer Demand",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Actual Customer Demand"
+        }
+      ],
       "description": "Unmet demand accumulating as backlog each period"
     },
     {
       "key": "backlog_clearance",
       "name": "Backlog Fulfillment",
       "stock_key": "orders_backlog",
-      "operation": "orders_backlog * backlog_clearance_rate",
+      "operation": "Customer Backlog * Backlog Clearance Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Customer Backlog"
+        },
+        {
+          "position": 1,
+          "aux_name": "Backlog Clearance Rate"
+        }
+      ],
       "description": "Backlogged orders filled as inventory becomes available"
     },
     {
       "key": "capacity_growth",
       "name": "Supplier Capacity Growth",
       "stock_key": "supplier_capacity",
-      "operation": "supplier_capacity * capacity_growth_rate",
+      "operation": "Supplier Capacity * Capacity Growth Rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Supplier Capacity"
+        },
+        {
+          "position": 1,
+          "aux_name": "Capacity Growth Rate"
+        }
+      ],
       "description": "Supplier scaling output capacity over time"
     },
     {
       "key": "forecast_update",
       "name": "Forecast Update",
       "stock_key": "demand_forecast",
-      "operation": "actual_demand * forecast_lag",
+      "operation": "Actual Customer Demand * Forecast Adjustment Rate",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Actual Customer Demand"
+        },
+        {
+          "position": 1,
+          "aux_name": "Forecast Adjustment Rate"
+        }
+      ],
       "description": "Rolling forecast converging toward actual demand"
     }
   ]

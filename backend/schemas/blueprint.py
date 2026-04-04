@@ -18,13 +18,13 @@ class BlueprintAuxiliaryVariable(AuxiliaryVariableBase):
 
 class BlueprintOperand(BaseModel):
     position: int = Field(ge=0)
-    stock_key: str | None = None
-    aux_key: str | None = None
+    stock_name: str | None = None
+    aux_name: str | None = None
 
     @model_validator(mode="after")
     def validate_single_reference(self) -> "BlueprintOperand":
-        if (self.stock_key is None) == (self.aux_key is None):
-            raise ValueError("Provide exactly one of: stock_key or aux_key.")
+        if (self.stock_name is None) == (self.aux_name is None):
+            raise ValueError("Provide exactly one of: stock_name or aux_name.")
         return self
 
 
@@ -46,7 +46,9 @@ class Blueprint(BaseModel):
     @model_validator(mode="after")
     def validate_references(self) -> "Blueprint":
         stock_keys = {s.key for s in self.stocks}
+        stock_names = {s.name for s in self.stocks}
         aux_keys = {a.key for a in self.auxiliary_variables}
+        aux_names = {a.name for a in self.auxiliary_variables}
 
         # Validate flow operands
         for flow in self.flows:
@@ -55,25 +57,25 @@ class Blueprint(BaseModel):
                     f"Flow '{flow.key}' references unknown stock_key '{flow.stock_key}'."
                 )
             for op in flow.operands:
-                if op.stock_key and op.stock_key not in stock_keys:
+                if op.stock_name and op.stock_name not in stock_names:
                     raise ValueError(
-                        f"Operand in flow '{flow.key}' references unknown stock_key '{op.stock_key}'."
+                        f"Operand in flow '{flow.key}' references unknown stock_name '{op.stock_name}'."
                     )
-                if op.aux_key and op.aux_key not in aux_keys:
+                if op.aux_name and op.aux_name not in aux_names:
                     raise ValueError(
-                        f"Operand in flow '{flow.key}' references unknown aux_key '{op.aux_key}'."
+                        f"Operand in flow '{flow.key}' references unknown aux_name '{op.aux_name}'."
                     )
 
         # Validate auxiliary variable operands
         for aux in self.auxiliary_variables:
             for op in aux.operands:
-                if op.stock_key and op.stock_key not in stock_keys:
+                if op.stock_name and op.stock_name not in stock_names:
                     raise ValueError(
-                        f"Operand in auxiliary variable '{aux.key}' references unknown stock_key '{op.stock_key}'."
+                        f"Operand in auxiliary variable '{aux.key}' references unknown stock_name '{op.stock_name}'."
                     )
-                if op.aux_key and op.aux_key not in aux_keys:
+                if op.aux_name and op.aux_name not in aux_names:
                     raise ValueError(
-                        f"Operand in auxiliary variable '{aux.key}' references unknown aux_key '{op.aux_key}'."
+                        f"Operand in auxiliary variable '{aux.key}' references unknown aux_name '{op.aux_name}'."
                     )
 
         return self

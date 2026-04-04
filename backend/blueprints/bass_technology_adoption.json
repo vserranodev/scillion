@@ -26,13 +26,13 @@
     },
     {
       "key": "innovation_coef",
-      "name": "Innovation Coefficient (p)",
+      "name": "Innovation Coefficient p",
       "value": 0.03,
       "description": "External influence (advertising effect)"
     },
     {
       "key": "imitation_coef",
-      "name": "Imitation Coefficient (q)",
+      "name": "Imitation Coefficient q",
       "value": 0.38,
       "description": "Internal influence (word-of-mouth effect)"
     }
@@ -42,14 +42,14 @@
       "key": "adoption_from_innovation",
       "name": "Innovation-Driven Adoption",
       "stock_key": "potential_adopters",
-      "operation": "innovation_coef * potential_adopters",
+      "operation": "Innovation Coefficient p * Potential Adopters",
       "description": "Adoption from advertising: p\u00b7(m-N)"
     },
     {
       "key": "adoption_from_imitation",
       "name": "Imitation-Driven Adoption",
       "stock_key": "potential_adopters",
-      "operation": "imitation_coef * adopters * potential_adopters / market_size",
+      "operation": "Imitation Coefficient q * Adopters * Potential Adopters / Total Market Size",
       "description": "Word-of-mouth adoption: q\u00b7N\u00b7(m-N)/m"
     }
   ]

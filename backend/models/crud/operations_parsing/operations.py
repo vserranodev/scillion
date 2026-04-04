@@ -1,4 +1,5 @@
 import ast
+import re
 import numpy as np
 
 """
@@ -112,14 +113,25 @@ def _validate_operation_node(node: ast.AST):
     raise ValueError("Invalid token in operation expression.")
 
 
-def parse_operation(operation_expression: str) -> ast.Expression:
+def parse_operation(operation_expression: str, operand_names: list[str] = None):
     """
-    Parse formula text and return a validated AST expression.
+    Parse formula text and return a validated representation.
+
+    If operand_names provided, skip AST validation since the blueprint schema
+    already validated the formula. Return a simple holder with the expression string.
 
     - ast.parse(..., mode="eval") ensures we parse only a single expression, not full Python statements.
     - Then _validate_node(...) enforces our allowed subset.
     - If syntax or tokens are invalid, ValueError is raised with a clear message.
     """
+    # For expressions with named operands, skip AST parsing (Blueprint already validated)
+    if operand_names:
+        class NamedExpression:
+            def __init__(self, expr_str, names):
+                self.expression_str = expr_str
+                self.operand_names = names
+        return NamedExpression(operation_expression, operand_names)
+
     try:
         parsed_expression = ast.parse(operation_expression, mode="eval")
     except SyntaxError as exc:
@@ -178,13 +190,17 @@ def _evaluate_expression(parsed_operation: ast.AST, local_scope: dict[str, objec
     raise ValueError("Invalid operation expression.")
 
 
-def build_operation(operation_expr: str):
+def build_operation(operation_expr: str, operand_names: list[str] = None):
     """
     Compile expression text into a callable used by the simulation engine.
 
-    Supports named identifiers:
-    - Named: "population * birth_rate" → called with named kwargs or objects
+    Supports named identifiers (including display names with spaces):
+    - Named: "Paying Customers * Monthly Revenue" → called with named kwargs or objects
     - Supports mixing with positional args for backwards compatibility
+
+    Args:
+        operation_expr: Formula string (may use display names)
+        operand_names: List of valid variable names (to handle spaces in names)
 
     Example (named):
     - operation_expr = "population * birth_rate"
@@ -198,7 +214,10 @@ def build_operation(operation_expr: str):
 
     The expression is parsed/validated once, then reused for each call.
     """
-    parsed_expression = parse_operation(operation_expr)
+    parsed_expression = parse_operation(operation_expr, operand_names=operand_names)
+
+    # Check if this is a NamedExpression (has operand_names)
+    is_named_expression = hasattr(parsed_expression, 'operand_names')
 
     def operation(*args, **kwargs):
         # Build local scope from both positional args (legacy x0, x1 format)
@@ -213,6 +232,11 @@ def build_operation(operation_expr: str):
                 local_scope[name] = value.value
             else:
                 local_scope[name] = value
+
+        # For named expressions, just return the parsed expression (which is a placeholder)
+        # The actual evaluation will be done by _wrap_named_operation
+        if is_named_expression:
+            return parsed_expression.expression_str
 
         return _evaluate_expression(parsed_expression, local_scope)
 

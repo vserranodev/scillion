@@ -1,4 +1,7 @@
-from fastapi import FastAPI
+import logging
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from api.routers.agent import router as agent_router
 from api.routers.auxiliary_variable import router as auxiliary_variable_router
 from api.routers.blueprints import router as blueprints_router
@@ -12,7 +15,17 @@ from api.routers.user import router as user_router
 from api.routers.user import rename_user_routes
 from backend.config import middleware
 
+logger = logging.getLogger("uvicorn.error")
+
 app = FastAPI(title="DotVector")
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    logger.error(f"Validation error on {request.method} {request.url.path}: {exc.errors()}")
+    return JSONResponse(
+        status_code=400,
+        content={"detail": exc.errors()},
+    )
 
 app.add_middleware(
     middleware["CORSMiddleware"],

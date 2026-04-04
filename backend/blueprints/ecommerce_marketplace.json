@@ -156,92 +156,246 @@
       "key": "new_buyer_acquisition",
       "name": "New Buyer Acquisition",
       "stock_key": "active_buyers",
-      "operation": "monthly_traffic * conversion_rate",
-      "description": "Buyers acquired via paid marketing"
+      "operation": "Monthly Site Traffic * Buyer Conversion Rate",
+      "description": "Buyers acquired via paid marketing",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Monthly Site Traffic"
+        },
+        {
+          "position": 1,
+          "aux_name": "Buyer Conversion Rate"
+        }
+      ]
     },
     {
       "key": "buyer_churn",
       "name": "Buyer Churn",
       "stock_key": "active_buyers",
-      "operation": "active_buyers * buyer_churn_rate",
-      "description": "Buyers going inactive monthly"
+      "operation": "Active Buyers * Buyer Monthly Churn",
+      "description": "Buyers going inactive monthly",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Active Buyers"
+        },
+        {
+          "position": 1,
+          "aux_name": "Buyer Monthly Churn"
+        }
+      ]
     },
     {
       "key": "new_seller_onboarding",
       "name": "Seller Onboarding",
       "stock_key": "active_sellers",
-      "operation": "brand_reputation * catalog_growth_rate",
-      "description": "Sellers joining driven by platform reputation"
+      "operation": "Brand Reputation * Catalog Growth Rate",
+      "description": "Sellers joining driven by platform reputation",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Brand Reputation"
+        },
+        {
+          "position": 1,
+          "aux_name": "Catalog Growth Rate"
+        }
+      ]
     },
     {
       "key": "seller_churn",
       "name": "Seller Churn",
       "stock_key": "active_sellers",
-      "operation": "active_sellers * seller_churn_rate",
-      "description": "Sellers leaving due to low satisfaction or economics"
+      "operation": "Active Sellers * Seller Monthly Churn",
+      "description": "Sellers leaving due to low satisfaction or economics",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Active Sellers"
+        },
+        {
+          "position": 1,
+          "aux_name": "Seller Monthly Churn"
+        }
+      ]
     },
     {
       "key": "catalog_growth",
       "name": "Catalog Expansion",
       "stock_key": "product_catalog",
-      "operation": "active_sellers * catalog_growth_rate",
-      "description": "New SKUs added by active sellers"
+      "operation": "Active Sellers * Catalog Growth Rate",
+      "description": "New SKUs added by active sellers",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Active Sellers"
+        },
+        {
+          "position": 1,
+          "aux_name": "Catalog Growth Rate"
+        }
+      ]
     },
     {
       "key": "catalog_decay",
       "name": "Catalog Decay",
       "stock_key": "product_catalog",
-      "operation": "product_catalog * catalog_decay_rate",
-      "description": "SKUs removed or expired"
+      "operation": "Product Catalog Size * Catalog Decay Rate",
+      "description": "SKUs removed or expired",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Product Catalog Size"
+        },
+        {
+          "position": 1,
+          "aux_name": "Catalog Decay Rate"
+        }
+      ]
     },
     {
       "key": "platform_revenue",
       "name": "Platform Revenue",
       "stock_key": "platform_cash",
-      "operation": "active_buyers * conversion_rate * avg_order_value * take_rate",
-      "description": "GMV take-rate revenue: buyers \u00d7 conversion \u00d7 AOV \u00d7 take_rate"
+      "operation": "Active Buyers * Buyer Conversion Rate * Avg Order Value * Platform Take Rate",
+      "description": "GMV take-rate revenue: buyers \u00d7 conversion \u00d7 AOV \u00d7 take_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Active Buyers"
+        },
+        {
+          "position": 1,
+          "aux_name": "Buyer Conversion Rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "Avg Order Value"
+        },
+        {
+          "position": 3,
+          "aux_name": "Platform Take Rate"
+        }
+      ]
     },
     {
       "key": "marketing_outflow",
       "name": "Marketing Spend Outflow",
       "stock_key": "platform_cash",
-      "operation": "active_buyers * conversion_rate * avg_order_value * mktg_reinvest_frac",
-      "description": "Cash spent on buyer acquisition (reinvest fraction of revenue)"
+      "operation": "Active Buyers * Buyer Conversion Rate * Avg Order Value * Marketing Reinvest Fraction",
+      "description": "Cash spent on buyer acquisition (reinvest fraction of revenue)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Active Buyers"
+        },
+        {
+          "position": 1,
+          "aux_name": "Buyer Conversion Rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "Avg Order Value"
+        },
+        {
+          "position": 3,
+          "aux_name": "Marketing Reinvest Fraction"
+        }
+      ]
     },
     {
       "key": "logistics_investment",
       "name": "Logistics Investment",
       "stock_key": "logistics_capacity",
-      "operation": "active_buyers * conversion_rate * avg_order_value * logistics_invest_frac",
-      "description": "Capacity added via reinvestment from revenue"
+      "operation": "Active Buyers * Buyer Conversion Rate * Avg Order Value * Logistics Invest Fraction",
+      "description": "Capacity added via reinvestment from revenue",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Active Buyers"
+        },
+        {
+          "position": 1,
+          "aux_name": "Buyer Conversion Rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "Avg Order Value"
+        },
+        {
+          "position": 3,
+          "aux_name": "Logistics Invest Fraction"
+        }
+      ]
     },
     {
       "key": "new_disputes",
       "name": "New Disputes",
       "stock_key": "dispute_backlog",
-      "operation": "active_buyers * conversion_rate * dispute_rate",
-      "description": "Disputes generated from orders"
+      "operation": "Active Buyers * Buyer Conversion Rate * Dispute Rate",
+      "description": "Disputes generated from orders",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Active Buyers"
+        },
+        {
+          "position": 1,
+          "aux_name": "Buyer Conversion Rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "Dispute Rate"
+        }
+      ]
     },
     {
       "key": "dispute_resolution",
       "name": "Dispute Resolution",
       "stock_key": "dispute_backlog",
-      "operation": "resolution_capacity",
-      "description": "Disputes closed by support team"
+      "operation": "Dispute Resolution Rate",
+      "description": "Disputes closed by support team",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Dispute Resolution Rate"
+        }
+      ]
     },
     {
       "key": "reputation_erosion",
       "name": "Reputation Erosion",
       "stock_key": "brand_reputation",
-      "operation": "dispute_backlog * dispute_rate",
-      "description": "Reputation damage from open disputes"
+      "operation": "Open Dispute Backlog * Dispute Rate",
+      "description": "Reputation damage from open disputes",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Open Dispute Backlog"
+        },
+        {
+          "position": 1,
+          "aux_name": "Dispute Rate"
+        }
+      ]
     },
     {
       "key": "reputation_gain",
       "name": "Reputation Recovery",
       "stock_key": "brand_reputation",
-      "operation": "buyer_satisfaction * reputation_recovery",
-      "description": "Natural reputation recovery driven by satisfaction"
+      "operation": "Buyer Satisfaction * Reputation Recovery Rate",
+      "description": "Natural reputation recovery driven by satisfaction",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Buyer Satisfaction"
+        },
+        {
+          "position": 1,
+          "aux_name": "Reputation Recovery Rate"
+        }
+      ]
     }
   ]
 }
