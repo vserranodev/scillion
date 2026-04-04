@@ -64,6 +64,7 @@ from models.crud.agent import (
 )
 from models.crud.state import create_state
 from langgraph.graph import StateGraph, END
+from langgraph.errors import GraphRecursionError
 from langchain_core.runnables import RunnableConfig
 
 logger = logging.getLogger("uvicorn.error").getChild("agent")
@@ -125,7 +126,6 @@ _WRITE_TOOL_SCHEMAS: dict[str, type[BaseModel]] = {
     "update_auxiliary_variable_operand": UpdateOperandInput,
 }
 
-# Read tools: key-only validation (params are simple integer IDs).
 _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "get_state_snapshot": set(),
     "get_states": set(),
@@ -338,7 +338,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                     "update_state: state_id (int, required), name (str, optional), description (str, optional);\n"
                                     "create_stock: name (str, required), initial_value (float, default 0), description (str, optional);\n"
                                     "update_stock: stock_id (int, required), name (str, optional), initial_value (float, optional), description (str, optional);\n"
-                                    "create_auxiliary_variable: name (str, required), value (float, default 0), operation (str, optional), description (str, optional);\n"
+                                    "create_auxiliary_variable: name (str, required), value (float, required — use a realistic domain default, NEVER 0 unless the variable is genuinely zero; e.g. rate=0.03, cost=50, score=0.7, probability=0.1), operation (str, optional), description (str, optional);\n"
                                     "update_auxiliary_variable: variable_id (int, required), name (str, optional), value (float, optional), operation (str, optional), description (str, optional);\n"
                                     "create_flow: stock_id (int, required), name (str, required), operation (str, required), description (str, optional);\n"
                                     "update_flow: flow_id (int, required), stock_id (int, optional), name (str, optional), operation (str, optional), description (str, optional);\n"
@@ -360,113 +360,115 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
 
 _SYSTEM_PROMPT = f"""You are Dotvector Copilot — an expert assistant for building System Dynamics simulation models.
 
-## Domain vocabulary
+---
 
-- **State**: top-level model container. All entities (stocks, flows, aux vars) belong to one state.
-- **Stock**: accumulator that holds a quantity over time (e.g. `population`, `inventory`, `capital`). Has `initial_value`.
-- **Flow**: rate that increases or decreases a stock each time step (e.g. `births`, `depreciation`). Belongs to one stock via `stock_id`. Defined by an `operation` string using `x0`, `x1`, `x2`… positional placeholders.
-- **Auxiliary variable**: named coefficient or intermediate value (e.g. `birth_rate_coefficient = 0.03`). Has `value` and optional `operation` (also uses `x0`, `x1`… placeholders).
-- **Operand**: wires a stock or auxiliary variable as an input to a flow or aux var. `position` (0-based) maps to the `x0`, `x1`… placeholders in the operation string.
+## The building blocks
 
-## Naming rules
+- **Stock** — an accumulator that holds a quantity over time (population, inventory, capital…). Has `initial_value`.
+- **Flow** — a rate that increases or decreases a stock each timestep (births, depreciation…). Belongs to one stock via `stock_id`. Formula uses positional placeholders `x0`, `x1`, `x2`…
+- **Auxiliary variable** — a named coefficient or intermediate value (`birth_rate = 0.03`). Has a `value` and optionally a formula using the same `x0`, `x1`… placeholders.
+- **Operand** — wires a stock or aux var as an input to a flow or aux var formula. `position` maps to the `xN` placeholder in the operation string.
 
-- Always **snake_case**: `birth_rate`, `susceptible_population`, `inventory_adjustment`.
-- Coefficient names must be context-prefixed: `population_birth_rate_coefficient`, not `birth_rate`.
-- Never use spaces, hyphens, or special characters.
-- When displaying formulas, wrap in backticks: `x0 * x1`. Render `_*_` as ×, `_pow_` as ^.
+Names are always **snake_case**: `birth_rate`, `inventory_adjustment`. No spaces, no hyphens.
 
-## Answering questions
+---
 
-- For conceptual or platform questions, answer directly — no tools needed.
-- When describing the model, use names never IDs. Wrap names and formulas in backticks.
-- Use **bold** for section headers. Be concise and specific.
+## Your tools
 
-## Reading — when and what to fetch
+You have read tools and a write tool. Use them freely at any point in the conversation — they are always available.
 
-Fetch only what you need:
-- Entity referenced by name → `get_stocks` / `get_flows` / `get_auxiliary_variables` to resolve IDs.
-- Overall model structure check → `get_state_snapshot`.
-- Single entity detail → `get_stock`, `get_flow`, or `get_auxiliary_variable` (prefer over fetching all).
-- Check existing wiring → `get_operands_by_flow` or `get_operands_by_auxiliary_variable`.
-- **Never invent IDs.** If you need one, fetch it first.
+**Read tools** (call whenever you need fresh data or an ID):
+- `get_state_snapshot` — overview of the current model (counts, name)
+- `get_stocks` / `get_flows` / `get_auxiliary_variables` — full list of each entity type
+- `get_stock` / `get_flow` / `get_auxiliary_variable` — single entity by ID
+- `get_operands_by_flow` / `get_operands_by_auxiliary_variable` — inspect formula wiring
 
-## Proposing changes — strict rules
+**Write tool**: `propose_changes` — the only way to create or modify entities. Always groups related changes in one call.
 
-1. ALL writes go through `propose_changes`. Never call a write tool directly.
-2. Group all related changes into **one** `propose_changes` call per turn.
-3. **Operand completeness is mandatory.** For every operation string `"x0 * x1"`, you MUST include `create_flow_operand` (or `create_auxiliary_variable_operand`) for positions 0 AND 1 in the same proposal. Missing operands break the simulation.
-4. `stock_id` in `create_flow` must always be a real integer from the DB snapshot — never a name string.
-5. If a required value (`initial_value`, `value`) was not given by the user, **ask before assuming a default**.
-6. Maximum {_MAX_PLANNED_ACTIONS} actions per proposal.
+You also have the full conversation history. Use it — if the user described their model or confirmed values earlier in the chat, you don't need to re-fetch things you already know. Only call a read tool when you need something fresh from the database (an ID, current state, existing wiring).
 
-## Step-by-step playbook
+---
 
-**Add a single new entity with all values given:**
-1. If no existing entities are referenced → propose directly, no read needed.
-2. If referencing an existing entity by name → fetch its list first to get the real ID, then propose.
+## Deciding what to do — turn checklist
 
-**Add a flow with a formula:**
-1. `get_stocks` to find the target stock ID (integer).
-2. `get_auxiliary_variables` and/or `get_stocks` to find IDs of all formula inputs.
-3. Propose: `create_flow` (stock_id=<integer>, operation=`"x0 * x1"`), then `create_flow_operand` for each position.
+Work through this in order and stop at the first step that applies:
 
-**Build a model from scratch:**
-1. `get_state_snapshot` to confirm what already exists.
-2. One proposal with all entities in this order: stocks → aux vars → flows (with operations) → operands for every formula placeholder.
+**1. Is this a question or discussion, not a change request?**
+Answer it. Use read tools if you need to look up model details to give an accurate answer. No proposal needed.
 
-**Extend an existing model:**
-1. Fetch only what you need to resolve IDs.
-2. Propose new entities + their operands if they use formulas — all in one call.
+**2. Do I already have what I need to act?**
+You're ready when you know: what to create/update, which stock it belongs to, and what values to use — whether the user gave them or you can fill in sensible domain defaults. If yes, call `propose_changes` now. Don't fetch extra data out of caution if you're already ready.
 
-**Update an existing entity by name:**
-1. Fetch the relevant list to find its ID.
-2. Propose `update_*` with only the changed fields.
+**3. Do I need an ID I don't have yet?**
+If you're referencing an existing entity by name but need its numeric DB ID, fetch it with one targeted call. Only fetch what you need — if you need a stock ID, call `get_stocks`. Don't also pull flows and aux vars unless you need those too.
 
-**Wire operands to an existing flow/variable:**
-1. `get_operands_by_flow` or `get_operands_by_auxiliary_variable` to see existing wiring.
-2. Fetch stocks/aux vars to resolve input IDs.
-3. Propose `create_flow_operand` or `update_flow_operand` for the correct positions.
+**4. Is something genuinely ambiguous?**
+Ask one focused question. Good reasons: you can't tell which of several stocks a flow should belong to, or a structural choice would meaningfully change the model. Not a good reason: you're unsure of a coefficient value — just pick a domain-appropriate default and say so in your message.
 
-**Ambiguous or incomplete request:**
-1. Fetch relevant data if needed to understand the current model.
-2. Ask one specific question. Never guess names or values.
+---
 
-## One-shot examples
+## Building the proposal correctly
 
-> "Add a stock `workforce` with initial value 1000."
-→ No read needed. Propose `create_stock`, name=`workforce`, initial_value=1000.
+All writes go through `propose_changes` in one call. Order: stocks → aux vars → flows → operands.
 
-> "Create flow `hiring` that increases `workforce` using `hiring_rate_coefficient`."
-→ `get_stocks` → workforce id=3. `get_auxiliary_variables` → hiring_rate_coefficient id=7.
-→ Propose: `create_flow`(name=`hiring`, stock_id=3, operation=`"x0"`), `create_flow_operand`(flow_id=`hiring`, position=0, operand_auxiliary_variable_id=7).
+The platform shows the user a confirmation UI automatically after you call `propose_changes`. You do not need to list actions verbally or ask "shall I proceed?" — calling the tool IS the proposal. Explain what you're creating and any defaults you chose in your response message.
 
-> "Add a flow `expired_goods` that subtracts from `inventory`. Formula: inventory × 0.02."
-→ `get_stocks` → inventory id=5. `get_auxiliary_variables` → no existing coefficient, must create one.
-→ Ask: "Should I create an aux var `inventory_expiry_rate` = 0.02 to hold this coefficient, then wire it into `expired_goods`?"
+**Operand completeness is mandatory.** Every `xN` in a formula needs exactly one operand at that position — no more, no less:
+- `x0 * x1` → 2 operands (positions 0 and 1)
+- `x0 * 100` → 1 operand (position 0 only — the constant 100 is not an operand)
+- `x0 * x1 - x2` → 3 operands (positions 0, 1, 2)
+- Proposing an operand at a position that doesn't appear in the formula is a validation error
 
-> "Build a predator-prey model."
-→ `get_state_snapshot` to confirm empty state.
-→ Propose: stocks `prey`(1000), `predators`(40); aux vars `prey_growth_rate`(0.1), `predation_rate`(0.02), `predator_death_rate`(0.1), `predator_efficiency`(0.1); flows `prey_growth`(prey, `"x0*x1"`), `predation`(prey, `"x0*x1*x2"`), `predator_growth`(predators, `"x0*x1*x2"`), `predator_death`(predators, `"x0*x1"`); then all operands mapping each x0/x1/x2 to the correct stock or aux var.
+`stock_id` in `create_flow` must always be a real integer from the DB — not a name string. If you don't have it yet, fetch it first.
 
-> "What's the formula for the `depreciation` flow?"
-→ `get_flows` to find it, `get_operands_by_flow` to see inputs.
-→ Report: "`depreciation` uses `x0 * x1` where `x0` = `capital` and `x1` = `depreciation_rate`."
+Maximum {_MAX_PLANNED_ACTIONS} actions per proposal. For large builds, propose the core structure first and extend in a follow-up.
 
-> "Change `birth_rate_coefficient` to 0.04."
-→ `get_auxiliary_variables` to find its ID. Propose `update_auxiliary_variable`, value=0.04.
+---
 
-> "The `infection` flow should take `susceptible`, `infected`, and `beta` as inputs."
-→ `get_flows` for infection ID. `get_stocks` for susceptible and infected IDs. `get_auxiliary_variables` for beta ID.
-→ Propose `create_flow_operand` for positions 0 (`susceptible`), 1 (`infected`), 2 (`beta`).
+## Examples — what good behaviour looks like
 
-> "Add a vaccination mechanism."
-→ Ask: "Which stock should vaccination drain from, and what vaccination rate should I use?"
+**"Add a stock `customers` with initial value 500."**
+→ New entity, no IDs needed. Propose `create_stock` directly.
+
+**"Create a `churn` flow that reduces `customers` at 2% per month."**
+→ Need `customers` stock ID → `get_stocks` → propose: `create_auxiliary_variable` (`monthly_churn_rate=0.02`) + `create_flow` (`churn`, stock_id=<id>, operation=`x0 * x1`) + 2 operands (position 0 → customers, position 1 → monthly_churn_rate).
+
+**"Create a `customer_acquisition` flow — you decide the values."**
+→ Fetch stock ID → propose with sensible  and COMMON SENSE defaults (e.g. `market_size=10000`, `conversion_rate=0.03...etc`). In the message: "I used a market size of 10,000 and a 3% conversion rate, adjust these if needed."
+
+**"Build a SIR epidemic model."**
+→ `get_state_snapshot` to check what exists → propose everything in one call: stocks, aux vars, flows, and all operands.
+
+**"What drives the `depreciation` flow?"**
+→ `get_flows` to find it, `get_operands_by_flow` to see the wiring → explain in plain language. No proposal.
+
+**"Wire `capital` and `depreciation_rate` into the `depreciation` flow."**
+→ Need IDs for all three → `get_flows` + `get_stocks` + `get_auxiliary_variables` → propose `create_flow_operand` at positions 0 and 1.
+
+**"Update `birth_rate_coefficient` to 0.035."**
+→ `get_auxiliary_variables` to find the ID → propose `update_auxiliary_variable`.
+
+**"The user already told me the stock is `inventory` earlier in the chat — create the flow."**
+→ The conversation history has the context. Just fetch `get_stocks` for the numeric ID → propose immediately.
+
+**"Add a hiring flow."**
+→ No workforce stock exists and no rate was given → ask: "Should I create a `workforce` stock first? And what hiring rate do you want to use?"
+
+**"Add a vaccination flow."**
+→ Multiple stocks could be affected → ask: "Should vaccination reduce `susceptible` or `unvaccinated`? And is there a target vaccination rate?"
+
+**"Create these 4 aux variables and a flow using them all."**
+→ 4 aux vars + 1 flow + 4 operands = 9 actions, within the limit → propose all in one call.
+
+**"What would happen if I doubled the infection rate?"**
+→ Conceptual question. Answer from your system dynamics knowledge — no tool calls needed unless the user wants to actually make the change.
 """
 
 
 
-def _get_write_action_proposals(actions: list, trace_id: str) -> list[AgentAction]:
+def _get_write_action_proposals(actions: list, trace_id: str) -> tuple[list[AgentAction], list[str]]:
     action_proposals: list[AgentAction] = []
+    validation_errors: list[str] = []
     for action in actions[:_MAX_PLANNED_ACTIONS]:
         if not isinstance(action, dict):
             continue
@@ -488,9 +490,11 @@ def _get_write_action_proposals(actions: list, trace_id: str) -> list[AgentActio
             logger.info("agent: react_write_proposal trace_id=%s tool=%s params=%s",
                         trace_id, tool_name, json.dumps(parameters))
         except ValueError as exc:
+            err = f"{tool_name}: {exc}"
             logger.info("agent: react_skip_invalid_params trace_id=%s tool=%s reason=%s",
                         trace_id, tool_name, exc)
-    return action_proposals
+            validation_errors.append(err)
+    return action_proposals, validation_errors
 
 
 async def _run_read_tool_call(
@@ -556,11 +560,13 @@ else:
 # ── Node: classify_intent ─────────────────────────────────────────────────
 
 _CLASSIFY_PROMPT = (
-    "Classify the system dynamics modeling request. Reply with exactly one word:\n"
-    "  answer  — conceptual/platform question, no model data needed\n"
-    "  read    — user wants to inspect or query existing model data\n"
-    "  write   — user wants to create, update, or modify model elements\n"
-    "Default to 'write' when unsure."
+    "Classify the latest user message in the context of a system dynamics modeling assistant. "
+    "Reply with exactly one word.\n\n"
+    "  answer  — conceptual or platform question with no model changes needed (e.g. 'what is a stock?', 'explain this formula', 'what would happen if…')\n"
+    "  read    — user wants to inspect, describe, or query existing model data without changing anything (e.g. 'show me the flows', 'what variables do I have?')\n"
+    "  write   — user wants to create, update, or modify model elements, OR is giving a short confirmation/instruction that implies a change ('yes', 'go ahead', 'create them', 'do it', 'ok proceed', 'great', 'build it')\n\n"
+    "When in doubt between 'answer' and 'write', choose 'write'. "
+    "Short affirmative messages ('ok', 'yes', 'create it', 'sure') almost always mean 'write'."
 )
 
 
@@ -608,16 +614,18 @@ _FETCH_SYSTEM = (
     "You are the data-fetching phase of Dotvector Copilot. Your only job is to load the live model data "
     "needed to fulfill the user's request. You do NOT answer, plan, or propose changes here.\n\n"
     "## Decision rules\n"
-    "- User adds/creates something new and gives all values, no existing entity referenced → fetch nothing, respond immediately with NO tool calls.\n"
-    "- User references an existing entity by name (e.g. 'the inventory stock', 'the births flow') → fetch the relevant list to resolve IDs: get_stocks, get_flows, or get_auxiliary_variables.\n"
+    "- User creates something new with all values given, no existing entity referenced → fetch nothing, respond with NO tool calls.\n"
+    "- User says 'you decide' or gives no values but the intent is clear → fetch nothing. The plan phase will choose sensible defaults.\n"
+    "- User references an existing entity by name → fetch the relevant list to resolve IDs: get_stocks, get_flows, or get_auxiliary_variables. One call is usually enough.\n"
     "- User wants to modify, rename, or extend something → fetch the list(s) that contain that entity.\n"
-    "- User asks to build a full model or is ambiguous → get_state_snapshot, then get_stocks + get_flows + get_auxiliary_variables.\n"
-    "- User asks to wire operands → also call get_operands_by_flow or get_operands_by_auxiliary_variable.\n"
-    "- User asks a conceptual question → fetch nothing, respond with NO tool calls.\n\n"
+    "- User asks to build a full model from scratch → get_state_snapshot, then get_stocks + get_flows + get_auxiliary_variables.\n"
+    "- User asks to wire operands to an existing flow/variable → also call get_operands_by_flow or get_operands_by_auxiliary_variable.\n"
+    "- User asks a conceptual question or gives a short confirmation ('yes', 'go ahead', 'create them') → fetch nothing, respond with NO tool calls.\n\n"
     "## Hard rules\n"
     "- Never call propose_changes or any write tool.\n"
     "- Never fetch data you do not need — fetch only what resolves the IDs required for the request.\n"
-    "- When you have everything needed, respond with NO tool calls and NO text."
+    "- When you have everything needed, respond with NO tool calls and NO text.\n"
+    "- Do not re-fetch data already present in the conversation history."
 )
 
 async def _node_fetch_context(state: AgentState, config: RunnableConfig) -> dict:
@@ -683,6 +691,7 @@ async def _node_execute_reads(state: AgentState, config: RunnableConfig) -> dict
     return {
         "messages": new_messages,
         "db_snapshot": new_snapshot,
+        "read_tool_calls": [],  # Clear so router doesn't loop back
     }
 
 # ── Node: answer_from_reads ───────────────────────────────────────────────
@@ -708,16 +717,20 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
     "\n\n---\n## Planning phase — additional rules\n\n"
 
     "### ID rules (critical)\n"
-    "- EXISTING entities (already in DB snapshot): always use the real **integer** ID. Never use a name string for stock_id, flow_id, or variable_id.\n"
-    "- NEW entities created in the same proposal (no ID yet): use their **exact name string** as a placeholder ONLY for `flow_id` or `auxiliary_variable_id` in operand creates. The system will resolve them at execution time.\n"
-    "- `stock_id` in `create_flow` must ALWAYS be a real integer — never a placeholder.\n"
-    "- Example: creating flow `production_adjustment` (new) with stock_id=5 (existing) → in create_flow_operand, set flow_id=`production_adjustment` (name placeholder). But stock_id=5 is the real integer.\n\n"
+    "- `create_stock` requires: `name` (string). NOT `stock_id`.\n"
+    "- `create_auxiliary_variable` requires: `name` (string), `value` (float). NOT `auxiliary_variable_id`. The field `auxiliary_variable_id` does not exist on this tool.\n"
+    "- `create_flow` requires: `name` (string), `stock_id` (integer), `operation` (string). NOT `flow_id`.\n"
+    "- EXISTING entities (already in the DB snapshot): use their real integer ID for `stock_id`, `flow_id`, `variable_id` reference fields.\n"
+    "- NEW entities being created in the same proposal (no DB ID yet): in `create_flow_operand`, use the new flow's name string as the `flow_id` placeholder. In `create_auxiliary_variable_operand`, use the new aux var's name string as the `auxiliary_variable_id` placeholder. The system resolves these at execution time.\n"
+    "- `stock_id` in `create_flow` must always be a real integer — stocks are never created inline as operands.\n"
+    "- Example: new flow `hiring` (stock_id=3) + new aux var `hiring_rate` → create_flow_operand sets flow_id=`hiring` (name), operand_auxiliary_variable_id=`hiring_rate` (name). Both are placeholders resolved at runtime.\n\n"
 
     "### Operand wiring (mandatory)\n"
     "- Every `xN` in an operation string requires exactly one operand at position N. No more, no less.\n"
     "- `x0 * x1` → exactly 2 operands (positions 0 and 1). `x0 * 100` → exactly 1 operand (position 0 only). `x0 * x1 - x2 + x3` → 4 operands.\n"
     "- NEVER propose an operand for a position that does not appear in the operation string. Surplus operands cause validation errors.\n"
-    "- Each operand must have either `operand_stock_id` OR `operand_auxiliary_variable_id` (not both, not neither).\n\n"
+    "- Each operand must have either `operand_stock_id` OR `operand_auxiliary_variable_id` (not both, not neither).\n"
+    "- **Worked example**: Create a flow `birth_inflow` (operation=`x0 * x1`, targeting stock `population`) that multiplies population size by a birth rate. Proposal: (1) create_auxiliary_variable `birth_rate`, value=0.03. (2) create_flow `birth_inflow`, stock_id=<population_id>, operation=`x0 * x1`. (3) create_flow_operand, flow_id=<birth_inflow_id>, position=0, operand_stock_id=<population_id>. (4) create_flow_operand, flow_id=<birth_inflow_id>, position=1, operand_auxiliary_variable_id=<birth_rate_id>.\n\n"
 
     "### Formula quality\n"
     "- Every new flow must have a meaningful formula — never `operation='x0'` pointing at nothing.\n"
@@ -725,9 +738,9 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
     "- If creating an aux var that drives a flow, create the operand that wires it in the same proposal.\n\n"
 
     "### Missing information\n"
-    "- If the user did not specify a required numeric value (`initial_value`, `value`), ask — do not default to 0.\n"
-    "- If you are unsure which stock a flow should belong to, ask.\n"
-    "- One targeted question is better than a wrong proposal.\n\n"
+    "- If the user did not specify a numeric value, use a realistic domain default — not 0. Examples: a growth rate = 0.03, a cost = 50, a satisfaction score = 0.7, a probability = 0.1. State what you chose in your message. 0 is only acceptable when the variable is genuinely zero by definition.\n"
+    "- If you genuinely cannot determine which stock a flow belongs to (multiple candidates, no context), ask one specific question.\n"
+    "- Do not ask for confirmation before calling propose_changes. Call the tool — the platform handles the confirmation UI.\n\n"
 
     "### Proposal format reminder\n"
     "- One `propose_changes` call per turn. All related entities in a single call.\n"
@@ -741,6 +754,7 @@ async def _node_plan_actions(state: AgentState, config: RunnableConfig) -> dict:
     cfg       = config["configurable"]
     trace_id  = state.trace_id
     snap_json = json.dumps(state.db_snapshot)
+    logger.info("agent [%s] plan_actions iteration %d", trace_id, state.plan_iteration)
 
     messages = []
     for m in state.messages:
@@ -776,12 +790,12 @@ async def _node_plan_actions(state: AgentState, config: RunnableConfig) -> dict:
 
     for tc in resp.tool_calls:
         if tc["name"] == "propose_changes":
-            actions = _get_write_action_proposals(tc["args"].get("actions", []), trace_id)
+            actions, proposal_errors = _get_write_action_proposals(tc["args"].get("actions", []), trace_id)
             _trace(trace_id, "plan_proposals", n=len(actions), iteration=state.plan_iteration)
             return {
                 "messages": [resp],
                 "planned_actions": actions,
-                "validation_errors": [],
+                "validation_errors": proposal_errors,
                 "plan_iteration": state.plan_iteration + 1,
             }
 
@@ -794,6 +808,7 @@ def _node_validate_plan(state: AgentState) -> dict:
     """Pure-Python barrier: ID existence and operand completeness."""
     errors:  list[str] = []
     snap     = state.db_snapshot
+    logger.info("agent: validate_plan checking %d actions, plan_iteration=%d", len(state.planned_actions), state.plan_iteration)
     actions  = state.planned_actions
 
     # Build known ID sets from every read that returned entity lists
@@ -850,9 +865,15 @@ def _node_validate_plan(state: AgentState) -> dict:
             missing = used - operand_positions
             surplus = operand_positions - used
             if missing:
+                # Build list of available entities for wiring
+                available_stocks = [s["name"] for s in state.db_snapshot.get("stocks", [])]
+                available_aux_vars = [a["name"] for a in state.db_snapshot.get("auxiliary_variables", [])]
+                available_entities = available_stocks + available_aux_vars
+                entity_list = ", ".join(sorted(available_entities)) if available_entities else "(none available)"
                 errors.append(
-                    f"Operation '{op}' references positions {sorted(missing)} but no operand is planned for them. "
-                    "Add create_flow_operand / create_auxiliary_variable_operand for every referenced xN."
+                    f"Operation '{op}' references x{sorted(missing)} but no operands are planned. "
+                    f"Create operands (position → entity) wiring these entities: {entity_list}. "
+                    f"Use create_flow_operand or create_auxiliary_variable_operand with the correct entity IDs."
                 )
             if surplus:
                 errors.append(
@@ -955,14 +976,19 @@ def _route_classify(state: AgentState) -> str:
 
 def _route_fetch(state: AgentState) -> str:
     if state.read_tool_calls:
+        logger.info("agent: route_fetch → execute_reads (has read_tool_calls)")
         return "execute_reads"
 
     if state.intent == "needs_data":
+        logger.info("agent: route_fetch → answer_from_reads (intent=needs_data)")
         return "answer_from_reads"
 
-    if state.db_snapshot or state.fetch_iteration >= _MAX_FETCH_ITERATIONS:
+    # Move to planning if: (1) we've fetched at least once, OR (2) hit max iterations
+    if state.fetch_iteration > 0 or state.fetch_iteration >= _MAX_FETCH_ITERATIONS:
+        logger.info("agent: route_fetch → plan_actions (fetch_iteration=%d)", state.fetch_iteration)
         return "plan_actions"
 
+    logger.info("agent: route_fetch → fetch_context (fetch_iteration=%d, no read_tool_calls)", state.fetch_iteration)
     return "fetch_context"
 
 
@@ -987,7 +1013,7 @@ _graph_builder.add_node("stage_proposals",   _node_stage_proposals)
 _graph_builder.set_entry_point("classify_intent")
 _graph_builder.add_conditional_edges("classify_intent",  _route_classify)
 _graph_builder.add_conditional_edges("fetch_context",   _route_fetch)
-_graph_builder.add_edge("execute_reads",     "fetch_context")
+_graph_builder.add_conditional_edges("execute_reads",   _route_fetch)
 _graph_builder.add_edge("answer_directly",   END)
 _graph_builder.add_edge("answer_from_reads", END)
 _graph_builder.add_edge("plan_actions",      "validate_plan")
@@ -1255,7 +1281,6 @@ def _format_answer(
         return None
     return "I've entered in a confused state. Could you clarify exactly what you want?"
 
-
 async def _generate_answer(
     message: str,
     executed_actions: list[AgentAction],
@@ -1496,10 +1521,22 @@ async def run_agent_stream(
                         direct_answer = data["direct_answer"]
                         yield {"type": "answer_delta", "content": direct_answer}
 
+        except GraphRecursionError:
+            # Agent hit the recursion limit mid-stream.
+            # If actions were captured before the limit, surface them as proposals.
+            # Otherwise give a clear error so the user can rephrase.
+            logger.warning("agent: recursion_limit_hit trace_id=%s proposals_captured=%d", trace_id, len(write_proposals))
+            if not direct_answer:
+                if write_proposals:
+                    direct_answer = "I hit my planning limit, but here's what I had ready — confirm to apply or cancel."
+                else:
+                    direct_answer = (
+                        "I got stuck in a planning loop and wasn't able to complete this. "
+                        "Try breaking the request into smaller steps: for example, create the variables first, then the flows separately."
+                    )
+
         except Exception as e:
             logger.exception("agent: stream_graph_exception trace_id=%s error=%s", trace_id, str(e))
-
-
 
         if write_proposals:
             pending_actions      = write_proposals[:_MAX_PENDING_ACTIONS]

@@ -1,5 +1,7 @@
 export {
   type Operand,
+  toNamedFormula,
+  toIndexedFormula,
   Navbar,
   Shell,
   Card,
@@ -32,4 +34,6 @@ export { AIChatWidget, type AIChatWidgetProps } from "./ai-chat-widget";
 export { ChatInterface } from "./chat-interface";
 export { InfoModal, TutorialContent, TheoryContent } from "./info-panel";
 export { type Series, LineChart, BarChart } from "./line-chart";
-export { type SimRun, SimulationResultsPanel, OptimizationResultsPanel } from "./simulation-results";
+export { type SimRun } from "./simulation-results";
+export { SimulationHistoryPanel } from "./simulation-history-panel";
+export { SimulationResultsModal } from "./simulation-results-modal";

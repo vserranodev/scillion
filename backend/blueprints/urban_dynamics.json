@@ -1,6 +1,6 @@
 {
   "id": "urban_dynamics",
-  "name": "Urban Growth Dynamics (Forrester)",
+  "name": "Urban Growth Dynamics (Jay Forrester)",
   "description": "Based on Jay Forrester's Urban Dynamics model. Shows how jobs, housing, and population interact to create boom-bust cycles in cities.",
   "category": "urban_planning",
   "stocks": [

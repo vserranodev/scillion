@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
 
@@ -94,7 +94,15 @@ class CreateStockInput(StockBase):
 
 
 class CreateAuxiliaryVariableInput(AuxiliaryVariableBase):
-    pass
+    @model_validator(mode="after")
+    def nonzero_value(self) -> "CreateAuxiliaryVariableInput":
+        if self.value == 0.0 and not self.operation:
+            raise ValueError(
+                "value must be non-zero when no operation is defined — "
+                "provide a realistic domain default (e.g. rate=0.03, cost=50, score=0.7). "
+                "Only use 0 if the variable is genuinely zero by definition."
+            )
+        return self
 
 
 class CreateFlowInput(FlowBase):

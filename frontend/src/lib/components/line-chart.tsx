@@ -47,14 +47,26 @@ const DARK_LAYOUT = {
   },
   margin: { t: 12, r: 12, b: 44, l: 56 },
   xaxis: {
-    gridcolor: "rgba(255, 255, 255, 0.06)",
-    zerolinecolor: "rgba(255, 255, 255, 0.08)",
+    showgrid: true,
+    gridcolor: "rgba(255, 255, 255, 0.08)",
+    gridwidth: 1,
+    zerolinecolor: "rgba(255, 255, 255, 0.15)",
+    zerolinewidth: 1,
     tickfont: { size: 10, color: "rgba(255, 255, 255, 0.7)" },
+    showline: true,
+    linewidth: 1,
+    linecolor: "rgba(255, 255, 255, 0.15)",
   },
   yaxis: {
-    gridcolor: "rgba(255, 255, 255, 0.06)",
-    zerolinecolor: "rgba(255, 255, 255, 0.08)",
+    showgrid: true,
+    gridcolor: "rgba(255, 255, 255, 0.08)",
+    gridwidth: 1,
+    zerolinecolor: "rgba(255, 255, 255, 0.15)",
+    zerolinewidth: 1,
     tickfont: { size: 10, color: "rgba(255, 255, 255, 0.7)" },
+    showline: true,
+    linewidth: 1,
+    linecolor: "rgba(255, 255, 255, 0.15)",
   },
   legend: {
     orientation: "h" as const,
@@ -91,11 +103,17 @@ export function LineChart({
   x_label,
   y_label,
   height = 260,
+  yMin,
+  yMax,
+  color,
 }: {
   series: Series[];
   x_label?: string;
   y_label?: string;
   height?: number;
+  yMin?: number;
+  yMax?: number;
+  color?: string;
 }) {
   if (series.length === 0) return null;
 
@@ -106,11 +124,29 @@ export function LineChart({
     type: "scatter" as const,
     mode: "lines" as const,
     line: {
-      color: COLOR_PALETTE[index % COLOR_PALETTE.length],
+      color: color || COLOR_PALETTE[index % COLOR_PALETTE.length],
       width: 1.5,
     },
     hovertemplate: `%{y:.4f}<extra>${single_series.name}</extra>`,
   }));
+
+  // Calculate Y-axis bounds with padding if not provided
+  let yAxisConfig: Record<string, unknown> = {
+    ...DARK_LAYOUT.yaxis,
+  };
+
+  if (yMin !== undefined && yMax !== undefined) {
+    const range = yMax - yMin;
+    const padding = range * 0.1; // 10% padding
+    yAxisConfig.range = [yMin - padding, yMax + padding];
+    yAxisConfig.autorange = false;
+  } else {
+    yAxisConfig.autorange = true;
+  }
+
+  if (y_label) {
+    yAxisConfig.title = { text: y_label, standoff: 8, font: { size: 10, color: "rgba(255, 255, 255, 0.65)" } };
+  }
 
   const layout = {
     ...DARK_LAYOUT,
@@ -121,12 +157,7 @@ export function LineChart({
         ? { text: x_label, standoff: 8, font: { size: 10, color: "rgba(255, 255, 255, 0.65)" } }
         : undefined,
     },
-    yaxis: {
-      ...DARK_LAYOUT.yaxis,
-      title: y_label
-        ? { text: y_label, standoff: 8, font: { size: 10, color: "rgba(255, 255, 255, 0.65)" } }
-        : undefined,
-    },
+    yaxis: yAxisConfig,
   };
 
   return (

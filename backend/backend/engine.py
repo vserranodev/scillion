@@ -441,20 +441,36 @@ class State:
             stock.integrate(dt, attach_graph=attach_graph)
 
     def simulate(self, steps, dt=1.0, attach_graph=False):
+        # Initialize history with stocks
         history = {stock.name: [display_value(stock.value.value)] for stock in self.stocks}
+
+        # Initialize history with parameters (aux variables)
         for aux_variable in self.auxiliary_variables:
             if "_operand_" not in aux_variable.name:
                 history[aux_variable.name] = [display_value(aux_variable.value.value)]
 
+        # Initialize history with flows
+        for stock in self.stocks:
+            for flow in stock.flows:
+                history[flow.name] = [display_value(flow.value.value)]
+
         for _ in range(steps):
             self.step(dt, attach_graph=attach_graph)
 
+            # Append stock values
             for stock in self.stocks:
                 history[stock.name].append(display_value(stock.value.value))
+
+            # Append parameter values
             for aux_variable in self.auxiliary_variables:
                 if "_operand_" not in aux_variable.name:
                     history[aux_variable.name].append(display_value(aux_variable.value.value))
-        
+
+            # Append flow values
+            for stock in self.stocks:
+                for flow in stock.flows:
+                    history[flow.name].append(display_value(flow.value.value))
+
         return history
 
     def optimize(self, steps, target_stock, parameters, mode, learning_rate=0.01, epochs=20, dt=1.0,

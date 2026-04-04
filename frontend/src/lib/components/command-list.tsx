@@ -9,7 +9,7 @@ type CommandListProps = {
 };
 
 export function CommandList({ input, schemas, onSelect }: CommandListProps) {
-  const match = input.match(/^\/(\w*)$/);
+  const match = input.match(/^\/(\w+)$/);
   const [selectedIdx, setSelectedIdx] = useState(0);
 
   const prefix = match?.[1]?.toLowerCase() ?? "";
@@ -26,7 +26,7 @@ export function CommandList({ input, schemas, onSelect }: CommandListProps) {
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         setSelectedIdx((i) => (i - 1 + filtered.length) % filtered.length);
-      } else if (e.key === "Enter") {
+      } else if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         onSelect(filtered[selectedIdx]);
       }

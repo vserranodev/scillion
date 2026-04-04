@@ -47,6 +47,7 @@ function getActionParams(
   stocks: Array<{id: number; name: string}>,
   auxVars: Array<{id: number; name: string}>,
   flows: Array<{id: number; name: string}>,
+  allPendingActions?: AgentAction[],
 ): Array<{label: string; value: string; code?: boolean}> {
   const p = action.parameters ?? {};
   const result: Array<{label: string; value: string; code?: boolean}> = [];
@@ -63,7 +64,35 @@ function getActionParams(
       const s = stocks.find((s) => s.id === p.stock_id);
       result.push({ label: "stock", value: s?.name ?? `#${p.stock_id}` });
     }
-    if (p.operation) result.push({ label: "formula", value: String(p.operation), code: true });
+    if (p.operation && allPendingActions) {
+      // Try to resolve operand names from pending flow operand actions
+      const flowId = p.flow_id || action.action_id;
+      const relatedOperands = allPendingActions.filter(
+        (a) => a.tool_name === "create_flow_operand" &&
+        (a.parameters?.flow_id === flowId || a.parameters?.flow_id === p.name)
+      );
+
+      if (relatedOperands.length > 0) {
+        let resolved = String(p.operation);
+        relatedOperands.forEach((op) => {
+          const pos = op.parameters?.position;
+          let entityName = "";
+          if (op.parameters?.operand_stock_id) {
+            const s = stocks.find((s) => s.id === (op.parameters?.operand_stock_id as number));
+            entityName = s?.name ?? `stock#${op.parameters.operand_stock_id}`;
+          } else if (op.parameters?.operand_auxiliary_variable_id) {
+            const a = auxVars.find((a) => a.id === (op.parameters?.operand_auxiliary_variable_id as number));
+            entityName = a?.name ?? `aux#${op.parameters.operand_auxiliary_variable_id}`;
+          }
+          if (pos != null && entityName) {
+            resolved = resolved.replace(new RegExp(`\\bx${pos}\\b`, 'g'), entityName);
+          }
+        });
+        result.push({ label: "formula", value: resolved, code: true });
+      } else {
+        result.push({ label: "formula", value: String(p.operation), code: true });
+      }
+    }
     if (p.description) result.push({ label: "description", value: String(p.description) });
   } else if (t === "create_flow_operand" || t === "update_flow_operand") {
     if (p.flow_id) {
@@ -94,6 +123,7 @@ function ActionCard({
   onAccept,
   onReject,
   onEdit,
+  allPendingActions,
 }: {
   action: AgentAction;
   localStatus: "pending" | "accepted" | "rejected";
@@ -103,11 +133,12 @@ function ActionCard({
   onAccept: () => void;
   onReject: () => void;
   onEdit: () => void;
+  allPendingActions?: AgentAction[];
 }) {
   const isCreate = action.tool_name.startsWith("create_");
   const entityLabel = ENTITY_LABELS[action.tool_name] ?? action.tool_name.replace(/_/g, " ");
   const name = typeof action.parameters?.name === "string" ? action.parameters.name : null;
-  const params = getActionParams(action, stocks, auxVars, flows);
+  const params = getActionParams(action, stocks, auxVars, flows, allPendingActions);
   const canEdit = EDITABLE_TOOLS.has(action.tool_name);
 
   const statusColors = {
@@ -1256,6 +1287,7 @@ return (
                       stocks={stocks}
                       auxVars={auxVars}
                       flows={flows}
+                      allPendingActions={pendingActions}
                       onAccept={() => setActionStatuses((prev) => ({ ...prev, [action.action_id]: prev[action.action_id] === "accepted" ? "pending" : "accepted" }))}
                       onReject={() => setActionStatuses((prev) => ({ ...prev, [action.action_id]: "rejected" }))}
                       onEdit={() => handleEditAction(action)}

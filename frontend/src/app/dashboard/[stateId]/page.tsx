@@ -8,6 +8,8 @@ import {
   getStocks,
   getAuxiliaryVariables,
   getFlows,
+  getFlowOperands,
+  getAuxiliaryVariableOperands,
   deleteStock,
   deleteAuxiliaryVariable,
   deleteFlow,
@@ -22,6 +24,7 @@ import {
   type FlowRead,
   type OptimizationExecutionResponse,
   type ChatRead,
+  type SimulationRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession } from "@/lib/utils";
 import {
@@ -43,8 +46,11 @@ import {
   TutorialContent,
   TheoryContent,
   type SimRun,
-  SimulationResultsPanel,
-  OptimizationResultsPanel,
+  toNamedFormula,
+  type Operand,
+  NoticeToast,
+  SimulationHistoryPanel,
+  SimulationResultsModal,
 } from "@/lib/components";
 
 /* ─────────────── helpers ─────────────── */
@@ -71,6 +77,7 @@ export default function StateDetailPage() {
   const [stocks, setStocks] = useState<StockRead[]>([]);
   const [auxVars, setAuxVars] = useState<AuxiliaryVariableRead[]>([]);
   const [flows, setFlows] = useState<FlowRead[]>([]);
+  const [operandMap, setOperandMap] = useState<Record<string, Operand[]>>({});
   const [error, setError] = useState<string | null>(null);
 
   const [activeChat, setActiveChat] = useState<ChatRead | null>(null);
@@ -115,10 +122,47 @@ export default function StateDetailPage() {
     }
 
     if (sRes.error) { setError("State not found"); return; }
+    const loadedStocks = stRes.data ?? [];
+    const loadedAuxVars = avRes.data ?? [];
+    const loadedFlows = fRes.data ?? [];
     setState(sRes.data ?? null);
-    setStocks(stRes.data ?? []);
-    setAuxVars(avRes.data ?? []);
-    setFlows(fRes.data ?? []);
+    setStocks(loadedStocks);
+    setAuxVars(loadedAuxVars);
+    setFlows(loadedFlows);
+
+    // Fetch operands for all flows and aux vars in parallel to resolve formula display
+    const [flowOpResults, auxOpResults] = await Promise.all([
+      Promise.all(loadedFlows.filter(f => f.operation).map(f =>
+        getFlowOperands({ path: { flow_id: f.id } }).then(r => ({ id: f.id, data: r.data ?? [] }))
+      )),
+      Promise.all(loadedAuxVars.filter(a => a.operation).map(a =>
+        getAuxiliaryVariableOperands({ path: { auxiliary_variable_id: a.id } }).then(r => ({ id: a.id, data: r.data ?? [] }))
+      )),
+    ]);
+    const newMap: Record<string, Operand[]> = {};
+    for (const { id, data } of flowOpResults) {
+      const sorted = [...data].sort((a, b) => a.position - b.position);
+      newMap[`flow_${id}`] = sorted.map(op => {
+        if (op.operand_stock_id != null) {
+          const s = loadedStocks.find(s => s.id === op.operand_stock_id);
+          return { kind: "stock" as const, id: op.operand_stock_id, name: s?.name ?? `x${op.position}` };
+        }
+        const a = loadedAuxVars.find(a => a.id === op.operand_auxiliary_variable_id);
+        return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `x${op.position}` };
+      });
+    }
+    for (const { id, data } of auxOpResults) {
+      const sorted = [...data].sort((a, b) => a.position - b.position);
+      newMap[`aux_${id}`] = sorted.map(op => {
+        if (op.operand_stock_id != null) {
+          const s = loadedStocks.find(s => s.id === op.operand_stock_id);
+          return { kind: "stock" as const, id: op.operand_stock_id, name: s?.name ?? `x${op.position}` };
+        }
+        const a = loadedAuxVars.find(a => a.id === op.operand_auxiliary_variable_id);
+        return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `x${op.position}` };
+      });
+    }
+    setOperandMap(newMap);
   }, [stateId, handleAuthError]);
 
   useEffect(() => { void load(); }, [load]);
@@ -177,9 +221,6 @@ export default function StateDetailPage() {
   const [creatingVar, setCreatingVar] = useState(false);
   const [creatingFlow, setCreatingFlow] = useState(false);
 
-  /* ── simulation history toggle ── */
-  const [simHistoryOpen, setSimHistoryOpen] = useState(false);
-
   /* ── agent session fix ── */
   const [agentSessionId, setAgentSessionId] = useState<string>("");
 
@@ -204,6 +245,11 @@ export default function StateDetailPage() {
   const [simHistory, setSimHistory] = useState<SimRun[]>([]);
   const [activeResultTab, setActiveResultTab] = useState<"sim" | "opt">("sim");
   const [simBusy, setSimBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [noticeAction, setNoticeAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
+  const [showSimHistoryModal, setShowSimHistoryModal] = useState(false);
+  const [showSimResultsModal, setShowSimResultsModal] = useState(false);
+  const [selectedSimulation, setSelectedSimulation] = useState<SimulationRead | null>(null);
   async function handleSimulate(e: FormEvent) {
     e.preventDefault(); if (!simTarget) return;
     setSimBusy(true); setError(null);
@@ -224,6 +270,11 @@ export default function StateDetailPage() {
       setSimResult(run);
       setSimHistory((prev) => [run, ...prev].slice(0, 5));
       setActiveResultTab("sim");
+      setNotice("✓ Simulation completed successfully!");
+      setNoticeAction({
+        label: "View results",
+        onClick: () => setShowSimHistoryModal(true),
+      });
       const suggestion = (res.data as unknown as { agent_suggestion?: { status?: "ok" | "warning" | "critical"; findings?: string[]; actions?: string[]; confidence?: number } | null })?.agent_suggestion;
       setLatestAgentSuggestion(suggestion ?? null);
     }
@@ -294,6 +345,59 @@ export default function StateDetailPage() {
 
   return (
     <Shell>
+      {/* Toast Notification */}
+      <NoticeToast
+        message={notice}
+        onClose={() => setNotice(null)}
+        tone="success"
+        action={noticeAction}
+      />
+
+      {/* Simulation Results Modal */}
+      {showSimResultsModal && selectedSimulation && selectedSimulation.state_id === stateId && (
+        <SimulationResultsModal
+          simulation={selectedSimulation}
+          onClose={() => setShowSimResultsModal(false)}
+          stocks={stocks}
+          parameters={auxVars}
+          flows={flows}
+        />
+      )}
+
+      {/* Simulation History Panel Modal */}
+      {showSimResultsModal && !selectedSimulation && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={() => setShowSimResultsModal(false)}>
+          <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
+          <div
+            className="relative w-full max-w-md rounded-2xl p-6 dv-scale-in"
+            style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-[14px] font-semibold" style={{ color: "white" }}>
+                Simulation history
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowSimResultsModal(false)}
+                className="text-[18px] leading-none transition-opacity duration-150"
+                style={{ color: "white", opacity: 0.4 }}
+                onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+                onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.4")}
+              >
+                ×
+              </button>
+            </div>
+            <SimulationHistoryPanel
+              stateId={stateId}
+              onSelectSimulation={(sim) => {
+                setSelectedSimulation(sim);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       <div className="mx-auto max-w-7xl px-4 sm:px-8 pt-8 sm:pt-12 pb-20 sm:pb-32">
         {/* ── Header ── */}
         <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/5 pb-8">
@@ -390,7 +494,7 @@ export default function StateDetailPage() {
                 <Row key={v.id} className="group/row hover:bg-white/[0.03] transition-colors rounded-lg px-2">
                   <div className="flex flex-1 flex-col">
                     <span className="text-sm font-medium text-white/90">{v.name}</span>
-                    <code className="text-[9px] text-blue-400/70 truncate max-w-[120px]">{v.operation || "Constant"}</code>
+                    <code className="text-[9px] text-blue-400/70 truncate max-w-[120px]">{v.operation ? toNamedFormula(v.operation, operandMap[`aux_${v.id}`] ?? []) : "Constant"}</code>
                   </div>
                   <div className="flex items-center gap-4">
                     <span className="font-mono text-sm text-white/60">{v.value}</span>
@@ -429,7 +533,7 @@ export default function StateDetailPage() {
                     <div className="h-px flex-1 bg-emerald-500/20" />
                     <span>{stocks.find(s => s.id === f.stock_id)?.name}</span>
                   </div>
-                  <code className="block p-2 bg-black/20 rounded text-[11px] text-white/50 truncate">{f.operation}</code>
+                  <code className="block p-2 bg-black/20 rounded text-[11px] text-white/50 truncate">{f.operation ? toNamedFormula(f.operation, operandMap[`flow_${f.id}`] ?? []) : ""}</code>
                 </div>
               ))}
             </div>
@@ -450,72 +554,26 @@ export default function StateDetailPage() {
         <Card accentBorder="emerald" className="bg-[#0a0c12] border-emerald-500/10 shadow-2xl shadow-emerald-500/5 flex flex-col">
           <div className="flex items-center justify-between pb-4 border-b border-white/5">
             <CardHeader label="Simulation Engine" icon="⏵" />
-            {simHistory.length > 0 && (
-              <button
-                onClick={() => setSimHistoryOpen(!simHistoryOpen)}
-                className="flex items-center justify-center w-8 h-8 rounded-lg transition-colors"
-                style={{
-                  background: simHistoryOpen ? "rgba(52, 211, 153, 0.1)" : "rgba(255,255,255,0.05)",
-                  color: simHistoryOpen ? "var(--success)" : "rgba(255,255,255,0.6)",
-                }}
-                title={simHistoryOpen ? "Hide history" : "Show history"}
-              >
-                {simHistoryOpen ? "−" : "+"}
-              </button>
-            )}
-          </div>
-
-          {simHistoryOpen && simHistory.length > 0 && (
-            <div className="mb-4 pb-4 border-b border-white/5">
-              <div className="flex items-center gap-2 flex-wrap">
-                {simHistory.map((r) => {
-                  const active = r.runAt === simResult?.runAt;
-                  return (
-                    <button
-                      key={r.runAt}
-                      onClick={() => setSimResult(r)}
-                      className="flex items-center gap-2 px-3 py-2 rounded-lg text-[11px] transition-all group"
-                      style={{
-                        background: active ? "rgba(52, 211, 153, 0.1)" : "rgba(255,255,255,0.03)",
-                        border: `1px solid ${active ? "rgba(52, 211, 153, 0.28)" : "rgba(255,255,255,0.07)"}`,
-                        color: active ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.4)",
-                      }}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="3 12 9 16 21 7"></polyline>
-                      </svg>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-mono text-[10px] opacity-60">
-                          {new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit" }).format(new Date(r.runAt))}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-semibold">{r.target_stock_name}</span>
-                          <span className="font-mono font-bold" style={{ color: "var(--accent)" }}>
-                            {typeof r.target_value === "number" ? r.target_value.toFixed(2) : "—"}
-                          </span>
-                        </div>
-                      </div>
-                      {handleDeleteSimulation && (
-                        <div
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteSimulation(r);
-                          }}
-                          className="flex-shrink-0 w-5 h-5 flex items-center justify-center rounded text-[13px] leading-none transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
-                          style={{ color: "white" }}
-                          onMouseEnter={(e) => { e.currentTarget.style.color = "var(--error)"; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.color = "white"; }}
-                          title="Delete simulation"
-                        >
-                          🗑
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="flex items-center gap-2">
+              {simHistory.length > 0 && (
+                <button
+                  onClick={() => setShowSimHistoryModal(true)}
+                  className="flex items-center justify-center w-8 h-8 rounded-lg transition-colors"
+                  style={{
+                    background: "rgba(255,255,255,0.05)",
+                    color: "rgba(255,255,255,0.6)",
+                  }}
+                  title="Browse all simulations"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <circle cx="12" cy="12" r="1"></circle>
+                    <circle cx="19" cy="12" r="1"></circle>
+                    <circle cx="5" cy="12" r="1"></circle>
+                  </svg>
+                </button>
+              )}
             </div>
-          )}
+          </div>
 
           <form onSubmit={handleSimulate} className="mt-6 flex-1 flex flex-col">
             {/* Stacked Inputs para mayor recorrido vertical */}
@@ -642,23 +700,6 @@ export default function StateDetailPage() {
         </div>
       </div>
 
-      {/* ── Results Section ── */}
-      {(simResult || optResult) && (
-        <section className="mt-12 animate-in fade-in">
-          <div className="mx-auto max-w-6xl px-4 sm:px-8">
-
-            <div className="p-4 sm:p-8 rounded-2xl" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}>
-              {activeResultTab === "sim" && simResult && (
-                <SimulationResultsPanel result={simResult} history={simHistory} onSelectRun={setSimResult} onDeleteRun={handleDeleteSimulation} />
-              )}
-              {activeResultTab === "opt" && optResult && (
-                <OptimizationResultsPanel result={optResult} />
-              )}
-            </div>
-          </div>
-        </section>
-      )}
-
       {/* ── Modals ── */}
       {creatingStock && (
         <EditStockModal mode="create" stateId={stateId} onClose={() => setCreatingStock(false)} onSaved={() => { setCreatingStock(false); load(); }} />
@@ -687,6 +728,49 @@ export default function StateDetailPage() {
         onSuggestion={(suggestion) => setLatestAgentSuggestion(suggestion ?? null)}
         onPatternsScore={setLatestPatternsScore}
       />
+      {showSimHistoryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={() => setShowSimHistoryModal(false)}>
+          <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
+          <div
+            className="relative w-full max-w-2xl max-h-[90vh] rounded-2xl overflow-auto dv-scale-in flex flex-col p-6"
+            style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-[14px] font-semibold text-white">Simulation history</h2>
+              <button
+                type="button"
+                onClick={() => setShowSimHistoryModal(false)}
+                className="text-[18px] leading-none transition-opacity duration-150"
+                style={{ color: "white", opacity: 0.4 }}
+                onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+                onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.4")}
+              >
+                ×
+              </button>
+            </div>
+            <SimulationHistoryPanel
+              stateId={stateId}
+              onSelectSimulation={(sim) => {
+                setSelectedSimulation(sim);
+                setShowSimHistoryModal(false);
+                setShowSimResultsModal(true);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {showSimResultsModal && selectedSimulation && selectedSimulation.state_id === stateId && (
+        <SimulationResultsModal
+          simulation={selectedSimulation}
+          onClose={() => setShowSimResultsModal(false)}
+          stocks={stocks}
+          parameters={auxVars}
+          flows={flows}
+        />
+      )}
+
       <AIChatWidget
         stateId={stateId}
         sessionId={agentSessionId}

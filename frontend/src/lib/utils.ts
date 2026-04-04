@@ -3,7 +3,7 @@ import { client } from "./api/client.gen";
 const ACCESS_TOKEN_KEY = "dotvector_access_token";
 
 export function getApiBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+  return process.env.NEXT_PUBLIC_API_URL || "";
 }
 
 export function getAccessToken(): string | null {

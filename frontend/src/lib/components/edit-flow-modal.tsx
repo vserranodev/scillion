@@ -10,22 +10,7 @@ import {
   createFlowOperand,
 } from "@/lib/api";
 import type { Operand } from "./ui";
-import { Input, GoldBtn, Hint, M } from "./ui";
-
-function toNamedFormula(formula: string, ops: Operand[]): string {
-  let result = formula;
-  for (let i = ops.length - 1; i >= 0; i--)
-    result = result.replaceAll(`x${i}`, ops[i].name);
-  return result;
-}
-
-function toIndexedFormula(formula: string, ops: Operand[]): string {
-  let result = formula;
-  const sorted = [...ops.entries()].sort((a, b) => b[1].name.length - a[1].name.length);
-  for (const [i, op] of sorted)
-    result = result.replaceAll(op.name, `x${i}`);
-  return result;
-}
+import { Input, GoldBtn, Hint, M, toNamedFormula, toIndexedFormula } from "./ui";
 import { OperandPicker } from "./operand-picker";
 
 type Props =

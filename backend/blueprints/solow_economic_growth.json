@@ -1,5 +1,5 @@
 {
-  "id": "solow_economic_growth",
+  "id": "economic_growth",
   "name": "Solow-Swan Economic Growth Model",
   "description": "Neoclassical economic growth model showing how capital accumulation, population growth, and technological progress drive long-term economic output.",
   "category": "economics",

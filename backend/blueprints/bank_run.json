@@ -1,6 +1,6 @@
 {
   "id": "bank_run",
-  "name": "Bank Run & Contagion Model",
+  "name": "Bank dynamics model",
   "description": "Model of banking crisis dynamics showing depositor confidence, liquidity spirals, and systemic contagion. Based on Diamond-Dybvig.",
   "category": "economics",
   "stocks": [
