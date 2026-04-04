@@ -10,7 +10,7 @@ import {
   createFlowOperand,
 } from "@/lib/api";
 import type { Operand } from "./ui";
-import { Input, GoldBtn, Hint, M, toNamedFormula, toIndexedFormula } from "./ui";
+import { Input, GoldBtn, Hint, M, extractOperandNamesFromFormula } from "./ui";
 import { OperandPicker } from "./operand-picker";
 
 type Props =
@@ -23,19 +23,12 @@ export function EditFlowModal(props: Props) {
   const suggestedName = "suggestedName" in props ? props.suggestedName : undefined;
   const suggestedOp = "suggestedOperation" in props ? props.suggestedOperation : undefined;
   const suggestedStk = "suggestedStockId" in props ? props.suggestedStockId : undefined;
-  const suggestedOps = "suggestedOperands" in props ? props.suggestedOperands : undefined;
   const suggestedDescription = "suggestedDescription" in props ? props.suggestedDescription : undefined;
   const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.flow.name));
   const [stockId, setStockId] = useState(isCreate ? (suggestedStk ? String(suggestedStk) : "") : (suggestedStk ? String(suggestedStk) : String(props.flow.stock_id)));
-  const initOps = suggestedOps ?? (isCreate ? [] : []);
-  const initOp = (() => {
-    const raw = isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.flow.operation);
-    return initOps.length > 0 ? toNamedFormula(raw, initOps) : raw;
-  })();
-  const initOperands = initOps.filter((op) => initOp.includes(op.name));
-  const [operation, setOperation] = useState(initOp);
+  const [operation, setOperation] = useState(isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.flow.operation));
   const [description, setDescription] = useState(isCreate ? (suggestedDescription ?? "") : (suggestedDescription ?? props.flow.description ?? ""));
-  const [operands, setOperands] = useState<Operand[]>(initOperands);
+  const [operands, setOperands] = useState<Operand[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,27 +40,15 @@ export function EditFlowModal(props: Props) {
       const res = await getFlowOperands({ path: { flow_id: flowId } });
       if (!res.data) return;
       const sorted = [...res.data].sort((a, b) => a.position - b.position);
-      setOperands(
-        sorted.map((op) => {
-          if (op.operand_stock_id != null) {
-            const s = stocks.find((s) => s.id === op.operand_stock_id);
-            return { kind: "stock" as const, id: op.operand_stock_id, name: s?.name ?? `stock ${op.operand_stock_id}` };
-          }
-          const a = auxVars.find((a) => a.id === op.operand_auxiliary_variable_id);
-          return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `aux ${op.operand_auxiliary_variable_id}` };
-        }),
-      );
-      setOperation((prev) => {
-        const resolved = sorted.map((op) => {
-          if (op.operand_stock_id != null) {
-            const s = stocks.find((s) => s.id === op.operand_stock_id);
-            return { kind: "stock" as const, id: op.operand_stock_id, name: s?.name ?? `stock ${op.operand_stock_id}` };
-          }
-          const a = auxVars.find((a) => a.id === op.operand_auxiliary_variable_id);
-          return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `aux ${op.operand_auxiliary_variable_id}` };
-        });
-        return toNamedFormula(prev, resolved);
+      const resolved = sorted.map((op) => {
+        if (op.operand_stock_id != null) {
+          const s = stocks.find((s) => s.id === op.operand_stock_id);
+          return { kind: "stock" as const, id: op.operand_stock_id, name: s?.name ?? `stock ${op.operand_stock_id}` };
+        }
+        const a = auxVars.find((a) => a.id === op.operand_auxiliary_variable_id);
+        return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `aux ${op.operand_auxiliary_variable_id}` };
       });
+      setOperands(resolved);
     })();
   }, [flowId, stocks, auxVars]);
 
@@ -76,10 +57,14 @@ export function EditFlowModal(props: Props) {
     setBusy(true);
     setError(null);
 
+    const trimmedOp = operation.trim();
+    const extractedNames = extractOperandNamesFromFormula(trimmedOp);
+    const matchedOperands = operands.filter((op) => extractedNames.includes(op.name));
+
     if (props.mode === "edit") {
       const patchRes = await updateFlow({
         path: { flow_id: props.flow.id },
-        body: { name: name.trim(), stock_id: parseInt(stockId, 10), operation: toIndexedFormula(operation.trim(), operands), description: description.trim() || null },
+        body: { name: name.trim(), stock_id: parseInt(stockId, 10), operation: trimmedOp, description: description.trim() || null },
       });
       if (patchRes.error) { setError("Couldn't save the flow. Check all fields are filled in correctly."); setBusy(false); return; }
 
@@ -89,9 +74,9 @@ export function EditFlowModal(props: Props) {
           await deleteFlowOperand({ path: { operand_id: old.id } });
         }
       }
-      if (operands.length > 0) {
-        for (let i = 0; i < operands.length; i++) {
-          const op = operands[i];
+      if (matchedOperands.length > 0) {
+        for (let i = 0; i < matchedOperands.length; i++) {
+          const op = matchedOperands[i];
           await createFlowOperand({
             path: { flow_id: props.flow.id },
             body: {
@@ -105,12 +90,12 @@ export function EditFlowModal(props: Props) {
       }
     } else {
       const createRes = await createFlow({
-        body: { state_id: props.stateId, stock_id: parseInt(stockId, 10), name: name.trim(), operation: toIndexedFormula(operation.trim(), operands), description: description.trim() || null },
+        body: { state_id: props.stateId, stock_id: parseInt(stockId, 10), name: name.trim(), operation: trimmedOp, description: description.trim() || null },
       });
       if (createRes.error) { setError("Couldn't create the flow. Make sure a name, stock, and formula are set."); setBusy(false); return; }
       const newId = createRes.data!.id;
-      for (let i = 0; i < operands.length; i++) {
-        const op = operands[i];
+      for (let i = 0; i < matchedOperands.length; i++) {
+        const op = matchedOperands[i];
         await createFlowOperand({
           path: { flow_id: newId },
           body: {

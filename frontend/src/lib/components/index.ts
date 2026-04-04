@@ -1,7 +1,6 @@
 export {
   type Operand,
-  toNamedFormula,
-  toIndexedFormula,
+  extractOperandNamesFromFormula,
   Navbar,
   Shell,
   Card,

@@ -8,8 +8,6 @@ import {
   getStocks,
   getAuxiliaryVariables,
   getFlows,
-  getFlowOperands,
-  getAuxiliaryVariableOperands,
   deleteStock,
   deleteAuxiliaryVariable,
   deleteFlow,
@@ -46,8 +44,6 @@ import {
   TutorialContent,
   TheoryContent,
   type SimRun,
-  toNamedFormula,
-  type Operand,
   NoticeToast,
   SimulationHistoryPanel,
   SimulationResultsModal,
@@ -77,7 +73,6 @@ export default function StateDetailPage() {
   const [stocks, setStocks] = useState<StockRead[]>([]);
   const [auxVars, setAuxVars] = useState<AuxiliaryVariableRead[]>([]);
   const [flows, setFlows] = useState<FlowRead[]>([]);
-  const [operandMap, setOperandMap] = useState<Record<string, Operand[]>>({});
   const [error, setError] = useState<string | null>(null);
 
   const [activeChat, setActiveChat] = useState<ChatRead | null>(null);
@@ -129,40 +124,6 @@ export default function StateDetailPage() {
     setStocks(loadedStocks);
     setAuxVars(loadedAuxVars);
     setFlows(loadedFlows);
-
-    // Fetch operands for all flows and aux vars in parallel to resolve formula display
-    const [flowOpResults, auxOpResults] = await Promise.all([
-      Promise.all(loadedFlows.filter(f => f.operation).map(f =>
-        getFlowOperands({ path: { flow_id: f.id } }).then(r => ({ id: f.id, data: r.data ?? [] }))
-      )),
-      Promise.all(loadedAuxVars.filter(a => a.operation).map(a =>
-        getAuxiliaryVariableOperands({ path: { auxiliary_variable_id: a.id } }).then(r => ({ id: a.id, data: r.data ?? [] }))
-      )),
-    ]);
-    const newMap: Record<string, Operand[]> = {};
-    for (const { id, data } of flowOpResults) {
-      const sorted = [...data].sort((a, b) => a.position - b.position);
-      newMap[`flow_${id}`] = sorted.map(op => {
-        if (op.operand_stock_id != null) {
-          const s = loadedStocks.find(s => s.id === op.operand_stock_id);
-          return { kind: "stock" as const, id: op.operand_stock_id, name: s?.name ?? `x${op.position}` };
-        }
-        const a = loadedAuxVars.find(a => a.id === op.operand_auxiliary_variable_id);
-        return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `x${op.position}` };
-      });
-    }
-    for (const { id, data } of auxOpResults) {
-      const sorted = [...data].sort((a, b) => a.position - b.position);
-      newMap[`aux_${id}`] = sorted.map(op => {
-        if (op.operand_stock_id != null) {
-          const s = loadedStocks.find(s => s.id === op.operand_stock_id);
-          return { kind: "stock" as const, id: op.operand_stock_id, name: s?.name ?? `x${op.position}` };
-        }
-        const a = loadedAuxVars.find(a => a.id === op.operand_auxiliary_variable_id);
-        return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `x${op.position}` };
-      });
-    }
-    setOperandMap(newMap);
   }, [stateId, handleAuthError]);
 
   useEffect(() => { void load(); }, [load]);
@@ -494,7 +455,7 @@ export default function StateDetailPage() {
                 <Row key={v.id} className="group/row hover:bg-white/[0.03] transition-colors rounded-lg px-2">
                   <div className="flex flex-1 flex-col">
                     <span className="text-sm font-medium text-white/90">{v.name}</span>
-                    <code className="text-[9px] text-blue-400/70 truncate max-w-[120px]">{v.operation ? toNamedFormula(v.operation, operandMap[`aux_${v.id}`] ?? []) : "Constant"}</code>
+                    <code className="text-[9px] text-blue-400/70 truncate max-w-[120px]">{v.operation || "Constant"}</code>
                   </div>
                   <div className="flex items-center gap-4">
                     <span className="font-mono text-sm text-white/60">{v.value}</span>
@@ -533,7 +494,7 @@ export default function StateDetailPage() {
                     <div className="h-px flex-1 bg-emerald-500/20" />
                     <span>{stocks.find(s => s.id === f.stock_id)?.name}</span>
                   </div>
-                  <code className="block p-2 bg-black/20 rounded text-[11px] text-white/50 truncate">{f.operation ? toNamedFormula(f.operation, operandMap[`flow_${f.id}`] ?? []) : ""}</code>
+                  <code className="block p-2 bg-black/20 rounded text-[11px] text-white/50 truncate">{f.operation || ""}</code>
                 </div>
               ))}
             </div>

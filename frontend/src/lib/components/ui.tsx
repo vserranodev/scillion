@@ -11,19 +11,10 @@ import { clearAccessToken } from "@/lib/utils";
 
 export type Operand = { kind: "stock" | "aux"; id: number; name: string };
 
-export function toNamedFormula(formula: string, ops: Operand[]): string {
-  let result = formula;
-  for (let i = ops.length - 1; i >= 0; i--)
-    result = result.replaceAll(`x${i}`, ops[i].name);
-  return result;
-}
-
-export function toIndexedFormula(formula: string, ops: Operand[]): string {
-  let result = formula;
-  const sorted = [...ops.entries()].sort((a, b) => b[1].name.length - a[1].name.length);
-  for (const [i, op] of sorted)
-    result = result.replaceAll(op.name, `x${i}`);
-  return result;
+/** Extract identifier names from a formula string. */
+export function extractOperandNamesFromFormula(formula: string): string[] {
+  const matches = formula.match(/\b[a-zA-Z_][a-zA-Z0-9_]*\b/g);
+  return matches ? [...new Set(matches)] : [];
 }
 
 /* ═══════════════════════════════════════════════════

@@ -123,12 +123,16 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
             <>
               {/* Line Chart */}
               <div className="rounded-lg p-4" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                <h3 className="text-[12px] font-semibold mb-3 uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.8)" }}>
-                  Stock Trajectories
-                </h3>
                 <div style={{ height: "320px" }}>
                   <LineChart series={chartSeries} />
                 </div>
+                {simulation.results && typeof simulation.results === "object" && (
+                  <p className="text-[12px] mt-4" style={{ color: "rgba(255,255,255,0.7)" }}>
+                    Final value: <span className="font-mono font-semibold" style={{ color: "#d4a843" }}>
+                      {((simulation.results as Record<string, any>).target_value ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: 2 })}
+                    </span> resources of {(simulation.results as Record<string, any>).target_stock_name}
+                  </p>
+                )}
               </div>
 
               {/* Summary Stats Grid */}

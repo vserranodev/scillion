@@ -1,9 +1,13 @@
 from datetime import datetime, timezone
+import re
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+
+logger = logging.getLogger(__name__)
 
 from backend.authentication import current_active_user
 from backend.agent import (
@@ -43,6 +47,41 @@ from schemas.simulation import (
 from models.simulation import Simulation as simulation_model, Optimization as optimization_model
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
+
+
+def _wrap_named_operation(raw_operation, formula: str, operands: list):
+    """
+    Wrap an operation callable to accept operands by name instead of position.
+
+    Extracts variable names from formula and maps them to operand objects.
+    The returned callable passes values to raw_operation as named kwargs.
+    """
+    var_names = list(dict.fromkeys(re.findall(r'\b[a-zA-Z_][a-zA-Z0-9_]*\b', formula)))
+    name_map = {obj.name: obj for obj in operands}
+    logger.info(f"Wrapping operation: formula='{formula}'")
+    logger.info(f"  Variables needed: {var_names}")
+    logger.info(f"  Operands available: {list(name_map.keys())}")
+    missing = set(var_names) - set(name_map.keys())
+    if missing:
+        logger.warning(f"  ⚠️  Missing operands: {missing}")
+
+    def operation_with_names(*args, **kwargs):
+        # Engine calls with positional args, but we use named kwargs
+        # Extract values by operand name from the name_map
+        kwargs_for_call = {
+            name: name_map[name].value if hasattr(name_map[name], 'value') else name_map[name]
+            for name in var_names if name in name_map
+        }
+        logger.debug(f"Calling operation with kwargs keys: {list(kwargs_for_call.keys())}")
+        try:
+            result = raw_operation(**kwargs_for_call)
+            logger.debug(f"Operation result: {result}")
+            return result
+        except Exception as e:
+            logger.error(f"Operation call failed: {e}", exc_info=True)
+            raise
+
+    return operation_with_names
 
 
 async def _load_state_graph(db_session: AsyncSession, state_id: int, user_id: int):
@@ -136,10 +175,12 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
                     continue
 
                 operation_callable = build_operation(db_auxiliary_variable.operation)
+                logger.debug(f"Building auxiliary variable '{db_auxiliary_variable.name}' with operation: {db_auxiliary_variable.operation}")
+                wrapped_operation = _wrap_named_operation(operation_callable, db_auxiliary_variable.operation, simulation_auxiliary_operands)
                 simulation_variables_by_id[auxiliary_variable_id] = engine_auxiliary_variable(
                     name=db_auxiliary_variable.name,
                     operands=simulation_auxiliary_operands,
-                    operation=operation_callable,
+                    operation=wrapped_operation,
                 )
                 pending_auxiliary_variable_ids.remove(auxiliary_variable_id)
                 built_in_this_pass = True
@@ -153,6 +194,7 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
 
         # Phase 3: build flows using already-built stocks and auxiliary variables.
         for db_flow in db_state_object.flows:
+            logger.debug(f"Building flow '{db_flow.name}' with operation: {db_flow.operation}")
             operation_callable = build_operation(db_flow.operation)
             ordered_flow_operands = sorted(db_flow.operands, key=lambda item: item.position)
 
@@ -165,9 +207,11 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
                 elif operand.operand_stock_id is not None:
                     simulation_operands.append(simulation_stocks_by_id[operand.operand_stock_id])
 
+            logger.debug(f"Flow '{db_flow.name}' has {len(simulation_operands)} operands: {[op.name for op in simulation_operands]}")
+            wrapped_operation = _wrap_named_operation(operation_callable, db_flow.operation, simulation_operands)
             simulation_flow = engine_flow(
                 name=db_flow.name,
-                operation=operation_callable,
+                operation=wrapped_operation,
                 operands=simulation_operands,
             )
             simulation_stocks_by_id[db_flow.stock_id].flows.append(simulation_flow)
@@ -180,6 +224,7 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
 
         return simulation_state, simulation_stocks_by_id, simulation_variables_by_id
     except Exception as exc:
+        logger.error(f"Failed to build state from db: {exc}", exc_info=True)
         raise HTTPException(status_code=400, detail=f"Unable to build state model from db: {exc}") from exc
 
 
@@ -223,19 +268,25 @@ async def simulate_endpoint(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
+    logger.info(f"Simulate endpoint called: state_id={request.state_id}, steps={request.steps}, dt={request.dt}")
     schema = SimulationCreate(
         state_id=request.state_id,
         steps=request.steps,
         dt=request.dt,
     )
     db_simulation = await create_simulation(db_session, schema, user_id=current_user.id)
+    logger.info(f"Created simulation record: id={db_simulation.id}")
 
     try:
+        logger.info("Building state from database...")
         simulation_state, simulation_stocks_by_id, simulation_variables_by_id = (
             await _build_state_from_db(db_session, request.state_id, user_id=current_user.id)
         )
+        logger.info(f"State built successfully. Stocks: {len(simulation_stocks_by_id)}, Variables: {len(simulation_variables_by_id)}")
 
+        logger.info(f"Running simulation for {request.steps} steps with dt={request.dt}")
         history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph)
+        logger.info(f"Simulation completed successfully")
 
         target_stock = _get_simulation_target_stock(
             simulation_stocks_by_id,
@@ -288,12 +339,14 @@ async def simulate_endpoint(
 
         return simulation_response
     except HTTPException as exc:
+        logger.error(f"HTTP exception during simulation: {exc.detail}")
         db_simulation.status = "failed"
         db_simulation.results = {"error": str(exc.detail)}
         db_simulation.finished_at = datetime.now(timezone.utc)
         await db_session.commit()
         raise
     except Exception as exc:
+        logger.error(f"Unexpected error during simulation: {exc}", exc_info=True)
         db_simulation.status = "failed"
         db_simulation.results = {"error": str(exc)}
         db_simulation.finished_at = datetime.now(timezone.utc)

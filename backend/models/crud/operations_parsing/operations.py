@@ -69,7 +69,7 @@ def _validate_operation_node(node: ast.AST):
     - binary ops: +, -, *, /, **
     - unary ops: +x, -x
     - comparison ops: >, <, >=, <=, ==, !=
-    - variable names: x0, x1, x2, ...
+    - variable names: any valid identifier (e.g., population, birth_rate, x0)
     - numeric constants: int/float
 
     Everything else (calls, attributes, indexing, comprehensions, etc.) is
@@ -101,8 +101,9 @@ def _validate_operation_node(node: ast.AST):
         return
 
     if isinstance(node, ast.Name):
-        if not node.id.startswith("x") or not node.id[1:].isdigit():
-            raise ValueError("Variables must follow x0, x1, x2, ... format.")
+        # Allow any valid Python identifier (named variables like "population", "birth_rate")
+        if not node.id.isidentifier():
+            raise ValueError("Variable names must be valid identifiers.")
         return
 
     if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
@@ -181,18 +182,38 @@ def build_operation(operation_expr: str):
     """
     Compile expression text into a callable used by the simulation engine.
 
-    Example:
-    - operation_expr = "x0 * x1 - 10"
+    Supports named identifiers:
+    - Named: "population * birth_rate" → called with named kwargs or objects
+    - Supports mixing with positional args for backwards compatibility
+
+    Example (named):
+    - operation_expr = "population * birth_rate"
     - operation = build_operation(operation_expr)
-    - operation(3, 4) -> 2
+    - operation(population=stock_obj, birth_rate=param_obj) -> result
+
+    Example (positional):
+    - operation_expr = "population * birth_rate"
+    - operation = build_operation(operation_expr)
+    - operation(stock_obj, param_obj) -> x0=stock_obj, x1=param_obj (legacy)
 
     The expression is parsed/validated once, then reused for each call.
     """
     parsed_expression = parse_operation(operation_expr)
 
-    def operation(*values):
-        # Map positional operands to expression variable names.
-        local_scope = {f"x{i}": value for i, value in enumerate(values)}
+    def operation(*args, **kwargs):
+        # Build local scope from both positional args (legacy x0, x1 format)
+        # NAMED kwargs (format with entity names)
+        local_scope = {}
+
+        for i, value in enumerate(args):
+            local_scope[f"x{i}"] = value
+
+        for name, value in kwargs.items():
+            if hasattr(value, 'value'):
+                local_scope[name] = value.value
+            else:
+                local_scope[name] = value
+
         return _evaluate_expression(parsed_expression, local_scope)
 
     return operation

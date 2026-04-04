@@ -10,7 +10,7 @@ import {
   createAuxiliaryVariableOperand,
 } from "@/lib/api";
 import type { Operand } from "./ui";
-import { Input, GoldBtn, Hint, M, toNamedFormula, toIndexedFormula } from "./ui";
+import { Input, GoldBtn, Hint, M, extractOperandNamesFromFormula } from "./ui";
 import { OperandPicker } from "./operand-picker";
 
 type Props =
@@ -21,21 +21,14 @@ export function EditVariableModal(props: Props) {
   const { onClose, onSaved, stocks, auxVars } = props;
   const suggestedName = "suggestedName" in props ? props.suggestedName : undefined;
   const suggestedOp = "suggestedOperation" in props ? props.suggestedOperation : undefined;
-  const suggestedOps = "suggestedOperands" in props ? props.suggestedOperands : undefined;
   const suggestedVal = "suggestedValue" in props ? props.suggestedValue : undefined;
   const suggestedDescription = "suggestedDescription" in props ? props.suggestedDescription : undefined;
   const isCreate = props.mode === "create";
   const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.variable.name));
   const [value, setValue] = useState(isCreate ? (suggestedVal ?? "0") : (suggestedVal ?? String(props.variable.value)));
-  const initOps = suggestedOps ?? (isCreate ? [] : []);
-  const initOp = (() => {
-    const raw = isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.variable.operation ?? "");
-    return initOps.length > 0 ? toNamedFormula(raw, initOps) : raw;
-  })();
-  const initOperands = initOps.filter((op) => initOp.includes(op.name));
-  const [operation, setOperation] = useState(initOp);
+  const [operation, setOperation] = useState(isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.variable.operation ?? ""));
   const [description, setDescription] = useState(isCreate ? (suggestedDescription ?? "") : (suggestedDescription ?? props.variable.description ?? ""));
-  const [operands, setOperands] = useState<Operand[]>(initOperands);
+  const [operands, setOperands] = useState<Operand[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,27 +40,15 @@ export function EditVariableModal(props: Props) {
       const res = await getAuxiliaryVariableOperands({ path: { auxiliary_variable_id: variableId } });
       if (!res.data) return;
       const sorted = [...res.data].sort((a, b) => a.position - b.position);
-      setOperands(
-        sorted.map((op) => {
-          if (op.operand_stock_id != null) {
-            const s = stocks.find((s) => s.id === op.operand_stock_id);
-            return { kind: "stock" as const, id: op.operand_stock_id, name: s?.name ?? `stock ${op.operand_stock_id}` };
-          }
-          const a = auxVars.find((a) => a.id === op.operand_auxiliary_variable_id);
-          return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `aux ${op.operand_auxiliary_variable_id}` };
-        }),
-      );
-      setOperation((prev) => {
-        const resolved = sorted.map((op) => {
-          if (op.operand_stock_id != null) {
-            const s = stocks.find((s) => s.id === op.operand_stock_id);
-            return { kind: "stock" as const, id: op.operand_stock_id, name: s?.name ?? `stock ${op.operand_stock_id}` };
-          }
-          const a = auxVars.find((a) => a.id === op.operand_auxiliary_variable_id);
-          return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `aux ${op.operand_auxiliary_variable_id}` };
-        });
-        return toNamedFormula(prev, resolved);
+      const resolved = sorted.map((op) => {
+        if (op.operand_stock_id != null) {
+          const s = stocks.find((s) => s.id === op.operand_stock_id);
+          return { kind: "stock" as const, id: op.operand_stock_id, name: s?.name ?? `stock ${op.operand_stock_id}` };
+        }
+        const a = auxVars.find((a) => a.id === op.operand_auxiliary_variable_id);
+        return { kind: "aux" as const, id: op.operand_auxiliary_variable_id!, name: a?.name ?? `aux ${op.operand_auxiliary_variable_id}` };
       });
+      setOperands(resolved);
     })();
   }, [variableId, stocks, auxVars]);
 
@@ -76,10 +57,14 @@ export function EditVariableModal(props: Props) {
     setBusy(true);
     setError(null);
 
+    const trimmedOp = operation.trim();
+    const extractedNames = trimmedOp ? extractOperandNamesFromFormula(trimmedOp) : [];
+    const matchedOperands = operands.filter((op) => extractedNames.includes(op.name));
+
     if (props.mode === "edit") {
       const patchRes = await updateAuxiliaryVariable({
         path: { variable_id: props.variable.id },
-        body: { name: name.trim(), value: parseFloat(value) || 0, operation: toIndexedFormula(operation.trim(), operands) || null, description: description.trim() || null },
+        body: { name: name.trim(), value: parseFloat(value) || 0, operation: trimmedOp || null, description: description.trim() || null },
       });
       if (patchRes.error) { setError("Couldn't save the variable. Check all fields are correct."); setBusy(false); return; }
 
@@ -89,9 +74,9 @@ export function EditVariableModal(props: Props) {
           await deleteAuxiliaryVariableOperand({ path: { operand_id: old.id } });
         }
       }
-      if (operation.trim() && operands.length > 0) {
-        for (let i = 0; i < operands.length; i++) {
-          const op = operands[i];
+      if (trimmedOp && matchedOperands.length > 0) {
+        for (let i = 0; i < matchedOperands.length; i++) {
+          const op = matchedOperands[i];
           await createAuxiliaryVariableOperand({
             path: { auxiliary_variable_id: props.variable.id },
             body: {
@@ -105,13 +90,13 @@ export function EditVariableModal(props: Props) {
       }
     } else {
       const createRes = await createAuxiliaryVariable({
-        body: { state_id: props.stateId, name: name.trim(), value: parseFloat(value) || 0, operation: toIndexedFormula(operation.trim(), operands) || null, description: description.trim() || null },
+        body: { state_id: props.stateId, name: name.trim(), value: parseFloat(value) || 0, operation: trimmedOp || null, description: description.trim() || null },
       });
       if (createRes.error) { setError("Couldn't create the variable. Make sure it has a name and a valid value."); setBusy(false); return; }
       const newId = createRes.data!.id;
-      if (operation.trim() && operands.length > 0) {
-        for (let i = 0; i < operands.length; i++) {
-          const op = operands[i];
+      if (trimmedOp && matchedOperands.length > 0) {
+        for (let i = 0; i < matchedOperands.length; i++) {
+          const op = matchedOperands[i];
           await createAuxiliaryVariableOperand({
             path: { auxiliary_variable_id: newId },
             body: {

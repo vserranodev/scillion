@@ -432,13 +432,17 @@ class State:
     def step(self, dt=1.0, attach_graph=False):
         for aux_variable in self.auxiliary_variables:
             aux_variable.update(attach_graph=attach_graph)
-        
+
         for stock in self.stocks:
             for flow in stock.flows:
                 flow.update(attach_graph=attach_graph)
 
         for stock in self.stocks:
             stock.integrate(dt, attach_graph=attach_graph)
+
+        for stock in self.stocks:
+            for flow in stock.flows:
+                flow.update(attach_graph=attach_graph)
 
     def simulate(self, steps, dt=1.0, attach_graph=False):
         # Initialize history with stocks
