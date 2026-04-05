@@ -1,0 +1,637 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { Navbar, NoticeToast, BlueprintSection, AIChatWidget } from "@/lib/components";
+import { applyBlueprint } from "@/lib/api";
+
+export default function UsagePage() {
+  const router = useRouter();
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+    introduction: true,
+    fundamentals: false,
+    elements: false,
+    workflow: false,
+    examples: false,
+    practices: false,
+    troubleshooting: false,
+    advanced: false,
+    assistant: false,
+    nextsteps: false,
+  });
+  const [expandedExamples, setExpandedExamples] = useState<Record<string, boolean>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const [noticeAction, setNoticeAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
+  const [agentContext, setAgentContext] = useState<{ stateId: number; sessionId: string } | null>(null);
+
+  useEffect(() => {
+    const stateId = localStorage.getItem("lastAgentStateId");
+    const sessionId = localStorage.getItem("lastAgentSessionId");
+    if (stateId && sessionId) setAgentContext({ stateId: Number(stateId), sessionId });
+  }, []);
+
+  const toggleSection = (section: string) => {
+    setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }));
+  };
+
+  async function handleLoadTemplate(blueprintId: string) {
+    try {
+      const res = await applyBlueprint({ path: { blueprint_id: blueprintId } });
+      if (res.data) {
+        const data = res.data as any;
+        setNotice(`"${data.state_name}" created`);
+        setNoticeAction({
+          label: "Go to template model",
+          onClick: () => router.push(`/dashboard/${data.state_id}`),
+        });
+      }
+    } catch (error) {
+      console.error("Failed to load template:", error);
+      setNotice("Failed to load template");
+    }
+  }
+
+  return (
+    <div className="min-h-screen" style={{ background: "var(--bg-base)" }}>
+      <Navbar />
+      <NoticeToast
+        message={notice}
+        action={noticeAction}
+        onClose={() => setNotice(null)}
+        tone="success"
+      />
+      {/* Header */}
+      <div className="border-b" style={{ borderColor: "var(--border-default)" }}>
+        <div className="max-w-4xl mx-auto px-6 py-12">
+          <h1 className="text-5xl font-bold mb-4" style={{ color: "white" }}>
+            User's guide
+          </h1>
+          <p className="text-sm" style={{ color: "rgba(255,255,255,0.6)" }}>
+            A comprehensive guide to understanding and modeling complex dynamic systems using DotVector
+          </p>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="max-w-4xl mx-auto px-6 py-12 space-y-20">
+
+        {/* Introduction */}
+        <section>
+          <button
+            onClick={() => toggleSection('introduction')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.introduction ? "rgba(255,255,255,0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+              Introduction
+            </h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                color: "rgba(255,255,255,0.5)",
+                transform: expandedSections.introduction ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.3s ease"
+              }}
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.introduction && (
+            <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+            <p>
+              Dotvector is a system dynamics modeling platform designed to help you understand and predict how complex systems evolve over time. Whether you're managing a business, forecasting market behavior, or analyzing organizational dynamics, this tool provides a structured approach to capturing cause-and-effect relationships and simulating their outcomes.
+            </p>
+            <p>
+              The platform addresses a fundamental challenge: real-world systems are interconnected. Changes in one area ripple through others in ways that aren't always obvious. Traditional spreadsheets make it difficult to model these interdependencies. Dotvector solves this by providing a visual, equation-based modeling framework where you define how different elements of your system interact, then watch how they evolve through time.
+            </p>
+            <p>
+              At its core, dotvector follows the system dynamics methodology, a proven approach used by researchers, strategists, and planners to understand complex problems in business, economics, public policy, and environmental science. You'll build models by defining stocks (things that accumulate), flows (what causes change), and parameters (the rules that govern behavior), then run simulations to see what happens.
+            </p>
+
+            <p>
+              DotVector looks forward to operating on the next principles: transparency and interpretability. Every relationship in your model is explicit and visible. The rules are defined, equations are visible, and everything can be <i>understandable</i> to clarify why your system behaves the way it does. Strategic decisions require justifiable assumptions.
+            </p>
+
+            <p>
+              The engine powering dotvector is built on differentiable equations. Every relationship in your model is structured mathematically, enabling advanced computational capabilities. While classical system dynamics models are powerful for understanding behavior, they're often hard to optimize. Dotvector adresses this matter by making its models <strong><i>autodifferentiable</i></strong>. This means we can automatically compute sensitivity gradients, showing exactly how changing each assumption propagates through your entire system. Want to know which relations push forward some output? The engine computes it instantly. This combines the clarity and interpretability of classical system dynamics with modern AI optimization techniques, achieving both understanding and deep-tech power.
+            </p>
+
+            <p>
+              This approach is particularly valuable when you have domain knowledge but limited historical data. You might not have years of customer transaction data for deep learning to work with, but you understand your business deeply. You know your sales cycle, your cost structure, your team dynamics. Dotvector lets you capture that knowledge as explicit models, then simulate and test out different outcomes, <i>playing</i> around with confidence because every assumption is visible and justifiable.
+            </p>
+
+             <p>
+              Moreover, you can learn patterns from your historical TIME-SERIES FORMAT data, using it to estimate parameters or validate behavior. This hybrid approach combines the best of both worlds: you can build models based on your understanding of the system and/or then refine them with data to improve accuracy and confidence, or viceversa.
+            </p>
+            </div>
+          )}
+        </section>
+
+        {/* Fundamental Concepts */}
+        <section>
+          <button
+            onClick={() => toggleSection('fundamentals')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.fundamentals ? "rgba(255,255,255,0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+              Fundamental concepts
+            </h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                color: "rgba(255,255,255,0.5)",
+                transform: expandedSections.fundamentals ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.3s ease"
+              }}
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.fundamentals && (
+            <div className="space-y-6 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Stocks</h3>
+              <p>
+                Stocks are the core elements of your model.They represent quantities that accumulate or drain over time. Think of stocks as tanks or stores: they hold amounts that can increase or decrease over time. A stock has an initial value (where it starts) and changes based on the flows connected to it. Examples include cash in a bank account, number of customers, inventory levels, workforce size or even abstract quantities like team morale or market share. The key characteristic of a stock is that it persists. It doesn't reset each time step; it carries its value forward. This is why stocks form the backbone of any system dynamics model.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Flows</h3>
+              <p>
+                Flows are equations that cause stocks to change over time. Every flow connects to exactly one stock and either adds to it (inflow) or subtracts from it (outflow). Flows are where the dynamics of your system come to life—they define what actually happens each time step. A flow is calculated based on other elements in your model: stocks, parameters or even other flows. For example, "monthly revenue" might be a flow that equals the number of customers multiplied by average revenue per customer. Each time step, this equation is evaluated and the result is added to your cash reserves stock. Flows are the mechanism by which your system changes.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Parameters</h3>
+              <p>
+                Parameters are auxiliary variable calculations or constant values that feed into your flows and other equations. They represent the "rules" and assumptions of your model. Unlike stocks, parameters don't accumulate, they're either fixed numbers (constants) or formulas that are recalculated each step, which means that parameters can be constituted of other parameters and/or stocks. Examples include profit margins, growth rates, cost per unit, conversion rates, or quality factors. Parameters make your model more readable and maintainable by breaking complex flows into smaller, understandable pieces. For instance, instead of writing a massive equation in a flow, you might create parameters for "revenue per customer" and "customer acquisition rate," then use those in your flows.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Equations and operands</h3>
+              <p>
+                Every flow and formula-based parameter needs an equation that describes how to calculate its value. Equations reference other stocks, parameters, and flows by name. The "operands" of an equation are the specific elements it depends on. For example, the equation `customers * revenue per customer` has two operands: the "customers" stock and the "revenue per customer" parameter. When the equation is evaluated, it substitutes the current values of those operands and calculates the result. Equations are written in plain mathematical notation everyone can understand: multiplication (*), division (/), addition (+), subtraction (-)...etc. are all supported. The platform automatically handles the mathematics, so you focus on defining the relationships.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Simulation and time steps</h3>
+              <p>
+                A simulation runs your model forward through time in discrete steps. Each step represents a period of time—typically one month, quarter, or year. During each step, dotvector evaluates all flows using the current stock and parameter values, applies those flows to update the stocks, then moves to the next step. The number of steps you run determines how far into the future you forecast. The "time step" parameter (Δt) represents the duration of each step. If your parameters are defined for monthly behavior and you want to simulate 12 steps, you'll forecast one year ahead. Simulations let you see the full trajectory of your system and understand how it evolves under your current assumptions.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Constraints and boundaries</h3>
+              <p>
+                Constraints are optional minimum and maximum boundaries you can place on stocks, parameters or flows to keep them realistic. For example, you might constrain cash reserves to never go below zero (you can't have negative cash) or never exceed $1,000,000 (perhaps a realistic maximum). Constraints are applied during simulation: if a value would exceed its bounds, it gets clipped to the limit. This prevents unrealistic scenarios like exponential growth that defies logic. Constraints are flexible—you can set just a minimum, just a maximum, or both. They're not saved permanently; they apply only during that simulation run, letting you quickly test "what if" scenarios with different bounds.
+              </p>
+            </div>
+          </div>
+          )}
+        </section>
+
+        {/* Elements - Mathematical core */}
+        <section>
+          <button
+            onClick={() => toggleSection('elements')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.elements ? "rgba(255,255,255,0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+              Elements: The mathematical core
+            </h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                color: "rgba(255,255,255,0.5)",
+                transform: expandedSections.elements ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.3s ease"
+              }}
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.elements && (
+          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+            <p>
+              In dotvector, everything you create, whether its Stocks, Parameters and/or Flows, is fundamentally an <strong>Element</strong>. This unified perspective is core to how the system operates mathematically. Each element is a computational unit that can be referenced, composed, and operated on within equations. Understanding this will help you think about your model more powerfully.
+            </p>
+            <p>
+              When you write an equation, you're composing elements together. A flow that references a stock and two parameters is combining three elements into a computation. A parameter that depends on another parameter is a composition of elements. This composability is what gives dotvector its flexibility and power—you can build arbitrarily complex models by combining simple elements.
+            </p>
+            <p>
+              Behind the scenes, every element is treated as a differentiable variable in a computational graph. This means dotvector can automatically compute how changes in one element propagate through your entire model. When you run an optimization or sensitivity analysis, the engine traces these dependencies to understand exactly how each element influences your outcomes. This is why dotvector can do advanced analysis that traditional spreadsheets cannot.
+            </p>
+            <p>
+              The practical takeaway: as you build your model, think of it as a system of interconnected elements. Each Stock, Parameter, and Flow is a building block. The more intentional you are about what each element represents and how it relates to others, the clearer and more powerful your model becomes.
+            </p>
+          </div>
+          )}
+        </section>
+
+        {/* Step-by-Step Workflow */}
+        <section>
+          <button
+            onClick={() => toggleSection('workflow')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.workflow ? "rgba(255,255,255,0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+              Building a model
+            </h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                color: "rgba(255,255,255,0.5)",
+                transform: expandedSections.workflow ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.3s ease"
+              }}
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.workflow && (
+          <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 1: Create a state (your model)</h3>
+              <p className="mb-3">
+                Begin by creating a new state from the dashboard. You can start from a blank canvas or choose from pre-built templates. Templates are valuable learning resources—they show you how real systems are structured and provide a foundation you can modify. When creating a state, give it a descriptive name that clearly indicates what system it models, such as "Business operations" or "Market dynamics." This helps you and others understand what the model represents at a glance.
+              </p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 2: Define your stocks</h3>
+              <p className="mb-3">
+                Stocks are what you want to track and understand. Think carefully about what quantities change in your system. For a business model, you might track cash reserves, customer count, inventory, and team size. For a market model, you might track market share, brand awareness, and competitor activity. Each stock needs an initial value—the amount it starts with before the simulation runs. Choose realistic starting values based on your current state or historical data. You can have anywhere from one stock to dozens, depending on your system's complexity. Start simple with 2-3 key stocks, then expand as you understand the model better.
+              </p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 3: Create parameters</h3>
+              <p className="mb-3">
+                Parameters capture the rules and assumptions that govern your system's behavior. They can be constants (fixed values) or formulas (calculated each step). Think about the key metrics and assumptions in your system: profit margins, growth rates, conversion rates, cost structures, and capacity constraints. For constant parameters, simply enter a value (e.g., "acquisition cost: 50" or "margin: 0.3"). For formula-based parameters, you'll define an equation that references stocks and other parameters. Parameters should be named descriptively so anyone reading your model understands what they represent and why they matter.
+              </p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 4: Map flows (the dynamics)</h3>
+              <p className="mb-3">
+                Flows are where your model comes alive—they define what actually happens each step. A flow is an equation that affects one stock. You choose which stock it impacts, then define the equation. The equation should describe what's being added or removed in business terms. For example, a "revenue" flow adds to cash and might be defined as `customers * revenue per customer`. A "payroll" flow subtracts from cash and might be `team size * salary per person`. Each flow needs operands—references to the stocks and parameters it uses. When you create a flow, select its operands carefully to ensure the equation captures the real-world relationship you're modeling. Complex flows can reference multiple operands.
+              </p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 5: Run a simulation</h3>
+              <p className="mb-3">
+                Once your model is set up, run a simulation to see how your system evolves. In the simulation panel, specify the number of steps (how many periods to simulate), the time step duration, the target stock you want to focus on, and any constraints you want to apply. Start with a moderate number of steps—perhaps 12 to 24 months—to see meaningful behavior without overwhelming yourself with data. You can add constraints to keep things realistic (e.g., cash ≥ 0, team size ≥ 1). Click "execute simulation engine" and wait for results. The first run usually reveals whether your equations make sense and whether your assumptions are reasonable.
+              </p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 6: Analyze and iterate</h3>
+              <p>
+                The simulation results show starting values, ending values, total change, percentage change, and visual charts for each stock. Examine these results critically: Does the behavior match reality? Does growth occur at realistic rates? Do any values become unrealistic? If results don't match your expectations, investigate your equations. Common issues include missing costs, unrealistic growth rates, or feedback loops you didn't account for. Adjust your parameters, refine your flows, or add constraints. Run the simulation again. This iterative process of modeling, testing, and refining is how you build confidence in your model's accuracy and usefulness.
+              </p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 7: Optimize your model</h3>
+              <p className="mb-3">
+                Once you have a model you trust, you can use the optimization engine to find the best values for your parameters. Optimization answers questions like: "What parameter combination maximizes profit?" or "How should we adjust our strategy to hit a target?" The optimization engine uses your model structure and constraints to automatically search for optimal solutions. You specify an objective (what you want to maximize or minimize) and the engine computes which parameter changes lead to the best outcomes.
+              </p>
+              <p style={{ padding: "12px", background: "rgba(251,146,60,0.1)", border: "1px solid rgba(251,146,60,0.3)", borderRadius: "6px", marginTop: "12px" }}>
+                The optimization engine currently requires personal coordination to set up and manage. If you're interested in using optimization for your models, please reach out.
+              </p>
+            </div>
+          </div>
+          )}
+        </section>
+
+        {/* Examples Section */}
+        <section>
+          <button
+            onClick={() => toggleSection('examples')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.examples ? "rgba(255,255,255,0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+              Model blueprints (three examples)
+            </h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                color: "rgba(255,255,255,0.5)",
+                transform: expandedSections.examples ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.3s ease"
+              }}
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.examples && (
+          <div className="space-y-4 mt-4">
+            <BlueprintSection blueprintId="supply_chain" handleLoadTemplate={handleLoadTemplate} />
+            <BlueprintSection blueprintId="business_operations" handleLoadTemplate={handleLoadTemplate} />
+            <BlueprintSection blueprintId="saas_growth" handleLoadTemplate={handleLoadTemplate} />
+
+          </div>
+          )}
+        </section>
+
+        {/* Best Practices */}
+        <section>
+          <button
+            onClick={() => toggleSection('practices')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.practices ? "rgba(255,255,255,0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+              Best practices and principles
+            </h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                color: "rgba(255,255,255,0.5)",
+                transform: expandedSections.practices ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.3s ease"
+              }}
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.practices && (
+          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Start small and expand</h3>
+              <p>Build your model incrementally. Begin with 2-3 key stocks and the flows that directly affect them. Run simulations to validate this core behavior matches reality. Then gradually add complexity: new stocks, refined equations, feedback loops. This approach prevents you from getting lost in a complex model and builds understanding gradually.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Validate against reality</h3>
+              <p>Compare your model's output to historical data you have. If your business model predicts that cash grew 50% last year, but it actually grew 30%, your equations need adjustment. The best test of a model is whether it accurately predicts known behavior. Once it does, you can have more confidence in its future predictions.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Document your assumptions</h3>
+              <p>Write descriptions for stocks, flows, and parameters that explain not just what they are, but why you defined them that way. This helps you remember your reasoning months later and lets others understand your thinking. Include data sources: did you base an assumption on industry research, company data, or a rough estimate?</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Test sensitivity</h3>
+              <p>Run multiple simulations with slightly different parameters. If changing one parameter by 10% changes your outcome by 100%, that parameter is critical and you should understand it deeply. If changing it barely affects results, it's less important. This sensitivity analysis reveals which assumptions matter most and where you should focus data gathering efforts.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Use constraints thoughtfully</h3>
+              <p>Constraints should reflect real-world limits. A company can't hire negative people, cash can't be negative, and market share can't exceed 100%. These are hard constraints. Soft constraints—like "we won't let cash reserves fall below $50,000"—reflect risk tolerance or policy decisions. Use constraints to prevent unrealistic scenarios and to test how your system responds to limits.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Iterate, don't predict</h3>
+              <p>The value of system dynamics modeling isn't perfect prediction—the future is inherently uncertain. Rather, the value is in understanding your system's structure and behavior. By building a model, you clarify cause-and-effect relationships, identify critical assumptions, and gain insight into how different levers affect outcomes. Use simulations to inform decisions, not to predict the future with certainty.</p>
+            </div>
+          </div>
+          )}
+        </section>
+
+        {/* Troubleshooting */}
+        <section>
+          <button
+            onClick={() => toggleSection('troubleshooting')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.troubleshooting ? "rgba(255,255,255,0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+              Common issues and how to fix them
+            </h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                color: "rgba(255,255,255,0.5)",
+                transform: expandedSections.troubleshooting ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.3s ease"
+              }}
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.troubleshooting && (
+          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Exponential growth that seems unrealistic</h3>
+              <p>If a stock grows 100x in just a few steps, your model is missing growth constraints. Real systems have limits: market saturation, capacity constraints, or feedback effects that slow growth. Add parameters that represent these limits, or use constraints to cap unrealistic values. For example, customer acquisition might slow as the market saturates, so make it depend on "available market" rather than just a fixed percentage.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Values going negative or to zero unexpectedly</h3>
+              <p>This often means you have an outflow without a corresponding inflow. For example, if you're subtracting payroll from cash but have no revenue flow, cash will eventually turn negative. Check your flows: do outflows exceed inflows? Are you modeling something unrealistic? You might need to add a missing revenue source, or use a constraint to prevent negative values if that's your business rule.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Model doesn't match real data</h3>
+              <p>Your parameters are probably off. Gather actual historical data and run a simulation of the model backward to see where it diverges from reality. This reveals which assumptions are wrong. Adjust parameters until the model accurately reproduces what actually happened. Only then can you have confidence in forward predictions.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Feedback loops causing unstable behavior</h3>
+              <p>Some systems have reinforcing cycles (like hiring leading to faster growth, which justifies more hiring) or balancing cycles (like growth creating pressure, which requires hiring, which grows costs). These can create oscillations or instability. This is often realistic—business systems do exhibit these behaviors. If it seems wrong, examine whether your time delays are realistic. Does hiring take effect instantly, or does it take months to be productive?</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Can't find the right stocks or flows</h3>
+              <p>Step back and think about what you're trying to understand. What quantities matter most? What changes are you concerned about? Stocks should be things you can measure or estimate. Flows should be actions or processes that cause change. If you're having trouble, start with a simple question: "In month 1, what's different from month 0?" The differences you identify are likely your flows and stocks.</p>
+            </div>
+          </div>
+          )}
+        </section>
+
+        {/* Advanced Topics */}
+        <section>
+          <button
+            onClick={() => toggleSection('advanced')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.advanced ? "rgba(255,255,255,0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+              Advanced topics
+            </h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                color: "rgba(255,255,255,0.5)",
+                transform: expandedSections.advanced ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.3s ease"
+              }}
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.advanced && (
+          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Time delays and delays</h3>
+              <p>Real systems often have delays: it takes time to hire and onboard new employees, customer acquisition efforts take weeks to show results, and inventory takes time to reach customers. If you're modeling a system where these delays matter, you might need to explicitly model them with additional stocks. For example, instead of immediately converting marketing spend to customers, you could have a "pipeline" stock that represents prospects not yet converted.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Nonlinear relationships</h3>
+              <p>Many real-world relationships aren't linear. For example, advertising effectiveness often decreases with increasing spend (diminishing returns). If your model should capture these effects, define parameters with formulas that represent nonlinear relationships. You can use multiplication, division, and other operations to create curves that better match reality.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Scenario analysis</h3>
+              <p>Run multiple simulations with different parameter values to explore scenarios: "what if we grow 10% monthly instead of 5%?" "What if churn doubles?" These scenario runs help you understand which assumptions are most critical and what outcomes are possible under different conditions. Many organizations use this to develop contingency plans or strategic options.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Linking models</h3>
+              <p>If you have multiple models, you might think about how they interact. For example, a customer acquisition model feeds into a revenue model, which feeds into a profitability model. You can build these as separate models and manually connect them, or you can build one comprehensive model that includes all relationships. The tradeoff is simplicity versus completeness.</p>
+            </div>
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Use model structures learned from data patterns</h3>
+              <p>
+                CURRENTLY IN BETA
+              </p>
+              <p> 
+                Dotvector can discover equations from your historical data using the SINDy (<i>Steve L. Brunton</i>) (Sparse Identification of Nonlinear Dynamics) algorithm. This is powerful when you have time-series data but are uncertain about the exact relationships in your model. Instead of manually writing all equations, you can provide historical data and let the algorithm identify candidate equations that explain the observed behavior. The discovered equations are transformed in the output layer to fit in as Stocks, Parameters and Flows in your model after analyzing the data, giving you a data-driven foundation that you can then refine with domain knowledge. This bridges the gap between data-driven and mechanistic modeling: you start with what the data shows, then adjust based on what you know should be true.
+              </p>
+            </div>
+          </div>
+          )}
+        </section>
+
+        {/* AI Assistant */}
+        <section>
+          <button
+            onClick={() => toggleSection('assistant')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.assistant ? "rgba(255,255,255,0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+              AI Assistant
+            </h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                color: "rgba(255,255,255,0.5)",
+                transform: expandedSections.assistant ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.3s ease"
+              }}
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.assistant && (
+          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+            <p>
+              Dotvector includes an AI-powered chat assistant that can help you build and refine your models more efficiently. The AI widget is integrated into every model workspace and can help you understand system dynamics, suggest stocks and flows, write equations, and debug your models.
+            </p>
+
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>How to use the AI assistant</h3>
+              <p>
+                The chat widget appears in the bottom-right corner of your model workspace. You can click it to open a conversation . The assistant understands your model context and can help with questions like:
+              </p>
+              <ul style={{ marginTop: "12px", paddingLeft: "20px", listStyleType: "disc" }}>
+                <li style={{ marginBottom: "8px" }}>"What stocks should I define for a subscription business model?"</li>
+                <li style={{ marginBottom: "8px" }}>"How do I write an equation for customer acquisition that accounts for market saturation?"</li>
+                <li style={{ marginBottom: "8px" }}>"Why is my cash going negative? What's missing?"</li>
+                <li style={{ marginBottom: "8px" }}>"Can you suggest parameters for this supply chain operations model?"</li>
+                <li style={{ marginBottom: "8px" }}>"Create a stock called 'Cash reserves' with initial value 100000"</li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Using AI commands</h3>
+              <p>
+                The AI assistant supports special commands prefixed with a forward slash:
+              </p>
+              <ul style={{ marginTop: "12px", paddingLeft: "20px", listStyleType: "disc" }}>
+                <li style={{ marginBottom: "8px" }}><strong>/create</strong> — Ask the AI to create new stocks, flows, or parameters based on your description. Example: "/create a stock called 'Customers' starting at 100"</li>
+                <li style={{ marginBottom: "8px" }}><strong>/blueprints</strong> — Browse pre-built model templates to get inspiration or start from a known structure</li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Best practices with AI</h3>
+              <p>
+                Be specific and provide context. Instead of "How do I model revenue?", try "I'm building a SaaS business model with 100 initial customers. How should I model monthly revenue if the average customer pays $1000/month?" The more context you provide, the better the AI can help.
+              </p>
+              <p style={{ marginTop: "12px" }}>
+                Use the AI to accelerate your modeling, but remember that you remain the domain expert. The AI can suggest structures and equations, but you should review and adjust them to match your specific situation and assumptions. The goal is to have a model that you understand and can defend.
+              </p>
+              <p style={{ marginTop: "12px" }}>
+                If AI creates something for you, verify it by running a simulation. Does the behavior make sense? Is the evolution realistic? Use the AI's suggestions as a starting point, then refine based on your knowledge of the system.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>When to use AI vs. manual creation</h3>
+              <p>
+                Use AI for brainstorming and quick prototyping. When you're uncertain about what stocks and flows you need, the AI can help you think through the structure. For simple models (under 10 elements), you might find it faster to build manually. For complex models (20+ elements), the AI can help you work more efficiently and catch elements you might have missed.
+              </p>
+              <p style={{ marginTop: "12px" }}>
+                Always validate AI-generated equations against your domain knowledge.
+              </p>
+            </div>
+          </div>
+          )}
+        </section>
+
+
+        {/* CTA */}
+        <section className="text-center py-8">
+          <a
+            href="/dashboard"
+            className="inline-block px-8 py-3 rounded-lg font-semibold transition-all hover:scale-105 text-sm"
+            style={{ background: "var(--accent)", color: "var(--bg-base)" }}
+          >
+            Go to dashboard
+          </a>
+        </section>
+
+      </div>
+      <AIChatWidget stateId={agentContext?.stateId ?? null} sessionId={agentContext?.sessionId ?? ""} />
+    </div>
+  );
+}

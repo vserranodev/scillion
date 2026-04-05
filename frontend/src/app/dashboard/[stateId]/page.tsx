@@ -14,6 +14,7 @@ import {
   optimizeState,
   getSimulations,
   getOptimizations,
+  SimulationExecutionResponse,
   deleteSimulation,
   type StateRead,
   type StockRead,
@@ -128,40 +129,47 @@ export default function StateDetailPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  /* ── load past simulations ── */
+/* ── load past simulations ── */
   useEffect(() => {
     async function loadPastSimulations() {
       if (!getAccessToken()) return;
+      
       const res = await getSimulations({ query: { state_id: stateId } });
-      console.log("getSimulations response:", res);
+      
       if (res.data && Array.isArray(res.data)) {
-        const past = res.data
-          .filter(sim => sim.results && typeof sim.results === 'object')
+        // 1. Map and filter in one step to avoid "null" items in the array
+        const past: SimRun[] = res.data
           .map((sim) => {
-            const results = sim.results as Record<string, unknown>;
-            if (!results.history || !results.gradients) return null;
-            return {
-              state_id: results.state_id as number,
+            const results = sim.results as Record<string, any>;
+            if (!results || !results.history) return null;
+            
+            // Create a clean object that matches the SimRun interface exactly
+            const run: SimRun = {
+              state_id: (results.state_id as number) ?? stateId,
               target_stock_id: results.target_stock_id as number,
               target_stock_name: results.target_stock_name as string,
-              target_value: results.target_value,
-              final_stocks: (results.final_stocks ?? {}) as Record<string, unknown>,
+              target_value: results.target_value as number | number[] | number[][],
+              final_stocks: (results.final_stocks ?? {}) as Record<string, any>,
               history: (results.history ?? {}) as Record<string, (number | number[] | number[][])[]>,
-              gradients: (results.gradients ?? {}) as Record<string, unknown>,
-              agent_suggestion: (results.agent_suggestion ?? null),
+              gradients: (results.gradients ?? {}) as Record<string, any>,
+              agent_suggestion: results.agent_suggestion ?? null,
               runAt: sim.created_at || new Date().toISOString(),
               simulationId: sim.id,
             };
+            return run;
           })
-          .filter((x) => x !== null) as SimRun[];
-        console.log("Processed past simulations:", past.length);
-        if (past.length > 0) {
-          setSimHistory(past);
-          setSimResult(past[0]);
+          .filter((x): x is SimRun => x !== null); // Type guard ensures no nulls proceed
+
+        // 2. Sort the non-null array
+        const sortedPast = [...past].sort((a, b) => 
+          new Date(b.runAt).getTime() - new Date(a.runAt).getTime()
+        );
+
+        if (sortedPast.length > 0) {
+          setSimHistory(sortedPast);
+          setSimResult(sortedPast[0]);
           setActiveResultTab("sim");
         }
-      } else {
-        console.log("No simulation data returned or invalid format");
       }
     }
     void loadPastSimulations();
@@ -207,17 +215,34 @@ export default function StateDetailPage() {
   const [showSimHistoryModal, setShowSimHistoryModal] = useState(false);
   const [showSimResultsModal, setShowSimResultsModal] = useState(false);
   const [selectedSimulation, setSelectedSimulation] = useState<SimulationRead | null>(null);
-  function handleSimulateResult(run: SimRun, suggestion: any) {
-    setSimResult(run);
-    setSimHistory((prev) => [run, ...prev].slice(0, 5));
-    setActiveResultTab("sim");
-    setNotice("✓ Simulation completed successfully!");
-    setNoticeAction({
-      label: "View results",
-      onClick: () => setShowSimHistoryModal(true),
-    });
-    setLatestAgentSuggestion(suggestion ?? null);
-  }
+// Import your types
+
+function handleSimulateResult(run: SimulationExecutionResponse, suggestion: any) {
+  // 1. Manually construct the SimRun object
+  const newSimRun: SimRun = {
+    // We use Date.now() as a temporary ID because the DB ID 
+    // isn't returned in the ExecutionResponse
+    simulationId: Date.now(), 
+    state_id: Number(stateId), // Get this from your current state
+    target_stock_id: run.target_stock_id,
+    target_stock_name: run.target_stock_name,
+    target_value: run.target_value,
+    final_stocks: run.final_stocks,
+    history: run.history, // This is the 12-step data
+    gradients: run.gradients,
+    agent_suggestion: suggestion,
+    runAt: new Date().toISOString(),
+  };
+
+  // 2. Set the result
+  setSimResult(newSimRun);
+  
+  // 3. Update history (this also fixes the history list)
+  setSimHistory((prev) => [newSimRun, ...prev].slice(0, 5));
+  
+  setActiveResultTab("sim");
+  setShowSimResultsModal(true);
+}
 
   /* ── optimization ── */
   const [optSteps, setOptSteps] = useState("12");
@@ -291,17 +316,6 @@ export default function StateDetailPage() {
         action={noticeAction}
       />
 
-      {/* Simulation Results Modal */}
-      {showSimResultsModal && selectedSimulation && selectedSimulation.state_id === stateId && (
-        <SimulationResultsModal
-          simulation={selectedSimulation}
-          onClose={() => setShowSimResultsModal(false)}
-          stocks={stocks}
-          parameters={auxVars}
-          flows={flows}
-        />
-      )}
-
       {/* Simulation History Panel Modal */}
       {showSimResultsModal && !selectedSimulation && (
         <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={() => setShowSimResultsModal(false)}>
@@ -363,7 +377,7 @@ export default function StateDetailPage() {
           className="flex items-center gap-2 rounded-full bg-white/5 px-3 sm:px-5 py-2.5 text-[11px] sm:text-[12px] font-bold text-white border border-white/10 hover:bg-white/10 transition-all hover:scale-[1.02] active:scale-95 whitespace-nowrap"
         >
           <span className="text-amber-500">◈</span> <span className="hidden sm:inline">Pattern recognition from data (BETA)</span><span className="sm:hidden">Pattern recognition from data (BETA)</span>
-        </button> 
+        </button>
       </header>
 
         {/* ── Error ── */}
@@ -647,16 +661,6 @@ export default function StateDetailPage() {
         </div>
       )}
 
-      {showSimResultsModal && selectedSimulation && selectedSimulation.state_id === stateId && (
-        <SimulationResultsModal
-          simulation={selectedSimulation}
-          onClose={() => setShowSimResultsModal(false)}
-          stocks={stocks}
-          parameters={auxVars}
-          flows={flows}
-        />
-      )}
-
       <AIChatWidget
         stateId={stateId}
         sessionId={agentSessionId}
@@ -671,6 +675,21 @@ export default function StateDetailPage() {
         latestSuggestion={latestAgentSuggestion}
         onDataChanged={load}
       />
+      {/* Move this to the very bottom of your return statement, just before </Shell> */}
+      {showSimResultsModal && selectedSimulation && (
+        <SimulationResultsModal
+          key={selectedSimulation.id} 
+          simulation={selectedSimulation}
+          onClose={() => {
+            setShowSimResultsModal(false);
+            setSelectedSimulation(null); // Clear selection on close
+          }}
+          stocks={stocks}
+          parameters={auxVars}
+          flows={flows}
+        />
+      )}
     </Shell>
+
   );
 }

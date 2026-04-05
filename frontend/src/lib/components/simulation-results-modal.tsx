@@ -16,8 +16,16 @@ type SimulationResultsModalProps = {
 export function SimulationResultsModal({ simulation, onClose, stocks = [], parameters = [], flows = [] }: SimulationResultsModalProps) {
   const [chartSeries, setChartSeries] = useState<Series[]>([]);
   const [stats, setStats] = useState<Array<{ name: string; initial: number; final: number; change: number; changePercent: string; minValue: number; maxValue: number; type: 'stock' | 'parameter' | 'flow' }>>([]);
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
+
+  const toggleExpandedCard = (name: string) => {
+    setExpandedCards(prev => ({ ...prev, [name]: !prev[name] }));
+  };
 
   useEffect(() => {
+    setChartSeries([]);
+    setStats([]);
+
     if (simulation.results && typeof simulation.results === "object") {
       const results = simulation.results as Record<string, any>;
       const history = results.history as Record<string, number[]> | undefined;
@@ -63,6 +71,8 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
             type,
           };
         });
+        
+        setStats(statsData);
 
         // Sort: stocks first, then flows, then parameters
         const typeOrder = { stock: 0, flow: 1, parameter: 2 };
@@ -71,7 +81,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
         setStats(statsData);
       }
     }
-  }, [simulation.results]);
+  }, [simulation.id]);
 
   const createdDate = simulation.created_at
     ? new Date(simulation.created_at).toLocaleString('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -243,6 +253,57 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                           </span>
                         </div>
                       </div>
+
+                      {/* Toggle button for step-by-step details */}
+                      <button
+                        onClick={() => toggleExpandedCard(stat.name)}
+                        className="w-full mt-3 px-2 py-2 rounded-md text-[10px] text-white/70 transition-all border"
+                        style={{
+                          background: expandedCards[stat.name] ? "rgba(212,168,67,0.1)" : "rgba(255,255,255,0.04)",
+                          borderColor: expandedCards[stat.name] ? "rgba(212,168,67,0.25)" : "rgba(255,255,255,0.1)"
+                        }}
+                      >
+                        {expandedCards[stat.name] ? "▼ Hide table" : "▶ Show table"}
+                      </button>
+
+                      {/* Step-by-step breakdown table */}
+                      {expandedCards[stat.name] && (
+                        <div className="mt-3 pt-3 border-t border-white/10">
+                          {/* Table header */}
+                          <div className="grid grid-cols-4 gap-2 mb-2 px-2 pb-2 border-b border-white/10">
+                            <span className="text-[9px] font-semibold text-white/40 uppercase">Step</span>
+                            <span className="text-[9px] font-semibold text-white/40 uppercase text-right">Value</span>
+                            <span className="text-[9px] font-semibold text-white/40 uppercase text-right">Change</span>
+                            <span className="text-[9px] font-semibold text-white/40 uppercase text-right">% Δ</span>
+                          </div>
+                          {/* Table rows */}
+                          <div className="space-y-1">
+                            {chartSeries.find(s => s.name === stat.name)?.values.map((val, idx) => {
+                              const prev = idx > 0 ? chartSeries.find(s => s.name === stat.name)!.values[idx - 1] : val;
+                              const stepDelta = val - prev;
+                              const stepPct = prev !== 0 ? ((stepDelta / Math.abs(prev)) * 100).toFixed(1) : "0.0";
+                              return (
+                                <div key={idx} className="grid grid-cols-4 gap-2 px-2 py-1 text-[9px] text-white/60 hover:bg-white/5 rounded">
+                                  <span className="text-white/50">{idx}</span>
+                                  <span className="font-mono text-right text-white/70">{formatNumber(val)}</span>
+                                  <span
+                                    className="font-mono text-right"
+                                    style={{ color: stepDelta >= 0 ? "rgba(74,222,128,0.8)" : "rgba(255,100,100,0.8)" }}
+                                  >
+                                    {stepDelta >= 0 ? "+" : ""}{formatNumber(stepDelta)}
+                                  </span>
+                                  <span
+                                    className="font-mono text-right"
+                                    style={{ color: stepDelta >= 0 ? "rgba(74,222,128,0.7)" : "rgba(255,100,100,0.7)" }}
+                                  >
+                                    {stepDelta >= 0 ? "+" : ""}{stepPct}%
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

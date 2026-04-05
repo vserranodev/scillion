@@ -16,7 +16,7 @@ type Blueprint = {
 
 type Props = {
   onClose: () => void;
-  onApplied: (stateId: number, stateName: string) => void;
+  onSuccess: (stateId: number, stateName: string) => void;
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -33,7 +33,7 @@ const CATEGORY_TEXT: Record<string, string> = {
   general: "rgba(255,255,255,0.5)",
 };
 
-export function BlueprintPickerModal({ onClose, onApplied }: Props) {
+export function BlueprintPickerModal({ onClose, onSuccess }: Props) {
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
   const [loading, setLoading] = useState(true);
   const [applying, setApplying] = useState<string | null>(null);
@@ -53,7 +53,8 @@ export function BlueprintPickerModal({ onClose, onApplied }: Props) {
       const res = await applyBlueprint({ path: { blueprint_id: blueprintId } });
       if (res.error) throw new Error("Failed to apply blueprint.");
       const data = res.data as any;
-      onApplied(data.state_id, data.state_name);
+      onSuccess(data.state_id, data.state_name);
+      onClose();
     } catch {
       setError("Failed to apply blueprint. Please try again.");
     } finally {
@@ -62,11 +63,15 @@ export function BlueprintPickerModal({ onClose, onApplied }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center px-4 dv-overlay-in" onClick={onClose}>
+    <div className="fixed inset-0 z-[200] dv-overlay-in" onClick={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
-        className="relative w-full max-w-sm rounded-2xl p-4 dv-scale-in max-h-[60vh] flex flex-col"
-        style={{ background: "var(--bg-raised)", border: "1px solid var(--border-default)" }}
+        className="fixed top-1/2 left-1/2 w-[min(100vw-2rem,28rem)] rounded-2xl p-4 dv-scale-in max-h-[90vh] flex flex-col overflow-hidden"
+        style={{
+          transform: "translate(-50%, -50%)",
+          background: "var(--bg-raised)",
+          border: "1px solid var(--border-default)"
+        }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between flex-shrink-0">
@@ -92,7 +97,7 @@ export function BlueprintPickerModal({ onClose, onApplied }: Props) {
           <p className="mb-3 text-[12px]" style={{ color: "var(--error)" }}>{error}</p>
         )}
 
-        <div className="overflow-y-auto flex-1 space-y-2 pr-1">
+        <div className="overflow-y-auto flex-1 space-y-2 pr-2">
           {loading ? (
             <p className="text-[12px] py-6 text-center" style={{ color: "rgba(255,255,255,0.3)" }}>
               Loading blueprints…

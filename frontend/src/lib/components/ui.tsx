@@ -4,6 +4,8 @@ import React, { useState, useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { clearAccessToken } from "@/lib/utils";
+import { BlueprintPickerModal } from "./blueprint-picker-modal";
+import { NoticeToast } from "./notice-toast";
 
 /* ═══════════════════════════════════════════════════
    TYPES
@@ -25,6 +27,9 @@ export function extractOperandNamesFromFormula(formula: string): string[] {
 export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
   const router = useRouter();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [showBlueprints, setShowBlueprints] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [blueprintState, setBlueprintState] = useState<{ stateId: number; stateName: string } | null>(null);
 
   useEffect(() => {
     const checkAuth = () => {
@@ -39,6 +44,18 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
     setIsAuthenticated(false);
     router.push("/");
     router.refresh();
+  };
+
+  const handleBlueprintApplied = (stateId: number, stateName: string) => {
+    setShowBlueprints(false);
+    setBlueprintState({ stateId, stateName });
+    setToastMessage(`Blueprint "${stateName}" applied successfully`);
+  };
+
+  const handleNavigateToDashboard = () => {
+    if (blueprintState) {
+      router.push(`/dashboard/${blueprintState.stateId}`);
+    }
   };
 
   return (
@@ -62,6 +79,26 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
           {rightSlot}
           {isAuthenticated && (
             <button
+              onClick={() => setShowBlueprints(true)}
+              className="text-[11px] font-medium transition-all duration-200"
+              style={{ color: "rgba(255,255,255,0.45)" }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = "white")}
+              onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.45)")}
+            >
+              Blueprints
+            </button>
+          )}
+          <Link
+            href="/usage"
+            className="text-[11px] font-medium transition-all duration-200"
+            style={{ color: "rgba(255,255,255,0.45)" }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = "white")}
+            onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.45)")}
+          >
+            Guide
+          </Link>
+          {isAuthenticated && (
+            <button
               onClick={handleLogout}
               className="group flex items-center gap-2.5 text-[11px] font-medium transition-all duration-200"
               style={{ color: "rgba(255,255,255,0.45)" }}
@@ -79,6 +116,18 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
           )}
         </div>
       </div>
+      {showBlueprints && (
+        <BlueprintPickerModal
+          onClose={() => setShowBlueprints(false)}
+          onSuccess={handleBlueprintApplied}
+        />
+      )}
+      <NoticeToast
+        message={toastMessage}
+        onClose={() => setToastMessage(null)}
+        tone="success"
+        action={blueprintState ? { label: "Go to dashboard", onClick: handleNavigateToDashboard } : undefined}
+      />
     </nav>
   );
 }

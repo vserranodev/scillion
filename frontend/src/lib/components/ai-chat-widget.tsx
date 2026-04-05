@@ -11,7 +11,6 @@ import { EditStateModal } from "./edit-state-modal";
 import { EditStockModal } from "./edit-stock-modal";
 import { EditVariableModal } from "./edit-variable-modal";
 import { EditFlowModal } from "./edit-flow-modal";
-import { BlueprintPickerModal } from "./blueprint-picker-modal";
 import { getApiBaseUrl } from "@/lib/utils";
 
 type ChatRole = "user" | "assistant";
@@ -280,7 +279,6 @@ function ActionCard({
 }
 
 const CMD_ITEMS = [
-  { cmd: "/blueprint", label: "template", color: "rgba(212,168,67,0.85)" },
   { cmd: "/simulate",  label: "run",      color: "rgba(212,168,67,0.85)" },
   { cmd: "/optimize",  label: "optimize", color: "rgba(212,168,67,0.85)" },
   { cmd: "/create_stock",              label: "stock",    color: "rgba(74,222,128,0.85)" },
@@ -347,7 +345,7 @@ type AgentSuggestion = {
 } | null;
 
 export type AIChatWidgetProps = {
-  stateId: number;
+  stateId: number | null;
   sessionId: string;
   chatId?: number;
   chatName?: string;
@@ -399,13 +397,13 @@ function getAuthHeaders(): Record<string, string> {
 
 function agentChatApi(body: {
   chat_id?: number;
-  state_id: number;
+  state_id: number | null;
   session_id: string;
   message: string;
   confirm_action_ids?: string[];
   cancel_pending?: boolean;
 }) {
-  return agentChat({ body, headers: getAuthHeaders() });
+  return agentChat({ body: { ...body, state_id: body.state_id as number }, headers: getAuthHeaders() });
 }
 
 function renderInline(text: string): ReactNode {
@@ -512,7 +510,6 @@ function StatusPill({ text }: { text: string }) {
 
 const COMMANDS_MAP = {
   "Strategy": [
-    { cmd: "/blueprint",               desc: "load a template" },
     { cmd: "/create_state",            desc: "new model"       }
   ],
   "Structure": [
@@ -732,9 +729,9 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   async function loadEntityData() {
     try {
       const [stocksRes, varsRes, flowsRes] = await Promise.all([
-        getStocks({ query: { state_id: props.stateId } }),
-        getAuxiliaryVariables({ query: { state_id: props.stateId } }),
-        getFlows({ query: { state_id: props.stateId } }),
+        getStocks({ query: { state_id: props.stateId as number } }),
+        getAuxiliaryVariables({ query: { state_id: props.stateId as number } }),
+        getFlows({ query: { state_id: props.stateId as number } }),
       ]);
       if (stocksRes.data) setStocks(stocksRes.data as StockRead[]);
       if (varsRes.data) setAuxVars(varsRes.data as AuxiliaryVariableRead[]);
@@ -867,10 +864,6 @@ Respond with ONLY valid JSON, no other text.`;
 
       // Open appropriate modal
       switch (cmd) {
-        // BLUEPRINT
-        case "blueprint":
-          setBlueprintPickerOpen(true);
-          return;
 
         // CREATE
         case "create_stock":
@@ -889,7 +882,7 @@ Respond with ONLY valid JSON, no other text.`;
         // UPDATE - use parsed context to find and load the entity
         case "update_state":
           try {
-            const stateRes = await getState({ path: { state_id: props.stateId } });
+            const stateRes = await getState({ path: { state_id: props.stateId as number } });
             if (stateRes.data) {
               setEditingState(stateRes.data as StateRead);
             }
@@ -1160,7 +1153,7 @@ return (
         }}
         title="Chat with AI"
       >
-      🛠️
+      ✱
       </button>
 
       {open && (
@@ -1363,19 +1356,6 @@ return (
               </div>
             )}
 
-            {/* Modals for slash commands */}
-            {blueprintPickerOpen && (
-              <BlueprintPickerModal
-                onClose={() => setBlueprintPickerOpen(false)}
-                onApplied={(stateId, stateName) => {
-                  setBlueprintPickerOpen(false);
-                  setNotice(`"${stateName}" created`);
-                  setNoticeAction({ label: "Go to template model", onClick: () => router.push(`/dashboard/${stateId}`) });
-                  props.onDataChanged?.();
-                }}
-              />
-            )}
-
             {creatingState && (
               <EditStateModal
                 mode="create"
@@ -1397,7 +1377,7 @@ return (
               />
             )}
 
-            {creatingStock && (
+            {creatingStock && props.stateId !== null && (
               <EditStockModal
                 mode="create"
                 stateId={props.stateId}
@@ -1408,7 +1388,7 @@ return (
                 suggestedDescription={parsedContext?.suggestedDescription}
               />
             )}
-            {creatingVar && (
+            {creatingVar && props.stateId !== null && (
               <EditVariableModal
                 mode="create"
                 stateId={props.stateId}
@@ -1423,7 +1403,7 @@ return (
                 suggestedDescription={parsedContext?.suggestedDescription}
               />
             )}
-            {creatingFlow && (
+            {creatingFlow && props.stateId !== null && (
               <EditFlowModal
                 mode="create"
                 stateId={props.stateId}

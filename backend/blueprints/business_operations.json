@@ -1,413 +1,288 @@
 {
   "id": "business_operations",
-  "name": "Integrated Business Operations Model",
-  "description": "Realistic business model: Cash flow, customer lifecycle, product quality, team dynamics. Models realistic cause-and-effect: better quality → higher conversion & lower churn → more revenue → can hire more → better capacity.",
+  "name": "Product startup model",
+  "description": "Product startup: Manufacturing, inventory, marketing, and customer acquisition. Models feedback loops where better product quality drives higher reputation, increasing sales and repeat purchases.",
   "category": "business",
   "stocks": [
     {
       "key": "cash_reserves",
       "name": "Cash Reserves",
-      "initial_value": 500000,
-      "description": "Available cash for operations and investment ($)"
+      "initial_value": 300000,
+      "description": "Available startup capital ($)"
     },
     {
-      "key": "accounts_receivable",
-      "name": "Accounts Receivable",
-      "initial_value": 50000,
-      "description": "Outstanding customer invoices (uncollected revenue, $)"
+      "key": "inventory",
+      "name": "Inventory",
+      "initial_value": 5000,
+      "description": "Finished units in stock (units)"
     },
     {
-      "key": "paying_customers",
-      "name": "Paying Customers",
-      "initial_value": 200,
-      "description": "Active subscription customers"
+      "key": "customers",
+      "name": "Total Customers",
+      "initial_value": 500,
+      "description": "Cumulative customers acquired"
     },
     {
-      "key": "engineering_team",
-      "name": "Engineering Team",
-      "initial_value": 15,
-      "description": "Software developers on staff"
-    },
-    {
-      "key": "sales_team",
-      "name": "Sales Team",
+      "key": "production_team",
+      "name": "Production Team",
       "initial_value": 8,
-      "description": "Active sales representatives"
+      "description": "Manufacturing/operations staff"
     },
     {
-      "key": "support_team",
-      "name": "Support Team",
-      "initial_value": 4,
-      "description": "Customer support staff"
+      "key": "marketing_team",
+      "name": "Marketing Team",
+      "initial_value": 3,
+      "description": "Marketing and customer acquisition staff"
     },
     {
-      "key": "known_defects",
-      "name": "Known Defects",
-      "initial_value": 20,
-      "description": "Open bugs/issues that affect customer experience"
-    },
-    {
-      "key": "technical_debt",
-      "name": "Technical Debt",
-      "initial_value": 300,
-      "description": "Accumulated shortcuts in codebase (story points worth)"
-    },
-    {
-      "key": "open_support_tickets",
-      "name": "Open Support Tickets",
-      "initial_value": 30,
-      "description": "Unresolved customer issues in queue"
-    },
-    {
-      "key": "marketing_qualified_leads",
-      "name": "Marketing Qualified Leads",
-      "initial_value": 400,
-      "description": "Sales-ready leads in pipeline"
-    },
-    {
-      "key": "customer_satisfaction_score",
-      "name": "Customer Satisfaction Score",
+      "key": "product_reputation",
+      "name": "Product Reputation",
       "initial_value": 75,
-      "description": "NPS/satisfaction (0-100, higher = better retention)"
+      "description": "Reputation score (0-100, affects repeat purchases)"
+    },
+    {
+      "key": "orders_in_production",
+      "name": "Orders in Production",
+      "initial_value": 2000,
+      "description": "Units currently being manufactured (units)"
     }
   ],
   "auxiliary_variables": [
     {
-      "key": "monthly_revenue_per_customer",
-      "name": "Monthly Revenue per Customer",
-      "value": 500,
-      "description": "Average MRR per paying customer ($)"
+      "key": "unit_selling_price",
+      "name": "Unit Selling Price",
+      "value": 50,
+      "description": "Retail price per unit ($)"
     },
     {
-      "key": "collection_rate",
-      "name": "Collection Rate",
-      "value": 0.85,
-      "description": "Fraction of invoices collected monthly (billing efficiency)"
+      "key": "unit_manufacturing_cost",
+      "name": "Unit Manufacturing Cost",
+      "value": 20,
+      "description": "Cost to produce one unit ($)"
+    },
+    {
+      "key": "gross_profit_per_unit",
+      "name": "Gross Profit per Unit",
+      "value": 30,
+      "description": "Selling price minus manufacturing cost ($)"
+    },
+    {
+      "key": "manufacturing_capacity",
+      "name": "Manufacturing Capacity",
+      "value": 3000,
+      "description": "Max units production team can make per month (units/month)"
+    },
+    {
+      "key": "manufacturing_efficiency",
+      "name": "Manufacturing Efficiency",
+      "value": 0.95,
+      "description": "Actual output as fraction of capacity (0.95 = 95% efficiency)"
+    },
+    {
+      "key": "manufacturing_lead_time",
+      "name": "Manufacturing Lead Time",
+      "value": 10,
+      "description": "Days to manufacture from order (days)"
+    },
+    {
+      "key": "inventory_holding_cost",
+      "name": "Inventory Holding Cost",
+      "value": 2,
+      "description": "Storage cost per unit per month ($)"
+    },
+    {
+      "key": "monthly_marketing_spend",
+      "name": "Monthly Marketing Spend",
+      "value": 20000,
+      "description": "Budget for customer acquisition ($)"
     },
     {
       "key": "customer_acquisition_cost",
       "name": "Customer Acquisition Cost",
-      "value": 2000,
-      "description": "Cost to acquire one customer through sales & marketing ($)"
-    },
-    {
-      "key": "monthly_churn_rate",
-      "name": "Base Monthly Churn Rate",
-      "value": 0.05,
-      "description": "Natural churn when satisfaction is 100 (0.05 = 5% per month)"
-    },
-    {
-      "key": "churn_sensitivity_to_defects",
-      "name": "Churn Sensitivity to Defects",
-      "value": 0.001,
-      "description": "Additional churn per defect (e.g., 20 defects = +2% churn)"
-    },
-    {
-      "key": "churn_sensitivity_to_support",
-      "name": "Churn Sensitivity to Support Wait",
-      "value": 0.0005,
-      "description": "Additional churn per unresolved ticket (backlog matters)"
-    },
-    {
-      "key": "conversion_rate_base",
-      "name": "Base Lead to Customer Conversion Rate",
-      "value": 0.15,
-      "description": "Conversion when product quality is perfect (no defects)"
-    },
-    {
-      "key": "conversion_loss_per_defect",
-      "name": "Conversion Loss per Defect",
-      "value": 0.001,
-      "description": "Each defect reduces conversion by 0.1% (20 defects = -2%)"
-    },
-    {
-      "key": "lead_generation_rate",
-      "name": "Lead Generation Rate",
-      "value": 50,
-      "description": "New leads generated per month (marketing & word-of-mouth)"
-    },
-    {
-      "key": "engineer_productivity",
-      "name": "Engineer Productivity",
       "value": 40,
-      "description": "Story points completed per engineer per month (when not blocked)"
+      "description": "Average cost per new customer acquired ($)"
     },
     {
-      "key": "technical_debt_tax",
-      "name": "Technical Debt Tax",
+      "key": "base_repeat_purchase_rate",
+      "name": "Base Repeat Purchase Rate",
+      "value": 0.15,
+      "description": "Fraction of existing customers who buy again"
+    },
+    {
+      "key": "reputation_impact_on_repeat",
+      "name": "Reputation Impact on Repeat",
+      "value": 0.005,
+      "description": "How much reputation drives repeat rate"
+    },
+    {
+      "key": "word_of_mouth_factor",
+      "name": "Word of Mouth Factor",
       "value": 0.1,
-      "description": "Productivity reduction per 100 story points of debt (0.1 = 10% penalty)"
+      "description": "Referral rate from existing customers"
     },
     {
-      "key": "bug_introduction_rate",
-      "name": "Bug Introduction Rate",
-      "value": 0.2,
-      "description": "New bugs per 10 story points of work (0.2 = 2 bugs per 10 points)"
+      "key": "base_monthly_demand",
+      "name": "Base Monthly Demand",
+      "value": 2000,
+      "description": "Expected monthly unit demand"
     },
     {
-      "key": "bug_fix_rate",
-      "name": "Bug Fix Rate",
-      "value": 0.15,
-      "description": "Fraction of known defects fixed monthly (team capacity)"
+      "key": "reputation_affect_demand",
+      "name": "Reputation Affects Demand",
+      "value": 0.05,
+      "description": "How much reputation increases demand"
     },
     {
-      "key": "support_ticket_resolution_rate",
-      "name": "Support Ticket Resolution Rate",
-      "value": 0.4,
-      "description": "Fraction of open tickets resolved monthly (depends on team size)"
+      "key": "monthly_payroll",
+      "name": "Monthly Payroll",
+      "value": 44000,
+      "description": "Team salaries and benefits ($)"
     },
     {
-      "key": "support_tickets_generated_per_customer",
-      "name": "Support Tickets Generated per Customer",
-      "value": 0.15,
-      "description": "New tickets per paying customer per month (inversely related to quality)"
+      "key": "monthly_fixed_overhead",
+      "name": "Monthly Fixed Overhead",
+      "value": 15000,
+      "description": "Office and distribution ($)"
     },
     {
-      "key": "average_employee_salary",
-      "name": "Average Employee Salary",
-      "value": 8000,
-      "description": "Monthly salary + benefits per employee ($)"
-    },
-    {
-      "key": "fixed_operating_costs",
-      "name": "Fixed Operating Costs",
+      "key": "min_cash_buffer",
+      "name": "Min Cash Buffer",
       "value": 50000,
-      "description": "Office, tools, infrastructure costs per month ($)"
-    },
-    {
-      "key": "salary_inflation_rate",
-      "name": "Salary Inflation Rate",
-      "value": 0.01,
-      "description": "Monthly salary increase (0.01 = 1% per month)"
-    },
-    {
-      "key": "hiring_cost_per_person",
-      "name": "Hiring Cost per Person",
-      "value": 10000,
-      "description": "Recruitment and onboarding cost per new hire ($)"
-    },
-    {
-      "key": "max_hiring_per_month",
-      "name": "Max Hiring per Month",
-      "value": 3,
-      "description": "Maximum people that can be onboarded per month (capacity constraint)"
-    },
-    {
-      "key": "min_cash_for_operations",
-      "name": "Min Cash for Operations",
-      "value": 100000,
-      "description": "Minimum cash needed before pausing hiring ($)"
+      "description": "Minimum cash to maintain operations ($)"
     }
   ],
   "flows": [
     {
-      "key": "revenue_recognized",
-      "name": "Revenue Recognized",
-      "stock_key": "accounts_receivable",
-      "operation": "Paying Customers * Monthly Revenue per Customer",
+      "key": "manufacturing_output",
+      "name": "Manufacturing Output",
+      "stock_key": "inventory",
+      "operation": "Manufacturing Capacity * Manufacturing Efficiency",
       "operands": [
-        {"position": 0, "stock_name": "Paying Customers"},
-        {"position": 1, "aux_name": "Monthly Revenue per Customer"}
+        {"position": 0, "aux_name": "Manufacturing Capacity"},
+        {"position": 1, "aux_name": "Manufacturing Efficiency"}
       ],
-      "description": "Monthly revenue from active customers (invoiced, not yet collected)"
-    },
-    {
-      "key": "cash_collected",
-      "name": "Cash Collected",
-      "stock_key": "cash_reserves",
-      "operation": "Accounts Receivable * Collection Rate",
-      "operands": [
-        {"position": 0, "stock_name": "Accounts Receivable"},
-        {"position": 1, "aux_name": "Collection Rate"}
-      ],
-      "description": "Cash inflow from collecting outstanding invoices"
-    },
-    {
-      "key": "ar_decrease",
-      "name": "AR Decrease (Collected)",
-      "stock_key": "accounts_receivable",
-      "operation": "Accounts Receivable * Collection Rate",
-      "operands": [
-        {"position": 0, "stock_name": "Accounts Receivable"},
-        {"position": 1, "aux_name": "Collection Rate"}
-      ],
-      "description": "Outstanding invoices that were collected"
+      "description": "Units added to inventory"
     },
     {
       "key": "new_customer_acquisition",
-      "name": "New Customers Acquired",
-      "stock_key": "paying_customers",
-      "operation": "Marketing Qualified Leads * Base Lead to Customer Conversion Rate",
+      "name": "New Customer Acquisition",
+      "stock_key": "customers",
+      "operation": "Monthly Marketing Spend / Customer Acquisition Cost",
       "operands": [
-        {"position": 0, "stock_name": "Marketing Qualified Leads"},
-        {"position": 1, "aux_name": "Base Lead to Customer Conversion Rate"}
+        {"position": 0, "aux_name": "Monthly Marketing Spend"},
+        {"position": 1, "aux_name": "Customer Acquisition Cost"}
       ],
-      "description": "New customers from sales pipeline (affected by conversion rate)"
+      "description": "New customers acquired"
     },
     {
-      "key": "customer_churn",
-      "name": "Customer Churn",
-      "stock_key": "paying_customers",
-      "operation": "Paying Customers * Base Monthly Churn Rate",
+      "key": "repeat_purchases",
+      "name": "Repeat Purchases",
+      "stock_key": "inventory",
+      "operation": "Total Customers * (Base Repeat Purchase Rate + (Product Reputation * Reputation Impact on Repeat))",
       "operands": [
-        {"position": 0, "stock_name": "Paying Customers"},
-        {"position": 1, "aux_name": "Base Monthly Churn Rate"}
+        {"position": 0, "stock_name": "Total Customers"},
+        {"position": 1, "aux_name": "Base Repeat Purchase Rate"},
+        {"position": 2, "stock_name": "Product Reputation"},
+        {"position": 3, "aux_name": "Reputation Impact on Repeat"}
       ],
-      "description": "Customers leaving due to natural attrition"
+      "description": "Repeat purchases from total customer base"
     },
     {
-      "key": "new_leads_generated",
-      "name": "New Leads Generated",
-      "stock_key": "marketing_qualified_leads",
-      "operation": "Lead Generation Rate",
+      "key": "inventory_outflow",
+      "name": "Inventory Outflow",
+      "stock_key": "inventory",
+      "operation": "(Monthly Marketing Spend / Customer Acquisition Cost) + (Total Customers * (Base Repeat Purchase Rate + (Product Reputation * Reputation Impact on Repeat)))",
       "operands": [
-        {"position": 0, "aux_name": "Lead Generation Rate"}
+        {"position": 0, "aux_name": "Monthly Marketing Spend"},
+        {"position": 1, "aux_name": "Customer Acquisition Cost"},
+        {"position": 2, "stock_name": "Total Customers"},
+        {"position": 3, "aux_name": "Base Repeat Purchase Rate"},
+        {"position": 4, "stock_name": "Product Reputation"},
+        {"position": 5, "aux_name": "Reputation Impact on Repeat"}
       ],
-      "description": "Marketing and word-of-mouth generates new qualified leads"
+      "description": "Units sold (New + Repeat)"
     },
     {
-      "key": "leads_converted_to_customers",
-      "name": "Leads Converted to Customers",
-      "stock_key": "marketing_qualified_leads",
-      "operation": "Marketing Qualified Leads * Base Lead to Customer Conversion Rate",
+      "key": "sales_revenue",
+      "name": "Sales Revenue",
+      "stock_key": "cash_reserves",
+      "operation": "((Monthly Marketing Spend / Customer Acquisition Cost) + (Total Customers * (Base Repeat Purchase Rate + (Product Reputation * Reputation Impact on Repeat)))) * Unit Selling Price",
       "operands": [
-        {"position": 0, "stock_name": "Marketing Qualified Leads"},
-        {"position": 1, "aux_name": "Base Lead to Customer Conversion Rate"}
+        {"position": 0, "aux_name": "Monthly Marketing Spend"},
+        {"position": 1, "aux_name": "Customer Acquisition Cost"},
+        {"position": 2, "stock_name": "Total Customers"},
+        {"position": 3, "aux_name": "Base Repeat Purchase Rate"},
+        {"position": 4, "stock_name": "Product Reputation"},
+        {"position": 5, "aux_name": "Reputation Impact on Repeat"},
+        {"position": 6, "aux_name": "Unit Selling Price"}
       ],
-      "description": "Leads that close into paying customers"
+      "description": "Total monthly revenue ($)"
     },
     {
-      "key": "new_bugs_discovered",
-      "name": "New Bugs Discovered",
-      "stock_key": "known_defects",
-      "operation": "Engineer Productivity",
+      "key": "inventory_holding_cost_flow",
+      "name": "Total Monthly Holding Cost",
+      "stock_key": "cash_reserves",
+      "operation": "Inventory * Inventory Holding Cost",
       "operands": [
-        {"position": 0, "aux_name": "Engineer Productivity"}
+        {"position": 0, "stock_name": "Inventory"},
+        {"position": 1, "aux_name": "Inventory Holding Cost"}
       ],
-      "description": "New bugs introduced as engineers ship features"
+      "description": "Monthly storage costs ($)"
     },
     {
-      "key": "bugs_fixed",
-      "name": "Bugs Fixed",
-      "stock_key": "known_defects",
-      "operation": "Known Defects * Bug Fix Rate",
+      "key": "manufacturing_cost_flow",
+      "name": "Manufacturing Costs",
+      "stock_key": "cash_reserves",
+      "operation": "(Manufacturing Capacity * Manufacturing Efficiency) * Unit Manufacturing Cost",
       "operands": [
-        {"position": 0, "stock_name": "Known Defects"},
-        {"position": 1, "aux_name": "Bug Fix Rate"}
+        {"position": 0, "aux_name": "Manufacturing Capacity"},
+        {"position": 1, "aux_name": "Manufacturing Efficiency"},
+        {"position": 2, "aux_name": "Unit Manufacturing Cost"}
       ],
-      "description": "Team allocates time to fixing bugs (quality improvement)"
+      "description": "Production costs ($)"
     },
     {
-      "key": "technical_debt_paydown",
-      "name": "Technical Debt Paydown (Refactoring)",
-      "stock_key": "technical_debt",
-      "operation": "Technical Debt * 0.05",
+      "key": "marketing_spend_flow",
+      "name": "Marketing Spend",
+      "stock_key": "cash_reserves",
+      "operation": "Monthly Marketing Spend",
       "operands": [
-        {"position": 0, "stock_name": "Technical Debt"}
+        {"position": 0, "aux_name": "Monthly Marketing Spend"}
       ],
-      "description": "Team invests time in refactoring and paying down debt (5% per month)"
-    },
-    {
-      "key": "new_support_tickets",
-      "name": "New Support Tickets Created",
-      "stock_key": "open_support_tickets",
-      "operation": "Paying Customers * Support Tickets Generated per Customer",
-      "operands": [
-        {"position": 0, "stock_name": "Paying Customers"},
-        {"position": 1, "aux_name": "Support Tickets Generated per Customer"}
-      ],
-      "description": "More defects = more support tickets from frustrated customers"
-    },
-    {
-      "key": "support_tickets_resolved",
-      "name": "Support Tickets Resolved",
-      "stock_key": "open_support_tickets",
-      "operation": "Open Support Tickets * Support Ticket Resolution Rate",
-      "operands": [
-        {"position": 0, "stock_name": "Open Support Tickets"},
-        {"position": 1, "aux_name": "Support Ticket Resolution Rate"}
-      ],
-      "description": "Support team clears backlog (depends on team size and workload)"
+      "description": "Marketing budget outflow ($)"
     },
     {
       "key": "payroll_expense",
       "name": "Payroll Expense",
       "stock_key": "cash_reserves",
-      "operation": "Average Employee Salary",
+      "operation": "Monthly Payroll",
       "operands": [
-        {"position": 0, "aux_name": "Average Employee Salary"}
+        {"position": 0, "aux_name": "Monthly Payroll"}
       ],
-      "description": "Total monthly payroll (rough: salary per employee)"
+      "description": "Salaries ($)"
     },
     {
-      "key": "operating_expense",
-      "name": "Operating Expenses",
+      "key": "overhead_expense",
+      "name": "Fixed Overhead",
       "stock_key": "cash_reserves",
-      "operation": "Fixed Operating Costs",
+      "operation": "Monthly Fixed Overhead",
       "operands": [
-        {"position": 0, "aux_name": "Fixed Operating Costs"}
+        {"position": 0, "aux_name": "Monthly Fixed Overhead"}
       ],
-      "description": "Office, infrastructure, tools, platform costs"
+      "description": "Fixed costs ($)"
     },
     {
-      "key": "new_engineer_hiring",
-      "name": "New Engineers Hired",
-      "stock_key": "engineering_team",
-      "operation": "Max Hiring per Month",
+      "key": "reputation_improvement",
+      "name": "Reputation Improvement",
+      "stock_key": "product_reputation",
+      "operation": "(Total Customers * (Base Repeat Purchase Rate + (Product Reputation * Reputation Impact on Repeat))) * 0.01",
       "operands": [
-        {"position": 0, "aux_name": "Max Hiring per Month"}
+        {"position": 0, "stock_name": "Total Customers"},
+        {"position": 1, "aux_name": "Base Repeat Purchase Rate"},
+        {"position": 2, "stock_name": "Product Reputation"},
+        {"position": 3, "aux_name": "Reputation Impact on Repeat"}
       ],
-      "description": "Hiring limited by onboarding capacity (1 per month)"
-    },
-    {
-      "key": "engineer_attrition",
-      "name": "Engineer Attrition",
-      "stock_key": "engineering_team",
-      "operation": "Engineering Team * 0.02",
-      "operands": [
-        {"position": 0, "stock_name": "Engineering Team"}
-      ],
-      "description": "Natural attrition (2% per month)"
-    },
-    {
-      "key": "new_sales_hiring",
-      "name": "New Sales Reps Hired",
-      "stock_key": "sales_team",
-      "operation": "Max Hiring per Month",
-      "operands": [
-        {"position": 0, "aux_name": "Max Hiring per Month"}
-      ],
-      "description": "Hiring new sales reps (limited by capacity)"
-    },
-    {
-      "key": "sales_attrition",
-      "name": "Sales Attrition",
-      "stock_key": "sales_team",
-      "operation": "Sales Team * 0.03",
-      "operands": [
-        {"position": 0, "stock_name": "Sales Team"}
-      ],
-      "description": "Sales turnover (3% per month)"
-    },
-    {
-      "key": "new_support_hiring",
-      "name": "New Support Staff Hired",
-      "stock_key": "support_team",
-      "operation": "Max Hiring per Month",
-      "operands": [
-        {"position": 0, "aux_name": "Max Hiring per Month"}
-      ],
-      "description": "Hiring support reps (limited by onboarding)"
-    },
-    {
-      "key": "support_attrition",
-      "name": "Support Attrition",
-      "stock_key": "support_team",
-      "operation": "Support Team * 0.05",
-      "operands": [
-        {"position": 0, "stock_name": "Support Team"}
-      ],
-      "description": "Support turnover (5% per month)"
+      "description": "Repeat purchases improve reputation score"
     }
   ]
 }

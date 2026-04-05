@@ -143,6 +143,7 @@ async def _load_state_graph(db_session: AsyncSession, state_id: int, user_id: in
 
 async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id: int):
     db_state_object = await _load_state_graph(db_session, state_id, user_id=user_id)
+    print(f"DEBUG: Found {len(db_state_object.stocks)} stocks in DB for state {state_id}")
     if not db_state_object:
         raise HTTPException(status_code=404, detail="State not found")
 

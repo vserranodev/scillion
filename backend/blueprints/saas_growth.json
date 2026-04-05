@@ -1,167 +1,261 @@
 {
   "id": "saas_growth",
-  "name": "SaaS Business Growth Model",
-  "description": "Model for Software-as-a-Service business dynamics including customer acquisition, churn, and revenue metrics (MRR, CAC, LTV).",
+  "name": "SaaS business model",
+  "description": "Complete SaaS business model showing customer acquisition, churn, team growth, and the feedback loops between product quality and support capacity. Demonstrates how team size affects product quality and customer satisfaction.",
   "category": "business",
   "stocks": [
     {
-      "key": "leads",
-      "name": "Marketing Leads",
-      "initial_value": 1000,
-      "description": "Potential customers in pipeline"
-    },
-    {
-      "key": "trials",
-      "name": "Trial Users",
-      "initial_value": 100,
-      "description": "Users in free trial"
+      "key": "cash_reserves",
+      "name": "Cash Reserves",
+      "initial_value": 100000,
+      "description": "Company cash position ($)"
     },
     {
       "key": "paying_customers",
       "name": "Paying Customers",
-      "initial_value": 50,
+      "initial_value": 10,
       "description": "Active paying subscribers"
     },
     {
-      "key": "churned_customers",
-      "name": "Churned Customers",
-      "initial_value": 0,
-      "description": "Former customers who cancelled"
-    },
-    {
-      "key": "mrr",
-      "name": "Monthly Recurring Revenue",
-      "initial_value": 2500,
-      "description": "Monthly recurring revenue ($)"
+      "key": "engineering_team",
+      "name": "Engineering Team",
+      "initial_value": 2,
+      "description": "Number of engineers"
     }
   ],
   "auxiliary_variables": [
     {
-      "key": "marketing_spend",
-      "name": "Monthly Marketing Spend",
+      "key": "base_salary",
+      "name": "Base Salary Per Engineer",
       "value": 5000,
-      "description": "Monthly budget for lead generation ($)"
+      "description": "Monthly salary per engineer ($)"
     },
     {
-      "key": "cost_per_lead",
-      "name": "Cost per Lead",
-      "value": 25,
-      "description": "Cost to acquire one lead ($)"
+      "key": "base_revenue_per_customer",
+      "name": "Base Revenue Per Customer",
+      "value": 100,
+      "description": "Base monthly subscription price per customer ($)"
     },
     {
-      "key": "lead_to_trial",
-      "name": "Lead to Trial Rate",
-      "value": 0.15,
-      "description": "Conversion rate from lead to trial"
+      "key": "product_quality_factor",
+      "name": "Product Quality Factor",
+      "operation": "(Engineering Team / 3) ^ 0.5",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Engineering Team"
+        }
+      ],
+      "description": "Product quality improves with team size (non-linear scaling)"
     },
     {
-      "key": "trial_to_paid",
-      "name": "Trial Conversion Rate",
-      "value": 0.2,
-      "description": "Conversion rate from trial to paid"
+      "key": "revenue_per_customer",
+      "name": "Revenue Per Customer",
+      "operation": "Base Revenue Per Customer * Product Quality Factor",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Base Revenue Per Customer"
+        },
+        {
+          "position": 1,
+          "aux_name": "Product Quality Factor"
+        }
+      ],
+      "description": "Revenue scales with product quality from engineering team"
     },
     {
-      "key": "monthly_churn",
-      "name": "Monthly Churn Rate",
+      "key": "base_acquisition_rate",
+      "name": "Base Acquisition Rate",
       "value": 0.05,
-      "description": "Percentage of customers churning monthly"
+      "description": "Base monthly customer acquisition rate"
     },
     {
-      "key": "arpu",
-      "name": "Average Revenue per User",
-      "value": 50,
-      "description": "Average monthly revenue per customer ($)"
-    },
-    {
-      "key": "customer_lifetime_value",
-      "name": "Customer Lifetime Value",
-      "value": 1000,
-      "operation": "Average Revenue per User / Monthly Churn Rate",
+      "key": "market_saturation_factor",
+      "name": "Market Saturation Factor",
+      "operation": "1 - (Paying Customers / 50000)",
       "operands": [
-        { "position": 0, "aux_name": "Average Revenue per User" },
-        { "position": 1, "aux_name": "Monthly Churn Rate" }
+        {
+          "position": 0,
+          "stock_name": "Paying Customers"
+        }
       ],
-      "description": "Total expected revenue per customer (ARPU / churn rate)"
+      "description": "Market becomes saturated as customer base grows"
     },
     {
-      "key": "effective_conversion",
-      "name": "Effective Conversion Rate",
+      "key": "acquisition_rate",
+      "name": "Acquisition Rate",
+      "operation": "Base Acquisition Rate * Market Saturation Factor",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Base Acquisition Rate"
+        },
+        {
+          "position": 1,
+          "aux_name": "Market Saturation Factor"
+        }
+      ],
+      "description": "Actual acquisition rate accounting for market saturation"
+    },
+    {
+      "key": "base_churn_rate",
+      "name": "Base Churn Rate",
       "value": 0.03,
-      "operation": "Lead to Trial Rate * Trial Conversion Rate",
+      "description": "Base monthly churn rate (3%)"
+    },
+    {
+      "key": "support_quality_factor",
+      "name": "Support Quality Factor",
+      "value": 0.8,
+      "description": "Support quality factor (constant)"
+    },
+    {
+      "key": "churn_rate",
+      "name": "Churn Rate",
+      "operation": "Base Churn Rate * Support Quality Factor",
       "operands": [
-        { "position": 0, "aux_name": "Lead to Trial Rate" },
-        { "position": 1, "aux_name": "Trial Conversion Rate" }
+        {
+          "position": 0,
+          "aux_name": "Base Churn Rate"
+        },
+        {
+          "position": 1,
+          "aux_name": "Support Quality Factor"
+        }
       ],
-      "description": "Combined rate of converting leads to paying customers"
+      "description": "Churn rate affected by support quality"
+    },
+    {
+      "key": "monthly_revenue",
+      "name": "Monthly Revenue",
+      "operation": "Paying Customers * Revenue Per Customer",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Paying Customers"
+        },
+        {
+          "position": 1,
+          "aux_name": "Revenue Per Customer"
+        }
+      ],
+      "description": "Total monthly recurring revenue ($)"
+    },
+    {
+      "key": "monthly_payroll",
+      "name": "Monthly Payroll",
+      "operation": "Engineering Team * Base Salary Per Engineer",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Engineering Team"
+        },
+        {
+          "position": 1,
+          "aux_name": "Base Salary Per Engineer"
+        }
+      ],
+      "description": "Total monthly payroll expense ($)"
+    },
+    {
+      "key": "profit_margin",
+      "name": "Profit Margin",
+      "operation": "Monthly Revenue - Monthly Payroll",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Monthly Revenue"
+        },
+        {
+          "position": 1,
+          "aux_name": "Monthly Payroll"
+        }
+      ],
+      "description": "Monthly profit (revenue minus payroll)"
     }
   ],
   "flows": [
     {
-      "key": "new_leads",
-      "name": "New Leads",
-      "stock_key": "leads",
-      "operation": "Monthly Marketing Spend / Cost per Lead",
+      "key": "monthly_revenue_flow",
+      "name": "Monthly Revenue",
+      "stock_key": "cash_reserves",
+      "operation": "Paying Customers * Revenue Per Customer",
       "operands": [
-        { "position": 0, "aux_name": "Monthly Marketing Spend" },
-        { "position": 1, "aux_name": "Cost per Lead" }
+        {
+          "position": 0,
+          "stock_name": "Paying Customers"
+        },
+        {
+          "position": 1,
+          "aux_name": "Revenue Per Customer"
+        }
       ],
-      "description": "Leads generated from marketing"
+      "description": "Revenue from subscriptions (adds to cash)"
     },
     {
-      "key": "trial_signups",
-      "name": "Trial Signups",
-      "stock_key": "leads",
-      "operation": "Marketing Leads * Lead to Trial Rate",
+      "key": "payroll_expense",
+      "name": "Payroll Expense",
+      "stock_key": "cash_reserves",
+      "operation": "Engineering Team * Base Salary Per Engineer",
       "operands": [
-        { "position": 0, "stock_name": "Marketing Leads" },
-        { "position": 1, "aux_name": "Lead to Trial Rate" }
+        {
+          "position": 0,
+          "stock_name": "Engineering Team"
+        },
+        {
+          "position": 1,
+          "aux_name": "Base Salary Per Engineer"
+        }
       ],
-      "description": "Leads converting to trials"
+      "description": "Payroll costs (subtracts from cash)"
     },
     {
-      "key": "trial_conversions",
-      "name": "Trial Conversions",
-      "stock_key": "trials",
-      "operation": "Trial Users * Trial Conversion Rate",
+      "key": "new_customer_acquisition",
+      "name": "New Customer Acquisition",
+      "stock_key": "paying_customers",
+      "operation": "Paying Customers * Acquisition Rate",
       "operands": [
-        { "position": 0, "stock_name": "Trial Users" },
-        { "position": 1, "aux_name": "Trial Conversion Rate" }
+        {
+          "position": 0,
+          "stock_name": "Paying Customers"
+        },
+        {
+          "position": 1,
+          "aux_name": "Acquisition Rate"
+        }
       ],
-      "description": "Trials becoming paying customers"
+      "description": "New customers acquired each month"
     },
     {
       "key": "customer_churn",
       "name": "Customer Churn",
       "stock_key": "paying_customers",
-      "operation": "Paying Customers * Monthly Churn Rate",
+      "operation": "Paying Customers * Churn Rate",
       "operands": [
-        { "position": 0, "stock_name": "Paying Customers" },
-        { "position": 1, "aux_name": "Monthly Churn Rate" }
+        {
+          "position": 0,
+          "stock_name": "Paying Customers"
+        },
+        {
+          "position": 1,
+          "aux_name": "Churn Rate"
+        }
       ],
       "description": "Customers cancelling subscription"
     },
     {
-      "key": "revenue_growth",
-      "name": "Revenue from New Customers",
-      "stock_key": "mrr",
-      "operation": "Trial Users * Trial Conversion Rate * Average Revenue per User",
+      "key": "hiring",
+      "name": "New Hires",
+      "stock_key": "engineering_team",
+      "operation": "Monthly Revenue * 0.01",
       "operands": [
-        { "position": 0, "stock_name": "Trial Users" },
-        { "position": 1, "aux_name": "Trial Conversion Rate" },
-        { "position": 2, "aux_name": "Average Revenue per User" }
+        {
+          "position": 0,
+          "aux_name": "Monthly Revenue"
+        }
       ],
-      "description": "MRR added from conversions"
-    },
-    {
-      "key": "revenue_churn",
-      "name": "Revenue Lost to Churn",
-      "stock_key": "mrr",
-      "operation": "Monthly Recurring Revenue * Monthly Churn Rate",
-      "operands": [
-        { "position": 0, "stock_name": "Monthly Recurring Revenue" },
-        { "position": 1, "aux_name": "Monthly Churn Rate" }
-      ],
-      "description": "MRR lost from churned customers"
+      "description": "Hire engineers based on revenue (1% growth)"
     }
   ]
 }

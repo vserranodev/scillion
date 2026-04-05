@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 
 const COMMANDS = [
-  { cmd: "/blueprint",                 desc: "Load template",      group: "action" },
   { cmd: "/simulate",                  desc: "Run simulation",     group: "action" },
   { cmd: "/optimize",                  desc: "Optimize model",     group: "action" },
   { cmd: "/create_state",              desc: "New model",          group: "create" },

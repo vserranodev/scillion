@@ -25,8 +25,6 @@ def extract_fields(model):
     return fields
 
 COMMANDS = {
-    # BLUEPRINT
-    "blueprint": (None, "Blueprint", "Start from a pre-built model template"),
 
     # CREATE
     "create_state": (StateCreate, "Create Model", "Create a new system dynamics model"),

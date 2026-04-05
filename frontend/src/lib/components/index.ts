@@ -37,3 +37,5 @@ export { type SimRun } from "./simulation-results";
 export { SimulationHistoryPanel } from "./simulation-history-panel";
 export { SimulationResultsModal } from "./simulation-results-modal";
 export { SimulationEngineCard } from "./simulation-engine-card";
+export { BlueprintSection } from "./blueprint-section";
+export { BlueprintPickerModal } from "./blueprint-picker-modal";

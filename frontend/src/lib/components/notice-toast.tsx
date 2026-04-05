@@ -6,7 +6,7 @@ export function NoticeToast({
   message,
   onClose,
   tone = "warning",
-  autoCloseMs = 4200,
+  autoCloseMs = 150000,
   action,
 }: {
   message: string | null;

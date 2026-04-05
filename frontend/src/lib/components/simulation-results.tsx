@@ -157,14 +157,16 @@ export function SimulationResultsPanel({
     <div className="space-y-6">
 
       {/* Headline */}
-      <div className="flex items-baseline gap-4">
-        <div>
-          <div className="text-[13px] text-white/40 uppercase tracking-widest font-semibold mb-1">Target result</div>
-          <div className="flex items-baseline gap-3">
-            <span className="text-1xl sm:text-2xl font-bold tracking-tight text-white tabular-nums">
-              {typeof result.target_value === "number" ? fmtNum(result.target_value) : "—"}
-            </span>
-            <span className="text-sm text-white/50">(units of) <span><strong>{result.target_stock_name}</strong></span></span>
+      <div className="space-y-3">
+        <div className="flex items-baseline gap-4">
+          <div>
+            <div className="text-[13px] text-white/40 uppercase tracking-widest font-semibold mb-1">Target result</div>
+            <div className="flex items-baseline gap-3">
+              <span className="text-1xl sm:text-2xl font-bold tracking-tight text-white tabular-nums">
+                {typeof result.target_value === "number" ? fmtNum(result.target_value) : "—"}
+              </span>
+              <span className="text-sm text-white/50">(units of) <span><strong>{result.target_stock_name}</strong></span></span>
+            </div>
           </div>
         </div>
       </div>
@@ -190,6 +192,7 @@ export function SimulationResultsPanel({
           )}
         </div>
       )}
+
 
       {/* Detailed metrics table */}
       {trajectories.length > 0 && (

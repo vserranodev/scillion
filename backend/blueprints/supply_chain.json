@@ -1,93 +1,125 @@
 {
   "id": "supply_chain",
-  "name": "Supply Chain Operations",
-  "description": "Multi-echelon supply chain showing warehouse inventory, supplier pipeline, reorder dynamics, and demand variability. Models the tension between service level, stockouts, and carrying costs.",
+  "name": "Supply Chain Optimization",
+  "description": "Manufacturing and inventory model balancing service levels with holding costs. Shows how demand variability, production lead times, and safety stock policies affect total costs.",
   "category": "operations",
   "stocks": [
     {
-      "key": "warehouse_inventory",
-      "name": "Warehouse Inventory",
-      "initial_value": 3000,
-      "description": "Finished goods on hand (units)"
+      "key": "raw_materials",
+      "name": "Raw Materials",
+      "initial_value": 5000,
+      "description": "Available raw materials inventory (units)"
     },
     {
-      "key": "restock_pipeline",
-      "name": "Restock Pipeline",
-      "initial_value": 1200,
-      "description": "Units ordered from supplier, in transit"
+      "key": "finished_goods",
+      "name": "Finished Goods Inventory",
+      "initial_value": 10000,
+      "description": "Completed products ready to ship (units)"
     },
     {
-      "key": "orders_backlog",
-      "name": "Customer Backlog",
+      "key": "backorder_stock",
+      "name": "Backordered Demand",
       "initial_value": 0,
-      "description": "Unfulfilled customer orders (units)"
-    },
-    {
-      "key": "supplier_capacity",
-      "name": "Supplier Capacity",
-      "initial_value": 500,
-      "description": "Max units supplier can ship per period"
-    },
-    {
-      "key": "demand_forecast",
-      "name": "Demand Forecast",
-      "initial_value": 400,
-      "description": "Rolling internal forecast of customer demand"
+      "description": "Customer orders that cannot be fulfilled immediately (units)"
     }
   ],
   "auxiliary_variables": [
     {
+      "key": "base_demand",
+      "name": "Base Demand",
+      "value": 1000,
+      "description": "Baseline customer demand per period (units)"
+    },
+    {
+      "key": "demand_variability",
+      "name": "Demand Variability",
+      "value": 0.2,
+      "description": "Demand fluctuation factor (0.2 = ±20% variability)"
+    },
+    {
       "key": "actual_demand",
       "name": "Actual Customer Demand",
-      "value": 420,
-      "description": "Real units demanded per period (above forecast)"
-    },
-    {
-      "key": "lead_time_fraction",
-      "name": "Pipeline Arrival Rate",
-      "value": 0.5,
-      "description": "Fraction of pipeline arriving each period (lead time ~2 periods)"
-    },
-    {
-      "key": "backlog_clearance_rate",
-      "name": "Backlog Clearance Rate",
-      "value": 0.3,
-      "description": "Fraction of backlog fulfilled per period when inventory available"
-    },
-    {
-      "key": "capacity_growth_rate",
-      "name": "Capacity Growth Rate",
-      "value": 0.05,
-      "description": "Supplier capacity improvement per period"
-    },
-    {
-      "key": "forecast_lag",
-      "name": "Forecast Adjustment Rate",
-      "value": 0.1,
-      "description": "Speed at which forecast adapts to realised demand"
-    },
-    {
-      "key": "inventory_coverage",
-      "name": "Inventory Coverage",
-      "value": 7.14,
-      "operation": "Warehouse Inventory / Actual Customer Demand",
+      "operation": "Base Demand * (1 + Demand Variability)",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Warehouse Inventory"
+          "aux_name": "Base Demand"
         },
         {
           "position": 1,
-          "aux_name": "Actual Customer Demand"
+          "aux_name": "Demand Variability"
         }
       ],
-      "description": "Number of periods inventory covers demand"
+      "description": "Real customer demand with variability (units)"
     },
     {
-      "key": "forecast_accuracy",
-      "name": "Forecast Error",
+      "key": "production_capacity",
+      "name": "Base Production Capacity",
+      "value": 1500,
+      "description": "Maximum units that can be produced per period"
+    },
+    {
+      "key": "production_lead_time",
+      "name": "Production Lead Time",
+      "value": 2,
+      "description": "Number of periods for production cycle"
+    },
+    {
+      "key": "safety_stock_factor",
+      "name": "Safety Stock Factor",
+      "operation": "Base Demand * Production Lead Time * 1.5",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Base Demand"
+        },
+        {
+          "position": 1,
+          "aux_name": "Production Lead Time"
+        }
+      ],
+      "description": "Target safety stock to buffer against demand shocks (units)"
+    },
+    {
+      "key": "holding_cost_per_unit",
+      "name": "Holding Cost Per Unit",
+      "value": 5,
+      "description": "Cost to store one unit per period ($)"
+    },
+    {
+      "key": "stockout_penalty",
+      "name": "Stockout Penalty Cost",
       "value": 20,
-      "operation": "Actual Customer Demand - Demand Forecast",
+      "description": "Cost incurred for each unit of unmet demand ($)"
+    },
+    {
+      "key": "demand_fulfilled",
+      "name": "Demand Fulfilled",
+      "operation": "Actual Customer Demand * 0.95",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Actual Customer Demand"
+        }
+      ],
+      "description": "Actual units shipped to customers (units)"
+    },
+    {
+      "key": "demand_shortage",
+      "name": "Demand Shortage",
+      "operation": "Actual Customer Demand * 0.05",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "Actual Customer Demand"
+        }
+      ],
+      "description": "Units of unmet demand (units)"
+    },
+    {
+      "key": "optimal_replenishment",
+      "name": "Optimal Replenishment",
+      "operation": "Actual Customer Demand + Safety Stock Factor",
       "operands": [
         {
           "position": 0,
@@ -95,136 +127,101 @@
         },
         {
           "position": 1,
-          "stock_name": "Demand Forecast"
+          "aux_name": "Safety Stock Factor"
         }
       ],
-      "description": "Difference between actual and forecasted demand"
+      "description": "Target production quantity based on demand and safety stock (units)"
+    },
+    {
+      "key": "total_inventory_cost",
+      "name": "Total Inventory Cost",
+      "operation": "(Finished Goods Inventory * Holding Cost Per Unit) + (Demand Shortage * Stockout Penalty Cost)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "Finished Goods Inventory"
+        },
+        {
+          "position": 1,
+          "aux_name": "Holding Cost Per Unit"
+        },
+        {
+          "position": 2,
+          "aux_name": "Demand Shortage"
+        },
+        {
+          "position": 3,
+          "aux_name": "Stockout Penalty Cost"
+        }
+      ],
+      "description": "Total cost of holding inventory and stockouts per period ($)"
     }
   ],
   "flows": [
     {
-      "key": "goods_received",
-      "name": "Goods Received",
-      "stock_key": "warehouse_inventory",
-      "operation": "Restock Pipeline * Pipeline Arrival Rate",
+      "key": "production_start",
+      "name": "Production Start",
+      "stock_key": "raw_materials",
+      "operation": "Base Production Capacity",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Restock Pipeline"
-        },
-        {
-          "position": 1,
-          "aux_name": "Pipeline Arrival Rate"
+          "aux_name": "Base Production Capacity"
         }
       ],
-      "description": "Pipeline goods arriving at warehouse each period"
+      "description": "Units starting production this period (reduces raw materials)"
     },
     {
-      "key": "goods_shipped",
-      "name": "Goods Shipped",
-      "stock_key": "warehouse_inventory",
-      "operation": "Actual Customer Demand",
+      "key": "production_to_finished",
+      "name": "Goods Completed",
+      "stock_key": "finished_goods",
+      "operation": "Base Production Capacity",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Actual Customer Demand"
+          "aux_name": "Base Production Capacity"
         }
       ],
-      "description": "Units shipped to fulfil customer demand"
+      "description": "Units completing production and moving to finished goods"
     },
     {
-      "key": "pipeline_inflow",
-      "name": "Orders Placed with Supplier",
-      "stock_key": "restock_pipeline",
-      "operation": "Supplier Capacity",
+      "key": "goods_shipment",
+      "name": "Goods Shipment",
+      "stock_key": "finished_goods",
+      "operation": "Demand Fulfilled",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Supplier Capacity"
+          "aux_name": "Demand Fulfilled"
         }
       ],
-      "description": "New replenishment orders submitted to supplier"
+      "description": "Units shipped to customers (reduces finished goods)"
     },
     {
-      "key": "pipeline_delivery",
-      "name": "Pipeline Delivered",
-      "stock_key": "restock_pipeline",
-      "operation": "Restock Pipeline * Pipeline Arrival Rate",
+      "key": "backorder_creation",
+      "name": "Backorder Creation",
+      "stock_key": "backorder_stock",
+      "operation": "Demand Shortage",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Restock Pipeline"
-        },
-        {
-          "position": 1,
-          "aux_name": "Pipeline Arrival Rate"
+          "aux_name": "Demand Shortage"
         }
       ],
-      "description": "Goods leaving transit pipeline into warehouse (mirrors goods_received)"
+      "description": "Unmet demand added to backlog"
     },
     {
-      "key": "backlog_inflow",
-      "name": "Orders Added to Backlog",
-      "stock_key": "orders_backlog",
-      "operation": "Actual Customer Demand",
+      "key": "backorder_fulfillment",
+      "name": "Backorder Fulfillment",
+      "stock_key": "backorder_stock",
+      "operation": "Backordered Demand * 0.3",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Actual Customer Demand"
+          "stock_name": "Backordered Demand"
         }
       ],
-      "description": "Unmet demand accumulating as backlog each period"
-    },
-    {
-      "key": "backlog_clearance",
-      "name": "Backlog Fulfillment",
-      "stock_key": "orders_backlog",
-      "operation": "Customer Backlog * Backlog Clearance Rate",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "Customer Backlog"
-        },
-        {
-          "position": 1,
-          "aux_name": "Backlog Clearance Rate"
-        }
-      ],
-      "description": "Backlogged orders filled as inventory becomes available"
-    },
-    {
-      "key": "capacity_growth",
-      "name": "Supplier Capacity Growth",
-      "stock_key": "supplier_capacity",
-      "operation": "Supplier Capacity * Capacity Growth Rate",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "Supplier Capacity"
-        },
-        {
-          "position": 1,
-          "aux_name": "Capacity Growth Rate"
-        }
-      ],
-      "description": "Supplier scaling output capacity over time"
-    },
-    {
-      "key": "forecast_update",
-      "name": "Forecast Update",
-      "stock_key": "demand_forecast",
-      "operation": "Actual Customer Demand * Forecast Adjustment Rate",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "Actual Customer Demand"
-        },
-        {
-          "position": 1,
-          "aux_name": "Forecast Adjustment Rate"
-        }
-      ],
-      "description": "Rolling forecast converging toward actual demand"
+      "description": "Backorders fulfilled from excess inventory"
     }
   ]
 }
