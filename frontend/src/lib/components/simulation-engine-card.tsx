@@ -64,7 +64,7 @@ export function SimulationEngineCard({
   simHistory,
   agentSessionId,
 }: SimulationEngineCardProps) {
-  const [simSteps, setSimSteps] = useState("12");
+  const [simSteps, setSimSteps] = useState("10");
   const [simDt, setSimDt] = useState("1");
   const [simTarget, setSimTarget] = useState("");
   const [simBusy, setSimBusy] = useState(false);
@@ -79,7 +79,7 @@ export function SimulationEngineCard({
 
     const simulationBody: Record<string, unknown> = {
       state_id: stateId,
-      steps: parseInt(simSteps, 10) || 12,
+      steps: parseInt(simSteps, 10) || 10,
       dt: parseFloat(simDt) || 1,
       target_stock_id: parseInt(simTarget, 10),
       with_agent: true,
@@ -165,7 +165,7 @@ export function SimulationEngineCard({
             label="STEPS"
             value={simSteps}
             onChange={setSimSteps}
-            placeholder="12"
+            placeholder="10"
           />
           <Input
             label={<>Δ<sub style={{ fontSize: "0.85em", textTransform: "lowercase" }}>t</sub></>}

@@ -30,6 +30,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
 
     if (simulation.results && typeof simulation.results === "object") {
       const results = simulation.results as Record<string, any>;
+      console.log("DEBUG: target_value type:", typeof results.target_value, "value:", results.target_value, "isArray:", Array.isArray(results.target_value));
       const history = results.history as Record<string, (number | number[])[]> | undefined;
 
       if (history) {
@@ -186,7 +187,11 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                 {simulation.results && typeof simulation.results === "object" && (
                   <p className="text-[12px] mt-4" style={{ color: "rgba(255,255,255,0.7)" }}>
                     Final value: <span className="font-mono font-semibold" style={{ color: "#d4a843" }}>
-                      {formatNumber((simulation.results as Record<string, any>).target_value ?? 0)}
+                      {formatNumber(
+                        Array.isArray((simulation.results as Record<string, any>).target_value)
+                          ? (simulation.results as Record<string, any>).target_value[currentComponent] ?? 0
+                          : (simulation.results as Record<string, any>).target_value ?? 0
+                      )}
                     </span> resources of {(simulation.results as Record<string, any>).target_stock_name}
                   </p>
                 )}
