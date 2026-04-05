@@ -403,17 +403,29 @@ class Stock:
         self.value = Element(self.initial_value.value.copy(), label=self.name)
 
 class State:
-    def __init__(self, stocks, auxiliary_variables, length=1):
-        self.length = length
+    def __init__(self, stocks, auxiliary_variables, dimensionality=1, randomness=0.0):
+        self.dimensionality = dimensionality
+        self.randomness = randomness
         self.stocks = stocks if isinstance(stocks, list) else [stocks]
         aux_list = auxiliary_variables if isinstance(auxiliary_variables, list) else [auxiliary_variables]
-        if length > 1:
+        if dimensionality > 1:
             for stock in self.stocks:
-                stock.initial_value = Element(np.ones(length) * stock.initial_value.value, label=stock.name)
+                base_value = stock.initial_value.value
+                if randomness > 0:
+                    # Apply randomness: normal distribution around base_value with std = base_value * randomness
+                    vectorized_value = np.random.normal(base_value, abs(base_value) * randomness, dimensionality)
+                else:
+                    vectorized_value = np.ones(dimensionality) * base_value
+                stock.initial_value = Element(vectorized_value, label=stock.name)
                 stock.reset()
             for aux in aux_list:
                 if aux.operation is None:
-                    aux.value = Element(np.ones(length) * aux.value.value, label=aux.name)
+                    base_value = aux.value.value
+                    if randomness > 0:
+                        vectorized_value = np.random.normal(base_value, abs(base_value) * randomness, dimensionality)
+                    else:
+                        vectorized_value = np.ones(dimensionality) * base_value
+                    aux.value = Element(vectorized_value, label=aux.name)
             for flow in [f for s in self.stocks for f in s.flows]:
                 flow.update()
         self.auxiliary_variables = self._topological_order(aux_list)

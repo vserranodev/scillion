@@ -17,6 +17,7 @@ export function EditStateModal(props: Props) {
   const [name, setName] = useState(isEdit ? props.state.name ?? "" : (suggestedName ?? ""));
   const [description, setDescription] = useState(isEdit ? (suggestedDesc ?? props.state.description ?? "") : (suggestedDesc ?? ""));
   const [dimensionality, setDimensionality] = useState(isEdit ? String(props.state.dimensionality ?? 1) : "1");
+  const [randomness, setRandomness] = useState(isEdit ? String((props.state.randomness ?? 0) * 100) : "0");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,16 +26,17 @@ export function EditStateModal(props: Props) {
     setBusy(true);
     setError(null);
     const dim = Math.max(1, parseInt(dimensionality) || 1);
+    const rand = Math.max(0, Math.min(1, (parseFloat(randomness) || 0) / 100));
 
     if (props.mode === "edit") {
       const result = await updateState({
         path: { state_id: props.state.id },
-        body: { name: name.trim(), description: description.trim() || null, dimensionality: dim },
+        body: { name: name.trim(), description: description.trim() || null, dimensionality: dim, randomness: rand },
       });
       if (result.error) { setError("Failed to update state."); setBusy(false); return; }
     } else {
       const result = await createState({
-        body: { name: name.trim(), description: description.trim() || null, dimensionality: dim },
+        body: { name: name.trim(), description: description.trim() || null, dimensionality: dim, randomness: rand },
       });
       if (result.error) { setError("Failed to create state."); setBusy(false); return; }
     }
@@ -72,7 +74,10 @@ export function EditStateModal(props: Props) {
         <div className="space-y-3">
           <Input label="Name" value={name} onChange={setName} required grow />
           <Input label="Description" value={description} onChange={setDescription} grow />
-          <Input label="Dimensionality" value={dimensionality} onChange={setDimensionality} placeholder="1" w="w-28" />
+          <div className="flex gap-2">
+            <Input label="Dimensionality" value={dimensionality} onChange={setDimensionality} placeholder="1" w="w-28" />
+            <Input label="Randomness (%)" value={randomness} onChange={setRandomness} placeholder="0" w="w-28" />
+          </div>
         </div>
 
         <div className="mt-4 flex justify-end gap-2">

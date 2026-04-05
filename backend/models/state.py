@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Float
 from sqlalchemy.orm import relationship
 from backend.database import Base
 from sqlalchemy.sql import func
@@ -12,6 +12,7 @@ class State(Base):
     name = Column(String(120), nullable=False)
     description = Column(String(255), nullable=True)
     dimensionality = Column(Integer, nullable=False, default=1, server_default="1")
+    randomness = Column(Float, nullable=False, default=0.0, server_default="0.0")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User", back_populates="states")

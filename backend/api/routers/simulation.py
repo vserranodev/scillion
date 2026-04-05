@@ -262,7 +262,8 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
         simulation_state = engine_state(
             stocks=list(simulation_stocks_by_id.values()),
             auxiliary_variables=list(simulation_variables_by_id.values()),
-            length=db_state_object.dimensionality,
+            dimensionality=db_state_object.dimensionality,
+            randomness=db_state_object.randomness,
         )
 
         return simulation_state, simulation_stocks_by_id, simulation_variables_by_id

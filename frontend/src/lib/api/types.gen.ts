@@ -978,6 +978,10 @@ export type StateCreate = {
      * Dimensionality
      */
     dimensionality?: number;
+    /**
+     * Randomness
+     */
+    randomness?: number;
 };
 
 /**
@@ -1005,6 +1009,10 @@ export type StateRead = {
      */
     dimensionality?: number;
     /**
+     * Randomness
+     */
+    randomness?: number;
+    /**
      * Created At
      */
     created_at: string;
@@ -1026,6 +1034,10 @@ export type StateUpdate = {
      * Dimensionality
      */
     dimensionality?: number | null;
+    /**
+     * Randomness
+     */
+    randomness?: number | null;
 };
 
 /**
