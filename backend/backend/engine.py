@@ -403,11 +403,20 @@ class Stock:
         self.value = Element(self.initial_value.value.copy(), label=self.name)
 
 class State:
-    def __init__(self, stocks, auxiliary_variables):
+    def __init__(self, stocks, auxiliary_variables, length=1):
+        self.length = length
         self.stocks = stocks if isinstance(stocks, list) else [stocks]
-        self.auxiliary_variables = self._topological_order(
-            auxiliary_variables if isinstance(auxiliary_variables, list) else [auxiliary_variables]
-        )
+        aux_list = auxiliary_variables if isinstance(auxiliary_variables, list) else [auxiliary_variables]
+        if length > 1:
+            for stock in self.stocks:
+                stock.initial_value = Element(np.ones(length) * stock.initial_value.value, label=stock.name)
+                stock.reset()
+            for aux in aux_list:
+                if aux.operation is None:
+                    aux.value = Element(np.ones(length) * aux.value.value, label=aux.name)
+            for flow in [f for s in self.stocks for f in s.flows]:
+                flow.update()
+        self.auxiliary_variables = self._topological_order(aux_list)
 
     def _topological_order(self, aux_variables):
             ordered = []

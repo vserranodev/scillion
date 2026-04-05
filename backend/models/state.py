@@ -11,6 +11,7 @@ class State(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     name = Column(String(120), nullable=False)
     description = Column(String(255), nullable=True)
+    dimensionality = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     user = relationship("User", back_populates="states")

@@ -13,10 +13,12 @@ import { NoticeToast } from "./notice-toast";
 
 export type Operand = { kind: "stock" | "aux"; id: number; name: string };
 
-/** Extract identifier names from a formula string. */
+/** Extract identifier names from a formula string. Supports names with spaces. */
 export function extractOperandNamesFromFormula(formula: string): string[] {
-  const matches = formula.match(/\b[a-zA-Z_][a-zA-Z0-9_]*\b/g);
-  return matches ? [...new Set(matches)] : [];
+  const matches = formula.match(/[a-zA-Z_][a-zA-Z0-9_ ]*/g);
+  const result = matches ? [...new Set(matches)].map(m => m.trim()).filter(m => m.length > 0) : [];
+  console.log("extractOperandNamesFromFormula:", { formula, matches, result });
+  return result;
 }
 
 /* ═══════════════════════════════════════════════════

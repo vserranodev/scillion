@@ -17,6 +17,8 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
   const [chartSeries, setChartSeries] = useState<Series[]>([]);
   const [stats, setStats] = useState<Array<{ name: string; initial: number; final: number; change: number; changePercent: string; minValue: number; maxValue: number; type: 'stock' | 'parameter' | 'flow' }>>([]);
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
+  const [currentComponent, setCurrentComponent] = useState(0);
+  const [totalComponents, setTotalComponents] = useState(1);
 
   const toggleExpandedCard = (name: string) => {
     setExpandedCards(prev => ({ ...prev, [name]: !prev[name] }));
@@ -28,60 +30,79 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
 
     if (simulation.results && typeof simulation.results === "object") {
       const results = simulation.results as Record<string, any>;
-      const history = results.history as Record<string, number[]> | undefined;
+      const history = results.history as Record<string, (number | number[])[]> | undefined;
 
       if (history) {
-        const stockNames = Object.keys(history).sort();
+        // Detect if vectorized: check if any value is an array
+        const isVectorized = Object.values(history).some(vals => Array.isArray(vals[0]));
 
-        // Build chart series
-        const series: Series[] = stockNames.map((name) => ({
-          name,
-          values: history[name] || [],
-        }));
-        setChartSeries(series);
+        if (isVectorized) {
+          // Vectorized case: extract component count
+          const firstVectorEntry = Object.values(history).find(vals => Array.isArray(vals[0])) as number[][] | undefined;
+          const numComponents = firstVectorEntry ? (firstVectorEntry[0] as number[]).length : 1;
+          setTotalComponents(numComponents);
 
-        // Build stats with min/max for each trajectory
-        const statsData = stockNames.map((name) => {
-          const values = history[name] || [];
-          const initialValue = values[0] ?? 0;
-          const finalValue = values[values.length - 1] ?? 0;
-          const change = finalValue - initialValue;
-          const changePercent = initialValue !== 0 ? ((change / initialValue) * 100).toFixed(1) : "N/A";
+          // Build series for current component only
+          const series: Series[] = [];
+          for (const [name, vals] of Object.entries(history)) {
+            const componentVals = (vals as number[][]).map(v => v[currentComponent]);
+            series.push({ name, values: componentVals });
+          }
+          setChartSeries(series);
 
-          // Calculate min/max for auto-scaling the trajectory graph
-          const minValue = Math.min(...values);
-          const maxValue = Math.max(...values);
+          // Build stats for current component
+          const statsData: Array<{ name: string; initial: number; final: number; change: number; changePercent: string; minValue: number; maxValue: number; type: 'stock' | 'parameter' | 'flow' }> = [];
+          for (const [name, vals] of Object.entries(history)) {
+            const componentVals = (vals as number[][]).map(v => v[currentComponent]);
+            const initialValue = componentVals[0] ?? 0;
+            const finalValue = componentVals[componentVals.length - 1] ?? 0;
+            const change = finalValue - initialValue;
+            const changePercent = initialValue !== 0 ? ((change / initialValue) * 100).toFixed(1) : "N/A";
+            const minValue = Math.min(...componentVals);
+            const maxValue = Math.max(...componentVals);
 
-          // Determine if this is a stock, parameter, or flow
-          let type: 'stock' | 'parameter' | 'flow' = 'stock';
-          if (flows.some(f => f.name === name)) {
-            type = 'flow';
-          } else if (parameters.some(p => p.name === name)) {
-            type = 'parameter';
+            let type: 'stock' | 'parameter' | 'flow' = 'stock';
+            if (flows.some(f => f.name === name)) type = 'flow';
+            else if (parameters.some(p => p.name === name)) type = 'parameter';
+
+            statsData.push({ name, initial: initialValue, final: finalValue, change, changePercent, minValue, maxValue, type });
           }
 
-          return {
+          const typeOrder = { stock: 0, flow: 1, parameter: 2 };
+          statsData.sort((a, b) => typeOrder[a.type] - typeOrder[b.type]);
+          setStats(statsData);
+        } else {
+          // Scalar case: original logic
+          const stockNames = Object.keys(history).sort();
+          const series: Series[] = stockNames.map((name) => ({
             name,
-            initial: initialValue,
-            final: finalValue,
-            change,
-            changePercent,
-            minValue,
-            maxValue,
-            type,
-          };
-        });
-        
-        setStats(statsData);
+            values: history[name] as number[] || [],
+          }));
+          setChartSeries(series);
 
-        // Sort: stocks first, then flows, then parameters
-        const typeOrder = { stock: 0, flow: 1, parameter: 2 };
-        statsData.sort((a, b) => typeOrder[a.type] - typeOrder[b.type]);
+          const statsData = stockNames.map((name) => {
+            const values = history[name] as number[] || [];
+            const initialValue = values[0] ?? 0;
+            const finalValue = values[values.length - 1] ?? 0;
+            const change = finalValue - initialValue;
+            const changePercent = initialValue !== 0 ? ((change / initialValue) * 100).toFixed(1) : "N/A";
+            const minValue = Math.min(...values);
+            const maxValue = Math.max(...values);
 
-        setStats(statsData);
+            let type: 'stock' | 'parameter' | 'flow' = 'stock';
+            if (flows.some(f => f.name === name)) type = 'flow';
+            else if (parameters.some(p => p.name === name)) type = 'parameter';
+
+            return { name, initial: initialValue, final: finalValue, change, changePercent, minValue, maxValue, type };
+          });
+
+          const typeOrder = { stock: 0, flow: 1, parameter: 2 };
+          statsData.sort((a, b) => typeOrder[a.type] - typeOrder[b.type]);
+          setStats(statsData);
+        }
       }
     }
-  }, [simulation.id]);
+  }, [simulation.id, currentComponent]);
 
   const createdDate = simulation.created_at
     ? new Date(simulation.created_at).toLocaleString('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -104,9 +125,34 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
         {/* Header */}
         <div className="flex-shrink-0 sticky top-0 border-b border-white/10 p-4 flex items-center justify-between" style={{ background: "rgba(0,0,0,0.2)" }}>
           <div className="flex-1">
-            <h2 className="text-[14px] font-semibold" style={{ color: "white" }}>
-              Simulation results 
-            </h2>
+            <div className="flex items-center gap-3">
+              <h2 className="text-[14px] font-semibold" style={{ color: "white" }}>
+                Simulation results
+              </h2>
+              {totalComponents > 1 && (
+                <div className="flex items-center gap-2 ml-4 px-3 py-1 rounded-lg" style={{ background: "rgba(212,168,67,0.1)", border: "1px solid rgba(212,168,67,0.2)" }}>
+                  <button
+                    onClick={() => setCurrentComponent(Math.max(0, currentComponent - 1))}
+                    disabled={currentComponent === 0}
+                    className="px-2 py-1 text-[11px] font-semibold rounded transition-opacity"
+                    style={{ color: currentComponent === 0 ? "rgba(255,255,255,0.3)" : "#d4a843", opacity: currentComponent === 0 ? 0.3 : 1, cursor: currentComponent === 0 ? "not-allowed" : "pointer" }}
+                  >
+                    ←
+                  </button>
+                  <span className="text-[12px] font-mono font-semibold" style={{ color: "#d4a843" }}>
+                    Dimension {currentComponent + 1} / {totalComponents}
+                  </span>
+                  <button
+                    onClick={() => setCurrentComponent(Math.min(totalComponents - 1, currentComponent + 1))}
+                    disabled={currentComponent === totalComponents - 1}
+                    className="px-2 py-1 text-[11px] font-semibold rounded transition-opacity"
+                    style={{ color: currentComponent === totalComponents - 1 ? "rgba(255,255,255,0.3)" : "#d4a843", opacity: currentComponent === totalComponents - 1 ? 0.3 : 1, cursor: currentComponent === totalComponents - 1 ? "not-allowed" : "pointer" }}
+                  >
+                    →
+                  </button>
+                </div>
+              )}
+            </div>
             <p className="text-[10px] mt-1" style={{ color: "rgba(255,255,255,0.6)" }}>
               {createdDate}
             </p>
@@ -214,9 +260,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                           <LineChart
                             series={[{
                               name: stat.name,
-                              values: simulation.results && typeof simulation.results === "object"
-                                ? ((simulation.results as Record<string, any>).history?.[stat.name] || [])
-                                : []
+                              values: chartSeries.find(s => s.name === stat.name)?.values || []
                             }]}
                             height={160}
                             yMin={stat.minValue}

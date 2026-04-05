@@ -974,6 +974,10 @@ export type StateCreate = {
      * Description
      */
     description?: string | null;
+    /**
+     * Dimensionality
+     */
+    dimensionality?: number;
 };
 
 /**
@@ -997,6 +1001,10 @@ export type StateRead = {
      */
     description: string | null;
     /**
+     * Dimensionality
+     */
+    dimensionality?: number;
+    /**
      * Created At
      */
     created_at: string;
@@ -1014,6 +1022,10 @@ export type StateUpdate = {
      * Description
      */
     description?: string | null;
+    /**
+     * Dimensionality
+     */
+    dimensionality?: number | null;
 };
 
 /**

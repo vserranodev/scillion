@@ -60,6 +60,7 @@ export function EditFlowModal(props: Props) {
     const trimmedOp = operation.trim();
     const extractedNames = extractOperandNamesFromFormula(trimmedOp);
     const matchedOperands = operands.filter((op) => extractedNames.includes(op.name));
+    console.log("handleSave:", { name, stockId, operation: trimmedOp, operands, extractedNames, matchedOperands });
 
     if (props.mode === "edit") {
       const patchRes = await updateFlow({

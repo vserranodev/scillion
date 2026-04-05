@@ -12,6 +12,7 @@ export default function UsagePage() {
     fundamentals: false,
     elements: false,
     workflow: false,
+    vectorization: false,
     examples: false,
     practices: false,
     troubleshooting: false,
@@ -328,6 +329,74 @@ export default function UsagePage() {
               </p>
               <p style={{ padding: "12px", background: "rgba(251,146,60,0.1)", border: "1px solid rgba(251,146,60,0.3)", borderRadius: "6px", marginTop: "12px" }}>
                 The optimization engine currently requires personal coordination to set up and manage. If you're interested in using optimization for your models, please reach out.
+              </p>
+            </div>
+          </div>
+          )}
+        </section>
+
+        {/* Vectorization / Dimensionality Section */}
+        <section>
+          <button
+            onClick={() => toggleSection('vectorization')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.vectorization ? "rgba(255,255,255,0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+              Vectorization and multi-dimensional simulations
+            </h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                color: "rgba(255,255,255,0.5)",
+                transform: expandedSections.vectorization ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.3s ease"
+              }}
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.vectorization && (
+          <div className="space-y-4 mt-4">
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>What is vectorization?</h3>
+              <p className="mb-3">
+                Vectorization allows you to run multiple independent simulations in parallel within a single execution. Instead of running your model once with scalar (single) values, you can run it N times simultaneously, where each "dimension" represents a separate scenario or agent evolving independently. This is useful for modeling:
+              </p>
+              <ul className="list-disc list-inside mb-3 space-y-1">
+                <li>Multiple agents or entities following the same rules (e.g., 5 regional offices, each with their own inventory)</li>
+                <li>Scenario analysis (e.g., best case, base case, worst case all at once)</li>
+                <li>Parallel market simulations with the same dynamics but different initial conditions</li>
+              </ul>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>How to use dimensionality</h3>
+              <p className="mb-3">
+                When you create a state, specify its <strong>dimensionality</strong>—the number of parallel dimensions to simulate. A dimensionality of 1 is a standard scalar simulation. A dimensionality of 5 means you're running 5 independent scenarios simultaneously.
+              </p>
+              <p className="mb-3">
+                Each stock, parameter, and auxiliary variable in your model is initialized across all dimensions. For example, if a stock has an initial value of 100 and dimensionality is 3, it starts as [100, 100, 100]. All flows and equations are applied to each dimension independently, so the three instances evolve according to the same rules but can diverge based on their interactions.
+              </p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Viewing vectorized results</h3>
+              <p className="mb-3">
+                After running a vectorized simulation, the results modal displays a carousel showing results for each dimension separately. Use the navigation arrows (← →) to step through dimensions, or click the dimension indicator to see which one you're viewing. Each dimension's results show:
+              </p>
+              <ul className="list-disc list-inside mb-3 space-y-1">
+                <li>A full trajectory graph showing how all stocks evolved for that dimension</li>
+                <li>Summary statistics: initial value, final value, total change, and percentage change</li>
+                <li>Mini graphs showing the trajectory for each individual stock</li>
+              </ul>
+              <p>
+                This per-dimension view makes it easy to compare outcomes across parallel scenarios or to understand the behavior of each agent in your model.
               </p>
             </div>
           </div>

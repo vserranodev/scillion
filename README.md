@@ -395,7 +395,60 @@ How to use them in practice:
 
 ---
 
-### 4) What "gradient" means
+### 4) Vectorization and multi-dimensional simulations
+
+DotVector supports **vectorized simulations**, where a single model runs N parallel dimensions simultaneously. Each dimension evolves independently using the same equations, enabling scenarios like multi-agent modeling, regional variants, or parallel forecasting.
+
+#### How vectorization works
+
+**Dimensionality parameter**: When creating a `State`, specify its `dimensionality` (integer ≥ 1). This parameter controls how many parallel dimensions run in the same simulation.
+
+- `dimensionality = 1`: standard scalar simulation (default)
+- `dimensionality = 5`: run 5 parallel dimensions at once
+
+**Value broadcasting**: At initialization, all stocks, auxiliary variables, and parameters are expanded across dimensions:
+
+```python
+# Example: Stock with initial_value=100, dimensionality=3
+initial = np.ones(3) * 100  # [100, 100, 100]
+```
+
+Each dimension evolves independently. If a stock has different flow contributions across dimensions, they diverge naturally.
+
+**Shape representation**:
+- Scalar values become 1D arrays: `100` → `[100, 100, 100]`
+- All operations (arithmetic, comparisons) are NumPy-vectorized
+- History at each timestep records all dimensions: each history value is an array `[dim_0_val, dim_1_val, ..., dim_N_val]`
+
+#### Use cases
+
+1. **Multi-agent modeling**: Run 5 regional offices with identical dynamics in one execution
+2. **Scenario analysis**: Run best-case, base-case, worst-case in parallel
+3. **Cohort simulations**: Model multiple customer cohorts evolving together
+4. **Market variants**: Test the same business model across different market conditions
+
+#### Viewing vectorized results
+
+After a vectorized simulation completes:
+
+1. **Carousel navigation**: The results modal shows a carousel with ← → buttons to navigate through dimensions
+2. **Per-dimension view**: Each dimension displays:
+   - Full trajectory chart showing all stocks over time
+   - Summary stats (initial value, final value, change, % change)
+   - Mini trajectory graphs for each variable
+3. **Dimension indicator**: Shows current dimension and total (e.g., "Dimension 3 / 5")
+
+All charts and statistics automatically extract data for the selected dimension, making per-dimension analysis straightforward.
+
+#### Implementation details
+
+- **Backend**: `State.__init__` accepts `length` parameter. All stocks/aux vars/flows are vectorized at init time.
+- **API**: Simulation results include full history as arrays. The `SimulationResponse` schema supports both scalar and vector values.
+- **Frontend**: `toSeries()` function detects vectorized history (array values) and extracts per-component data for carousel display.
+
+---
+
+### 5) What "gradient" means
 
 A gradient is the **derivative, how much is something influenced by something. How an input contributes to an output.**
 
@@ -408,7 +461,7 @@ It is a local "influence score" inside your current model assumptions.
 
 ---
 
-### 5) Scalars, arrays, and why `shape_gradient(...)` matters
+### 6) Scalars, arrays, and why `shape_gradient(...)` matters
 
 DotVector supports:
 
@@ -440,7 +493,7 @@ Plain interpretation:
 
 ---
 
-### 6) Practical business example
+### 7) Practical business example
 
 Suppose:
 
@@ -461,7 +514,7 @@ This supports decisions like:
 
 ---
 
-### 7) Behavior of `State.optimize(...)`
+### 8) Behavior of `State.optimize(...)`
 
 `optimize(...)` is a simple gradient-based loop that updates selected parameters to improve a target stock.
 

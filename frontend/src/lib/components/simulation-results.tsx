@@ -9,9 +9,19 @@ import { LineChart, BarChart, type Series } from "./line-chart";
 type RawHistory = Record<string, (number | number[] | number[][])[]>;
 
 function toSeries(raw: RawHistory): Series[] {
-  return Object.entries(raw)
-    .map(([name, vals]) => ({ name, values: vals.map((v) => (typeof v === "number" ? v : 0)) }))
-    .filter((s) => s.values.length > 0);
+  const result: Series[] = [];
+  for (const [name, vals] of Object.entries(raw)) {
+    if (vals.length === 0) continue;
+    if (typeof vals[0] === "number") {
+      result.push({ name, values: vals as number[] });
+    } else if (Array.isArray(vals[0])) {
+      const n = (vals[0] as number[]).length;
+      for (let i = 0; i < n; i++) {
+        result.push({ name: `${name}[${i + 1}]`, values: (vals as number[][]).map((v) => v[i]) });
+      }
+    }
+  }
+  return result;
 }
 
 function toGradientBars(raw: Record<string, number | number[] | number[][]>) {

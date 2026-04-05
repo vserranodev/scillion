@@ -16,6 +16,7 @@ export function EditStateModal(props: Props) {
   const isEdit = props.mode === "edit";
   const [name, setName] = useState(isEdit ? props.state.name ?? "" : (suggestedName ?? ""));
   const [description, setDescription] = useState(isEdit ? (suggestedDesc ?? props.state.description ?? "") : (suggestedDesc ?? ""));
+  const [dimensionality, setDimensionality] = useState(isEdit ? String(props.state.dimensionality ?? 1) : "1");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,16 +24,17 @@ export function EditStateModal(props: Props) {
     if (!name.trim()) return;
     setBusy(true);
     setError(null);
+    const dim = Math.max(1, parseInt(dimensionality) || 1);
 
     if (props.mode === "edit") {
       const result = await updateState({
         path: { state_id: props.state.id },
-        body: { name: name.trim(), description: description.trim() || null },
+        body: { name: name.trim(), description: description.trim() || null, dimensionality: dim },
       });
       if (result.error) { setError("Failed to update state."); setBusy(false); return; }
     } else {
       const result = await createState({
-        body: { name: name.trim(), description: description.trim() || null },
+        body: { name: name.trim(), description: description.trim() || null, dimensionality: dim },
       });
       if (result.error) { setError("Failed to create state."); setBusy(false); return; }
     }
@@ -70,6 +72,7 @@ export function EditStateModal(props: Props) {
         <div className="space-y-3">
           <Input label="Name" value={name} onChange={setName} required grow />
           <Input label="Description" value={description} onChange={setDescription} grow />
+          <Input label="Dimensionality" value={dimensionality} onChange={setDimensionality} placeholder="1" w="w-28" />
         </div>
 
         <div className="mt-4 flex justify-end gap-2">

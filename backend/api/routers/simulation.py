@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 import re
 import logging
+import sys
+import numpy as np
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -260,6 +262,7 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
         simulation_state = engine_state(
             stocks=list(simulation_stocks_by_id.values()),
             auxiliary_variables=list(simulation_variables_by_id.values()),
+            length=db_state_object.dimensionality,
         )
 
         return simulation_state, simulation_stocks_by_id, simulation_variables_by_id
@@ -354,6 +357,9 @@ async def simulate_endpoint(
         )
 
         if request.with_agent:
+            target_val = display_value(target_stock.value.value)
+            if isinstance(target_val, list):
+                target_val = float(np.mean(target_val))
             context = SimulationContext(
                 source="simulate",
                 stocks={
@@ -368,12 +374,13 @@ async def simulate_endpoint(
                         if isinstance(item, (int, float))
                     ]
                 },
-                stock_value=float(display_value(target_stock.value.value)),
+                stock_value=target_val,
             )
             simulation_response.agent_suggestion = analyze_simulation_context(context).model_dump()
 
         db_simulation.status = "completed"
-        db_simulation.results = simulation_response.model_dump()
+        results_dict = simulation_response.model_dump()
+        db_simulation.results = results_dict
         db_simulation.finished_at = datetime.now(timezone.utc)
         await db_session.commit()
 
