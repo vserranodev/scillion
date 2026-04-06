@@ -6,19 +6,19 @@
   "stocks": [
     {
       "key": "cash_reserves",
-      "name": "Cash Reserves",
+      "name": "cash_reserves",
       "initial_value": 100000,
       "description": "Company cash position ($)"
     },
     {
       "key": "paying_customers",
-      "name": "Paying Customers",
+      "name": "paying_customers",
       "initial_value": 10,
       "description": "Active paying subscribers"
     },
     {
       "key": "engineering_team",
-      "name": "Engineering Team",
+      "name": "engineering_team",
       "initial_value": 2,
       "description": "Number of engineers"
     }
@@ -26,150 +26,150 @@
   "auxiliary_variables": [
     {
       "key": "base_salary",
-      "name": "Base Salary Per Engineer",
+      "name": "base_salary_per_engineer",
       "value": 5000,
       "description": "Monthly salary per engineer ($)"
     },
     {
       "key": "base_revenue_per_customer",
-      "name": "Base Revenue Per Customer",
+      "name": "base_revenue_per_customer",
       "value": 100,
       "description": "Base monthly subscription price per customer ($)"
     },
     {
       "key": "product_quality_factor",
-      "name": "Product Quality Factor",
-      "operation": "(Engineering Team / 3) ^ 0.5",
+      "name": "product_quality_factor",
+      "operation": "(engineering_team / 3) ^ 0.5",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Engineering Team"
+          "stock_name": "engineering_team"
         }
       ],
       "description": "Product quality improves with team size (non-linear scaling)"
     },
     {
       "key": "revenue_per_customer",
-      "name": "Revenue Per Customer",
-      "operation": "Base Revenue Per Customer * Product Quality Factor",
+      "name": "revenue_per_customer",
+      "operation": "base_revenue_per_customer * product_quality_factor",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Base Revenue Per Customer"
+          "aux_name": "base_revenue_per_customer"
         },
         {
           "position": 1,
-          "aux_name": "Product Quality Factor"
+          "aux_name": "product_quality_factor"
         }
       ],
       "description": "Revenue scales with product quality from engineering team"
     },
     {
       "key": "base_acquisition_rate",
-      "name": "Base Acquisition Rate",
+      "name": "base_acquisition_rate",
       "value": 0.05,
       "description": "Base monthly customer acquisition rate"
     },
     {
       "key": "market_saturation_factor",
-      "name": "Market Saturation Factor",
-      "operation": "1 - (Paying Customers / 50000)",
+      "name": "market_saturation_factor",
+      "operation": "1 - (paying_customers / 50000)",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Paying Customers"
+          "stock_name": "paying_customers"
         }
       ],
       "description": "Market becomes saturated as customer base grows"
     },
     {
       "key": "acquisition_rate",
-      "name": "Acquisition Rate",
-      "operation": "Base Acquisition Rate * Market Saturation Factor",
+      "name": "acquisition_rate",
+      "operation": "base_acquisition_rate * market_saturation_factor",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Base Acquisition Rate"
+          "aux_name": "base_acquisition_rate"
         },
         {
           "position": 1,
-          "aux_name": "Market Saturation Factor"
+          "aux_name": "market_saturation_factor"
         }
       ],
       "description": "Actual acquisition rate accounting for market saturation"
     },
     {
       "key": "base_churn_rate",
-      "name": "Base Churn Rate",
+      "name": "base_churn_rate",
       "value": 0.03,
       "description": "Base monthly churn rate (3%)"
     },
     {
       "key": "support_quality_factor",
-      "name": "Support Quality Factor",
+      "name": "support_quality_factor",
       "value": 0.8,
       "description": "Support quality factor (constant)"
     },
     {
       "key": "churn_rate",
-      "name": "Churn Rate",
-      "operation": "Base Churn Rate * Support Quality Factor",
+      "name": "churn_rate",
+      "operation": "base_churn_rate * support_quality_factor",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Base Churn Rate"
+          "aux_name": "base_churn_rate"
         },
         {
           "position": 1,
-          "aux_name": "Support Quality Factor"
+          "aux_name": "support_quality_factor"
         }
       ],
       "description": "Churn rate affected by support quality"
     },
     {
       "key": "monthly_revenue",
-      "name": "Monthly Revenue",
-      "operation": "Paying Customers * Revenue Per Customer",
+      "name": "monthly_revenue",
+      "operation": "paying_customers * revenue_per_customer",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Paying Customers"
+          "stock_name": "paying_customers"
         },
         {
           "position": 1,
-          "aux_name": "Revenue Per Customer"
+          "aux_name": "revenue_per_customer"
         }
       ],
       "description": "Total monthly recurring revenue ($)"
     },
     {
       "key": "monthly_payroll",
-      "name": "Monthly Payroll",
-      "operation": "Engineering Team * Base Salary Per Engineer",
+      "name": "monthly_payroll",
+      "operation": "engineering_team * base_salary_per_engineer",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Engineering Team"
+          "stock_name": "engineering_team"
         },
         {
           "position": 1,
-          "aux_name": "Base Salary Per Engineer"
+          "aux_name": "base_salary_per_engineer"
         }
       ],
       "description": "Total monthly payroll expense ($)"
     },
     {
       "key": "profit_margin",
-      "name": "Profit Margin",
-      "operation": "Monthly Revenue - Monthly Payroll",
+      "name": "profit_margin",
+      "operation": "monthly_revenue - monthly_payroll",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Monthly Revenue"
+          "aux_name": "monthly_revenue"
         },
         {
           "position": 1,
-          "aux_name": "Monthly Payroll"
+          "aux_name": "monthly_payroll"
         }
       ],
       "description": "Monthly profit (revenue minus payroll)"
@@ -178,81 +178,81 @@
   "flows": [
     {
       "key": "monthly_revenue_flow",
-      "name": "Monthly Revenue",
+      "name": "monthly_revenue",
       "stock_key": "cash_reserves",
-      "operation": "Paying Customers * Revenue Per Customer",
+      "operation": "paying_customers * revenue_per_customer",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Paying Customers"
+          "stock_name": "paying_customers"
         },
         {
           "position": 1,
-          "aux_name": "Revenue Per Customer"
+          "aux_name": "revenue_per_customer"
         }
       ],
       "description": "Revenue from subscriptions (adds to cash)"
     },
     {
       "key": "payroll_expense",
-      "name": "Payroll Expense",
+      "name": "payroll_expense",
       "stock_key": "cash_reserves",
-      "operation": "Engineering Team * Base Salary Per Engineer",
+      "operation": "engineering_team * base_salary_per_engineer",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Engineering Team"
+          "stock_name": "engineering_team"
         },
         {
           "position": 1,
-          "aux_name": "Base Salary Per Engineer"
+          "aux_name": "base_salary_per_engineer"
         }
       ],
       "description": "Payroll costs (subtracts from cash)"
     },
     {
       "key": "new_customer_acquisition",
-      "name": "New Customer Acquisition",
+      "name": "new_customer_acquisition",
       "stock_key": "paying_customers",
-      "operation": "Paying Customers * Acquisition Rate",
+      "operation": "paying_customers * acquisition_rate",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Paying Customers"
+          "stock_name": "paying_customers"
         },
         {
           "position": 1,
-          "aux_name": "Acquisition Rate"
+          "aux_name": "acquisition_rate"
         }
       ],
       "description": "New customers acquired each month"
     },
     {
       "key": "customer_churn",
-      "name": "Customer Churn",
+      "name": "customer_churn",
       "stock_key": "paying_customers",
-      "operation": "Paying Customers * Churn Rate",
+      "operation": "paying_customers * churn_rate",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Paying Customers"
+          "stock_name": "paying_customers"
         },
         {
           "position": 1,
-          "aux_name": "Churn Rate"
+          "aux_name": "churn_rate"
         }
       ],
       "description": "Customers cancelling subscription"
     },
     {
       "key": "hiring",
-      "name": "New Hires",
+      "name": "new_hires",
       "stock_key": "engineering_team",
-      "operation": "Monthly Revenue * 0.01",
+      "operation": "monthly_revenue * 0.01",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Monthly Revenue"
+          "aux_name": "monthly_revenue"
         }
       ],
       "description": "Hire engineers based on revenue (1% growth)"

@@ -6,61 +6,61 @@
   "stocks": [
     {
       "key": "store_inventory",
-      "name": "In-Store Inventory",
+      "name": "instore_inventory",
       "initial_value": 15000,
       "description": "Units available in physical stores"
     },
     {
       "key": "warehouse_inventory",
-      "name": "Warehouse Inventory",
+      "name": "warehouse_inventory",
       "initial_value": 40000,
       "description": "Central warehouse stock"
     },
     {
       "key": "online_inventory",
-      "name": "Online Available Stock",
+      "name": "online_available_stock",
       "initial_value": 12000,
       "description": "Units allocated to e-commerce channel"
     },
     {
       "key": "loyal_customers",
-      "name": "Loyalty Program Members",
+      "name": "loyalty_program_members",
       "initial_value": 8000,
       "description": "Active loyalty card holders"
     },
     {
       "key": "customer_ltv",
-      "name": "Avg Customer LTV",
+      "name": "avg_customer_ltv",
       "initial_value": 420,
       "description": "USD average lifetime value per loyal customer"
     },
     {
       "key": "store_staff",
-      "name": "Store Staff Headcount",
+      "name": "store_staff_headcount",
       "initial_value": 45,
       "description": "Full-time equivalent store employees"
     },
     {
       "key": "markdown_budget",
-      "name": "Markdown Budget",
+      "name": "markdown_budget",
       "initial_value": 20000,
       "description": "Budget allocated to promotional markdowns"
     },
     {
       "key": "promo_effectiveness",
-      "name": "Promotion Effectiveness",
+      "name": "promotion_effectiveness",
       "initial_value": 0.6,
       "description": "Normalised 0\u20131 current promo performance"
     },
     {
       "key": "return_backlog",
-      "name": "Return Processing Backlog",
+      "name": "return_processing_backlog",
       "initial_value": 200,
       "description": "Units pending return processing"
     },
     {
       "key": "supplier_lead_time",
-      "name": "Supplier Lead Time",
+      "name": "supplier_lead_time",
       "initial_value": 14,
       "description": "Days from order to warehouse receipt"
     }
@@ -68,85 +68,85 @@
   "auxiliary_variables": [
     {
       "key": "daily_store_demand",
-      "name": "Daily Store Demand",
+      "name": "daily_store_demand",
       "value": 120,
       "description": "Units sold per day in stores"
     },
     {
       "key": "daily_online_demand",
-      "name": "Daily Online Demand",
+      "name": "daily_online_demand",
       "value": 80,
       "description": "Units sold per day online"
     },
     {
       "key": "replenishment_trigger",
-      "name": "Replenishment Threshold",
+      "name": "replenishment_threshold",
       "value": 3000,
       "description": "Store inventory level triggering warehouse transfer"
     },
     {
       "key": "transfer_batch_size",
-      "name": "Transfer Batch Size",
+      "name": "transfer_batch_size",
       "value": 2000,
       "description": "Units moved per warehouse-to-store transfer"
     },
     {
       "key": "return_rate",
-      "name": "Product Return Rate",
+      "name": "product_return_rate",
       "value": 0.08,
       "description": "Fraction of sales returned"
     },
     {
       "key": "loyalty_signup_rate",
-      "name": "Loyalty Signup Rate",
+      "name": "loyalty_signup_rate",
       "value": 0.05,
       "description": "Fraction of buyers joining loyalty per month"
     },
     {
       "key": "loyalty_churn_rate",
-      "name": "Loyalty Churn Rate",
+      "name": "loyalty_churn_rate",
       "value": 0.02,
       "description": "Fraction of members lapsing per month"
     },
     {
       "key": "ltv_growth_rate",
-      "name": "LTV Growth Rate",
+      "name": "ltv_growth_rate",
       "value": 0.03,
       "description": "Monthly LTV increase per loyal customer"
     },
     {
       "key": "staff_productivity",
-      "name": "Staff Productivity",
+      "name": "staff_productivity",
       "value": 25,
       "description": "Units processed per staff per day"
     },
     {
       "key": "hiring_lead_time_cost",
-      "name": "Cost Per Staff Hire",
+      "name": "cost_per_staff_hire",
       "value": 1500,
       "description": "Recruitment cost per new hire"
     },
     {
       "key": "staff_attrition_rate",
-      "name": "Staff Attrition Rate",
+      "name": "staff_attrition_rate",
       "value": 0.03,
       "description": "Monthly staff turnover fraction"
     },
     {
       "key": "markdown_depth",
-      "name": "Markdown Depth",
+      "name": "markdown_depth",
       "value": 0.25,
       "description": "Average discount fraction"
     },
     {
       "key": "promo_decay_rate",
-      "name": "Promo Effectiveness Decay",
+      "name": "promo_effectiveness_decay",
       "value": 0.05,
       "description": "Monthly decay of promo effectiveness"
     },
     {
       "key": "restock_order_qty",
-      "name": "Restock Order Quantity",
+      "name": "restock_order_quantity",
       "value": 10000,
       "description": "Units ordered per supplier replenishment"
     }
@@ -154,231 +154,231 @@
   "flows": [
     {
       "key": "store_sales",
-      "name": "Store Sales",
+      "name": "store_sales",
       "stock_key": "store_inventory",
-      "operation": "Daily Store Demand * Promotion Effectiveness",
+      "operation": "daily_store_demand * promotion_effectiveness",
       "description": "Daily store sales adjusted by promo effectiveness",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Daily Store Demand"
+          "aux_name": "daily_store_demand"
         },
         {
           "position": 1,
-          "stock_name": "Promotion Effectiveness"
+          "stock_name": "promotion_effectiveness"
         }
       ]
     },
     {
       "key": "online_sales",
-      "name": "Online Sales",
+      "name": "online_sales",
       "stock_key": "online_inventory",
-      "operation": "Daily Online Demand * Promotion Effectiveness",
+      "operation": "daily_online_demand * promotion_effectiveness",
       "description": "Daily online sales adjusted by promo effectiveness",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Daily Online Demand"
+          "aux_name": "daily_online_demand"
         },
         {
           "position": 1,
-          "stock_name": "Promotion Effectiveness"
+          "stock_name": "promotion_effectiveness"
         }
       ]
     },
     {
       "key": "warehouse_to_store",
-      "name": "Warehouse to Store Transfer",
+      "name": "warehouse_to_store_transfer",
       "stock_key": "store_inventory",
-      "operation": "Transfer Batch Size",
+      "operation": "transfer_batch_size",
       "description": "Batch replenishment from warehouse when threshold hit",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Transfer Batch Size"
+          "aux_name": "transfer_batch_size"
         }
       ]
     },
     {
       "key": "warehouse_depletion",
-      "name": "Warehouse Depletion via Transfer",
+      "name": "warehouse_depletion_via_transfer",
       "stock_key": "warehouse_inventory",
-      "operation": "Transfer Batch Size",
+      "operation": "transfer_batch_size",
       "description": "Units leaving warehouse to stores and online",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Transfer Batch Size"
+          "aux_name": "transfer_batch_size"
         }
       ]
     },
     {
       "key": "supplier_restock",
-      "name": "Supplier Restock",
+      "name": "supplier_restock",
       "stock_key": "warehouse_inventory",
-      "operation": "Restock Order Quantity",
+      "operation": "restock_order_quantity",
       "description": "New stock arriving from supplier",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Restock Order Quantity"
+          "aux_name": "restock_order_quantity"
         }
       ]
     },
     {
       "key": "returns_inflow",
-      "name": "Returns Received",
+      "name": "returns_received",
       "stock_key": "return_backlog",
-      "operation": "Daily Store Demand * Product Return Rate",
+      "operation": "daily_store_demand * product_return_rate",
       "description": "Products returned from both channels",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Daily Store Demand"
+          "aux_name": "daily_store_demand"
         },
         {
           "position": 1,
-          "aux_name": "Product Return Rate"
+          "aux_name": "product_return_rate"
         }
       ]
     },
     {
       "key": "returns_processed",
-      "name": "Returns to Warehouse",
+      "name": "returns_to_warehouse",
       "stock_key": "return_backlog",
-      "operation": "Store Staff Headcount * Staff Productivity",
+      "operation": "store_staff_headcount * staff_productivity",
       "description": "Returns cleared and restocked by staff",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Store Staff Headcount"
+          "stock_name": "store_staff_headcount"
         },
         {
           "position": 1,
-          "aux_name": "Staff Productivity"
+          "aux_name": "staff_productivity"
         }
       ]
     },
     {
       "key": "loyalty_growth",
-      "name": "Loyalty Signups",
+      "name": "loyalty_signups",
       "stock_key": "loyal_customers",
-      "operation": "Daily Store Demand * Promotion Effectiveness * Loyalty Signup Rate",
+      "operation": "daily_store_demand * promotion_effectiveness * loyalty_signup_rate",
       "description": "New loyalty members from store and online sales",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Daily Store Demand"
+          "aux_name": "daily_store_demand"
         },
         {
           "position": 1,
-          "stock_name": "Promotion Effectiveness"
+          "stock_name": "promotion_effectiveness"
         },
         {
           "position": 2,
-          "aux_name": "Loyalty Signup Rate"
+          "aux_name": "loyalty_signup_rate"
         }
       ]
     },
     {
       "key": "loyalty_churn",
-      "name": "Loyalty Lapse",
+      "name": "loyalty_lapse",
       "stock_key": "loyal_customers",
-      "operation": "Loyalty Program Members * Loyalty Churn Rate",
+      "operation": "loyalty_program_members * loyalty_churn_rate",
       "description": "Members lapsing due to inactivity",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Loyalty Program Members"
+          "stock_name": "loyalty_program_members"
         },
         {
           "position": 1,
-          "aux_name": "Loyalty Churn Rate"
+          "aux_name": "loyalty_churn_rate"
         }
       ]
     },
     {
       "key": "ltv_increase",
-      "name": "LTV Appreciation",
+      "name": "ltv_appreciation",
       "stock_key": "customer_ltv",
-      "operation": "Avg Customer LTV * LTV Growth Rate",
+      "operation": "avg_customer_ltv * ltv_growth_rate",
       "description": "LTV growing as loyal customers transact more",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Avg Customer LTV"
+          "stock_name": "avg_customer_ltv"
         },
         {
           "position": 1,
-          "aux_name": "LTV Growth Rate"
+          "aux_name": "ltv_growth_rate"
         }
       ]
     },
     {
       "key": "staff_hiring",
-      "name": "Staff Hiring",
+      "name": "staff_hiring",
       "stock_key": "store_staff",
-      "operation": "Daily Store Demand * Loyalty Signup Rate",
+      "operation": "daily_store_demand * loyalty_signup_rate",
       "description": "New hires driven by demand growth",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Daily Store Demand"
+          "aux_name": "daily_store_demand"
         },
         {
           "position": 1,
-          "aux_name": "Loyalty Signup Rate"
+          "aux_name": "loyalty_signup_rate"
         }
       ]
     },
     {
       "key": "staff_attrition",
-      "name": "Staff Attrition",
+      "name": "staff_attrition",
       "stock_key": "store_staff",
-      "operation": "Store Staff Headcount * Staff Attrition Rate",
+      "operation": "store_staff_headcount * staff_attrition_rate",
       "description": "Staff leaving monthly",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Store Staff Headcount"
+          "stock_name": "store_staff_headcount"
         },
         {
           "position": 1,
-          "aux_name": "Staff Attrition Rate"
+          "aux_name": "staff_attrition_rate"
         }
       ]
     },
     {
       "key": "promo_decay",
-      "name": "Promotion Decay",
+      "name": "promotion_decay",
       "stock_key": "promo_effectiveness",
-      "operation": "Promotion Effectiveness * Promo Effectiveness Decay",
+      "operation": "promotion_effectiveness * promo_effectiveness_decay",
       "description": "Effectiveness declining as promotions age",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Promotion Effectiveness"
+          "stock_name": "promotion_effectiveness"
         },
         {
           "position": 1,
-          "aux_name": "Promo Effectiveness Decay"
+          "aux_name": "promo_effectiveness_decay"
         }
       ]
     },
     {
       "key": "promo_refresh",
-      "name": "Promotion Refresh",
+      "name": "promotion_refresh",
       "stock_key": "promo_effectiveness",
-      "operation": "Markdown Budget * Markdown Depth",
+      "operation": "markdown_budget * markdown_depth",
       "description": "Effectiveness restored by spending markdown budget",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Markdown Budget"
+          "stock_name": "markdown_budget"
         },
         {
           "position": 1,
-          "aux_name": "Markdown Depth"
+          "aux_name": "markdown_depth"
         }
       ]
     }

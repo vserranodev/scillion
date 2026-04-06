@@ -59,9 +59,9 @@ function getActionParams(
     if (p.operation) result.push({ label: "formula", value: String(p.operation), code: true });
     if (p.description) result.push({ label: "description", value: String(p.description) });
   } else if (t === "create_flow" || t === "update_flow") {
-    if (p.stock_id) {
-      const s = stocks.find((s) => s.id === p.stock_id);
-      result.push({ label: "stock", value: s?.name ?? `#${p.stock_id}` });
+    if (p.stock_ids && Array.isArray(p.stock_ids) && p.stock_ids.length > 0) {
+      const names = p.stock_ids.map(sid => stocks.find((s) => s.id === sid)?.name ?? `#${sid}`).join(", ");
+      result.push({ label: "stocks", value: names });
     }
     if (p.operation && allPendingActions) {
       // Try to resolve operand names from pending flow operand actions
@@ -1107,7 +1107,7 @@ Respond with ONLY valid JSON, no other text.`;
         setParsedContext({
           suggestedName: p.name,
           suggestedOperation: p.operation,
-          suggestedStockId: p.stock_id,
+          suggestedStockIds: p.stock_ids,
           suggestedOperands: flowSuggestedOperands.length > 0 ? flowSuggestedOperands : undefined,
           suggestedDescription: p.description,
         });
@@ -1116,7 +1116,7 @@ Respond with ONLY valid JSON, no other text.`;
       }
       case "update_flow": {
         const base = flows.find((f) => f.id === (p.flow_id as number));
-        if (base) setEditingFlow({ ...base, name: (p.name as string) ?? base.name, operation: (p.operation as string) ?? base.operation, stock_id: (p.stock_id as number) ?? base.stock_id, description: (p.description as string | null) ?? base.description });
+        if (base) setEditingFlow({ ...base, name: (p.name as string) ?? base.name, operation: (p.operation as string) ?? base.operation, stock_ids: (p.stock_ids as number[]) ?? base.stock_ids, description: (p.description as string | null) ?? base.description });
         break;
       }
     }
@@ -1413,7 +1413,7 @@ return (
                 onSaved={() => { setCreatingFlow(false); editingFromActionId ? onEditActionSaved("✓ Flow created") : (setParsedContext(null), setNotice("✓ Flow created"), void loadEntityData(), props.onDataChanged?.()); }}
                 suggestedName={parsedContext?.suggestedName}
                 suggestedOperation={parsedContext?.suggestedOperation}
-                suggestedStockId={parsedContext?.suggestedStockId}
+                suggestedStockIds={parsedContext?.suggestedStockIds}
                 suggestedOperands={parsedContext?.suggestedOperands}
                 suggestedDescription={parsedContext?.suggestedDescription}
               />
@@ -1454,7 +1454,7 @@ return (
                 onSaved={() => { setEditingFlow(null); editingFromActionId ? onEditActionSaved("✓ Flow updated") : (setParsedContext(null), setNotice("✓ Flow updated"), void loadEntityData(), props.onDataChanged?.()); }}
                 suggestedName={parsedContext?.suggestedName}
                 suggestedOperation={parsedContext?.suggestedOperation}
-                suggestedStockId={parsedContext?.suggestedStockId}
+                suggestedStockIds={parsedContext?.suggestedStockIds}
                 suggestedOperands={parsedContext?.suggestedOperands}
               />
             )}

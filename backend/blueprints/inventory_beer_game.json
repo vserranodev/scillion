@@ -6,31 +6,31 @@
   "stocks": [
     {
       "key": "retailer_inventory",
-      "name": "Retailer Inventory",
+      "name": "retailer_inventory",
       "initial_value": 100,
       "description": "Units at retail level"
     },
     {
       "key": "wholesaler_inventory",
-      "name": "Wholesaler Inventory",
+      "name": "wholesaler_inventory",
       "initial_value": 100,
       "description": "Units at wholesale level"
     },
     {
       "key": "distributor_inventory",
-      "name": "Distributor Inventory",
+      "name": "distributor_inventory",
       "initial_value": 100,
       "description": "Units at distribution level"
     },
     {
       "key": "factory_inventory",
-      "name": "Factory Inventory",
+      "name": "factory_inventory",
       "initial_value": 100,
       "description": "Units at factory level"
     },
     {
       "key": "retailer_backlog",
-      "name": "Retailer Backlog",
+      "name": "retailer_backlog",
       "initial_value": 0,
       "description": "Unfilled customer orders"
     }
@@ -38,68 +38,68 @@
   "auxiliary_variables": [
     {
       "key": "customer_demand",
-      "name": "Customer Demand",
+      "name": "customer_demand",
       "value": 10,
       "description": "Units demanded by customers per period"
     },
     {
       "key": "target_inventory",
-      "name": "Target Inventory",
+      "name": "target_inventory",
       "value": 50,
       "description": "Desired inventory level at each stage"
     },
     {
       "key": "adjustment_time",
-      "name": "Inventory Adjustment Time",
+      "name": "inventory_adjustment_time",
       "value": 4,
       "description": "Periods to correct inventory gap"
     },
     {
       "key": "shipping_delay",
-      "name": "Shipping Delay Factor",
+      "name": "shipping_delay_factor",
       "value": 0.5,
       "description": "Fraction shipped per period"
     },
     {
       "key": "production_capacity",
-      "name": "Production Capacity",
+      "name": "production_capacity",
       "value": 20,
       "description": "Maximum factory output per period"
     },
     {
       "key": "retailer_inventory_gap",
-      "name": "Retailer Inventory Gap",
+      "name": "retailer_inventory_gap",
       "value": 0,
-      "operation": "Target Inventory - Retailer Inventory",
+      "operation": "target_inventory - retailer_inventory",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Target Inventory"
+          "aux_name": "target_inventory"
         },
         {
           "position": 1,
-          "stock_name": "Retailer Inventory"
+          "stock_name": "retailer_inventory"
         }
       ],
       "description": "Difference between target and actual inventory (drives reordering)"
     },
     {
       "key": "desired_order_rate",
-      "name": "Desired Order Rate",
+      "name": "desired_order_rate",
       "value": 10,
-      "operation": "Customer Demand + Retailer Inventory Gap / Inventory Adjustment Time",
+      "operation": "customer_demand + retailer_inventory Gap / inventory_adjustment_time",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Customer Demand"
+          "aux_name": "customer_demand"
         },
         {
           "position": 1,
-          "aux_name": "Retailer Inventory Gap"
+          "aux_name": "retailer_inventory_gap"
         },
         {
           "position": 2,
-          "aux_name": "Inventory Adjustment Time"
+          "aux_name": "inventory_adjustment_time"
         }
       ],
       "description": "Demand plus inventory correction rate"
@@ -108,90 +108,90 @@
   "flows": [
     {
       "key": "customer_orders",
-      "name": "Customer Orders",
+      "name": "customer_orders",
       "stock_key": "retailer_inventory",
-      "operation": "Customer Demand",
+      "operation": "customer_demand",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Customer Demand"
+          "aux_name": "customer_demand"
         }
       ],
       "description": "Sales to end customers"
     },
     {
       "key": "retailer_receives",
-      "name": "Retailer Receives",
+      "name": "retailer_receives",
       "stock_key": "retailer_inventory",
-      "operation": "Wholesaler Inventory * Shipping Delay Factor",
+      "operation": "wholesaler_inventory * shipping_delay_factor",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Wholesaler Inventory"
+          "stock_name": "wholesaler_inventory"
         },
         {
           "position": 1,
-          "aux_name": "Shipping Delay Factor"
+          "aux_name": "shipping_delay_factor"
         }
       ],
       "description": "Shipments from wholesaler"
     },
     {
       "key": "wholesaler_receives",
-      "name": "Wholesaler Receives",
+      "name": "wholesaler_receives",
       "stock_key": "wholesaler_inventory",
-      "operation": "Distributor Inventory * Shipping Delay Factor",
+      "operation": "distributor_inventory * shipping_delay_factor",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Distributor Inventory"
+          "stock_name": "distributor_inventory"
         },
         {
           "position": 1,
-          "aux_name": "Shipping Delay Factor"
+          "aux_name": "shipping_delay_factor"
         }
       ],
       "description": "Shipments from distributor"
     },
     {
       "key": "distributor_receives",
-      "name": "Distributor Receives",
+      "name": "distributor_receives",
       "stock_key": "distributor_inventory",
-      "operation": "Factory Inventory * Shipping Delay Factor",
+      "operation": "factory_inventory * shipping_delay_factor",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Factory Inventory"
+          "stock_name": "factory_inventory"
         },
         {
           "position": 1,
-          "aux_name": "Shipping Delay Factor"
+          "aux_name": "shipping_delay_factor"
         }
       ],
       "description": "Shipments from factory"
     },
     {
       "key": "factory_production",
-      "name": "Factory Production",
+      "name": "factory_production",
       "stock_key": "factory_inventory",
-      "operation": "Production Capacity",
+      "operation": "production_capacity",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Production Capacity"
+          "aux_name": "production_capacity"
         }
       ],
       "description": "New units produced"
     },
     {
       "key": "backlog_growth",
-      "name": "Backlog Accumulation",
+      "name": "backlog_accumulation",
       "stock_key": "retailer_backlog",
-      "operation": "Customer Demand",
+      "operation": "customer_demand",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Customer Demand"
+          "aux_name": "customer_demand"
         }
       ],
       "description": "Unfilled orders accumulating"

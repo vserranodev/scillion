@@ -14,23 +14,35 @@ import { Input, GoldBtn, Hint, M, extractOperandNamesFromFormula } from "./ui";
 import { OperandPicker } from "./operand-picker";
 
 type Props =
-  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockId?: number; suggestedOperands?: Operand[]; suggestedDescription?: string }
-  | { mode: "edit"; flow: FlowRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockId?: number; suggestedOperands?: Operand[]; suggestedDescription?: string };
+  | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockIds?: number[]; suggestedOperands?: Operand[]; suggestedDescription?: string }
+  | { mode: "edit"; flow: FlowRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockIds?: number[]; suggestedOperands?: Operand[]; suggestedDescription?: string };
 
 export function EditFlowModal(props: Props) {
   const { onClose, onSaved, stocks, auxVars } = props;
   const isCreate = props.mode === "create";
   const suggestedName = "suggestedName" in props ? props.suggestedName : undefined;
   const suggestedOp = "suggestedOperation" in props ? props.suggestedOperation : undefined;
-  const suggestedStk = "suggestedStockId" in props ? props.suggestedStockId : undefined;
+  const suggestedStks = "suggestedStockIds" in props ? props.suggestedStockIds : undefined;
   const suggestedDescription = "suggestedDescription" in props ? props.suggestedDescription : undefined;
   const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.flow.name));
-  const [stockId, setStockId] = useState(isCreate ? (suggestedStk ? String(suggestedStk) : "") : (suggestedStk ? String(suggestedStk) : String(props.flow.stock_id)));
+  const [stockIds, setStockIds] = useState<string[]>(
+    isCreate
+      ? suggestedStks ? suggestedStks.map(String) : []
+      : (suggestedStks ? suggestedStks.map(String) : (props.flow.stock_ids ?? []).map(String))
+  );
   const [operation, setOperation] = useState(isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.flow.operation));
   const [description, setDescription] = useState(isCreate ? (suggestedDescription ?? "") : (suggestedDescription ?? props.flow.description ?? ""));
   const [operands, setOperands] = useState<Operand[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const toggleStockId = (stockId: string) => {
+    setStockIds(prev =>
+      prev.includes(stockId)
+        ? prev.filter(id => id !== stockId)
+        : [...prev, stockId]
+    );
+  };
 
   const flowId = props.mode === "edit" ? props.flow.id : null;
 
@@ -53,19 +65,19 @@ export function EditFlowModal(props: Props) {
   }, [flowId, stocks, auxVars]);
 
   async function handleSave() {
-    if (!name.trim() || !stockId || !operation.trim()) return;
+    if (!name.trim() || stockIds.length === 0 || !operation.trim()) return;
     setBusy(true);
     setError(null);
 
     const trimmedOp = operation.trim();
     const extractedNames = extractOperandNamesFromFormula(trimmedOp);
     const matchedOperands = operands.filter((op) => extractedNames.includes(op.name));
-    console.log("handleSave:", { name, stockId, operation: trimmedOp, operands, extractedNames, matchedOperands });
+    const parsedStockIds = stockIds.map(id => parseInt(id, 10));
 
     if (props.mode === "edit") {
       const patchRes = await updateFlow({
         path: { flow_id: props.flow.id },
-        body: { name: name.trim(), stock_id: parseInt(stockId, 10), operation: trimmedOp, description: description.trim() || null },
+        body: { name: name.trim(), stock_ids: parsedStockIds, operation: trimmedOp, description: description.trim() || null },
       });
       if (patchRes.error) { setError("Couldn't save the flow. Check all fields are filled in correctly."); setBusy(false); return; }
 
@@ -91,7 +103,7 @@ export function EditFlowModal(props: Props) {
       }
     } else {
       const createRes = await createFlow({
-        body: { state_id: props.stateId, stock_id: parseInt(stockId, 10), name: name.trim(), operation: trimmedOp, description: description.trim() || null },
+        body: { state_id: props.stateId, stock_ids: parsedStockIds, name: name.trim(), operation: trimmedOp, description: description.trim() || null },
       });
       if (createRes.error) { setError("Couldn't create the flow. Make sure a name, stock, and formula are set."); setBusy(false); return; }
       const newId = createRes.data!.id;
@@ -117,7 +129,7 @@ export function EditFlowModal(props: Props) {
     <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
-        className="relative w-full max-w-md rounded-2xl p-6 space-y-4 dv-scale-in"
+        className="relative w-full max-w-sm rounded-2xl p-4 space-y-3 dv-scale-in flex flex-col max-h-[85vh]"
         style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -137,70 +149,82 @@ export function EditFlowModal(props: Props) {
           </button>
         </div>
 
-        {error && <p className="text-[12px]" style={{ color: "var(--error)" }}>{error}</p>}
+        <div className="overflow-y-auto pr-2 space-y-3 flex-1">
+          {error && <p className="text-[12px]" style={{ color: "var(--error)" }}>{error}</p>}
 
-        <div className="flex items-end gap-2.5">
-          <Input label="Name" value={name} onChange={setName} placeholder="births" grow required />
           <div>
-            <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Stock</label>
-            <select
-              value={stockId}
-              onChange={(e) => setStockId(e.target.value)}
-              className="h-[38px] rounded-lg px-3 text-[13px] transition-all duration-200"
-              style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "white" }}
+            <Input label="Name" value={name} onChange={setName} placeholder="births" grow required />
+          </div>
+
+          <div>
+            <label className="mb-2 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Target Stocks</label>
+            <div className="flex flex-wrap gap-2">
+              {stocks.map((s) => {
+                const isSelected = stockIds.includes(String(s.id));
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => toggleStockId(String(s.id))}
+                    className="px-3 py-1.5 rounded-full text-[12px] font-medium transition-all duration-150 border cursor-pointer"
+                    style={{
+                      background: isSelected ? "rgba(212, 168, 67, 0.2)" : "rgba(255,255,255,0.05)",
+                      border: isSelected ? "1px solid rgba(212, 168, 67, 0.5)" : "1px solid rgba(255,255,255,0.1)",
+                      color: isSelected ? "#d4a843" : "rgba(255,255,255,0.7)",
+                    }}
+                  >
+                    {s.name}
+                  </button>
+                );
+              })}
+            </div>
+            {stockIds.length === 0 && <p className="text-[11px] mt-2" style={{ color: "var(--error)" }}>Select at least one stock</p>}
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Operation</label>
+            <input
+              type="text"
+              value={operation}
+              onChange={(e) => setOperation(e.target.value)}
+              placeholder="interest_rate * return_on_investment"
+              className="w-full h-10 rounded-lg px-3 text-[12px] font-mono transition-all"
+              style={{
+                background: "var(--bg-surface)",
+                border: "1px solid var(--border-subtle)",
+                color: "var(--accent)",
+              }}
               onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
               onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
               required
-            >
-              <option value="">Select…</option>
-              {stocks.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            />
           </div>
-        </div>
 
-        <div>
-          <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Operation</label>
-          <input
-            type="text"
-            value={operation}
-            onChange={(e) => setOperation(e.target.value)}
-            placeholder="interest_rate * return_on_investment"
-            className="w-full h-10 rounded-lg px-3 text-[12px] font-mono transition-all"
-            style={{
-              background: "var(--bg-surface)",
-              border: "1px solid var(--border-subtle)",
-              color: "var(--accent)",
-            }}
-            onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
-            onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
-            required
+          <OperandPicker
+            operands={operands}
+            onChange={setOperands}
+            stocks={stocks}
+            auxVars={auxVars}
+            onInsert={(token) => setOperation((prev) => prev ? `${prev} ${token}` : token)}
           />
-        </div>
 
-        <OperandPicker
-          operands={operands}
-          onChange={setOperands}
-          stocks={stocks}
-          auxVars={auxVars}
-          onInsert={(token) => setOperation((prev) => prev ? `${prev} ${token}` : token)}
-        />
+          <Hint>Click a name above to add it to the formula. Use <M>+</M> <M>-</M> <M>*</M> <M>/</M><M>+</M> between them.</Hint>
 
-        <Hint>Click a name above to add it to the formula. Use <M>+</M> <M>-</M> <M>*</M> <M>/</M><M>+</M> between them.</Hint>
-
-        <div>
-          <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>
-            Description <span style={{ fontWeight: 400, opacity: 0.5 }}>(optional)</span>
-          </label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="What this flow represents…"
-            rows={2}
-            className="w-full rounded-lg px-3 py-2 text-[12px] resize-none transition-all"
-            style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(255,255,255,0.85)", outline: "none", fontFamily: "inherit" }}
-            onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
-            onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
-          />
+          <div>
+            <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>
+              Description <span style={{ fontWeight: 400, opacity: 0.5 }}>(optional)</span>
+            </label>
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="What this flow represents…"
+              rows={2}
+              className="w-full rounded-lg px-3 py-2 text-[12px] resize-none transition-all"
+              style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(255,255,255,0.85)", outline: "none", fontFamily: "inherit" }}
+              onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
+              onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
+            />
+          </div>
         </div>
 
         <div className="flex justify-end gap-2.5 pt-2">

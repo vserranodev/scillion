@@ -6,31 +6,31 @@
   "stocks": [
     {
       "key": "backlog",
-      "name": "Requirements Backlog",
+      "name": "requirements_backlog",
       "initial_value": 1000,
       "description": "Remaining work items to complete"
     },
     {
       "key": "work_in_progress",
-      "name": "Work In Progress",
+      "name": "work_in_progress",
       "initial_value": 50,
       "description": "Items currently being worked on"
     },
     {
       "key": "completed",
-      "name": "Completed Work",
+      "name": "completed_work",
       "initial_value": 0,
       "description": "Items done and verified"
     },
     {
       "key": "defects",
-      "name": "Defect Backlog",
+      "name": "defect_backlog",
       "initial_value": 10,
       "description": "Known bugs/defects to fix"
     },
     {
       "key": "team_size",
-      "name": "Team Size",
+      "name": "team_size",
       "initial_value": 10,
       "description": "Number of developers"
     }
@@ -38,74 +38,74 @@
   "auxiliary_variables": [
     {
       "key": "productivity",
-      "name": "Base Productivity",
+      "name": "base_productivity",
       "value": 2,
       "description": "Work items per developer per time unit"
     },
     {
       "key": "defect_rate",
-      "name": "Defect Injection Rate",
+      "name": "defect_injection_rate",
       "value": 0.15,
       "description": "Fraction of completed work with defects"
     },
     {
       "key": "rework_rate",
-      "name": "Rework Rate",
+      "name": "rework_rate",
       "value": 0.3,
       "description": "Rate at which defects are fixed"
     },
     {
       "key": "communication_overhead",
-      "name": "Communication Overhead",
+      "name": "communication_overhead",
       "value": 0.02,
       "description": "Productivity loss per additional team member"
     },
     {
       "key": "onboarding_time",
-      "name": "Onboarding Delay",
+      "name": "onboarding_delay",
       "value": 0.1,
       "description": "Fraction of new hires still onboarding"
     },
     {
       "key": "hiring_rate",
-      "name": "Hiring Rate",
+      "name": "hiring_rate",
       "value": 0.5,
       "description": "New developers per time unit"
     },
     {
       "key": "effective_productivity",
-      "name": "Effective Productivity",
+      "name": "effective_productivity",
       "value": 1.8,
-      "operation": "Base Productivity * (1 - Communication Overhead * Team Size)",
+      "operation": "base_productivity * (1 - communication_overhead * team_size)",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Base Productivity"
+          "aux_name": "base_productivity"
         },
         {
           "position": 1,
-          "aux_name": "Communication Overhead"
+          "aux_name": "communication_overhead"
         },
         {
           "position": 2,
-          "stock_name": "Team Size"
+          "stock_name": "team_size"
         }
       ],
       "description": "Base productivity reduced by communication overhead (Brooks's Law)"
     },
     {
       "key": "available_team_capacity",
-      "name": "Available Team Capacity",
+      "name": "available_team_capacity",
       "value": 8.5,
-      "operation": "Team Size * (1 - Onboarding Delay)",
+      "operation": "team_size * (1 - onboarding_delay)",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Team Size"
+          "stock_name": "team_size"
         },
         {
           "position": 1,
-          "aux_name": "Onboarding Delay"
+          "aux_name": "onboarding_delay"
         }
       ],
       "description": "Productive team members (excluding those still onboarding)"
@@ -114,81 +114,81 @@
   "flows": [
     {
       "key": "work_started",
-      "name": "Work Started",
+      "name": "work_started",
       "stock_key": "backlog",
-      "operation": "Team Size * Base Productivity",
+      "operation": "team_size * base_productivity",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Team Size"
+          "stock_name": "team_size"
         },
         {
           "position": 1,
-          "aux_name": "Base Productivity"
+          "aux_name": "base_productivity"
         }
       ],
       "description": "Items pulled from backlog"
     },
     {
       "key": "work_completed",
-      "name": "Work Completed",
+      "name": "work_completed",
       "stock_key": "work_in_progress",
-      "operation": "Work In Progress * Base Productivity",
+      "operation": "work_in_progress * base_productivity",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Work In Progress"
+          "stock_name": "work_in_progress"
         },
         {
           "position": 1,
-          "aux_name": "Base Productivity"
+          "aux_name": "base_productivity"
         }
       ],
       "description": "Items completed"
     },
     {
       "key": "defects_found",
-      "name": "Defects Found",
+      "name": "defects_found",
       "stock_key": "completed",
-      "operation": "Completed Work * Defect Injection Rate",
+      "operation": "completed_work * defect_injection_rate",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Completed Work"
+          "stock_name": "completed_work"
         },
         {
           "position": 1,
-          "aux_name": "Defect Injection Rate"
+          "aux_name": "defect_injection_rate"
         }
       ],
       "description": "Defects discovered in completed work"
     },
     {
       "key": "defects_fixed",
-      "name": "Defects Fixed",
+      "name": "defects_fixed",
       "stock_key": "defects",
-      "operation": "Defect Backlog * Rework Rate",
+      "operation": "defect_backlog * rework_rate",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Defect Backlog"
+          "stock_name": "defect_backlog"
         },
         {
           "position": 1,
-          "aux_name": "Rework Rate"
+          "aux_name": "rework_rate"
         }
       ],
       "description": "Defects resolved"
     },
     {
       "key": "new_hires",
-      "name": "New Hires",
+      "name": "new_hires",
       "stock_key": "team_size",
-      "operation": "Hiring Rate",
+      "operation": "hiring_rate",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Hiring Rate"
+          "aux_name": "hiring_rate"
         }
       ],
       "description": "Developers added to team"

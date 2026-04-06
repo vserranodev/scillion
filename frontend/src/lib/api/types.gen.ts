@@ -423,9 +423,9 @@ export type FlowCreate = {
      */
     state_id: number;
     /**
-     * Stock Id
+     * Stock Ids
      */
-    stock_id: number;
+    stock_ids: Array<number>;
 };
 
 /**
@@ -489,9 +489,9 @@ export type FlowRead = {
      */
     state_id: number;
     /**
-     * Stock Id
+     * Stock Ids
      */
-    stock_id: number;
+    stock_ids?: Array<number>;
     /**
      * Name
      */
@@ -515,9 +515,9 @@ export type FlowRead = {
  */
 export type FlowUpdate = {
     /**
-     * Stock Id
+     * Stock Ids
      */
-    stock_id?: number | null;
+    stock_ids?: Array<number> | null;
     /**
      * Name
      */

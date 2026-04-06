@@ -11,13 +11,13 @@ class FlowBase(BaseModel):
 
 class FlowCreate(FlowBase):
     state_id: int
-    stock_id: int
+    stock_ids: list[int]
 
 
 class FlowRead(BaseModel):
     id: int
     state_id: int
-    stock_id: int
+    stock_ids: list[int] = []
     name: str
     description: str | None
     operation: str
@@ -27,7 +27,7 @@ class FlowRead(BaseModel):
 
 
 class FlowUpdate(BaseModel):
-    stock_id: int | None = None
+    stock_ids: list[int] | None = None
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=255)
     operation: str | None = Field(default=None, min_length=1, max_length=255)

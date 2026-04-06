@@ -12,14 +12,19 @@ class Flow(Base):
     description = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     state_id = Column(Integer, ForeignKey("states.id"), nullable=False)
-    stock_id = Column(Integer, ForeignKey("stocks.id"), nullable=False)
+    stock_id = Column(Integer, ForeignKey("stocks.id"), nullable=True)
     operation = Column(String(255), nullable=False)
 
     # Relationships
     stock = relationship("Stock", back_populates="flows")
     state = relationship("State", back_populates="flows")
     operands = relationship("FlowOperand", back_populates="flow", cascade="all, delete-orphan")
-    
+    targets = relationship("FlowTarget", back_populates="flow", cascade="all, delete-orphan")
+
+    @property
+    def stock_ids(self):
+        return [t.stock_id for t in self.targets]
+
     def __repr__(self):
         return f"<Flow(id={self.id}, name='{self.name}', description='{self.description}', created_at='{self.created_at}')>"
 
@@ -48,3 +53,19 @@ class FlowOperand(Base):
 
     def __repr__(self):
          return f"<AuxiliaryVariableFlowRelationship(flow_id={self.flow_id}, variable_id={self.operand_auxiliary_variable_id})>"
+
+
+class FlowTarget(Base):
+
+    __tablename__ = "flow_targets"
+
+    id = Column(Integer, primary_key=True)
+    flow_id = Column(Integer, ForeignKey("flows.id"), nullable=False)
+    stock_id = Column(Integer, ForeignKey("stocks.id"), nullable=False)
+
+    # Relationships
+    flow = relationship("Flow", back_populates="targets")
+    stock = relationship("Stock")
+
+    def __repr__(self):
+        return f"<FlowTarget(flow_id={self.flow_id}, stock_id={self.stock_id})>"

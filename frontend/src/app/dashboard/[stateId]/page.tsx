@@ -483,7 +483,7 @@ function handleSimulateResult(run: SimulationExecutionResponse, suggestion: any)
                   <div className="flex items-center gap-2 text-[10px] font-mono text-emerald-500/80 mb-2">
                     <span>Δt</span>
                     <div className="h-px flex-1 bg-emerald-500/20" />
-                    <span>{stocks.find(s => s.id === f.stock_id)?.name}</span>
+                    <span>{(f.stock_ids ?? []).map(sid => stocks.find(s => s.id === sid)?.name).filter(Boolean).join(", ")}</span>
                   </div>
                   <code className="block p-2 bg-black/20 rounded text-[11px] text-white/50 truncate">{f.operation || ""}</code>
                 </div>

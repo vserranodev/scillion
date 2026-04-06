@@ -138,6 +138,7 @@ async def _load_state_graph(db_session: AsyncSession, state_id: int, user_id: in
             ),
             selectinload(state_model.stocks),
             selectinload(state_model.flows).selectinload(flow_model.operands),
+            selectinload(state_model.flows).selectinload(flow_model.targets),
         )
     )
     return result.scalar_one_or_none()
@@ -256,7 +257,8 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
                 operation=wrapped_operation,
                 operands=simulation_operands,
             )
-            simulation_stocks_by_id[db_flow.stock_id].flows.append(simulation_flow)
+            for target in db_flow.targets:
+                simulation_stocks_by_id[target.stock_id].flows.append(simulation_flow)
 
         # Phase 4: assemble the runtime state object consumed by simulate/optimize endpoints.
         simulation_state = engine_state(

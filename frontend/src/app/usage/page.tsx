@@ -383,7 +383,7 @@ export default function UsagePage() {
               <p className="mb-3">
                 Each stock, parameter, and auxiliary variable in your model is initialized across all dimensions. For example, if a stock has an initial value of 100 and dimensionality is 3, it starts as [100, 100, 100]. All flows and equations are applied to each dimension independently, so the three instances evolve according to the same rules but can diverge based on their interactions.
               </p>
-            </div>
+            </div> 
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Viewing vectorized results</h3>
@@ -397,6 +397,11 @@ export default function UsagePage() {
               </ul>
               <p>
                 This per-dimension view makes it easy to compare outcomes across parallel scenarios or to understand the behavior of each agent in your model.
+              </p>
+              <p>
+                The vectorized simulation results view has as its main page a view of stocks value across time, with an averaging between vector components as an aggregated view.
+                It aso counts with a bunch of tables per element of the state to show each stock's vector component evolution over time.
+                In addition to that, on every other page the graph at the top will show the value of that dimension in particular and will get the stock values es for that dimension specifically. Below, a bunch of graphs showing the evolution of each individual element of the state over time.
               </p>
             </div>
           </div>
@@ -657,7 +662,7 @@ export default function UsagePage() {
               </p>
               <ul style={{ marginTop: "12px", paddingLeft: "20px", listStyleType: "disc" }}>
                 <li style={{ marginBottom: "8px" }}><strong>/create</strong> — Ask the AI to create new stocks, flows, or parameters based on your description. Example: "/create a stock called 'Customers' starting at 100"</li>
-                <li style={{ marginBottom: "8px" }}><strong>/blueprints</strong> — Browse pre-built model templates to get inspiration or start from a known structure</li>
+                <li style={{ marginBottom: "8px" }}><strong>/update</strong> — Browse pre-built model templates to get inspiration or start from a known structure</li>
               </ul>
             </div>
 

@@ -6,61 +6,61 @@
   "stocks": [
     {
       "key": "sales_pipeline",
-      "name": "Sales Pipeline Value",
+      "name": "sales_pipeline_value",
       "initial_value": 3000000,
       "description": "Total ACV of qualified opportunities (USD)"
     },
     {
       "key": "arr",
-      "name": "Annual Recurring Revenue",
+      "name": "annual_recurring_revenue",
       "initial_value": 2400000,
       "description": "Current ARR from active subscriptions (USD)"
     },
     {
       "key": "active_customers",
-      "name": "Active Customer Accounts",
+      "name": "active_customer_accounts",
       "initial_value": 80,
       "description": "Number of paying B2B accounts"
     },
     {
       "key": "customer_health_score",
-      "name": "Avg Customer Health Score",
+      "name": "avg_customer_health_score",
       "initial_value": 0.72,
       "description": "Normalised 0\u20131 composite health index"
     },
     {
       "key": "support_backlog",
-      "name": "Open Support Ticket Backlog",
+      "name": "open_support_ticket_backlog",
       "initial_value": 120,
       "description": "Unresolved support tickets"
     },
     {
       "key": "rd_investment",
-      "name": "Cumulative R and D Investment",
+      "name": "cumulative_r_and_d_investment",
       "initial_value": 500000,
       "description": "Total R&D spend to date (USD)"
     },
     {
       "key": "product_velocity",
-      "name": "Product Velocity",
+      "name": "product_velocity",
       "initial_value": 8,
       "description": "Features shipped per month"
     },
     {
       "key": "sales_headcount",
-      "name": "Sales Headcount",
+      "name": "sales_headcount",
       "initial_value": 12,
       "description": "Quota-carrying sales reps"
     },
     {
       "key": "expansion_arr",
-      "name": "Expansion ARR Accumulated",
+      "name": "expansion_arr_accumulated",
       "initial_value": 200000,
       "description": "ARR gained through upsells and expansions"
     },
     {
       "key": "churned_arr",
-      "name": "Churned ARR Accumulated",
+      "name": "churned_arr_accumulated",
       "initial_value": 50000,
       "description": "ARR lost to churn (running total)"
     }
@@ -68,91 +68,91 @@
   "auxiliary_variables": [
     {
       "key": "avg_deal_size",
-      "name": "Avg New Logo ACV",
+      "name": "avg_new_logo_acv",
       "value": 36000,
       "description": "Average annual contract value per new customer (USD)"
     },
     {
       "key": "win_rate",
-      "name": "Pipeline Win Rate",
+      "name": "pipeline_win_rate",
       "value": 0.22,
       "description": "Fraction of pipeline value that closes"
     },
     {
       "key": "monthly_churn_rate",
-      "name": "Monthly Gross Churn Rate",
+      "name": "monthly_gross_churn_rate",
       "value": 0.015,
       "description": "Fraction of ARR churning per month"
     },
     {
       "key": "expansion_rate",
-      "name": "Monthly Expansion Rate",
+      "name": "monthly_expansion_rate",
       "value": 0.02,
       "description": "Expansion ARR as fraction of current ARR per month"
     },
     {
       "key": "pipeline_sourcing_rate",
-      "name": "Pipeline Sourcing Rate",
+      "name": "pipeline_sourcing_rate",
       "value": 400000,
       "description": "New ACV entering pipeline per month (USD)"
     },
     {
       "key": "pipeline_decay_rate",
-      "name": "Pipeline Decay Rate",
+      "name": "pipeline_decay_rate",
       "value": 0.08,
       "description": "Fraction of pipeline lost/expired per month"
     },
     {
       "key": "quota_per_rep",
-      "name": "Monthly Quota Per Rep",
+      "name": "monthly_quota_per_rep",
       "value": 30000,
       "description": "ARR quota per sales rep per month (USD)"
     },
     {
       "key": "hiring_rate",
-      "name": "Sales Hiring Rate",
+      "name": "sales_hiring_rate",
       "value": 1,
       "description": "New reps hired per month"
     },
     {
       "key": "rep_attrition_rate",
-      "name": "Rep Attrition Rate",
+      "name": "rep_attrition_rate",
       "value": 0.04,
       "description": "Fraction of sales reps leaving per month"
     },
     {
       "key": "tickets_per_customer",
-      "name": "Tickets Per Customer Per Month",
+      "name": "tickets_per_customer_per_month",
       "value": 2,
       "description": "Support tickets generated per account per month"
     },
     {
       "key": "ticket_resolution_rate",
-      "name": "Ticket Resolution Rate",
+      "name": "ticket_resolution_rate",
       "value": 200,
       "description": "Tickets resolved per month by support team"
     },
     {
       "key": "rd_monthly_spend",
-      "name": "Monthly R and D Spend",
+      "name": "monthly_r_and_d_spend",
       "value": 80000,
       "description": "USD invested in R&D per month"
     },
     {
       "key": "rd_velocity_ratio",
-      "name": "R and D to Velocity Ratio",
+      "name": "r_and_d_to_velocity_ratio",
       "value": 0.0001,
       "description": "Feature output per USD of cumulative R&D"
     },
     {
       "key": "velocity_health_lift",
-      "name": "Velocity Health Lift",
+      "name": "velocity_health_lift",
       "value": 0.005,
       "description": "Health score gain per feature shipped per month"
     },
     {
       "key": "backlog_health_drag",
-      "name": "Backlog Health Drag",
+      "name": "backlog_health_drag",
       "value": 0.001,
       "description": "Health score loss per unresolved ticket per month"
     }
@@ -160,265 +160,265 @@
   "flows": [
     {
       "key": "pipeline_inflow",
-      "name": "Pipeline Sourcing",
+      "name": "pipeline_sourcing",
       "stock_key": "sales_pipeline",
-      "operation": "Pipeline Sourcing Rate",
+      "operation": "pipeline_sourcing_rate",
       "description": "New qualified opportunities entering the pipeline",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Pipeline Sourcing Rate"
+          "aux_name": "pipeline_sourcing_rate"
         }
       ]
     },
     {
       "key": "pipeline_closed_won",
-      "name": "Pipeline Closed Won",
+      "name": "pipeline_closed_won",
       "stock_key": "sales_pipeline",
-      "operation": "Sales Pipeline Value * Pipeline Win Rate",
+      "operation": "sales_pipeline_value * pipeline_win_rate",
       "description": "Opportunities converting to closed deals, reducing pipeline",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Sales Pipeline Value"
+          "stock_name": "sales_pipeline_value"
         },
         {
           "position": 1,
-          "aux_name": "Pipeline Win Rate"
+          "aux_name": "pipeline_win_rate"
         }
       ]
     },
     {
       "key": "pipeline_decay_flow",
-      "name": "Pipeline Decay",
+      "name": "pipeline_decay",
       "stock_key": "sales_pipeline",
-      "operation": "Sales Pipeline Value * Pipeline Decay Rate",
+      "operation": "sales_pipeline_value * pipeline_decay_rate",
       "description": "Opportunities lost, stalled, or expired from pipeline",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Sales Pipeline Value"
+          "stock_name": "sales_pipeline_value"
         },
         {
           "position": 1,
-          "aux_name": "Pipeline Decay Rate"
+          "aux_name": "pipeline_decay_rate"
         }
       ]
     },
     {
       "key": "new_arr_booked",
-      "name": "New ARR Booked",
+      "name": "new_arr_booked",
       "stock_key": "arr",
-      "operation": "Sales Pipeline Value * Pipeline Win Rate",
+      "operation": "sales_pipeline_value * pipeline_win_rate",
       "description": "ARR added from newly closed deals",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Sales Pipeline Value"
+          "stock_name": "sales_pipeline_value"
         },
         {
           "position": 1,
-          "aux_name": "Pipeline Win Rate"
+          "aux_name": "pipeline_win_rate"
         }
       ]
     },
     {
       "key": "arr_churn_flow",
-      "name": "ARR Churn",
+      "name": "arr_churn",
       "stock_key": "arr",
-      "operation": "Annual Recurring Revenue * Monthly Gross Churn Rate",
+      "operation": "annual_recurring_revenue * monthly_gross_churn_rate",
       "description": "ARR lost from cancellations and downgrades",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Annual Recurring Revenue"
+          "stock_name": "annual_recurring_revenue"
         },
         {
           "position": 1,
-          "aux_name": "Monthly Gross Churn Rate"
+          "aux_name": "monthly_gross_churn_rate"
         }
       ]
     },
     {
       "key": "arr_expansion_flow",
-      "name": "Expansion Revenue",
+      "name": "expansion_revenue",
       "stock_key": "arr",
-      "operation": "Annual Recurring Revenue * Monthly Expansion Rate * Avg Customer Health Score",
+      "operation": "annual_recurring_revenue * monthly_expansion_rate * avg_customer_health_score",
       "description": "ARR added from upsells and seat expansions, gated by health",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Annual Recurring Revenue"
+          "stock_name": "annual_recurring_revenue"
         },
         {
           "position": 1,
-          "aux_name": "Monthly Expansion Rate"
+          "aux_name": "monthly_expansion_rate"
         },
         {
           "position": 2,
-          "stock_name": "Avg Customer Health Score"
+          "stock_name": "avg_customer_health_score"
         }
       ]
     },
     {
       "key": "customer_acquisition",
-      "name": "Customer Acquisition",
+      "name": "customer_acquisition",
       "stock_key": "active_customers",
-      "operation": "Sales Pipeline Value * Pipeline Win Rate / Avg New Logo ACV",
+      "operation": "sales_pipeline_value * pipeline_win_rate / avg_new_logo_acv",
       "description": "New accounts from closed pipeline",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Sales Pipeline Value"
+          "stock_name": "sales_pipeline_value"
         },
         {
           "position": 1,
-          "aux_name": "Pipeline Win Rate"
+          "aux_name": "pipeline_win_rate"
         },
         {
           "position": 2,
-          "aux_name": "Avg New Logo ACV"
+          "aux_name": "avg_new_logo_acv"
         }
       ]
     },
     {
       "key": "customer_churn_flow",
-      "name": "Customer Churn",
+      "name": "customer_churn",
       "stock_key": "active_customers",
-      "operation": "Active Customer Accounts * Monthly Gross Churn Rate",
+      "operation": "active_customer_accounts * monthly_gross_churn_rate",
       "description": "Accounts lost each month",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Active Customer Accounts"
+          "stock_name": "active_customer_accounts"
         },
         {
           "position": 1,
-          "aux_name": "Monthly Gross Churn Rate"
+          "aux_name": "monthly_gross_churn_rate"
         }
       ]
     },
     {
       "key": "health_score_lift",
-      "name": "Health Score Improvement",
+      "name": "health_score_improvement",
       "stock_key": "customer_health_score",
-      "operation": "Product Velocity * Velocity Health Lift",
+      "operation": "product_velocity * velocity_health_lift",
       "description": "Health lifted by new product features shipped",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Product Velocity"
+          "stock_name": "product_velocity"
         },
         {
           "position": 1,
-          "aux_name": "Velocity Health Lift"
+          "aux_name": "velocity_health_lift"
         }
       ]
     },
     {
       "key": "health_score_drag",
-      "name": "Health Score Erosion",
+      "name": "health_score_erosion",
       "stock_key": "customer_health_score",
-      "operation": "Open Support Ticket Backlog * Backlog Health Drag",
+      "operation": "open_support_ticket_backlog * backlog_health_drag",
       "description": "Health eroded by growing unresolved support backlog",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Open Support Ticket Backlog"
+          "stock_name": "open_support_ticket_backlog"
         },
         {
           "position": 1,
-          "aux_name": "Backlog Health Drag"
+          "aux_name": "backlog_health_drag"
         }
       ]
     },
     {
       "key": "support_ticket_inflow",
-      "name": "New Support Tickets",
+      "name": "new_support_tickets",
       "stock_key": "support_backlog",
-      "operation": "Active Customer Accounts * Tickets Per Customer Per Month",
+      "operation": "active_customer_accounts * tickets_per_customer_per_month",
       "description": "Tickets generated by active customer base monthly",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Active Customer Accounts"
+          "stock_name": "active_customer_accounts"
         },
         {
           "position": 1,
-          "aux_name": "Tickets Per Customer Per Month"
+          "aux_name": "tickets_per_customer_per_month"
         }
       ]
     },
     {
       "key": "ticket_resolution",
-      "name": "Tickets Resolved",
+      "name": "tickets_resolved",
       "stock_key": "support_backlog",
-      "operation": "Ticket Resolution Rate",
+      "operation": "ticket_resolution_rate",
       "description": "Backlog cleared by support team capacity",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Ticket Resolution Rate"
+          "aux_name": "ticket_resolution_rate"
         }
       ]
     },
     {
       "key": "rd_spend_flow",
-      "name": "R&D Investment",
+      "name": "rd_investment",
       "stock_key": "rd_investment",
-      "operation": "Monthly R and D Spend",
+      "operation": "monthly_r_and_d_spend",
       "description": "Monthly R&D spend accumulating into the investment stock",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Monthly R and D Spend"
+          "aux_name": "monthly_r_and_d_spend"
         }
       ]
     },
     {
       "key": "product_velocity_growth",
-      "name": "Product Velocity",
+      "name": "product_velocity",
       "stock_key": "product_velocity",
-      "operation": "Cumulative R and D Investment * R and D to Velocity Ratio",
+      "operation": "cumulative_r_and_d_investment * r_and_d_to_velocity_ratio",
       "description": "Feature output driven by cumulative R&D investment",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Cumulative R and D Investment"
+          "stock_name": "cumulative_r_and_d_investment"
         },
         {
           "position": 1,
-          "aux_name": "R and D to Velocity Ratio"
+          "aux_name": "r_and_d_to_velocity_ratio"
         }
       ]
     },
     {
       "key": "sales_hiring",
-      "name": "Sales Rep Hiring",
+      "name": "sales_rep_hiring",
       "stock_key": "sales_headcount",
-      "operation": "Sales Hiring Rate",
+      "operation": "sales_hiring_rate",
       "description": "New quota-carrying reps onboarded each month",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Sales Hiring Rate"
+          "aux_name": "sales_hiring_rate"
         }
       ]
     },
     {
       "key": "sales_attrition",
-      "name": "Sales Rep Attrition",
+      "name": "sales_rep_attrition",
       "stock_key": "sales_headcount",
-      "operation": "Sales Headcount * Rep Attrition Rate",
+      "operation": "sales_headcount * rep_attrition_rate",
       "description": "Reps leaving due to natural turnover",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Sales Headcount"
+          "stock_name": "sales_headcount"
         },
         {
           "position": 1,
-          "aux_name": "Rep Attrition Rate"
+          "aux_name": "rep_attrition_rate"
         }
       ]
     }

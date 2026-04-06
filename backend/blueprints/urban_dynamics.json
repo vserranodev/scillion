@@ -6,25 +6,25 @@
   "stocks": [
     {
       "key": "population",
-      "name": "Urban Population",
+      "name": "urban_population",
       "initial_value": 500000,
       "description": "Total city population"
     },
     {
       "key": "businesses",
-      "name": "Business Units",
+      "name": "business_units",
       "initial_value": 10000,
       "description": "Number of businesses/employers"
     },
     {
       "key": "housing",
-      "name": "Housing Units",
+      "name": "housing_units",
       "initial_value": 150000,
       "description": "Available housing units"
     },
     {
       "key": "infrastructure",
-      "name": "Infrastructure Quality",
+      "name": "infrastructure_quality",
       "initial_value": 100,
       "description": "Quality index of city infrastructure"
     }
@@ -32,43 +32,43 @@
   "auxiliary_variables": [
     {
       "key": "attractiveness",
-      "name": "City Attractiveness",
+      "name": "city_attractiveness",
       "value": 0.8,
       "description": "Relative attractiveness for migration"
     },
     {
       "key": "birth_rate",
-      "name": "Birth Rate",
+      "name": "birth_rate",
       "value": 0.015,
       "description": "Annual birth rate"
     },
     {
       "key": "death_rate",
-      "name": "Death Rate",
+      "name": "death_rate",
       "value": 0.01,
       "description": "Annual death rate"
     },
     {
       "key": "migration_factor",
-      "name": "Migration Factor",
+      "name": "migration_factor",
       "value": 0.02,
       "description": "Migration sensitivity to attractiveness"
     },
     {
       "key": "business_growth",
-      "name": "Business Growth Rate",
+      "name": "business_growth_rate",
       "value": 0.03,
       "description": "Natural business formation rate"
     },
     {
       "key": "housing_construction",
-      "name": "Housing Construction Rate",
+      "name": "housing_construction_rate",
       "value": 0.02,
       "description": "Rate of new housing construction"
     },
     {
       "key": "infrastructure_decay",
-      "name": "Infrastructure Decay Rate",
+      "name": "infrastructure_decay_rate",
       "value": 0.03,
       "description": "Rate of infrastructure deterioration"
     }
@@ -76,107 +76,107 @@
   "flows": [
     {
       "key": "births",
-      "name": "Births",
+      "name": "births",
       "stock_key": "population",
-      "operation": "Urban Population * Birth Rate",
+      "operation": "urban_population * birth_rate",
       "description": "Natural population increase",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Urban Population"
+          "stock_name": "urban_population"
         },
         {
           "position": 1,
-          "aux_name": "Birth Rate"
+          "aux_name": "birth_rate"
         }
       ]
     },
     {
       "key": "deaths",
-      "name": "Deaths",
+      "name": "deaths",
       "stock_key": "population",
-      "operation": "Urban Population * Death Rate",
+      "operation": "urban_population * death_rate",
       "description": "Natural population decrease",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Urban Population"
+          "stock_name": "urban_population"
         },
         {
           "position": 1,
-          "aux_name": "Death Rate"
+          "aux_name": "death_rate"
         }
       ]
     },
     {
       "key": "in_migration",
-      "name": "In-Migration",
+      "name": "inmigration",
       "stock_key": "population",
-      "operation": "Urban Population * Migration Factor * City Attractiveness",
+      "operation": "urban_population * migration_factor * city_attractiveness",
       "description": "People moving to the city",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Urban Population"
+          "stock_name": "urban_population"
         },
         {
           "position": 1,
-          "aux_name": "Migration Factor"
+          "aux_name": "migration_factor"
         },
         {
           "position": 2,
-          "aux_name": "City Attractiveness"
+          "aux_name": "city_attractiveness"
         }
       ]
     },
     {
       "key": "new_businesses",
-      "name": "New Businesses",
+      "name": "new_businesses",
       "stock_key": "businesses",
-      "operation": "Business Units * Business Growth Rate",
+      "operation": "business_units * business_growth_rate",
       "description": "Business formation",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Business Units"
+          "stock_name": "business_units"
         },
         {
           "position": 1,
-          "aux_name": "Business Growth Rate"
+          "aux_name": "business_growth_rate"
         }
       ]
     },
     {
       "key": "new_housing",
-      "name": "New Housing",
+      "name": "new_housing",
       "stock_key": "housing",
-      "operation": "Housing Units * Housing Construction Rate",
+      "operation": "housing_units * housing_construction_rate",
       "description": "Housing construction",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Housing Units"
+          "stock_name": "housing_units"
         },
         {
           "position": 1,
-          "aux_name": "Housing Construction Rate"
+          "aux_name": "housing_construction_rate"
         }
       ]
     },
     {
       "key": "infrastructure_wear",
-      "name": "Infrastructure Wear",
+      "name": "infrastructure_wear",
       "stock_key": "infrastructure",
-      "operation": "Infrastructure Quality * Infrastructure Decay Rate",
+      "operation": "infrastructure_quality * infrastructure_decay_rate",
       "description": "Infrastructure deterioration",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Infrastructure Quality"
+          "stock_name": "infrastructure_quality"
         },
         {
           "position": 1,
-          "aux_name": "Infrastructure Decay Rate"
+          "aux_name": "infrastructure_decay_rate"
         }
       ]
     }

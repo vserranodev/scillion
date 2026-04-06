@@ -41,8 +41,21 @@ export function BlueprintPickerModal({ onClose, onSuccess }: Props) {
 
   useEffect(() => {
     listBlueprints()
-      .then((res) => { if (res.data) setBlueprints(res.data as Blueprint[]); else setError("Failed to load blueprints."); })
-      .catch(() => setError("Failed to load blueprints."))
+      .then((res) => {
+        console.log("[BLUEPRINTS] Response:", res);
+        // Handle both direct array response and wrapped data property
+        const data = (Array.isArray(res) ? res : res?.data) as Blueprint[];
+        if (data && data.length > 0) {
+          setBlueprints(data);
+        } else {
+          console.warn("[BLUEPRINTS] No blueprints found in response");
+          setError("No blueprints available.");
+        }
+      })
+      .catch((err) => {
+        console.error("[BLUEPRINTS] Error loading:", err);
+        setError("Failed to load blueprints.");
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -63,14 +76,19 @@ export function BlueprintPickerModal({ onClose, onSuccess }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-[200] dv-overlay-in" onClick={onClose}>
+    <div className="fixed inset-0 z-[200] dv-overlay-in flex items-center justify-center" onClick={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
-        className="fixed top-1/2 left-1/2 w-[min(100vw-2rem,28rem)] rounded-2xl p-4 dv-scale-in max-h-[90vh] flex flex-col overflow-hidden"
+        className="absolute rounded-2xl p-4 dv-scale-in max-h-[80vh] flex flex-col overflow-hidden"
         style={{
-          transform: "translate(-50%, -50%)",
+          width: "min(calc(100vw - 3rem), 28rem)",
+          top: "50%",
+          left: "0",
+          right: "0",
+          transform: "translateY(-50%)",
           background: "var(--bg-raised)",
-          border: "1px solid var(--border-default)"
+          border: "1px solid var(--border-default)",
+          margin: "0 auto"
         }}
         onClick={(e) => e.stopPropagation()}
       >

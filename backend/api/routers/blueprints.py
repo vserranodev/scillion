@@ -32,8 +32,9 @@ def _load_blueprints() -> list[Blueprint]:
             with open(path) as f:
                 data = json.load(f)
             blueprints.append(Blueprint.model_validate(data))
-        except Exception:
-            pass
+            logger.info(f"[BLUEPRINTS] Loaded {path.name}")
+        except Exception as e:
+            logger.error(f"[BLUEPRINTS] Failed to load {path.name}: {e}")
     return blueprints
 
 
@@ -153,7 +154,7 @@ async def apply_blueprint(
                 db_session,
                 FlowCreate(
                     state_id=db_state.id,
-                    stock_id=stock_id_map[flow.stock_key],
+                    stock_ids=[stock_id_map[flow.stock_key]],
                     name=flow.name,
                     operation=flow.operation,
                     description=flow.description,

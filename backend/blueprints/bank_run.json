@@ -6,31 +6,31 @@
   "stocks": [
     {
       "key": "bank_deposits",
-      "name": "Total Deposits",
+      "name": "total_deposits",
       "initial_value": 10000,
       "description": "Customer deposits in bank (millions)"
     },
     {
       "key": "liquid_reserves",
-      "name": "Liquid Reserves",
+      "name": "liquid_reserves",
       "initial_value": 2000,
       "description": "Cash and liquid assets (millions)"
     },
     {
       "key": "illiquid_assets",
-      "name": "Illiquid Assets Loans",
+      "name": "illiquid_assets_loans",
       "initial_value": 8000,
       "description": "Long-term loans (millions)"
     },
     {
       "key": "confidence",
-      "name": "Depositor Confidence",
+      "name": "depositor_confidence",
       "initial_value": 90,
       "description": "Public confidence index (0-100)"
     },
     {
       "key": "contagion",
-      "name": "Systemic Contagion",
+      "name": "systemic_contagion",
       "initial_value": 0,
       "description": "Fear spreading to other banks"
     }
@@ -38,37 +38,37 @@
   "auxiliary_variables": [
     {
       "key": "normal_withdrawal",
-      "name": "Normal Withdrawal Rate",
+      "name": "normal_withdrawal_rate",
       "value": 0.02,
       "description": "Regular withdrawal rate"
     },
     {
       "key": "panic_multiplier",
-      "name": "Panic Withdrawal Multiplier",
+      "name": "panic_withdrawal_multiplier",
       "value": 0.1,
       "description": "Extra withdrawals when confidence low"
     },
     {
       "key": "deposit_growth",
-      "name": "New Deposit Rate",
+      "name": "new_deposit_rate",
       "value": 0.015,
       "description": "Rate of new deposits"
     },
     {
       "key": "loan_recovery",
-      "name": "Loan Recovery Rate",
+      "name": "loan_recovery_rate",
       "value": 0.01,
       "description": "Rate loans are repaid"
     },
     {
       "key": "confidence_recovery",
-      "name": "Confidence Recovery Rate",
+      "name": "confidence_recovery_rate",
       "value": 0.05,
       "description": "How fast confidence rebuilds"
     },
     {
       "key": "news_sensitivity",
-      "name": "News Sensitivity",
+      "name": "news_sensitivity",
       "value": 0.1,
       "description": "How much bad news affects confidence"
     }
@@ -76,111 +76,111 @@
   "flows": [
     {
       "key": "normal_withdrawals",
-      "name": "Normal Withdrawals",
+      "name": "normal_withdrawals",
       "stock_key": "bank_deposits",
-      "operation": "Total Deposits * Normal Withdrawal Rate",
+      "operation": "total_deposits * normal_withdrawal_rate",
       "description": "Regular customer withdrawals",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Total Deposits"
+          "stock_name": "total_deposits"
         },
         {
           "position": 1,
-          "aux_name": "Normal Withdrawal Rate"
+          "aux_name": "normal_withdrawal_rate"
         }
       ]
     },
     {
       "key": "panic_withdrawals",
-      "name": "Panic Withdrawals",
+      "name": "panic_withdrawals",
       "stock_key": "bank_deposits",
-      "operation": "Total Deposits * Panic Withdrawal Multiplier / Depositor Confidence",
+      "operation": "total_deposits * panic_withdrawal_multiplier / depositor_confidence",
       "description": "Fear-driven withdrawals (inverse of confidence)",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Total Deposits"
+          "stock_name": "total_deposits"
         },
         {
           "position": 1,
-          "aux_name": "Panic Withdrawal Multiplier"
+          "aux_name": "panic_withdrawal_multiplier"
         },
         {
           "position": 2,
-          "stock_name": "Depositor Confidence"
+          "stock_name": "depositor_confidence"
         }
       ]
     },
     {
       "key": "new_deposits",
-      "name": "New Deposits",
+      "name": "new_deposits",
       "stock_key": "bank_deposits",
-      "operation": "Total Deposits * New Deposit Rate * Depositor Confidence",
+      "operation": "total_deposits * new_deposit_rate * depositor_confidence",
       "description": "Deposits when confident",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Total Deposits"
+          "stock_name": "total_deposits"
         },
         {
           "position": 1,
-          "aux_name": "New Deposit Rate"
+          "aux_name": "new_deposit_rate"
         },
         {
           "position": 2,
-          "stock_name": "Depositor Confidence"
+          "stock_name": "depositor_confidence"
         }
       ]
     },
     {
       "key": "loan_repayments",
-      "name": "Loan Repayments",
+      "name": "loan_repayments",
       "stock_key": "illiquid_assets",
-      "operation": "Illiquid Assets Loans * Loan Recovery Rate",
+      "operation": "illiquid_assets_loans * loan_recovery_rate",
       "description": "Loans being repaid",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Illiquid Assets Loans"
+          "stock_name": "illiquid_assets_loans"
         },
         {
           "position": 1,
-          "aux_name": "Loan Recovery Rate"
+          "aux_name": "loan_recovery_rate"
         }
       ]
     },
     {
       "key": "confidence_erosion",
-      "name": "Confidence Erosion",
+      "name": "confidence_erosion",
       "stock_key": "confidence",
-      "operation": "Systemic Contagion * News Sensitivity",
+      "operation": "systemic_contagion * news_sensitivity",
       "description": "Confidence lost from contagion",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Systemic Contagion"
+          "stock_name": "systemic_contagion"
         },
         {
           "position": 1,
-          "aux_name": "News Sensitivity"
+          "aux_name": "news_sensitivity"
         }
       ]
     },
     {
       "key": "confidence_rebuild",
-      "name": "Confidence Recovery",
+      "name": "confidence_recovery",
       "stock_key": "confidence",
-      "operation": "Liquid Reserves * Confidence Recovery Rate",
+      "operation": "liquid_reserves * confidence_recovery_rate",
       "description": "Confidence gradually recovering",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Liquid Reserves"
+          "stock_name": "liquid_reserves"
         },
         {
           "position": 1,
-          "aux_name": "Confidence Recovery Rate"
+          "aux_name": "confidence_recovery_rate"
         }
       ]
     }

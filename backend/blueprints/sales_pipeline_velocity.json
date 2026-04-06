@@ -6,71 +6,71 @@
   "stocks": [
     {
       "key": "leads_pool",
-      "name": "Lead Pool",
+      "name": "lead_pool",
       "initial_value": 500
     },
     {
       "key": "mql_count",
-      "name": "Marketing Qualified Leads",
+      "name": "marketing_qualified_leads",
       "initial_value": 50
     },
     {
       "key": "closed_won",
-      "name": "Closed Won Revenue",
+      "name": "closed_won_revenue",
       "initial_value": 0
     }
   ],
   "auxiliary_variables": [
     {
       "key": "qualification_rate",
-      "name": "MQL Conversion Percent",
+      "name": "mql_conversion_percent",
       "value": 0.15
     },
     {
       "key": "closing_rate",
-      "name": "Win Rate",
+      "name": "win_rate",
       "value": 0.2
     },
     {
       "key": "avg_deal_size",
-      "name": "ACV",
+      "name": "acv",
       "value": 15000
     }
   ],
   "flows": [
     {
       "key": "marketing_qualification",
-      "name": "Qualification",
+      "name": "qualification",
       "stock_key": "mql_count",
-      "operation": "Lead Pool * MQL Conversion Percent",
+      "operation": "lead_pool * mql_conversion_percent",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Lead Pool"
+          "stock_name": "lead_pool"
         },
         {
           "position": 1,
-          "aux_name": "MQL Conversion Percent"
+          "aux_name": "mql_conversion_percent"
         }
       ]
     },
     {
       "key": "revenue_closed",
-      "name": "Deals Won",
+      "name": "deals_won",
       "stock_key": "closed_won",
-      "operation": "Marketing Qualified Leads * Win Rate * ACV",
+      "operation": "marketing_qualified_leads * win_rate * acv",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Marketing Qualified Leads"
+          "stock_name": "marketing_qualified_leads"
         },
         {
           "position": 1,
-          "aux_name": "Win Rate"
+          "aux_name": "win_rate"
         },
         {
           "position": 2,
-          "aux_name": "ACV"
+          "aux_name": "acv"
         }
       ]
     }

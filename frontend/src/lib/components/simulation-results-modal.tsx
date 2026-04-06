@@ -13,9 +13,29 @@ type SimulationResultsModalProps = {
   flows?: Array<{ id: number; name: string }>;
 };
 
+interface SimulationHistory {
+  [key: string]: number[] | number[][];
+}
+
+interface StatEntry {
+  name: string;
+  initial: number;
+  final: number;
+  change: number;
+  changePercent: string;
+  minValue: number;
+  maxValue: number;
+  type: 'stock' | 'flow' | 'parameter';
+}
+
+interface ChartSeries {
+  name: string;
+  values: number[];
+}
+
 export function SimulationResultsModal({ simulation, onClose, stocks = [], parameters = [], flows = [] }: SimulationResultsModalProps) {
   const [chartSeries, setChartSeries] = useState<Series[]>([]);
-  const [stats, setStats] = useState<Array<{ name: string; initial: number; final: number; change: number; changePercent: string; minValue: number; maxValue: number; type: 'stock' | 'parameter' | 'flow' }>>([]);
+  const [stats, setStats] = useState<StatEntry[]>([]);
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const [currentComponent, setCurrentComponent] = useState(0);
   const [totalComponents, setTotalComponents] = useState(1);
@@ -29,81 +49,111 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
     setStats([]);
 
     if (simulation.results && typeof simulation.results === "object") {
-      const results = simulation.results as Record<string, any>;
-      console.log("DEBUG: target_value type:", typeof results.target_value, "value:", results.target_value, "isArray:", Array.isArray(results.target_value));
-      const history = results.history as Record<string, (number | number[])[]> | undefined;
+      const results = simulation.results as { history?: SimulationHistory };
+      const history = results.history;
 
       if (history) {
-        // Detect if vectorized: check if any value is an array
-        const isVectorized = Object.values(history).some(vals => Array.isArray(vals[0]));
+        const firstKey = Object.keys(history)[0];
+        const isVectorized = firstKey && Array.isArray(history[firstKey][0]);
+
+        const isStock = (name: string) => {
+          const isFlow = (flows || []).some(f => f.name === name);
+          const isParam = (parameters || []).some(p => p.name === name);
+          return !isFlow && !isParam;
+        };
+
+        const typeOrder: Record<StatEntry['type'], number> = {
+          stock: 0,
+          flow: 1,
+          parameter: 2,
+        };
 
         if (isVectorized) {
-          // Vectorized case: extract component count
-          const firstVectorEntry = Object.values(history).find(vals => Array.isArray(vals[0])) as number[][] | undefined;
-          const numComponents = firstVectorEntry ? (firstVectorEntry[0] as number[]).length : 1;
-          setTotalComponents(numComponents);
+          const firstVectorEntry = history[firstKey] as number[][];
+          const numComponents = firstVectorEntry[0].length;
+          setTotalComponents(numComponents + 1);
 
-          // Build series for current component only
-          const series: Series[] = [];
-          for (const [name, vals] of Object.entries(history)) {
-            const componentVals = (vals as number[][]).map(v => v[currentComponent]);
-            series.push({ name, values: componentVals });
+          if (currentComponent === 0) {
+            // PAGE 0: MEAN AGGREGATE (Stocks Only)
+            const series: Series[] = Object.entries(history)
+              .filter(([name]) => isStock(name))
+              .map(([name, vals]) => {
+                const aggregatedValues = (vals as number[][]).map(v => 
+                  v.reduce((a, b) => a + b, 0) / v.length
+                );
+                return { name, values: aggregatedValues };
+              });
+            setChartSeries(series);
+            setStats([]); 
+          } else {
+            // PAGES 1-N: INDIVIDUAL DIMENSION
+            const dimIndex = currentComponent - 1;
+            const series: Series[] = Object.entries(history)
+              .filter(([name]) => isStock(name))
+              .map(([name, vals]) => ({
+                name,
+                values: (vals as number[][]).map(v => v[dimIndex])
+              }));
+            setChartSeries(series);
+
+            const statsData: StatEntry[] = Object.entries(history).map(([name, vals]) => {
+              const componentVals = (vals as number[][]).map(v => v[dimIndex]);
+              const initial = componentVals[0] ?? 0;
+              const final = componentVals[componentVals.length - 1] ?? 0;
+              
+              let type: StatEntry['type'] = 'stock';
+              if ((flows || []).some(f => f.name === name)) type = 'flow';
+              else if ((parameters || []).some(p => p.name === name)) type = 'parameter';
+
+              return {
+                name,
+                initial,
+                final,
+                change: final - initial,
+                changePercent: initial !== 0 ? (((final - initial) / Math.abs(initial)) * 100).toFixed(1) : "0.0",
+                minValue: Math.min(...componentVals),
+                maxValue: Math.max(...componentVals),
+                type
+              };
+            });
+            setStats([...statsData].sort((a, b) => typeOrder[a.type] - typeOrder[b.type]));
           }
-          setChartSeries(series);
-
-          // Build stats for current component
-          const statsData: Array<{ name: string; initial: number; final: number; change: number; changePercent: string; minValue: number; maxValue: number; type: 'stock' | 'parameter' | 'flow' }> = [];
-          for (const [name, vals] of Object.entries(history)) {
-            const componentVals = (vals as number[][]).map(v => v[currentComponent]);
-            const initialValue = componentVals[0] ?? 0;
-            const finalValue = componentVals[componentVals.length - 1] ?? 0;
-            const change = finalValue - initialValue;
-            const changePercent = initialValue !== 0 ? ((change / initialValue) * 100).toFixed(1) : "N/A";
-            const minValue = Math.min(...componentVals);
-            const maxValue = Math.max(...componentVals);
-
-            let type: 'stock' | 'parameter' | 'flow' = 'stock';
-            if (flows.some(f => f.name === name)) type = 'flow';
-            else if (parameters.some(p => p.name === name)) type = 'parameter';
-
-            statsData.push({ name, initial: initialValue, final: finalValue, change, changePercent, minValue, maxValue, type });
-          }
-
-          const typeOrder = { stock: 0, flow: 1, parameter: 2 };
-          statsData.sort((a, b) => typeOrder[a.type] - typeOrder[b.type]);
-          setStats(statsData);
         } else {
-          // Scalar case: original logic
-          const stockNames = Object.keys(history).sort();
-          const series: Series[] = stockNames.map((name) => ({
-            name,
-            values: history[name] as number[] || [],
-          }));
+          // SCALAR CASE
+          setTotalComponents(1);
+          const series: Series[] = Object.entries(history)
+            .filter(([name]) => isStock(name))
+            .map(([name, vals]) => ({
+              name,
+              values: vals as number[]
+            }));
           setChartSeries(series);
 
-          const statsData = stockNames.map((name) => {
-            const values = history[name] as number[] || [];
-            const initialValue = values[0] ?? 0;
-            const finalValue = values[values.length - 1] ?? 0;
-            const change = finalValue - initialValue;
-            const changePercent = initialValue !== 0 ? ((change / initialValue) * 100).toFixed(1) : "N/A";
-            const minValue = Math.min(...values);
-            const maxValue = Math.max(...values);
+          const statsData: StatEntry[] = Object.entries(history).map(([name, vals]) => {
+            const values = vals as number[];
+            const initial = values[0] ?? 0;
+            const final = values[values.length - 1] ?? 0;
 
-            let type: 'stock' | 'parameter' | 'flow' = 'stock';
-            if (flows.some(f => f.name === name)) type = 'flow';
-            else if (parameters.some(p => p.name === name)) type = 'parameter';
+            let type: StatEntry['type'] = 'stock';
+            if ((flows || []).some(f => f.name === name)) type = 'flow';
+            else if ((parameters || []).some(p => p.name === name)) type = 'parameter';
 
-            return { name, initial: initialValue, final: finalValue, change, changePercent, minValue, maxValue, type };
+            return {
+              name,
+              initial,
+              final,
+              change: final - initial,
+              changePercent: initial !== 0 ? (((final - initial) / Math.abs(initial)) * 100).toFixed(1) : "0.0",
+              minValue: Math.min(...values),
+              maxValue: Math.max(...values),
+              type
+            };
           });
-
-          const typeOrder = { stock: 0, flow: 1, parameter: 2 };
-          statsData.sort((a, b) => typeOrder[a.type] - typeOrder[b.type]);
-          setStats(statsData);
+          setStats([...statsData].sort((a, b) => typeOrder[a.type] - typeOrder[b.type]));
         }
       }
     }
-  }, [simulation.id, currentComponent]);
+  }, [simulation.id, currentComponent, flows, parameters]);
 
   const createdDate = simulation.created_at
     ? new Date(simulation.created_at).toLocaleString('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -112,8 +162,6 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
     simulation.finished_at && simulation.created_at
       ? `${((new Date(simulation.finished_at).getTime() - new Date(simulation.created_at).getTime()) / 1000).toFixed(1)}s`
       : "N/A";
-
-  const colors = ["#34d399", "#818cf8", "#d4a843", "#f87171", "#38bdf8", "#a78bfa"];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={onClose}>
@@ -124,7 +172,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex-shrink-0 sticky top-0 border-b border-white/10 p-4 flex items-center justify-between" style={{ background: "rgba(0,0,0,0.2)" }}>
+        <div className="flex-shrink-0 sticky top-0 border-b border-white/10 p-4 flex items-center justify-between" style={{ background: "rgba(0,0,0,0.2)", zIndex: 10 }}>
           <div className="flex-1">
             <div className="flex items-center gap-3">
               <h2 className="text-[14px] font-semibold" style={{ color: "white" }}>
@@ -136,132 +184,108 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                     onClick={() => setCurrentComponent(Math.max(0, currentComponent - 1))}
                     disabled={currentComponent === 0}
                     className="px-2 py-1 text-[11px] font-semibold rounded transition-opacity"
-                    style={{ color: currentComponent === 0 ? "rgba(255,255,255,0.3)" : "#d4a843", opacity: currentComponent === 0 ? 0.3 : 1, cursor: currentComponent === 0 ? "not-allowed" : "pointer" }}
+                    style={{ color: currentComponent === 0 ? "rgba(255,255,255,0.3)" : "#d4a843", cursor: currentComponent === 0 ? "not-allowed" : "pointer" }}
                   >
                     ←
                   </button>
                   <span className="text-[12px] font-mono font-semibold" style={{ color: "#d4a843" }}>
-                    Dimension {currentComponent + 1} / {totalComponents}
+                    {currentComponent === 0 ? "All dimensiones (avg)" : `Dimension ${currentComponent} / ${totalComponents - 1}`}
                   </span>
                   <button
                     onClick={() => setCurrentComponent(Math.min(totalComponents - 1, currentComponent + 1))}
                     disabled={currentComponent === totalComponents - 1}
                     className="px-2 py-1 text-[11px] font-semibold rounded transition-opacity"
-                    style={{ color: currentComponent === totalComponents - 1 ? "rgba(255,255,255,0.3)" : "#d4a843", opacity: currentComponent === totalComponents - 1 ? 0.3 : 1, cursor: currentComponent === totalComponents - 1 ? "not-allowed" : "pointer" }}
+                    style={{ color: currentComponent === totalComponents - 1 ? "rgba(255,255,255,0.3)" : "#d4a843", cursor: currentComponent === totalComponents - 1 ? "not-allowed" : "pointer" }}
                   >
                     →
                   </button>
                 </div>
               )}
             </div>
-            <p className="text-[10px] mt-1" style={{ color: "rgba(255,255,255,0.6)" }}>
-              {createdDate}
-            </p>
-            <p className="text-[10px] mt-2 space-y-1" style={{ color: "rgba(255,255,255,0.5)" }}>
-              <span className="inline-block mr-4">Total Steps: <span className="font-mono font-semibold" style={{ color: "rgba(255,255,255,0.8)" }}>{simulation.steps}</span></span>
-              <span className="inline-block mr-4">Time Step (Δt): <span className="font-mono font-semibold" style={{ color: "rgba(255,255,255,0.8)" }}>{simulation.dt}</span></span>
-              <span className="inline-block">Duration: <span className="font-mono font-semibold" style={{ color: "rgba(255,255,255,0.8)" }}>{duration}</span></span>
-            </p>
+            <p className="text-[10px] mt-1" style={{ color: "rgba(255,255,255,0.6)" }}>{createdDate}</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-[18px] leading-none transition-opacity duration-150"
-            style={{ color: "white", opacity: 0.4 }}
-            onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
-            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.4")}
-          >
-            ×
-          </button>
+          <button onClick={onClose} className="text-[18px] leading-none opacity-40 hover:opacity-100 transition-opacity text-white">×</button>
         </div>
 
         {/* Body */}
         <div className="flex-1 overflow-auto p-4 space-y-6">
           {chartSeries.length > 0 ? (
             <>
-              {/* Line Chart */}
+              {/* Main Stock Chart */}
               <div className="rounded-lg p-4" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.08)" }}>
                 <div style={{ height: "320px" }}>
                   <LineChart series={chartSeries} />
                 </div>
-                {simulation.results && typeof simulation.results === "object" && (
-                  <p className="text-[12px] mt-4" style={{ color: "rgba(255,255,255,0.7)" }}>
-                    Final value: <span className="font-mono font-semibold" style={{ color: "#d4a843" }}>
-                      {formatNumber(
-                        Array.isArray((simulation.results as Record<string, any>).target_value)
-                          ? (simulation.results as Record<string, any>).target_value[currentComponent] ?? 0
-                          : (simulation.results as Record<string, any>).target_value ?? 0
-                      )}
-                    </span> resources of {(simulation.results as Record<string, any>).target_stock_name}
-                  </p>
-                )}
               </div>
 
-              {/* Summary Stats Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {stats.map((stat, idx) => (
-                  <div
-                    key={stat.name}
-                    className="rounded-lg p-4"
-                    style={{
-                      background: `${
-                        stat.type === 'stock' ? '#d4a84315' :
-                        stat.type === 'flow' ? '#10b98115' :
-                        '#818cf815'
-                      }`,
-                      border: `1px solid ${
-                        stat.type === 'stock' ? '#d4a84330' :
-                        stat.type === 'flow' ? '#10b98130' :
-                        '#818cf830'
-                      }`,
-                    }}
-                  >
-                    <p className="text-[12px] font-bold mb-3" style={{
-                      color:
-                        stat.type === 'stock' ? '#d4a843' :
-                        stat.type === 'flow' ? '#10b981' :
-                        '#818cf8'
-                    }}>
-                      {stat.name}
-                    </p>
-                    <div className="space-y-2">
-                      <div className="flex justify-between items-center">
-                        <span className="text-[10px] font-medium" style={{ color: "rgba(255,255,255,0.5)" }}>
-                          Starting value
-                        </span>
-                        <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.8)" }}>
-                          {formatNumber(stat.initial)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-[10px] font-medium" style={{ color: "rgba(255,255,255,0.5)" }}>
-                          Final value
-                        </span>
-                        <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.8)" }}>
-                          {formatNumber(stat.final)}
-                        </span>
-                      </div>
+              {/* Page 0: Mean Aggregation Logic - Data Table Per Stock */}
+              {currentComponent === 0 && (
+                <div className="space-y-4">
+                  {stocks.map((stock) => {
+                    const history = (simulation.results as any)?.history;
+                    const stockHistory = history?.[stock.name] as number[][] | undefined;
+                    if (!stockHistory) return null;
 
-                      {/* Mini trajectory graph */}
-                      <div className="mt-3 pt-3 border-t border-white/10">
-                        <div className="flex items-center gap-2 mb-3">
-                          <span
-                            className="text-[8px] font-bold px-1.5 py-0.5 rounded"
-                            style={{
-                              background:
-                                stat.type === 'stock' ? 'rgba(212, 168, 67, 0.15)' :
-                                stat.type === 'flow' ? 'rgba(16, 185, 129, 0.15)' :
-                                'rgba(129, 140, 248, 0.15)',
-                              color:
-                                stat.type === 'stock' ? '#d4a843' :
-                                stat.type === 'flow' ? '#10b981' :
-                                '#818cf8',
-                            }}
-                          >
-                            {stat.type === 'stock' ? 'Stock' : stat.type === 'flow' ? 'Flow' : 'Parameter'}
-                          </span>
+                    const timeSteps = stockHistory.length;
+                    const numDims = stockHistory[0]?.length || 0;
+
+                    return (
+                      <div key={stock.name} className="rounded-lg p-4" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                        <h3 className="text-[12px] font-semibold mb-3" style={{ color: "#d4a843" }}>{stock.name} - Dimensional Values</h3>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-[10px]">
+                            <thead>
+                              <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
+                                <th className="text-left px-2 py-2 text-white/40">Dim</th>
+                                {Array.from({ length: timeSteps }).map((_, i) => (
+                                  <th key={i} className="text-right px-2 py-2 font-mono text-white/40">t={i}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {Array.from({ length: numDims }).map((_, dimIdx) => (
+                                <tr key={dimIdx} className="border-b border-white/5 hover:bg-white/5">
+                                  <td className="px-2 py-1.5 font-semibold text-white/70">D{dimIdx + 1}</td>
+                                  {Array.from({ length: timeSteps }).map((_, stepIdx) => (
+                                    <td key={stepIdx} className="text-right px-2 py-1.5 font-mono text-white/60">
+                                      {formatNumber(stockHistory[stepIdx][dimIdx])}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
-                        <div style={{ height: "160px" }}>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Pages 1-N: Individual Stats Grid */}
+              {currentComponent !== 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {stats.map((stat) => (
+                    <div
+                      key={stat.name}
+                      className="rounded-lg p-4"
+                      style={{
+                        background: stat.type === 'stock' ? '#d4a84315' : stat.type === 'flow' ? '#10b98115' : '#818cf815',
+                        border: `1px solid ${stat.type === 'stock' ? '#d4a84330' : stat.type === 'flow' ? '#10b98130' : '#818cf830'}`,
+                      }}
+                    >
+                      <p className="text-[12px] font-bold mb-3" style={{ color: stat.type === 'stock' ? '#d4a843' : stat.type === 'flow' ? '#10b981' : '#818cf8' }}>
+                        {stat.name}
+                      </p>
+                      
+                      <div className="space-y-2">
+                        <div className="flex justify-between items-center text-[10px]">
+                          <span className="text-white/50">Final Value</span>
+                          <span className="font-mono text-white/80">{formatNumber(stat.final)}</span>
+                        </div>
+
+                        {/* Mini Trajectory Graph */}
+                        <div className="mt-3 pt-3 border-t border-white/10 h-[160px]">
                           <LineChart
                             series={[{
                               name: stat.name,
@@ -270,100 +294,56 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                             height={160}
                             yMin={stat.minValue}
                             yMax={stat.maxValue}
-                            color={
-                              stat.type === 'stock' ? '#d4a843' :
-                              stat.type === 'flow' ? '#10b981' :
-                              '#818cf8'
-                            }
+                            color={stat.type === 'stock' ? '#d4a843' : stat.type === 'flow' ? '#10b981' : '#818cf8'}
                           />
                         </div>
-                      </div>
 
-                      <div className="flex justify-between items-center pt-2 border-t border-white/10">
-                        <span className="text-[10px] font-medium" style={{ color: "rgba(255,255,255,0.5)" }}>
-                          Total change
-                        </span>
-                        <div className="flex flex-col items-end">
-                          <span
-                            className="text-[10px] font-mono font-bold"
-                            style={{
-                              color: stat.change >= 0 ? "rgba(74,222,128,0.9)" : "rgba(255,100,100,0.9)",
-                            }}
-                          >
-                            {stat.change >= 0 ? "+" : ""}{formatNumber(stat.change)}
-                          </span>
-                          <span
-                            className="text-[9px] font-mono font-semibold mt-0.5"
-                            style={{
-                              color: stat.change >= 0 ? "rgba(74,222,128,0.7)" : "rgba(255,100,100,0.7)",
-                            }}
-                          >
-                            ({stat.change >= 0 ? "+" : ""}{stat.changePercent}%)
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Toggle button for step-by-step details */}
-                      <button
-                        onClick={() => toggleExpandedCard(stat.name)}
-                        className="w-full mt-3 px-2 py-2 rounded-md text-[10px] text-white/70 transition-all border"
-                        style={{
-                          background: expandedCards[stat.name] ? "rgba(212,168,67,0.1)" : "rgba(255,255,255,0.04)",
-                          borderColor: expandedCards[stat.name] ? "rgba(212,168,67,0.25)" : "rgba(255,255,255,0.1)"
-                        }}
-                      >
-                        {expandedCards[stat.name] ? "▼ Hide table" : "▶ Show table"}
-                      </button>
-
-                      {/* Step-by-step breakdown table */}
-                      {expandedCards[stat.name] && (
-                        <div className="mt-3 pt-3 border-t border-white/10">
-                          {/* Table header */}
-                          <div className="grid grid-cols-4 gap-2 mb-2 px-2 pb-2 border-b border-white/10">
-                            <span className="text-[9px] font-semibold text-white/40 uppercase">Step</span>
-                            <span className="text-[9px] font-semibold text-white/40 uppercase text-right">Value</span>
-                            <span className="text-[9px] font-semibold text-white/40 uppercase text-right">Change</span>
-                            <span className="text-[9px] font-semibold text-white/40 uppercase text-right">% Δ</span>
-                          </div>
-                          {/* Table rows */}
-                          <div className="space-y-1">
-                            {chartSeries.find(s => s.name === stat.name)?.values.map((val, idx) => {
-                              const prev = idx > 0 ? chartSeries.find(s => s.name === stat.name)!.values[idx - 1] : val;
-                              const stepDelta = val - prev;
-                              const stepPct = prev !== 0 ? ((stepDelta / Math.abs(prev)) * 100).toFixed(1) : "0.0";
-                              return (
-                                <div key={idx} className="grid grid-cols-4 gap-2 px-2 py-1 text-[9px] text-white/60 hover:bg-white/5 rounded">
-                                  <span className="text-white/50">{idx}</span>
-                                  <span className="font-mono text-right text-white/70">{formatNumber(val)}</span>
-                                  <span
-                                    className="font-mono text-right"
-                                    style={{ color: stepDelta >= 0 ? "rgba(74,222,128,0.8)" : "rgba(255,100,100,0.8)" }}
-                                  >
-                                    {stepDelta >= 0 ? "+" : ""}{formatNumber(stepDelta)}
-                                  </span>
-                                  <span
-                                    className="font-mono text-right"
-                                    style={{ color: stepDelta >= 0 ? "rgba(74,222,128,0.7)" : "rgba(255,100,100,0.7)" }}
-                                  >
-                                    {stepDelta >= 0 ? "+" : ""}{stepPct}%
-                                  </span>
-                                </div>
-                              );
-                            })}
+                        {/* Change Stats */}
+                        <div className="flex justify-between items-center pt-2 border-t border-white/10 text-[10px]">
+                          <span className="text-white/50">Total Δ</span>
+                          <div className="text-right">
+                            <span className="font-mono font-bold" style={{ color: stat.change >= 0 ? "#4ade80" : "#ff6464" }}>
+                              {stat.change >= 0 ? "+" : ""}{formatNumber(stat.change)}
+                            </span>
+                            <span className="block text-[9px] opacity-70">({stat.changePercent}%)</span>
                           </div>
                         </div>
-                      )}
+
+                        <button
+                          onClick={() => toggleExpandedCard(stat.name)}
+                          className="w-full mt-3 px-2 py-2 rounded-md text-[10px] text-white/70 border bg-white/5 border-white/10 hover:bg-white/10"
+                        >
+                          {expandedCards[stat.name] ? "▼ Hide Details" : "▶ Show Details"}
+                        </button>
+
+                        {expandedCards[stat.name] && (
+                          <div className="mt-3 pt-3 border-t border-white/10 space-y-1">
+                             <div className="grid grid-cols-4 gap-2 px-2 pb-2 text-[9px] text-white/40 font-bold uppercase">
+                                <span>Step</span><span className="text-right">Val</span><span className="text-right">Δ</span><span className="text-right">%</span>
+                             </div>
+                             {chartSeries.find(s => s.name === stat.name)?.values.map((val, idx) => {
+                               const prev = idx > 0 ? chartSeries.find(s => s.name === stat.name)!.values[idx - 1] : val;
+                               const stepDelta = val - prev;
+                               const stepPct = prev !== 0 ? ((stepDelta / Math.abs(prev)) * 100).toFixed(1) : "0.0";
+                               return (
+                                 <div key={idx} className="grid grid-cols-4 gap-2 px-2 py-1 text-[9px] text-white/60 font-mono hover:bg-white/5">
+                                   <span>{idx}</span>
+                                   <span className="text-right">{formatNumber(val)}</span>
+                                   <span className="text-right" style={{ color: stepDelta >= 0 ? "#4ade80cc" : "#ff6464cc" }}>{stepDelta >= 0 ? "+" : ""}{formatNumber(stepDelta)}</span>
+                                   <span className="text-right opacity-60">{stepPct}%</span>
+                                 </div>
+                               );
+                             })}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </>
           ) : (
-            <div className="flex items-center justify-center py-12">
-              <p className="text-[12px]" style={{ color: "rgba(255,255,255,0.4)" }}>
-                No results data available
-              </p>
-            </div>
+            <div className="flex items-center justify-center py-12"><p className="text-[12px] text-white/40">No results available</p></div>
           )}
         </div>
       </div>

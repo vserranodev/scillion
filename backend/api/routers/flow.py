@@ -1,8 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
+import logging
 
 from backend.authentication import current_active_user
 from backend.database import get_db
+
+logger = logging.getLogger(__name__)
 from models.crud.flow import (
     create_flow,
     create_flow_operand,
@@ -40,6 +43,7 @@ async def create_flow_endpoint(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
+    logger.info(f"[CREATE_FLOW] Received schema: {schema.model_dump()}")
     db_object = await create_flow(db_session, schema, user_id=current_user.id)
     await db_session.commit()
     return db_object

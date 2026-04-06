@@ -6,19 +6,19 @@
   "stocks": [
     {
       "key": "indoor_temp",
-      "name": "Indoor Temperature",
+      "name": "indoor_temperature",
       "initial_value": 20,
       "description": "Interior temperature (\u00b0C)"
     },
     {
       "key": "wall_temp",
-      "name": "Wall Temperature",
+      "name": "wall_temperature",
       "initial_value": 18,
       "description": "Wall mass temperature (\u00b0C)"
     },
     {
       "key": "energy_stored",
-      "name": "Thermal Energy Stored",
+      "name": "thermal_energy_stored",
       "initial_value": 1000,
       "description": "Heat stored in building mass (kJ)"
     }
@@ -26,70 +26,70 @@
   "auxiliary_variables": [
     {
       "key": "outdoor_temp",
-      "name": "Outdoor Temperature",
+      "name": "outdoor_temperature",
       "value": 5,
       "description": "External temperature (\u00b0C)"
     },
     {
       "key": "hvac_power",
-      "name": "HVAC Heating Power",
+      "name": "hvac_heating_power",
       "value": 10,
       "description": "Heating system output (kW)"
     },
     {
       "key": "wall_conductance",
-      "name": "Wall Heat Conductance",
+      "name": "wall_heat_conductance",
       "value": 0.5,
       "description": "Wall U-value (kW/\u00b0C)"
     },
     {
       "key": "air_exchange",
-      "name": "Air Exchange Rate",
+      "name": "air_exchange_rate",
       "value": 0.3,
       "description": "Ventilation heat loss coefficient"
     },
     {
       "key": "solar_gain",
-      "name": "Solar Heat Gain",
+      "name": "solar_heat_gain",
       "value": 2,
       "description": "Heat from solar radiation (kW)"
     },
     {
       "key": "thermal_mass",
-      "name": "Thermal Mass Factor",
+      "name": "thermal_mass_factor",
       "value": 100,
       "description": "Building thermal capacity (kJ/\u00b0C)"
     },
     {
       "key": "temperature_difference",
-      "name": "Indoor-Outdoor Temperature Difference",
+      "name": "indooroutdoor_temperature_difference",
       "value": 15,
-      "operation": "Indoor Temperature - Outdoor Temperature",
+      "operation": "indoor_temperature - outdoor_temperature",
       "operands": [
         {
           "position": 0,
-          "stock_name": "Indoor Temperature"
+          "stock_name": "indoor_temperature"
         },
         {
           "position": 1,
-          "aux_name": "Outdoor Temperature"
+          "aux_name": "outdoor_temperature"
         }
       ],
       "description": "Temperature gradient driving heat loss"
     },
     {
       "key": "total_loss_coefficient",
-      "name": "Total Heat Loss Coefficient",
+      "name": "total_heat_loss_coefficient",
       "value": 0.8,
-      "operation": "Wall Heat Conductance + Air Exchange Rate",
+      "operation": "wall_heat_conductance + air_exchange_rate",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Wall Heat Conductance"
+          "aux_name": "wall_heat_conductance"
         },
         {
           "position": 1,
-          "aux_name": "Air Exchange Rate"
+          "aux_name": "air_exchange_rate"
         }
       ],
       "description": "Combined wall and ventilation heat loss rate"
@@ -98,76 +98,76 @@
   "flows": [
     {
       "key": "hvac_heating",
-      "name": "HVAC Heating",
+      "name": "hvac_heating",
       "stock_key": "indoor_temp",
-      "operation": "HVAC Heating Power / Thermal Mass Factor",
+      "operation": "hvac_heating_power / thermal_mass_factor",
       "operands": [
         {
           "position": 0,
-          "aux_name": "HVAC Heating Power"
+          "aux_name": "hvac_heating_power"
         },
         {
           "position": 1,
-          "aux_name": "Thermal Mass Factor"
+          "aux_name": "thermal_mass_factor"
         }
       ],
       "description": "Heat added by HVAC system"
     },
     {
       "key": "wall_loss",
-      "name": "Wall Heat Loss",
+      "name": "wall_heat_loss",
       "stock_key": "indoor_temp",
-      "operation": "Wall Heat Conductance * Indoor Temperature / Thermal Mass Factor",
+      "operation": "wall_heat_conductance * indoor_temperature / thermal_mass_factor",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Wall Heat Conductance"
+          "aux_name": "wall_heat_conductance"
         },
         {
           "position": 1,
-          "stock_name": "Indoor Temperature"
+          "stock_name": "indoor_temperature"
         },
         {
           "position": 2,
-          "aux_name": "Thermal Mass Factor"
+          "aux_name": "thermal_mass_factor"
         }
       ],
       "description": "Heat lost through walls: U\u00b7(Ti-To)/C"
     },
     {
       "key": "ventilation_loss",
-      "name": "Ventilation Heat Loss",
+      "name": "ventilation_heat_loss",
       "stock_key": "indoor_temp",
-      "operation": "Air Exchange Rate * Indoor Temperature / Thermal Mass Factor",
+      "operation": "air_exchange_rate * indoor_temperature / thermal_mass_factor",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Air Exchange Rate"
+          "aux_name": "air_exchange_rate"
         },
         {
           "position": 1,
-          "stock_name": "Indoor Temperature"
+          "stock_name": "indoor_temperature"
         },
         {
           "position": 2,
-          "aux_name": "Thermal Mass Factor"
+          "aux_name": "thermal_mass_factor"
         }
       ],
       "description": "Heat lost to air exchange"
     },
     {
       "key": "solar_heating",
-      "name": "Solar Heating",
+      "name": "solar_heating",
       "stock_key": "indoor_temp",
-      "operation": "Solar Heat Gain / Thermal Mass Factor",
+      "operation": "solar_heat_gain / thermal_mass_factor",
       "operands": [
         {
           "position": 0,
-          "aux_name": "Solar Heat Gain"
+          "aux_name": "solar_heat_gain"
         },
         {
           "position": 1,
-          "aux_name": "Thermal Mass Factor"
+          "aux_name": "thermal_mass_factor"
         }
       ],
       "description": "Heat gain from sunlight"

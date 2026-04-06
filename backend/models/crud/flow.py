@@ -1,11 +1,13 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from fastapi import HTTPException
+import logging
 
 from models.auxiliary_variable import AuxiliaryVariable
 from models.state import State
 from models.stock import Stock
-from models.flow import Flow, FlowOperand
+from models.flow import Flow, FlowOperand, FlowTarget
 from models.crud.operations_parsing.operations import parse_operation
 from schemas.flow import (
     FlowCreate,
@@ -14,12 +16,19 @@ from schemas.flow import (
     OperandUpdate,
 )
 
+logger = logging.getLogger(__name__)
+
 
 async def create_flow(db_session: AsyncSession, flow_schema: FlowCreate, user_id: int, skip_operation_validation: bool = False):
+    logger.info(f"[CREATE_FLOW_CRUD] Starting with schema: state_id={flow_schema.state_id}, stock_ids={flow_schema.stock_ids}, name={flow_schema.name}, operation={flow_schema.operation}")
+
     if not skip_operation_validation:
         try:
+            logger.info(f"[CREATE_FLOW_CRUD] Parsing operation: '{flow_schema.operation}'")
             parse_operation(flow_schema.operation)
+            logger.info(f"[CREATE_FLOW_CRUD] Operation parsing succeeded")
         except ValueError as exc:
+            logger.error(f"[CREATE_FLOW_CRUD] Operation parsing failed for '{flow_schema.operation}': {exc}")
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     state_result = await db_session.execute(
@@ -27,23 +36,46 @@ async def create_flow(db_session: AsyncSession, flow_schema: FlowCreate, user_id
     )
     db_state = state_result.scalar_one_or_none()
     if not db_state:
+        logger.error(f"[CREATE_FLOW_CRUD] State not found: state_id={flow_schema.state_id}, user_id={user_id}")
         raise HTTPException(status_code=404, detail="State not found")
 
-    stock_db = await db_session.execute(select(Stock).where(Stock.id == flow_schema.stock_id))
-    stock = stock_db.scalar_one_or_none()
-    if not stock:
-        raise HTTPException(status_code=404, detail="Stock not found")
-    if stock.state_id != flow_schema.state_id:
-        raise HTTPException(
-            status_code=400,
-            detail="Flow stock must belong to the same state as the flow",
-        )
+    # Validate all stocks
+    logger.info(f"[CREATE_FLOW_CRUD] Validating {len(flow_schema.stock_ids)} stocks")
+    for stock_id in flow_schema.stock_ids:
+        stock_db = await db_session.execute(select(Stock).where(Stock.id == stock_id))
+        stock = stock_db.scalar_one_or_none()
+        if not stock:
+            logger.error(f"[CREATE_FLOW_CRUD] Stock not found: stock_id={stock_id}")
+            raise HTTPException(status_code=404, detail=f"Stock {stock_id} not found")
+        if stock.state_id != flow_schema.state_id:
+            logger.error(f"[CREATE_FLOW_CRUD] Stock belongs to different state: stock_id={stock_id}, stock.state_id={stock.state_id}, flow.state_id={flow_schema.state_id}")
+            raise HTTPException(
+                status_code=400,
+                detail=f"Flow stock {stock_id} must belong to the same state as the flow",
+            )
 
-    db_object = Flow(**flow_schema.model_dump())
+    # Create flow without stock_ids (handled separately)
+    flow_data = flow_schema.model_dump(exclude={"stock_ids"})
+    db_object = Flow(**flow_data)
     db_session.add(db_object)
     await db_session.flush()
-    await db_session.refresh(db_object)
-    return db_object
+
+    # Create FlowTarget entries for each stock
+    for stock_id in flow_schema.stock_ids:
+        target = FlowTarget(flow_id=db_object.id, stock_id=stock_id)
+        db_session.add(target)
+
+    await db_session.flush()
+
+    # Refetch with targets relationship loaded
+    result = await db_session.execute(
+        select(Flow)
+        .where(Flow.id == db_object.id)
+        .options(selectinload(Flow.targets))
+    )
+    fetched = result.scalar_one_or_none()
+    logger.info(f"[CREATE_FLOW_CRUD] Successfully created flow: id={fetched.id}, stock_ids={fetched.stock_ids}")
+    return fetched
 
 
 async def get_flow(db_session: AsyncSession, flow_id: int, user_id: int):
@@ -51,6 +83,7 @@ async def get_flow(db_session: AsyncSession, flow_id: int, user_id: int):
         select(Flow)
         .join(State, Flow.state_id == State.id)
         .where(Flow.id == flow_id, State.user_id == user_id)
+        .options(selectinload(Flow.targets))
     )
     return result.scalar_one_or_none()
 
@@ -60,6 +93,7 @@ async def get_flows_by_state(db_session: AsyncSession, state_id: int, user_id: i
         select(Flow)
         .join(State, Flow.state_id == State.id)
         .where(Flow.state_id == state_id, State.user_id == user_id)
+        .options(selectinload(Flow.targets))
     )
     return result.scalars().all()
 
@@ -73,23 +107,45 @@ async def update_flow(db_session: AsyncSession, flow_id: int, flow_schema: FlowU
                 parse_operation(flow_object["operation"])
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
-        if "stock_id" in flow_object:
-            stock_result = await db_session.execute(
-                select(Stock).where(Stock.id == flow_object["stock_id"])
-            )
-            db_stock = stock_result.scalar_one_or_none()
-            if not db_stock:
-                raise HTTPException(status_code=404, detail="Stock not found")
-            if db_stock.state_id != flow_db.state_id:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Flow stock must belong to the same state as the flow",
+
+        # Handle stock_ids update
+        if "stock_ids" in flow_object:
+            stock_ids = flow_object.pop("stock_ids")  # Remove from flow_object dict
+            # Validate all stocks
+            for stock_id in stock_ids:
+                stock_result = await db_session.execute(
+                    select(Stock).where(Stock.id == stock_id)
                 )
+                db_stock = stock_result.scalar_one_or_none()
+                if not db_stock:
+                    raise HTTPException(status_code=404, detail=f"Stock {stock_id} not found")
+                if db_stock.state_id != flow_db.state_id:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"Flow stock {stock_id} must belong to the same state as the flow",
+                    )
+            # Delete existing targets
+            targets_result = await db_session.execute(
+                select(FlowTarget).where(FlowTarget.flow_id == flow_id)
+            )
+            for target in targets_result.scalars().all():
+                await db_session.delete(target)
+            # Create new targets
+            for stock_id in stock_ids:
+                target = FlowTarget(flow_id=flow_id, stock_id=stock_id)
+                db_session.add(target)
+
         for key, value in flow_object.items():
             setattr(flow_db, key, value)
         await db_session.flush()
-        await db_session.refresh(flow_db)
-    return flow_db
+
+    # Refetch with targets relationship loaded
+    result = await db_session.execute(
+        select(Flow)
+        .where(Flow.id == flow_id)
+        .options(selectinload(Flow.targets))
+    )
+    return result.scalar_one_or_none()
 
 
 async def delete_flow(db_session: AsyncSession, flow_id: int, user_id: int):

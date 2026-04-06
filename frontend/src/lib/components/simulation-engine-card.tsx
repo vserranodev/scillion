@@ -185,7 +185,7 @@ export function SimulationEngineCard({
             className="w-full bg-white/5 border border-white/10 rounded-lg h-10 px-3 text-sm text-white outline-none focus:border-emerald-500/50 transition-colors"
             required
           >
-            <option value="">Select Target...</option>
+            <option value="">Select target...</option>
             {stocks.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
