@@ -285,7 +285,7 @@
       "key": "inventory_holding_cost_flow",
       "name": "total_monthly_holding_cost",
       "stock_key": "cash_reserves",
-      "operation": "inventory * inventory Holding Cost",
+      "operation": "inventory * inventory_holding_cost",
       "operands": [
         {
           "position": 0,

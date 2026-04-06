@@ -28,11 +28,6 @@ interface StatEntry {
   type: 'stock' | 'flow' | 'parameter';
 }
 
-interface ChartSeries {
-  name: string;
-  values: number[];
-}
-
 export function SimulationResultsModal({ simulation, onClose, stocks = [], parameters = [], flows = [] }: SimulationResultsModalProps) {
   const [chartSeries, setChartSeries] = useState<Series[]>([]);
   const [stats, setStats] = useState<StatEntry[]>([]);
@@ -74,14 +69,21 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
           setTotalComponents(numComponents + 1);
 
           if (currentComponent === 0) {
-            // PAGE 0: MEAN AGGREGATE (Stocks Only)
-            const series: Series[] = Object.entries(history)
+            // --- PAGE 0: MONTE CARLO / DISTRIBUTION VIEW ---
+            const series: Series[] = [];
+            Object.entries(history)
               .filter(([name]) => isStock(name))
-              .map(([name, vals]) => {
-                const aggregatedValues = (vals as number[][]).map(v => 
-                  v.reduce((a, b) => a + b, 0) / v.length
-                );
-                return { name, values: aggregatedValues };
+              .forEach(([name, vals]) => {
+                const stockVals = vals as number[][];
+                const numDims = stockVals[0].length;
+                
+                // For Page 0 in Vectorized mode, we map EVERY dimension as a line
+                for (let d = 0; d < numDims; d++) {
+                  series.push({
+                    name: `${name} (D${d + 1})`,
+                    values: stockVals.map(v => v[d]),
+                  });
+                }
               });
             setChartSeries(series);
             setStats([]); 
@@ -153,30 +155,26 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
         }
       }
     }
-  }, [simulation.id, currentComponent, flows, parameters]);
+  }, [simulation.id, currentComponent, flows, parameters, simulation.results]);
 
   const createdDate = simulation.created_at
     ? new Date(simulation.created_at).toLocaleString('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : "Unknown";
-  const duration =
-    simulation.finished_at && simulation.created_at
-      ? `${((new Date(simulation.finished_at).getTime() - new Date(simulation.created_at).getTime()) / 1000).toFixed(1)}s`
-      : "N/A";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
-        className="relative w-full max-w-4xl max-h-[90vh] rounded-2xl overflow-auto dv-scale-in flex flex-col"
+        className="relative w-full max-w-5xl max-h-[90vh] rounded-2xl overflow-auto dv-scale-in flex flex-col"
         style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex-shrink-0 sticky top-0 border-b border-white/10 p-4 flex items-center justify-between" style={{ background: "rgba(0,0,0,0.2)", zIndex: 10 }}>
+        <div className="flex-shrink-0 sticky top-0 border-b border-white/10 p-4 flex items-center justify-between" style={{ background: "rgba(0,0,0,0.4)", zIndex: 10, backdropFilter: "blur(10px)" }}>
           <div className="flex-1">
             <div className="flex items-center gap-3">
               <h2 className="text-[14px] font-semibold" style={{ color: "white" }}>
-                Simulation results
+                Simulation Results
               </h2>
               {totalComponents > 1 && (
                 <div className="flex items-center gap-2 ml-4 px-3 py-1 rounded-lg" style={{ background: "rgba(212,168,67,0.1)", border: "1px solid rgba(212,168,67,0.2)" }}>
@@ -189,7 +187,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                     ←
                   </button>
                   <span className="text-[12px] font-mono font-semibold" style={{ color: "#d4a843" }}>
-                    {currentComponent === 0 ? "All dimensiones (avg)" : `Dimension ${currentComponent} / ${totalComponents - 1}`}
+                    {currentComponent === 0 ? "Vector Distribution (All)" : `Dimension ${currentComponent} / ${totalComponents - 1}`}
                   </span>
                   <button
                     onClick={() => setCurrentComponent(Math.min(totalComponents - 1, currentComponent + 1))}
@@ -202,7 +200,6 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                 </div>
               )}
             </div>
-            <p className="text-[10px] mt-1" style={{ color: "rgba(255,255,255,0.6)" }}>{createdDate}</p>
           </div>
           <button onClick={onClose} className="text-[18px] leading-none opacity-40 hover:opacity-100 transition-opacity text-white">×</button>
         </div>
@@ -211,44 +208,54 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
         <div className="flex-1 overflow-auto p-4 space-y-6">
           {chartSeries.length > 0 ? (
             <>
-              {/* Main Stock Chart */}
+              {/* Main Chart */}
               <div className="rounded-lg p-4" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                <div style={{ height: "320px" }}>
+                {/* 
+                  Applying opacity to the wrapper div instead of the LineChart component 
+                  to fix the TypeScript error but still get the Monte Carlo visual effect 
+                */}
+                <div style={{ 
+                  height: "380px", 
+                  opacity: currentComponent === 0 && totalComponents > 1 ? 0.6 : 1,
+                  transition: "opacity 0.3s ease" 
+                }}>
                   <LineChart series={chartSeries} />
                 </div>
               </div>
 
-              {/* Page 0: Mean Aggregation Logic - Data Table Per Stock */}
-              {currentComponent === 0 && (
+              {/* Page 0: Detailed Data per Dimension */}
+              {currentComponent === 0 && totalComponents > 1 && (
                 <div className="space-y-4">
+                  <div className="flex items-center gap-2 mb-2">
+                     <div className="h-px flex-1 bg-white/10" />
+                     <span className="text-[10px] font-bold text-white/30 uppercase tracking-widest">Detailed Data per Dimension</span>
+                     <div className="h-px flex-1 bg-white/10" />
+                  </div>
                   {stocks.map((stock) => {
                     const history = (simulation.results as any)?.history;
                     const stockHistory = history?.[stock.name] as number[][] | undefined;
                     if (!stockHistory) return null;
 
-                    const timeSteps = stockHistory.length;
-                    const numDims = stockHistory[0]?.length || 0;
-
                     return (
-                      <div key={stock.name} className="rounded-lg p-4" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.08)" }}>
-                        <h3 className="text-[12px] font-semibold mb-3" style={{ color: "#d4a843" }}>{stock.name} - Dimensional Values</h3>
+                      <div key={stock.name} className="rounded-lg p-4" style={{ background: "rgba(255,255,255,0.01)", border: "1px solid rgba(255,255,255,0.05)" }}>
+                        <h3 className="text-[11px] font-bold mb-3 uppercase tracking-wider" style={{ color: "#d4a843cc" }}>{stock.name}</h3>
                         <div className="overflow-x-auto">
-                          <table className="w-full text-[10px]">
+                          <table className="w-full text-[10px] border-collapse">
                             <thead>
-                              <tr style={{ borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
-                                <th className="text-left px-2 py-2 text-white/40">Dim</th>
-                                {Array.from({ length: timeSteps }).map((_, i) => (
-                                  <th key={i} className="text-right px-2 py-2 font-mono text-white/40">t={i}</th>
+                              <tr className="text-white/30 border-b border-white/10">
+                                <th className="text-left py-2 px-2">Dim</th>
+                                {stockHistory.map((_, i) => (
+                                  <th key={i} className="text-right py-2 px-2 font-mono">t{i}</th>
                                 ))}
                               </tr>
                             </thead>
                             <tbody>
-                              {Array.from({ length: numDims }).map((_, dimIdx) => (
-                                <tr key={dimIdx} className="border-b border-white/5 hover:bg-white/5">
-                                  <td className="px-2 py-1.5 font-semibold text-white/70">D{dimIdx + 1}</td>
-                                  {Array.from({ length: timeSteps }).map((_, stepIdx) => (
-                                    <td key={stepIdx} className="text-right px-2 py-1.5 font-mono text-white/60">
-                                      {formatNumber(stockHistory[stepIdx][dimIdx])}
+                              {Array.from({ length: stockHistory[0].length }).map((_, dimIdx) => (
+                                <tr key={dimIdx} className="border-b border-white/5 hover:bg-white/5 transition-colors group">
+                                  <td className="py-2 px-2 font-bold text-white/50 group-hover:text-[#d4a843]">D{dimIdx + 1}</td>
+                                  {stockHistory.map((step, stepIdx) => (
+                                    <td key={stepIdx} className="text-right py-2 px-2 font-mono text-white/60">
+                                      {formatNumber(step[dimIdx])}
                                     </td>
                                   ))}
                                 </tr>
@@ -264,86 +271,70 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
 
               {/* Pages 1-N: Individual Stats Grid */}
               {currentComponent !== 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {stats.map((stat) => (
                     <div
                       key={stat.name}
-                      className="rounded-lg p-4"
+                      className="rounded-lg p-4 flex flex-col"
                       style={{
-                        background: stat.type === 'stock' ? '#d4a84315' : stat.type === 'flow' ? '#10b98115' : '#818cf815',
-                        border: `1px solid ${stat.type === 'stock' ? '#d4a84330' : stat.type === 'flow' ? '#10b98130' : '#818cf830'}`,
+                        background: stat.type === 'stock' ? 'rgba(212,168,67,0.08)' : stat.type === 'flow' ? 'rgba(16,185,129,0.08)' : 'rgba(129,140,248,0.08)',
+                        border: `1px solid ${stat.type === 'stock' ? 'rgba(212,168,67,0.2)' : stat.type === 'flow' ? 'rgba(16,185,129,0.2)' : 'rgba(129,140,248,0.2)'}`,
                       }}
                     >
-                      <p className="text-[12px] font-bold mb-3" style={{ color: stat.type === 'stock' ? '#d4a843' : stat.type === 'flow' ? '#10b981' : '#818cf8' }}>
-                        {stat.name}
-                      </p>
+                      <div className="flex justify-between items-start mb-4">
+                        <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: stat.type === 'stock' ? '#d4a843' : stat.type === 'flow' ? '#10b981' : '#818cf8' }}>
+                          {stat.name}
+                        </span>
+                        <span className="text-[12px] font-mono font-bold text-white/90">
+                          {formatNumber(stat.final)}
+                        </span>
+                      </div>
                       
-                      <div className="space-y-2">
-                        <div className="flex justify-between items-center text-[10px]">
-                          <span className="text-white/50">Final Value</span>
-                          <span className="font-mono text-white/80">{formatNumber(stat.final)}</span>
-                        </div>
+                      <div className="h-[120px] mb-4">
+                        <LineChart
+                          series={[{
+                            name: stat.name,
+                            values: chartSeries.find(s => s.name === stat.name)?.values || []
+                          }]}
+                          height={120}
+                          yMin={stat.minValue}
+                          yMax={stat.maxValue}
+                          color={stat.type === 'stock' ? '#d4a843' : stat.type === 'flow' ? '#10b981' : '#818cf8'}
+                        />
+                      </div>
 
-                        {/* Mini Trajectory Graph */}
-                        <div className="mt-3 pt-3 border-t border-white/10 h-[160px]">
-                          <LineChart
-                            series={[{
-                              name: stat.name,
-                              values: chartSeries.find(s => s.name === stat.name)?.values || []
-                            }]}
-                            height={160}
-                            yMin={stat.minValue}
-                            yMax={stat.maxValue}
-                            color={stat.type === 'stock' ? '#d4a843' : stat.type === 'flow' ? '#10b981' : '#818cf8'}
-                          />
+                      <div className="mt-auto pt-3 border-t border-white/5 flex justify-between items-center text-[10px]">
+                        <div className="flex flex-col">
+                          <span className="text-white/40 uppercase text-[8px]">Growth</span>
+                          <span className="font-mono font-bold" style={{ color: stat.change >= 0 ? "#4ade80" : "#ff6464" }}>
+                            {stat.change >= 0 ? "+" : ""}{stat.changePercent}%
+                          </span>
                         </div>
-
-                        {/* Change Stats */}
-                        <div className="flex justify-between items-center pt-2 border-t border-white/10 text-[10px]">
-                          <span className="text-white/50">Total Δ</span>
-                          <div className="text-right">
-                            <span className="font-mono font-bold" style={{ color: stat.change >= 0 ? "#4ade80" : "#ff6464" }}>
-                              {stat.change >= 0 ? "+" : ""}{formatNumber(stat.change)}
-                            </span>
-                            <span className="block text-[9px] opacity-70">({stat.changePercent}%)</span>
-                          </div>
-                        </div>
-
                         <button
                           onClick={() => toggleExpandedCard(stat.name)}
-                          className="w-full mt-3 px-2 py-2 rounded-md text-[10px] text-white/70 border bg-white/5 border-white/10 hover:bg-white/10"
+                          className="px-3 py-1.5 rounded bg-white/5 border border-white/10 hover:bg-white/10 transition-colors text-[9px] text-white/60 uppercase"
                         >
-                          {expandedCards[stat.name] ? "▼ Hide Details" : "▶ Show Details"}
+                          {expandedCards[stat.name] ? "Hide" : "Details"}
                         </button>
-
-                        {expandedCards[stat.name] && (
-                          <div className="mt-3 pt-3 border-t border-white/10 space-y-1">
-                             <div className="grid grid-cols-4 gap-2 px-2 pb-2 text-[9px] text-white/40 font-bold uppercase">
-                                <span>Step</span><span className="text-right">Val</span><span className="text-right">Δ</span><span className="text-right">%</span>
-                             </div>
-                             {chartSeries.find(s => s.name === stat.name)?.values.map((val, idx) => {
-                               const prev = idx > 0 ? chartSeries.find(s => s.name === stat.name)!.values[idx - 1] : val;
-                               const stepDelta = val - prev;
-                               const stepPct = prev !== 0 ? ((stepDelta / Math.abs(prev)) * 100).toFixed(1) : "0.0";
-                               return (
-                                 <div key={idx} className="grid grid-cols-4 gap-2 px-2 py-1 text-[9px] text-white/60 font-mono hover:bg-white/5">
-                                   <span>{idx}</span>
-                                   <span className="text-right">{formatNumber(val)}</span>
-                                   <span className="text-right" style={{ color: stepDelta >= 0 ? "#4ade80cc" : "#ff6464cc" }}>{stepDelta >= 0 ? "+" : ""}{formatNumber(stepDelta)}</span>
-                                   <span className="text-right opacity-60">{stepPct}%</span>
-                                 </div>
-                               );
-                             })}
-                          </div>
-                        )}
                       </div>
+
+                      {expandedCards[stat.name] && (
+                        <div className="mt-4 pt-4 border-t border-white/10 space-y-1 max-h-[150px] overflow-auto custom-scrollbar">
+                           {chartSeries.find(s => s.name === stat.name)?.values.map((val, idx) => (
+                             <div key={idx} className="flex justify-between px-2 py-1 text-[9px] font-mono text-white/50 hover:bg-white/5">
+                               <span>Step {idx}</span>
+                               <span>{formatNumber(val)}</span>
+                             </div>
+                           ))}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
               )}
             </>
           ) : (
-            <div className="flex items-center justify-center py-12"><p className="text-[12px] text-white/40">No results available</p></div>
+            <div className="flex items-center justify-center py-20"><p className="text-[12px] text-white/40 italic">Calculating projection vectors...</p></div>
           )}
         </div>
       </div>
