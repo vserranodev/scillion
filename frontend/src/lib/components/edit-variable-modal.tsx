@@ -141,7 +141,7 @@ export function EditVariableModal(props: Props) {
         {error && <p className="text-[12px]" style={{ color: "var(--error)" }}>{error}</p>}
 
         <div className="flex items-end gap-2.5">
-          <Input label="Name" value={name} onChange={setName} placeholder="birth_rate" grow required />
+          <Input label="Name" value={name} onChange={setName} placeholder="birth_rate" grow required maxLength={20} />
           <Input label="Value" value={value} onChange={setValue} placeholder="0.03" w="w-20" />
         </div>
 

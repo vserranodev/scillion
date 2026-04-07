@@ -265,7 +265,7 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
             stocks=list(simulation_stocks_by_id.values()),
             auxiliary_variables=list(simulation_variables_by_id.values()),
             dimensionality=db_state_object.dimensionality,
-            randomness=db_state_object.randomness,
+            deviation=db_state_object.deviation,
         )
 
         return simulation_state, simulation_stocks_by_id, simulation_variables_by_id
@@ -334,20 +334,8 @@ async def simulate_endpoint(
         history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=request.constraints)
         logger.info(f"Simulation completed successfully")
 
-        target_stock = _get_simulation_target_stock(
-            simulation_stocks_by_id,
-            request.target_stock_id,
-        )
-        if request.attach_graph:
-            target_stock.value.backprop()
-
         simulation_response = SimulationExecutionResponse(
             state_id=request.state_id,
-            target_stock_id=next(
-                stock_id for stock_id, stock in simulation_stocks_by_id.items() if stock is target_stock
-            ),
-            target_stock_name=target_stock.name,
-            target_value=display_value(target_stock.value.value),
             final_stocks={
                 stock.name: display_value(stock.value.value)
                 for stock in simulation_stocks_by_id.values()
@@ -360,9 +348,6 @@ async def simulate_endpoint(
         )
 
         if request.with_agent:
-            target_val = display_value(target_stock.value.value)
-            if isinstance(target_val, list):
-                target_val = float(np.mean(target_val))
             context = SimulationContext(
                 source="simulate",
                 stocks={
@@ -370,14 +355,8 @@ async def simulate_endpoint(
                     for stock in simulation_stocks_by_id.values()
                     if isinstance(display_value(stock.value.value), float)
                 },
-                optimization_history={
-                    target_stock.name: [
-                        float(item)
-                        for item in history.get(target_stock.name, [])
-                        if isinstance(item, (int, float))
-                    ]
-                },
-                stock_value=target_val,
+                optimization_history={},
+                stock_value=0.0,
             )
             simulation_response.agent_suggestion = analyze_simulation_context(context).model_dump()
 

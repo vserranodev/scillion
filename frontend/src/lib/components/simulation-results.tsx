@@ -78,11 +78,12 @@ function RunStrip({ runs, activeAt, onSelect, onDelete }: { runs: SimRun[]; acti
               </svg>
               <div className="flex flex-col gap-0.5">
                 <span className="font-mono text-[10px] opacity-60">{fmtDate(r.runAt)}</span>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-semibold">{r.target_stock_name}</span>
-                  <span className="font-mono font-bold" style={{ color: "var(--accent)" }}>
-                    {typeof r.target_value === "number" ? fmtNum(r.target_value) : "—"}
-                  </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {Object.entries(r.final_stocks ?? {}).slice(0, 2).map(([name, val]) => (
+                    <span key={name} className="font-mono text-[10px]" style={{ color: "var(--accent)" }}>
+                      {name}: {typeof val === "number" ? fmtNum(val) : "—"}
+                    </span>
+                  ))}
                 </div>
               </div>
             </button>
@@ -167,19 +168,18 @@ export function SimulationResultsPanel({
     <div className="space-y-6">
 
       {/* Headline */}
-      <div className="space-y-3">
-        <div className="flex items-baseline gap-4">
-          <div>
-            <div className="text-[13px] text-white/40 uppercase tracking-widest font-semibold mb-1">Target result</div>
-            <div className="flex items-baseline gap-3">
-              <span className="text-1xl sm:text-2xl font-bold tracking-tight text-white tabular-nums">
-                {typeof result.target_value === "number" ? fmtNum(result.target_value) : "—"}
+      {Object.keys(result.final_stocks ?? {}).length > 0 && (
+        <div className="flex flex-wrap gap-4">
+          {Object.entries(result.final_stocks).map(([name, val]) => (
+            <div key={name}>
+              <div className="text-[10px] text-white/40 uppercase tracking-widest font-semibold mb-1">{name}</div>
+              <span className="text-xl font-bold tracking-tight text-white tabular-nums">
+                {typeof val === "number" ? fmtNum(val) : "—"}
               </span>
-              <span className="text-sm text-white/50">(units of) <span><strong>{result.target_stock_name}</strong></span></span>
             </div>
-          </div>
+          ))}
         </div>
-      </div>
+      )}
 
       {/* Charts grid */}
       {trajectories.length > 0 && (

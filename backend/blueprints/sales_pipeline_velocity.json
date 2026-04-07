@@ -5,43 +5,36 @@
   "category": "sales",
   "stocks": [
     {
-      "key": "leads_pool",
       "name": "lead_pool",
       "initial_value": 500
     },
     {
-      "key": "mql_count",
       "name": "marketing_qualified_leads",
       "initial_value": 50
     },
     {
-      "key": "closed_won",
       "name": "closed_won_revenue",
       "initial_value": 0
     }
   ],
   "auxiliary_variables": [
     {
-      "key": "qualification_rate",
       "name": "mql_conversion_percent",
       "value": 0.15
     },
     {
-      "key": "closing_rate",
       "name": "win_rate",
       "value": 0.2
     },
     {
-      "key": "avg_deal_size",
       "name": "acv",
       "value": 15000
     }
   ],
   "flows": [
     {
-      "key": "marketing_qualification",
       "name": "qualification",
-      "stock_key": "mql_count",
+      "stock_name": "marketing_qualified_leads",
       "operation": "lead_pool * mql_conversion_percent",
       "operands": [
         {
@@ -55,9 +48,8 @@
       ]
     },
     {
-      "key": "revenue_closed",
       "name": "deals_won",
-      "stock_key": "closed_won",
+      "stock_name": "closed_won_revenue",
       "operation": "marketing_qualified_leads * win_rate * acv",
       "operands": [
         {

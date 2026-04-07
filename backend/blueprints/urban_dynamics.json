@@ -5,25 +5,21 @@
   "category": "urban_planning",
   "stocks": [
     {
-      "key": "population",
       "name": "urban_population",
       "initial_value": 500000,
       "description": "Total city population"
     },
     {
-      "key": "businesses",
       "name": "business_units",
       "initial_value": 10000,
       "description": "Number of businesses/employers"
     },
     {
-      "key": "housing",
       "name": "housing_units",
       "initial_value": 150000,
       "description": "Available housing units"
     },
     {
-      "key": "infrastructure",
       "name": "infrastructure_quality",
       "initial_value": 100,
       "description": "Quality index of city infrastructure"
@@ -31,43 +27,36 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "attractiveness",
       "name": "city_attractiveness",
       "value": 0.8,
       "description": "Relative attractiveness for migration"
     },
     {
-      "key": "birth_rate",
       "name": "birth_rate",
       "value": 0.015,
       "description": "Annual birth rate"
     },
     {
-      "key": "death_rate",
       "name": "death_rate",
       "value": 0.01,
       "description": "Annual death rate"
     },
     {
-      "key": "migration_factor",
       "name": "migration_factor",
       "value": 0.02,
       "description": "Migration sensitivity to attractiveness"
     },
     {
-      "key": "business_growth",
       "name": "business_growth_rate",
       "value": 0.03,
       "description": "Natural business formation rate"
     },
     {
-      "key": "housing_construction",
       "name": "housing_construction_rate",
       "value": 0.02,
       "description": "Rate of new housing construction"
     },
     {
-      "key": "infrastructure_decay",
       "name": "infrastructure_decay_rate",
       "value": 0.03,
       "description": "Rate of infrastructure deterioration"
@@ -75,9 +64,8 @@
   ],
   "flows": [
     {
-      "key": "births",
       "name": "births",
-      "stock_key": "population",
+      "stock_name": "urban_population",
       "operation": "urban_population * birth_rate",
       "description": "Natural population increase",
       "operands": [
@@ -92,9 +80,8 @@
       ]
     },
     {
-      "key": "deaths",
       "name": "deaths",
-      "stock_key": "population",
+      "stock_name": "urban_population",
       "operation": "urban_population * death_rate",
       "description": "Natural population decrease",
       "operands": [
@@ -109,9 +96,8 @@
       ]
     },
     {
-      "key": "in_migration",
       "name": "inmigration",
-      "stock_key": "population",
+      "stock_name": "urban_population",
       "operation": "urban_population * migration_factor * city_attractiveness",
       "description": "People moving to the city",
       "operands": [
@@ -130,9 +116,8 @@
       ]
     },
     {
-      "key": "new_businesses",
       "name": "new_businesses",
-      "stock_key": "businesses",
+      "stock_name": "business_units",
       "operation": "business_units * business_growth_rate",
       "description": "Business formation",
       "operands": [
@@ -147,9 +132,8 @@
       ]
     },
     {
-      "key": "new_housing",
       "name": "new_housing",
-      "stock_key": "housing",
+      "stock_name": "housing_units",
       "operation": "housing_units * housing_construction_rate",
       "description": "Housing construction",
       "operands": [
@@ -164,9 +148,8 @@
       ]
     },
     {
-      "key": "infrastructure_wear",
       "name": "infrastructure_wear",
-      "stock_key": "infrastructure",
+      "stock_name": "infrastructure_quality",
       "operation": "infrastructure_quality * infrastructure_decay_rate",
       "description": "Infrastructure deterioration",
       "operands": [

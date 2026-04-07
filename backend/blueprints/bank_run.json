@@ -5,31 +5,26 @@
   "category": "economics",
   "stocks": [
     {
-      "key": "bank_deposits",
       "name": "total_deposits",
       "initial_value": 10000,
       "description": "Customer deposits in bank (millions)"
     },
     {
-      "key": "liquid_reserves",
       "name": "liquid_reserves",
       "initial_value": 2000,
       "description": "Cash and liquid assets (millions)"
     },
     {
-      "key": "illiquid_assets",
       "name": "illiquid_assets_loans",
       "initial_value": 8000,
       "description": "Long-term loans (millions)"
     },
     {
-      "key": "confidence",
       "name": "depositor_confidence",
       "initial_value": 90,
       "description": "Public confidence index (0-100)"
     },
     {
-      "key": "contagion",
       "name": "systemic_contagion",
       "initial_value": 0,
       "description": "Fear spreading to other banks"
@@ -37,37 +32,31 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "normal_withdrawal",
       "name": "normal_withdrawal_rate",
       "value": 0.02,
       "description": "Regular withdrawal rate"
     },
     {
-      "key": "panic_multiplier",
       "name": "panic_withdrawal_multiplier",
       "value": 0.1,
       "description": "Extra withdrawals when confidence low"
     },
     {
-      "key": "deposit_growth",
       "name": "new_deposit_rate",
       "value": 0.015,
       "description": "Rate of new deposits"
     },
     {
-      "key": "loan_recovery",
       "name": "loan_recovery_rate",
       "value": 0.01,
       "description": "Rate loans are repaid"
     },
     {
-      "key": "confidence_recovery",
       "name": "confidence_recovery_rate",
       "value": 0.05,
       "description": "How fast confidence rebuilds"
     },
     {
-      "key": "news_sensitivity",
       "name": "news_sensitivity",
       "value": 0.1,
       "description": "How much bad news affects confidence"
@@ -75,9 +64,8 @@
   ],
   "flows": [
     {
-      "key": "normal_withdrawals",
       "name": "normal_withdrawals",
-      "stock_key": "bank_deposits",
+      "stock_name": "total_deposits",
       "operation": "total_deposits * normal_withdrawal_rate",
       "description": "Regular customer withdrawals",
       "operands": [
@@ -92,9 +80,8 @@
       ]
     },
     {
-      "key": "panic_withdrawals",
       "name": "panic_withdrawals",
-      "stock_key": "bank_deposits",
+      "stock_name": "total_deposits",
       "operation": "total_deposits * panic_withdrawal_multiplier / depositor_confidence",
       "description": "Fear-driven withdrawals (inverse of confidence)",
       "operands": [
@@ -113,9 +100,8 @@
       ]
     },
     {
-      "key": "new_deposits",
       "name": "new_deposits",
-      "stock_key": "bank_deposits",
+      "stock_name": "total_deposits",
       "operation": "total_deposits * new_deposit_rate * depositor_confidence",
       "description": "Deposits when confident",
       "operands": [
@@ -134,9 +120,8 @@
       ]
     },
     {
-      "key": "loan_repayments",
       "name": "loan_repayments",
-      "stock_key": "illiquid_assets",
+      "stock_name": "illiquid_assets_loans",
       "operation": "illiquid_assets_loans * loan_recovery_rate",
       "description": "Loans being repaid",
       "operands": [
@@ -151,9 +136,8 @@
       ]
     },
     {
-      "key": "confidence_erosion",
       "name": "confidence_erosion",
-      "stock_key": "confidence",
+      "stock_name": "depositor_confidence",
       "operation": "systemic_contagion * news_sensitivity",
       "description": "Confidence lost from contagion",
       "operands": [
@@ -168,9 +152,8 @@
       ]
     },
     {
-      "key": "confidence_rebuild",
       "name": "confidence_recovery",
-      "stock_key": "confidence",
+      "stock_name": "depositor_confidence",
       "operation": "liquid_reserves * confidence_recovery_rate",
       "description": "Confidence gradually recovering",
       "operands": [

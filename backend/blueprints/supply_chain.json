@@ -5,19 +5,16 @@
   "category": "operations",
   "stocks": [
     {
-      "key": "raw_materials",
       "name": "raw_materials",
       "initial_value": 5000,
       "description": "Available raw materials inventory (units)"
     },
     {
-      "key": "finished_goods",
       "name": "finished_goods_inventory",
       "initial_value": 10000,
       "description": "Completed products ready to ship (units)"
     },
     {
-      "key": "backorder_stock",
       "name": "backordered_demand",
       "initial_value": 0,
       "description": "Customer orders that cannot be fulfilled immediately (units)"
@@ -25,19 +22,16 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "base_demand",
       "name": "base_demand",
       "value": 1000,
       "description": "Baseline customer demand per period (units)"
     },
     {
-      "key": "demand_variability",
       "name": "demand_variability",
       "value": 0.2,
       "description": "Demand fluctuation factor (0.2 = \u00b120% variability)"
     },
     {
-      "key": "actual_demand",
       "name": "actual_customer_demand",
       "operation": "base_demand * (1 + demand_variability)",
       "operands": [
@@ -53,19 +47,16 @@
       "description": "Real customer demand with variability (units)"
     },
     {
-      "key": "production_capacity",
       "name": "base_production_capacity",
       "value": 1500,
       "description": "Maximum units that can be produced per period"
     },
     {
-      "key": "production_lead_time",
       "name": "production_lead_time",
       "value": 2,
       "description": "Number of periods for production cycle"
     },
     {
-      "key": "safety_stock_factor",
       "name": "safety_stock_factor",
       "operation": "base_demand * production_lead_time * 1.5",
       "operands": [
@@ -81,19 +72,16 @@
       "description": "Target safety stock to buffer against demand shocks (units)"
     },
     {
-      "key": "holding_cost_per_unit",
       "name": "holding_cost_per_unit",
       "value": 5,
       "description": "Cost to store one unit per period ($)"
     },
     {
-      "key": "stockout_penalty",
       "name": "stockout_penalty_cost",
       "value": 20,
       "description": "Cost incurred for each unit of unmet demand ($)"
     },
     {
-      "key": "demand_fulfilled",
       "name": "demand_fulfilled",
       "operation": "actual_customer_demand * 0.95",
       "operands": [
@@ -105,7 +93,6 @@
       "description": "Actual units shipped to customers (units)"
     },
     {
-      "key": "demand_shortage",
       "name": "demand_shortage",
       "operation": "actual_customer_demand * 0.05",
       "operands": [
@@ -117,7 +104,6 @@
       "description": "Units of unmet demand (units)"
     },
     {
-      "key": "optimal_replenishment",
       "name": "optimal_replenishment",
       "operation": "actual_customer_demand + safety_stock_factor",
       "operands": [
@@ -133,7 +119,6 @@
       "description": "Target production quantity based on demand and safety stock (units)"
     },
     {
-      "key": "total_inventory_cost",
       "name": "total_inventory_cost",
       "operation": "(finished_goods_inventory * holding_cost_per_unit) + (demand_shortage * stockout_penalty_cost)",
       "operands": [
@@ -159,9 +144,8 @@
   ],
   "flows": [
     {
-      "key": "production_start",
       "name": "production_start",
-      "stock_key": "raw_materials",
+      "stock_name": "raw_materials",
       "operation": "base_production_capacity",
       "operands": [
         {
@@ -172,9 +156,8 @@
       "description": "Units starting production this period (reduces raw materials)"
     },
     {
-      "key": "production_to_finished",
       "name": "goods_completed",
-      "stock_key": "finished_goods",
+      "stock_name": "finished_goods_inventory",
       "operation": "base_production_capacity",
       "operands": [
         {
@@ -185,9 +168,8 @@
       "description": "Units completing production and moving to finished goods"
     },
     {
-      "key": "goods_shipment",
       "name": "goods_shipment",
-      "stock_key": "finished_goods",
+      "stock_name": "finished_goods_inventory",
       "operation": "demand_fulfilled",
       "operands": [
         {
@@ -198,9 +180,8 @@
       "description": "Units shipped to customers (reduces finished goods)"
     },
     {
-      "key": "backorder_creation",
       "name": "backorder_creation",
-      "stock_key": "backorder_stock",
+      "stock_name": "backordered_demand",
       "operation": "demand_shortage",
       "operands": [
         {
@@ -211,9 +192,8 @@
       "description": "Unmet demand added to backlog"
     },
     {
-      "key": "backorder_fulfillment",
       "name": "backorder_fulfillment",
-      "stock_key": "backorder_stock",
+      "stock_name": "backordered_demand",
       "operation": "backordered_demand * 0.3",
       "operands": [
         {

@@ -68,6 +68,7 @@ const DARK_LAYOUT = {
     showline: true,
     linewidth: 1,
     linecolor: "rgba(255, 255, 255, 0.15)",
+    rangemode: "normal",
   },
   legend: {
     orientation: "h" as const,
@@ -107,6 +108,7 @@ export function LineChart({
   yMin,
   yMax,
   color,
+  showLegend,
 }: {
   series: Series[];
   x_label?: string;
@@ -115,8 +117,11 @@ export function LineChart({
   yMin?: number;
   yMax?: number;
   color?: string;
+  showLegend?: boolean;
 }) {
   if (series.length === 0) return null;
+
+  const legendVisible = showLegend !== undefined ? showLegend : series.length <= 8;
 
   const traces = series.map((single_series, index) => ({
     x: Array.from({ length: single_series.values.length }, (_, step) => step),
@@ -153,6 +158,8 @@ export function LineChart({
   const layout = {
     ...DARK_LAYOUT,
     height,
+    showlegend: legendVisible,
+    margin: { ...DARK_LAYOUT.margin, b: legendVisible ? 44 : 24 },
     xaxis: {
       ...DARK_LAYOUT.xaxis,
       title: x_label

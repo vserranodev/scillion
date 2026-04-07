@@ -5,31 +5,26 @@
   "category": "business",
   "stocks": [
     {
-      "key": "company_a_share",
       "name": "company_a_market_share",
       "initial_value": 40,
       "description": "Market share percentage of Company A"
     },
     {
-      "key": "company_b_share",
       "name": "company_b_market_share",
       "initial_value": 35,
       "description": "Market share percentage of Company B"
     },
     {
-      "key": "unattached_market",
       "name": "unattached_customers",
       "initial_value": 25,
       "description": "Market percentage not loyal to either"
     },
     {
-      "key": "company_a_brand",
       "name": "company_a_brand_equity",
       "initial_value": 50,
       "description": "Brand strength index (0-100)"
     },
     {
-      "key": "company_b_brand",
       "name": "company_b_brand_equity",
       "initial_value": 45,
       "description": "Brand strength index (0-100)"
@@ -37,37 +32,31 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "a_marketing",
       "name": "company_a_marketing_spend",
       "value": 0.05,
       "description": "A's marketing effectiveness"
     },
     {
-      "key": "b_marketing",
       "name": "company_b_marketing_spend",
       "value": 0.04,
       "description": "B's marketing effectiveness"
     },
     {
-      "key": "switching_rate",
       "name": "customer_switching_rate",
       "value": 0.1,
       "description": "Base rate of customer switching"
     },
     {
-      "key": "loyalty_factor",
       "name": "brand_loyalty_factor",
       "value": 0.02,
       "description": "Effect of brand on retention"
     },
     {
-      "key": "market_growth",
       "name": "market_growth_rate",
       "value": 0.03,
       "description": "Overall market expansion rate"
     },
     {
-      "key": "total_attached_market",
       "name": "total_attached_market",
       "value": 75,
       "operation": "company_a_market_share + company_b_market_share",
@@ -84,7 +73,6 @@
       "description": "Combined market share of both companies"
     },
     {
-      "key": "competitive_advantage",
       "name": "as_competitive_advantage",
       "value": 5,
       "operation": "company_a_brand_equity - company_b_brand_equity",
@@ -103,9 +91,8 @@
   ],
   "flows": [
     {
-      "key": "a_acquisition",
       "name": "a_customer_acquisition",
-      "stock_key": "company_a_share",
+      "stock_name": "company_a_market_share",
       "operation": "unattached_customers * company_a_marketing_spend * company_a_brand_equity",
       "operands": [
         {
@@ -124,9 +111,8 @@
       "description": "A gaining from unattached market"
     },
     {
-      "key": "a_churn",
       "name": "a_customer_loss",
-      "stock_key": "company_a_share",
+      "stock_name": "company_a_market_share",
       "operation": "company_a_market_share * customer_switching_rate",
       "operands": [
         {
@@ -141,9 +127,8 @@
       "description": "A losing customers"
     },
     {
-      "key": "b_acquisition",
       "name": "b_customer_acquisition",
-      "stock_key": "company_b_share",
+      "stock_name": "company_b_market_share",
       "operation": "unattached_customers * company_b_marketing_spend * company_b_brand_equity",
       "operands": [
         {
@@ -162,9 +147,8 @@
       "description": "B gaining from unattached market"
     },
     {
-      "key": "b_churn",
       "name": "b_customer_loss",
-      "stock_key": "company_b_share",
+      "stock_name": "company_b_market_share",
       "operation": "company_b_market_share * customer_switching_rate",
       "operands": [
         {
@@ -179,9 +163,8 @@
       "description": "B losing customers"
     },
     {
-      "key": "a_brand_building",
       "name": "a_brand_building",
-      "stock_key": "company_a_brand",
+      "stock_name": "company_a_brand_equity",
       "operation": "company_a_market_share * brand_loyalty_factor",
       "operands": [
         {
@@ -196,9 +179,8 @@
       "description": "A's brand equity growth"
     },
     {
-      "key": "b_brand_building",
       "name": "b_brand_building",
-      "stock_key": "company_b_brand",
+      "stock_name": "company_b_brand_equity",
       "operation": "company_b_market_share * brand_loyalty_factor",
       "operands": [
         {

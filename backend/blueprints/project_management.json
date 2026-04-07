@@ -5,31 +5,26 @@
   "category": "business",
   "stocks": [
     {
-      "key": "backlog",
       "name": "requirements_backlog",
       "initial_value": 1000,
       "description": "Remaining work items to complete"
     },
     {
-      "key": "work_in_progress",
       "name": "work_in_progress",
       "initial_value": 50,
       "description": "Items currently being worked on"
     },
     {
-      "key": "completed",
       "name": "completed_work",
       "initial_value": 0,
       "description": "Items done and verified"
     },
     {
-      "key": "defects",
       "name": "defect_backlog",
       "initial_value": 10,
       "description": "Known bugs/defects to fix"
     },
     {
-      "key": "team_size",
       "name": "team_size",
       "initial_value": 10,
       "description": "Number of developers"
@@ -37,43 +32,36 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "productivity",
       "name": "base_productivity",
       "value": 2,
       "description": "Work items per developer per time unit"
     },
     {
-      "key": "defect_rate",
       "name": "defect_injection_rate",
       "value": 0.15,
       "description": "Fraction of completed work with defects"
     },
     {
-      "key": "rework_rate",
       "name": "rework_rate",
       "value": 0.3,
       "description": "Rate at which defects are fixed"
     },
     {
-      "key": "communication_overhead",
       "name": "communication_overhead",
       "value": 0.02,
       "description": "Productivity loss per additional team member"
     },
     {
-      "key": "onboarding_time",
       "name": "onboarding_delay",
       "value": 0.1,
       "description": "Fraction of new hires still onboarding"
     },
     {
-      "key": "hiring_rate",
       "name": "hiring_rate",
       "value": 0.5,
       "description": "New developers per time unit"
     },
     {
-      "key": "effective_productivity",
       "name": "effective_productivity",
       "value": 1.8,
       "operation": "base_productivity * (1 - communication_overhead * team_size)",
@@ -94,7 +82,6 @@
       "description": "Base productivity reduced by communication overhead (Brooks's Law)"
     },
     {
-      "key": "available_team_capacity",
       "name": "available_team_capacity",
       "value": 8.5,
       "operation": "team_size * (1 - onboarding_delay)",
@@ -113,9 +100,8 @@
   ],
   "flows": [
     {
-      "key": "work_started",
       "name": "work_started",
-      "stock_key": "backlog",
+      "stock_name": "requirements_backlog",
       "operation": "team_size * base_productivity",
       "operands": [
         {
@@ -130,9 +116,8 @@
       "description": "Items pulled from backlog"
     },
     {
-      "key": "work_completed",
       "name": "work_completed",
-      "stock_key": "work_in_progress",
+      "stock_name": "work_in_progress",
       "operation": "work_in_progress * base_productivity",
       "operands": [
         {
@@ -147,9 +132,8 @@
       "description": "Items completed"
     },
     {
-      "key": "defects_found",
       "name": "defects_found",
-      "stock_key": "completed",
+      "stock_name": "completed_work",
       "operation": "completed_work * defect_injection_rate",
       "operands": [
         {
@@ -164,9 +148,8 @@
       "description": "Defects discovered in completed work"
     },
     {
-      "key": "defects_fixed",
       "name": "defects_fixed",
-      "stock_key": "defects",
+      "stock_name": "defect_backlog",
       "operation": "defect_backlog * rework_rate",
       "operands": [
         {
@@ -181,9 +164,8 @@
       "description": "Defects resolved"
     },
     {
-      "key": "new_hires",
       "name": "new_hires",
-      "stock_key": "team_size",
+      "stock_name": "team_size",
       "operation": "hiring_rate",
       "operands": [
         {

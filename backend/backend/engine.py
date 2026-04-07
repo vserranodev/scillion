@@ -403,17 +403,17 @@ class Stock:
         self.value = Element(self.initial_value.value.copy(), label=self.name)
 
 class State:
-    def __init__(self, stocks, auxiliary_variables, dimensionality=1, randomness=0.0):
+    def __init__(self, stocks, auxiliary_variables, dimensionality=1, deviation=0.0):
         self.dimensionality = dimensionality
-        self.randomness = randomness
+        self.deviation = deviation
         self.stocks = stocks if isinstance(stocks, list) else [stocks]
         aux_list = auxiliary_variables if isinstance(auxiliary_variables, list) else [auxiliary_variables]
         if dimensionality > 1:
             for stock in self.stocks:
                 base_value = stock.initial_value.value
-                if randomness > 0:
-                    # Apply randomness: normal distribution around base_value with std = base_value * randomness
-                    vectorized_value = np.random.normal(base_value, abs(base_value) * randomness, dimensionality)
+                if deviation > 0:
+                    # Apply deviation: normal distribution around base_value with std = base_value * deviation
+                    vectorized_value = np.random.normal(base_value, abs(base_value) * deviation, dimensionality)
                 else:
                     vectorized_value = np.ones(dimensionality) * base_value
                 stock.initial_value = Element(vectorized_value, label=stock.name)
@@ -421,8 +421,8 @@ class State:
             for aux in aux_list:
                 if aux.operation is None:
                     base_value = aux.value.value
-                    if randomness > 0:
-                        vectorized_value = np.random.normal(base_value, abs(base_value) * randomness, dimensionality)
+                    if deviation > 0:
+                        vectorized_value = np.random.normal(base_value, abs(base_value) * deviation, dimensionality)
                     else:
                         vectorized_value = np.ones(dimensionality) * base_value
                     aux.value = Element(vectorized_value, label=aux.name)

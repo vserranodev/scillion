@@ -66,7 +66,6 @@ export function SimulationEngineCard({
 }: SimulationEngineCardProps) {
   const [simSteps, setSimSteps] = useState("10");
   const [simDt, setSimDt] = useState("1");
-  const [simTarget, setSimTarget] = useState("");
   const [simBusy, setSimBusy] = useState(false);
   const [simConstraints, setSimConstraints] = useState<{
     [key: string]: { min?: number; max?: number };
@@ -74,14 +73,12 @@ export function SimulationEngineCard({
 
   async function handleSimulate(e: ReactFormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!simTarget) return;
     setSimBusy(true);
 
     const simulationBody: Record<string, unknown> = {
       state_id: stateId,
       steps: parseInt(simSteps, 10) || 10,
       dt: parseFloat(simDt) || 1,
-      target_stock_id: parseInt(simTarget, 10),
       with_agent: true,
       agent_session_id: agentSessionId,
     };
@@ -173,25 +170,6 @@ export function SimulationEngineCard({
             onChange={setSimDt}
             placeholder="1"
           />
-        </div>
-
-        <div className="mb-6">
-          <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-2 block">
-            Target Stock
-          </label>
-          <select
-            value={simTarget}
-            onChange={(e) => setSimTarget(e.target.value)}
-            className="w-full bg-white/5 border border-white/10 rounded-lg h-10 px-3 text-sm text-white outline-none focus:border-emerald-500/50 transition-colors"
-            required
-          >
-            <option value="">Select target...</option>
-            {stocks.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
         </div>
 
         <div className="mb-6">

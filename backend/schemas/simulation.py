@@ -72,7 +72,6 @@ class SimulationExecutionRequest(BaseModel):
     state_id: int
     steps: int = Field(default=10, ge=1)
     dt: float = Field(default=1.0, gt=0)
-    target_stock_id: int
     attach_graph: bool = Field(default=False)
     with_agent: bool = False
     agent_session_id: str | None = None
@@ -84,9 +83,6 @@ class SimulationExecutionRequest(BaseModel):
 
 class SimulationExecutionResponse(BaseModel):
     state_id: int
-    target_stock_id: int
-    target_stock_name: str
-    target_value: value_types
     final_stocks: dict[str, value_types]
     history: dict[str, list[value_types]]
     gradients: dict[str, value_types]

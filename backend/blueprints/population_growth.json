@@ -5,7 +5,6 @@
   "category": "ecology",
   "stocks": [
     {
-      "key": "population",
       "name": "population",
       "initial_value": 1000,
       "description": "Total population count"
@@ -13,19 +12,16 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "birth_rate",
       "name": "birth_rate",
       "value": 0.03,
       "description": "Fractional birth rate per time step"
     },
     {
-      "key": "death_rate",
       "name": "death_rate",
       "value": 0.02,
       "description": "Fractional death rate per time step"
     },
     {
-      "key": "net_growth_rate",
       "name": "net_growth_rate",
       "value": 0.01,
       "operation": "birth_rate - death_rate",
@@ -44,9 +40,8 @@
   ],
   "flows": [
     {
-      "key": "births",
       "name": "births",
-      "stock_key": "population",
+      "stock_name": "population",
       "operation": "population * birth_rate",
       "operands": [
         {
@@ -61,9 +56,8 @@
       "description": "New individuals entering the population"
     },
     {
-      "key": "deaths",
       "name": "deaths",
-      "stock_key": "population",
+      "stock_name": "population",
       "operation": "population * death_rate",
       "operands": [
         {

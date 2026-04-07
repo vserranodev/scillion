@@ -153,7 +153,7 @@ export function EditFlowModal(props: Props) {
           {error && <p className="text-[12px]" style={{ color: "var(--error)" }}>{error}</p>}
 
           <div>
-            <Input label="Name" value={name} onChange={setName} placeholder="births" grow required />
+            <Input label="Name" value={name} onChange={setName} placeholder="births" grow required maxLength={20} />
           </div>
 
           <div>

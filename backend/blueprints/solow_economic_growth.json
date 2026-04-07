@@ -5,19 +5,16 @@
   "category": "economics",
   "stocks": [
     {
-      "key": "capital",
       "name": "capital_stock",
       "initial_value": 100,
       "description": "Total productive capital (K)"
     },
     {
-      "key": "labor",
       "name": "labor_force",
       "initial_value": 100,
       "description": "Total workforce (L)"
     },
     {
-      "key": "technology",
       "name": "technology_level",
       "initial_value": 1,
       "description": "Total factor productivity (A)"
@@ -25,37 +22,31 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "savings_rate",
       "name": "savings_rate",
       "value": 0.25,
       "description": "Fraction of output saved and invested (s)"
     },
     {
-      "key": "depreciation",
       "name": "depreciation_rate",
       "value": 0.05,
       "description": "Annual capital depreciation rate (\u03b4)"
     },
     {
-      "key": "labor_growth",
       "name": "labor_growth_rate",
       "value": 0.02,
       "description": "Population/workforce growth rate (n)"
     },
     {
-      "key": "tech_growth",
       "name": "technology_growth_rate",
       "value": 0.01,
       "description": "Rate of technological progress (g)"
     },
     {
-      "key": "capital_share",
       "name": "capital_share_",
       "value": 0.33,
       "description": "Capital's share in production (Cobb-Douglas exponent)"
     },
     {
-      "key": "capital_per_worker",
       "name": "capital_per_worker",
       "value": 1,
       "operation": "capital_stock / labor_force",
@@ -72,7 +63,6 @@
       "description": "Capital intensity: K/L (productivity base)"
     },
     {
-      "key": "effective_labor",
       "name": "effective_labor_force",
       "value": 100,
       "operation": "labor_force * technology_level",
@@ -91,9 +81,8 @@
   ],
   "flows": [
     {
-      "key": "investment",
       "name": "investment",
-      "stock_key": "capital",
+      "stock_name": "capital_stock",
       "operation": "savings_rate * capital_stock",
       "operands": [
         {
@@ -108,9 +97,8 @@
       "description": "New capital from savings: s\u00b7Y (simplified as s\u00b7K for linear approximation)"
     },
     {
-      "key": "capital_depreciation",
       "name": "capital_depreciation",
-      "stock_key": "capital",
+      "stock_name": "capital_stock",
       "operation": "depreciation_rate * capital_stock",
       "operands": [
         {
@@ -125,9 +113,8 @@
       "description": "Capital wearing out: \u03b4\u00b7K"
     },
     {
-      "key": "labor_increase",
       "name": "labor_force_growth",
-      "stock_key": "labor",
+      "stock_name": "labor_force",
       "operation": "labor_growth_rate * labor_force",
       "operands": [
         {
@@ -142,9 +129,8 @@
       "description": "Workforce expansion: n\u00b7L"
     },
     {
-      "key": "tech_progress",
       "name": "technological_progress",
-      "stock_key": "technology",
+      "stock_name": "technology_level",
       "operation": "technology_growth_rate * technology_level",
       "operands": [
         {

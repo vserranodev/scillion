@@ -5,61 +5,51 @@
   "category": "finance",
   "stocks": [
     {
-      "key": "active_buyers",
       "name": "active_buyers",
       "initial_value": 5000,
       "description": "Monthly active buyers on platform"
     },
     {
-      "key": "active_sellers",
       "name": "active_sellers",
       "initial_value": 800,
       "description": "Sellers listing products"
     },
     {
-      "key": "product_catalog",
       "name": "product_catalog_size",
       "initial_value": 40000,
       "description": "Total live SKUs"
     },
     {
-      "key": "platform_cash",
       "name": "platform_cash_reserve",
       "initial_value": 200000,
       "description": "Available operating capital"
     },
     {
-      "key": "brand_reputation",
       "name": "brand_reputation",
       "initial_value": 0.6,
       "description": "Normalised 0\u20131 trust score"
     },
     {
-      "key": "buyer_satisfaction",
       "name": "buyer_satisfaction",
       "initial_value": 0.7,
       "description": "Normalised 0\u20131 satisfaction index"
     },
     {
-      "key": "seller_satisfaction",
       "name": "seller_satisfaction",
       "initial_value": 0.65,
       "description": "Normalised 0\u20131 seller NPS proxy"
     },
     {
-      "key": "logistics_capacity",
       "name": "logistics_capacity",
       "initial_value": 3000,
       "description": "Max orders fulfillable per month"
     },
     {
-      "key": "marketing_spend",
       "name": "cumulative_marketing_spend",
       "initial_value": 0,
       "description": "Total spent on buyer acquisition"
     },
     {
-      "key": "dispute_backlog",
       "name": "open_dispute_backlog",
       "initial_value": 50,
       "description": "Unresolved buyer-seller disputes"
@@ -67,85 +57,71 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "take_rate",
       "name": "platform_take_rate",
       "value": 0.12,
       "description": "Commission % on each transaction"
     },
     {
-      "key": "avg_order_value",
       "name": "avg_order_value",
       "value": 45,
       "description": "USD per transaction"
     },
     {
-      "key": "conversion_rate",
       "name": "buyer_conversion_rate",
       "value": 0.03,
       "description": "Visitors converting to purchase"
     },
     {
-      "key": "monthly_traffic",
       "name": "monthly_site_traffic",
       "value": 80000,
       "description": "Unique visitors per month"
     },
     {
-      "key": "cac",
       "name": "buyer_cac",
       "value": 12,
       "description": "Cost to acquire one buyer"
     },
     {
-      "key": "seller_churn_rate",
       "name": "seller_monthly_churn",
       "value": 0.02,
       "description": "Fraction of sellers leaving per month"
     },
     {
-      "key": "buyer_churn_rate",
       "name": "buyer_monthly_churn",
       "value": 0.04,
       "description": "Fraction of buyers going inactive"
     },
     {
-      "key": "dispute_rate",
       "name": "dispute_rate",
       "value": 0.008,
       "description": "Disputes per order"
     },
     {
-      "key": "resolution_capacity",
       "name": "dispute_resolution_rate",
       "value": 30,
       "description": "Disputes resolved per month"
     },
     {
-      "key": "logistics_invest_frac",
       "name": "logistics_invest_fraction",
       "value": 0.15,
       "description": "Fraction of revenue reinvested in logistics"
     },
     {
-      "key": "catalog_growth_rate",
       "name": "catalog_growth_rate",
       "value": 25,
       "description": "New SKUs per active seller per month"
     },
     {
-      "key": "catalog_decay_rate",
       "name": "catalog_decay_rate",
       "value": 0.01,
       "description": "Fraction of SKUs delisted monthly"
     },
     {
-      "key": "reputation_recovery",
       "name": "reputation_recovery_rate",
       "value": 0.05,
       "description": "Natural reputation improvement per month"
     },
     {
-      "key": "mktg_reinvest_frac",
       "name": "marketing_reinvest_fraction",
       "value": 0.2,
       "description": "Fraction of revenue back to marketing"
@@ -153,9 +129,8 @@
   ],
   "flows": [
     {
-      "key": "new_buyer_acquisition",
       "name": "new_buyer_acquisition",
-      "stock_key": "active_buyers",
+      "stock_name": "active_buyers",
       "operation": "monthly_site_traffic * buyer_conversion_rate",
       "description": "Buyers acquired via paid marketing",
       "operands": [
@@ -170,9 +145,8 @@
       ]
     },
     {
-      "key": "buyer_churn",
       "name": "buyer_churn",
-      "stock_key": "active_buyers",
+      "stock_name": "active_buyers",
       "operation": "active_buyers * buyer_monthly_churn",
       "description": "Buyers going inactive monthly",
       "operands": [
@@ -187,9 +161,8 @@
       ]
     },
     {
-      "key": "new_seller_onboarding",
       "name": "seller_onboarding",
-      "stock_key": "active_sellers",
+      "stock_name": "active_sellers",
       "operation": "brand_reputation * catalog_growth_rate",
       "description": "Sellers joining driven by platform reputation",
       "operands": [
@@ -204,9 +177,8 @@
       ]
     },
     {
-      "key": "seller_churn",
       "name": "seller_churn",
-      "stock_key": "active_sellers",
+      "stock_name": "active_sellers",
       "operation": "active_sellers * seller_monthly_churn",
       "description": "Sellers leaving due to low satisfaction or economics",
       "operands": [
@@ -221,9 +193,8 @@
       ]
     },
     {
-      "key": "catalog_growth",
       "name": "catalog_expansion",
-      "stock_key": "product_catalog",
+      "stock_name": "product_catalog_size",
       "operation": "active_sellers * catalog_growth_rate",
       "description": "New SKUs added by active sellers",
       "operands": [
@@ -238,9 +209,8 @@
       ]
     },
     {
-      "key": "catalog_decay",
       "name": "catalog_decay",
-      "stock_key": "product_catalog",
+      "stock_name": "product_catalog_size",
       "operation": "product_catalog_size * catalog_decay_rate",
       "description": "SKUs removed or expired",
       "operands": [
@@ -255,9 +225,8 @@
       ]
     },
     {
-      "key": "platform_revenue",
       "name": "platform_revenue",
-      "stock_key": "platform_cash",
+      "stock_name": "platform_cash_reserve",
       "operation": "active_buyers * buyer_conversion_rate * avg_order_value * platform_take_rate",
       "description": "GMV take-rate revenue: buyers \u00d7 conversion \u00d7 AOV \u00d7 take_rate",
       "operands": [
@@ -280,9 +249,8 @@
       ]
     },
     {
-      "key": "marketing_outflow",
       "name": "marketing_spend_outflow",
-      "stock_key": "platform_cash",
+      "stock_name": "platform_cash_reserve",
       "operation": "active_buyers * buyer_conversion_rate * avg_order_value * marketing_reinvest_fraction",
       "description": "Cash spent on buyer acquisition (reinvest fraction of revenue)",
       "operands": [
@@ -305,9 +273,8 @@
       ]
     },
     {
-      "key": "logistics_investment",
       "name": "logistics_investment",
-      "stock_key": "logistics_capacity",
+      "stock_name": "logistics_capacity",
       "operation": "active_buyers * buyer_conversion_rate * avg_order_value * logistics_invest_fraction",
       "description": "Capacity added via reinvestment from revenue",
       "operands": [
@@ -330,9 +297,8 @@
       ]
     },
     {
-      "key": "new_disputes",
       "name": "new_disputes",
-      "stock_key": "dispute_backlog",
+      "stock_name": "open_dispute_backlog",
       "operation": "active_buyers * buyer_conversion_rate * dispute_rate",
       "description": "Disputes generated from orders",
       "operands": [
@@ -351,9 +317,8 @@
       ]
     },
     {
-      "key": "dispute_resolution",
       "name": "dispute_resolution",
-      "stock_key": "dispute_backlog",
+      "stock_name": "open_dispute_backlog",
       "operation": "dispute_resolution_rate",
       "description": "Disputes closed by support team",
       "operands": [
@@ -364,9 +329,8 @@
       ]
     },
     {
-      "key": "reputation_erosion",
       "name": "reputation_erosion",
-      "stock_key": "brand_reputation",
+      "stock_name": "brand_reputation",
       "operation": "open_dispute_backlog * dispute_rate",
       "description": "Reputation damage from open disputes",
       "operands": [
@@ -381,9 +345,8 @@
       ]
     },
     {
-      "key": "reputation_gain",
       "name": "reputation_recovery",
-      "stock_key": "brand_reputation",
+      "stock_name": "brand_reputation",
       "operation": "buyer_satisfaction * reputation_recovery_rate",
       "description": "Natural reputation recovery driven by satisfaction",
       "operands": [

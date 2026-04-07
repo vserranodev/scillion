@@ -5,31 +5,26 @@
   "category": "business",
   "stocks": [
     {
-      "key": "retailer_inventory",
       "name": "retailer_inventory",
       "initial_value": 100,
       "description": "Units at retail level"
     },
     {
-      "key": "wholesaler_inventory",
       "name": "wholesaler_inventory",
       "initial_value": 100,
       "description": "Units at wholesale level"
     },
     {
-      "key": "distributor_inventory",
       "name": "distributor_inventory",
       "initial_value": 100,
       "description": "Units at distribution level"
     },
     {
-      "key": "factory_inventory",
       "name": "factory_inventory",
       "initial_value": 100,
       "description": "Units at factory level"
     },
     {
-      "key": "retailer_backlog",
       "name": "retailer_backlog",
       "initial_value": 0,
       "description": "Unfilled customer orders"
@@ -37,37 +32,31 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "customer_demand",
       "name": "customer_demand",
       "value": 10,
       "description": "Units demanded by customers per period"
     },
     {
-      "key": "target_inventory",
       "name": "target_inventory",
       "value": 50,
       "description": "Desired inventory level at each stage"
     },
     {
-      "key": "adjustment_time",
       "name": "inventory_adjustment_time",
       "value": 4,
       "description": "Periods to correct inventory gap"
     },
     {
-      "key": "shipping_delay",
       "name": "shipping_delay_factor",
       "value": 0.5,
       "description": "Fraction shipped per period"
     },
     {
-      "key": "production_capacity",
       "name": "production_capacity",
       "value": 20,
       "description": "Maximum factory output per period"
     },
     {
-      "key": "retailer_inventory_gap",
       "name": "retailer_inventory_gap",
       "value": 0,
       "operation": "target_inventory - retailer_inventory",
@@ -84,7 +73,6 @@
       "description": "Difference between target and actual inventory (drives reordering)"
     },
     {
-      "key": "desired_order_rate",
       "name": "desired_order_rate",
       "value": 10,
       "operation": "customer_demand + retailer_inventory Gap / inventory_adjustment_time",
@@ -107,9 +95,8 @@
   ],
   "flows": [
     {
-      "key": "customer_orders",
       "name": "customer_orders",
-      "stock_key": "retailer_inventory",
+      "stock_name": "retailer_inventory",
       "operation": "customer_demand",
       "operands": [
         {
@@ -120,9 +107,8 @@
       "description": "Sales to end customers"
     },
     {
-      "key": "retailer_receives",
       "name": "retailer_receives",
-      "stock_key": "retailer_inventory",
+      "stock_name": "retailer_inventory",
       "operation": "wholesaler_inventory * shipping_delay_factor",
       "operands": [
         {
@@ -137,9 +123,8 @@
       "description": "Shipments from wholesaler"
     },
     {
-      "key": "wholesaler_receives",
       "name": "wholesaler_receives",
-      "stock_key": "wholesaler_inventory",
+      "stock_name": "wholesaler_inventory",
       "operation": "distributor_inventory * shipping_delay_factor",
       "operands": [
         {
@@ -154,9 +139,8 @@
       "description": "Shipments from distributor"
     },
     {
-      "key": "distributor_receives",
       "name": "distributor_receives",
-      "stock_key": "distributor_inventory",
+      "stock_name": "distributor_inventory",
       "operation": "factory_inventory * shipping_delay_factor",
       "operands": [
         {
@@ -171,9 +155,8 @@
       "description": "Shipments from factory"
     },
     {
-      "key": "factory_production",
       "name": "factory_production",
-      "stock_key": "factory_inventory",
+      "stock_name": "factory_inventory",
       "operation": "production_capacity",
       "operands": [
         {
@@ -184,9 +167,8 @@
       "description": "New units produced"
     },
     {
-      "key": "backlog_growth",
       "name": "backlog_accumulation",
-      "stock_key": "retailer_backlog",
+      "stock_name": "retailer_backlog",
       "operation": "customer_demand",
       "operands": [
         {

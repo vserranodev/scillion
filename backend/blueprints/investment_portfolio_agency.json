@@ -5,43 +5,36 @@
   "category": "finance",
   "stocks": [
     {
-      "key": "total_aum",
       "name": "total_aum",
       "initial_value": 100000000,
       "description": "Total assets under management across all client accounts ($)"
     },
     {
-      "key": "retail_clients",
       "name": "retail_clients",
       "initial_value": 120,
       "description": "Number of active retail client accounts (HNW individuals)"
     },
     {
-      "key": "institutional_clients",
       "name": "institutional_clients",
       "initial_value": 8,
       "description": "Number of institutional client accounts (pension funds, endowments, family offices)"
     },
     {
-      "key": "agency_cash",
       "name": "agency_cash",
       "initial_value": 3000000,
       "description": "Agency operating reserves and working capital ($)"
     },
     {
-      "key": "client_satisfaction",
       "name": "client_satisfaction",
       "initial_value": 78,
       "description": "Client satisfaction score (0\u2013100). Driven by real portfolio performance vs inflation."
     },
     {
-      "key": "equity_market_index",
       "name": "equity_market_index",
       "initial_value": 100,
       "description": "Cumulative equity market performance index. Driven by employment and GDP growth."
     },
     {
-      "key": "bond_market_index",
       "name": "bond_market_index",
       "initial_value": 100,
       "description": "Cumulative bond market performance index. Driven by interest rates."
@@ -49,103 +42,86 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "interest_rate",
       "name": "interest_rate",
       "value": 0.045,
       "description": "Central bank policy rate (4.5%). Drives bond yields and fixed income returns."
     },
     {
-      "key": "inflation_rate",
       "name": "inflation_rate",
       "value": 0.032,
       "description": "Annual consumer price inflation (3.2%). Erodes real portfolio returns and client satisfaction."
     },
     {
-      "key": "employment_rate",
       "name": "employment_rate",
       "value": 0.96,
       "description": "Economy-wide employment rate (96%). Proxy for consumer spending and equity market health."
     },
     {
-      "key": "gdp_growth_rate",
       "name": "gdp_growth_rate",
       "value": 0.025,
       "description": "Annual GDP growth rate (2.5%). Drives corporate earnings and equity market appreciation."
     },
     {
-      "key": "equity_allocation",
       "name": "equity_allocation",
       "value": 0.6,
       "description": "Fraction of portfolio allocated to equities (60%). Adjust for growth vs conservative mandate."
     },
     {
-      "key": "bond_allocation",
       "name": "bond_allocation",
       "value": 0.35,
       "description": "Fraction of portfolio allocated to fixed income (35%). Higher allocation stabilizes returns but caps upside."
     },
     {
-      "key": "retail_management_fee_rate",
       "name": "retail_management_fee_rate",
       "value": 0.015,
       "description": "Annual management fee on retail AUM (1.5%). Industry standard for HNW retail."
     },
     {
-      "key": "institutional_management_fee_rate",
       "name": "institutional_management_fee_rate",
       "value": 0.008,
       "description": "Annual management fee on institutional AUM (0.8%). Lower rate due to larger mandates and negotiating power."
     },
     {
-      "key": "avg_retail_client_aum",
       "name": "average_retail_client_aum",
       "value": 250000,
       "description": "Average assets per retail client ($250k). Used to estimate AUM impact of client acquisition and churn."
     },
     {
-      "key": "avg_institutional_client_aum",
       "name": "average_institutional_client_aum",
       "value": 8000000,
       "description": "Average assets per institutional client ($8M). Institutional mandates dominate AUM even with fewer clients."
     },
     {
-      "key": "retail_acquisition_cost",
       "name": "retail_acquisition_cost",
       "value": 3000,
       "description": "Cost to acquire one retail client ($3k). Includes marketing, onboarding, and KYC compliance."
     },
     {
-      "key": "institutional_acquisition_cost",
       "name": "institutional_acquisition_cost",
       "value": 30000,
       "description": "Cost to acquire one institutional client ($30k). Includes RFP processes, due diligence, and relationship management."
     },
     {
-      "key": "base_retail_churn_rate",
       "name": "base_retail_churn_rate",
       "value": 0.015,
       "description": "Monthly fraction of retail clients leaving (1.5%). Higher than institutional due to shorter time horizons and lower switching costs."
     },
     {
-      "key": "base_institutional_churn_rate",
       "name": "base_institutional_churn_rate",
       "value": 0.005,
       "description": "Monthly fraction of institutional clients leaving (0.5%). Lower churn due to long-term mandates and high switching costs."
     },
     {
-      "key": "monthly_marketing_budget",
       "name": "monthly_marketing_budget",
       "value": 60000,
       "description": "Monthly spend on client acquisition across retail and institutional channels ($60k)."
     },
     {
-      "key": "monthly_payroll",
       "name": "monthly_payroll",
       "value": 75000,
       "description": "Monthly salaries for portfolio managers, analysts, and client relationship managers ($75k)."
     },
     {
-      "key": "monthly_overhead",
       "name": "monthly_overhead",
       "value": 50000,
       "description": "Fixed monthly costs: office, Bloomberg terminals, compliance software, legal ($50k)."
@@ -153,9 +129,8 @@
   ],
   "flows": [
     {
-      "key": "equity_market_growth",
       "name": "equity_market_appreciation",
-      "stock_key": "equity_market_index",
+      "stock_name": "equity_market_index",
       "operation": "equity_market_index * (employment_rate * 0.12 + gdp_growth_rate * 3) / 12",
       "operands": [
         {
@@ -174,9 +149,8 @@
       "description": "Equity index gains from strong employment (consumer spending) and GDP growth (corporate earnings)"
     },
     {
-      "key": "equity_market_inflation_drag",
       "name": "equity_market_inflation_drag",
-      "stock_key": "equity_market_index",
+      "stock_name": "equity_market_index",
       "operation": "equity_market_index * inflation_rate / 12",
       "operands": [
         {
@@ -191,9 +165,8 @@
       "description": "Inflation erodes real equity market value (purchasing power loss)"
     },
     {
-      "key": "bond_market_growth",
       "name": "bond_market_appreciation",
-      "stock_key": "bond_market_index",
+      "stock_name": "bond_market_index",
       "operation": "bond_market_index * interest_rate / 12",
       "operands": [
         {
@@ -208,9 +181,8 @@
       "description": "Bond index grows as interest rate payments compound over time"
     },
     {
-      "key": "bond_market_inflation_drag",
       "name": "bond_market_inflation_drag",
-      "stock_key": "bond_market_index",
+      "stock_name": "bond_market_index",
       "operation": "bond_market_index * inflation_rate / 12",
       "operands": [
         {
@@ -225,9 +197,8 @@
       "description": "Inflation erodes real bond value. When inflation > interest rate, bonds lose real value."
     },
     {
-      "key": "portfolio_investment_returns",
       "name": "portfolio_investment_returns",
-      "stock_key": "total_aum",
+      "stock_name": "total_aum",
       "operation": "total_aum * (equity_allocation * (employment_rate * 0.12 + gdp_growth_rate * 3) + bond_allocation * interest_rate) / 12",
       "operands": [
         {
@@ -258,9 +229,8 @@
       "description": "Monthly portfolio return: blended return from equity (employment + GDP driven) and bond (interest rate driven) allocations"
     },
     {
-      "key": "aum_inflation_erosion",
       "name": "aum_inflation_erosion",
-      "stock_key": "total_aum",
+      "stock_name": "total_aum",
       "operation": "total_aum * inflation_rate / 12",
       "operands": [
         {
@@ -275,9 +245,8 @@
       "description": "Real AUM value eroded monthly by inflation. Client purchasing power declines even when nominal AUM is flat."
     },
     {
-      "key": "new_retail_deposits",
       "name": "new_retail_client_deposits",
-      "stock_key": "total_aum",
+      "stock_name": "total_aum",
       "operation": "(monthly_marketing_budget * 0.7 / retail_acquisition_cost) * average_retail_client_aum",
       "operands": [
         {
@@ -296,9 +265,8 @@
       "description": "AUM added as new retail clients onboard. 70% of marketing budget allocated to retail channel."
     },
     {
-      "key": "new_institutional_deposits",
       "name": "new_institutional_client_deposits",
-      "stock_key": "total_aum",
+      "stock_name": "total_aum",
       "operation": "(monthly_marketing_budget * 0.3 / institutional_acquisition_cost) * average_institutional_client_aum",
       "operands": [
         {
@@ -317,9 +285,8 @@
       "description": "AUM added as new institutional mandates are won. 30% of marketing to institutional channel, but each win is high-value."
     },
     {
-      "key": "retail_withdrawals",
       "name": "retail_client_withdrawals",
-      "stock_key": "total_aum",
+      "stock_name": "total_aum",
       "operation": "retail_clients * base_retail_churn_rate * average_retail_client_aum",
       "operands": [
         {
@@ -338,9 +305,8 @@
       "description": "AUM lost as retail clients exit and withdraw their assets"
     },
     {
-      "key": "institutional_withdrawals",
       "name": "institutional_client_withdrawals",
-      "stock_key": "total_aum",
+      "stock_name": "total_aum",
       "operation": "institutional_clients * base_institutional_churn_rate * average_institutional_client_aum",
       "operands": [
         {
@@ -359,9 +325,8 @@
       "description": "AUM lost when institutional clients terminate mandates. Even one departure has large AUM impact."
     },
     {
-      "key": "new_retail_acquisition",
       "name": "new_retail_client_acquisition",
-      "stock_key": "retail_clients",
+      "stock_name": "retail_clients",
       "operation": "monthly_marketing_budget * 0.7 / retail_acquisition_cost",
       "operands": [
         {
@@ -376,9 +341,8 @@
       "description": "New retail clients acquired per month from marketing spend"
     },
     {
-      "key": "retail_churn",
       "name": "retail_client_churn",
-      "stock_key": "retail_clients",
+      "stock_name": "retail_clients",
       "operation": "retail_clients * base_retail_churn_rate",
       "operands": [
         {
@@ -393,9 +357,8 @@
       "description": "Retail clients leaving per month. Sensitive to performance vs inflation and peer comparisons."
     },
     {
-      "key": "new_institutional_acquisition",
       "name": "new_institutional_client_acquisition",
-      "stock_key": "institutional_clients",
+      "stock_name": "institutional_clients",
       "operation": "monthly_marketing_budget * 0.3 / institutional_acquisition_cost",
       "operands": [
         {
@@ -410,9 +373,8 @@
       "description": "New institutional mandates won per month. Long sales cycles mean each conversion is earned."
     },
     {
-      "key": "institutional_churn",
       "name": "institutional_client_churn",
-      "stock_key": "institutional_clients",
+      "stock_name": "institutional_clients",
       "operation": "institutional_clients * base_institutional_churn_rate",
       "operands": [
         {
@@ -427,9 +389,8 @@
       "description": "Institutional clients terminating mandates. Low monthly rate but catastrophic AUM impact per event."
     },
     {
-      "key": "retail_management_fees",
       "name": "retail_management_fee_revenue",
-      "stock_key": "agency_cash",
+      "stock_name": "agency_cash",
       "operation": "total_aum * retail_management_fee_rate * 0.6 / 12",
       "operands": [
         {
@@ -444,9 +405,8 @@
       "description": "Monthly fee revenue from retail AUM (estimated 60% of total AUM). Revenue scales with AUM."
     },
     {
-      "key": "institutional_management_fees",
       "name": "institutional_management_fee_revenue",
-      "stock_key": "agency_cash",
+      "stock_name": "agency_cash",
       "operation": "total_aum * institutional_management_fee_rate * 0.4 / 12",
       "operands": [
         {
@@ -461,9 +421,8 @@
       "description": "Monthly fee revenue from institutional AUM (estimated 40% of total AUM). Lower rate but large base."
     },
     {
-      "key": "payroll_expense",
       "name": "payroll_expense",
-      "stock_key": "agency_cash",
+      "stock_name": "agency_cash",
       "operation": "monthly_payroll",
       "operands": [
         {
@@ -474,9 +433,8 @@
       "description": "Monthly salaries for PMs, analysts, and relationship managers"
     },
     {
-      "key": "operations_expense",
       "name": "operations_expense",
-      "stock_key": "agency_cash",
+      "stock_name": "agency_cash",
       "operation": "monthly_overhead + monthly_marketing_budget",
       "operands": [
         {
@@ -491,9 +449,8 @@
       "description": "Fixed overhead (office, tech, compliance) plus variable marketing spend"
     },
     {
-      "key": "satisfaction_performance_boost",
       "name": "satisfaction_from_market_performance",
-      "stock_key": "client_satisfaction",
+      "stock_name": "client_satisfaction",
       "operation": "employment_rate * 8 + interest_rate * 25 + gdp_growth_rate * 50",
       "operands": [
         {
@@ -512,9 +469,8 @@
       "description": "Client satisfaction rises when the macro environment delivers strong returns across equity and fixed income"
     },
     {
-      "key": "satisfaction_inflation_drag",
       "name": "satisfaction_inflation_drag",
-      "stock_key": "client_satisfaction",
+      "stock_name": "client_satisfaction",
       "operation": "client_satisfaction * inflation_rate * 0.5",
       "operands": [
         {

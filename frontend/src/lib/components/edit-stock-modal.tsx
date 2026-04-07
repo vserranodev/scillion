@@ -70,7 +70,7 @@ export function EditStockModal(props: Props) {
         {error && <p className="text-[12px]" style={{ color: "var(--error)" }}>{error}</p>}
 
         <div className="flex items-end gap-2.5">
-          <Input label="Name" value={name} onChange={setName} placeholder="population" grow required />
+          <Input label="Name" value={name} onChange={setName} placeholder="population" grow required maxLength={20} />
           <Input label="Value" value={value} onChange={setValue} placeholder="100" w="w-24" />
         </div>
 

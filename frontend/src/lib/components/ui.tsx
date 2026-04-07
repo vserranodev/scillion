@@ -287,6 +287,7 @@ export function Input({
   required,
   w,
   grow,
+  maxLength,
 }: {
   label: string | React.ReactNode;
   value: string;
@@ -295,11 +296,17 @@ export function Input({
   required?: boolean;
   w?: string;
   grow?: boolean;
+  maxLength?: number;
 }) {
   return (
     <div className={grow ? "flex-1 min-w-0" : ""}>
-      <label className="mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "white", opacity: 0.7 }}>
-        {label}
+      <label className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "white", opacity: 0.7 }}>
+        <span>{label}</span>
+        {maxLength && (
+          <span className="font-mono normal-case tracking-normal" style={{ opacity: value.length >= maxLength ? 1 : 0.4, color: value.length >= maxLength ? "rgba(248,113,113,0.9)" : "inherit" }}>
+            {value.length}/{maxLength}
+          </span>
+        )}
       </label>
       <input
         type="text"
@@ -307,6 +314,7 @@ export function Input({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         required={required}
+        maxLength={maxLength}
         className={`${w ?? "w-full"} h-[36px] rounded-lg px-3 text-[12px] transition-all duration-200`}
         style={{ background: "rgba(255,255,255,0.018)", border: "1px solid rgba(255,255,255,0.12)", color: "white" }}
       />

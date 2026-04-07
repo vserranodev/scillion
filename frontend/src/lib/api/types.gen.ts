@@ -849,10 +849,6 @@ export type SimulationExecutionRequest = {
      */
     dt?: number;
     /**
-     * Target Stock Id
-     */
-    target_stock_id: number;
-    /**
      * Attach Graph
      */
     attach_graph?: boolean;
@@ -884,18 +880,6 @@ export type SimulationExecutionResponse = {
      * State Id
      */
     state_id: number;
-    /**
-     * Target Stock Id
-     */
-    target_stock_id: number;
-    /**
-     * Target Stock Name
-     */
-    target_stock_name: string;
-    /**
-     * Target Value
-     */
-    target_value: number | Array<number> | Array<Array<number>>;
     /**
      * Final Stocks
      */
@@ -979,9 +963,9 @@ export type StateCreate = {
      */
     dimensionality?: number;
     /**
-     * Randomness
+     * Deviation
      */
-    randomness?: number;
+    deviation?: number;
 };
 
 /**
@@ -1009,9 +993,9 @@ export type StateRead = {
      */
     dimensionality?: number;
     /**
-     * Randomness
+     * Deviation
      */
-    randomness?: number;
+    deviation?: number;
     /**
      * Created At
      */
@@ -1035,9 +1019,9 @@ export type StateUpdate = {
      */
     dimensionality?: number | null;
     /**
-     * Randomness
+     * Deviation
      */
-    randomness?: number | null;
+    deviation?: number | null;
 };
 
 /**

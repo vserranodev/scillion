@@ -8,11 +8,10 @@ from schemas.stock import StockBase
 
 
 class BlueprintStock(StockBase):
-    key: str
+    pass
 
 
 class BlueprintAuxiliaryVariable(AuxiliaryVariableBase):
-    key: str
     operands: list[BlueprintOperand] = Field(default_factory=list)
 
 
@@ -29,9 +28,8 @@ class BlueprintOperand(BaseModel):
 
 
 class BlueprintFlow(FlowBase):
-    key: str
-    stock_key: str          # symbolic ref — resolved to stock_id at apply time
-    operands: list[BlueprintOperand] = Field(default_factory=list)  # deprecated: LEGACY
+    stock_name: str          # symbolic ref — resolved to stock_id at apply time
+    operands: list[BlueprintOperand] = Field(default_factory=list)
 
 
 class Blueprint(BaseModel):
@@ -39,31 +37,31 @@ class Blueprint(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
     category: str = "general"
+    dimensionality: int = Field(default=1, ge=1)
+    deviation: float = Field(default=0.0, ge=0.0, le=1.0)
     stocks: list[BlueprintStock] = Field(default_factory=list)
     auxiliary_variables: list[BlueprintAuxiliaryVariable] = Field(default_factory=list)
     flows: list[BlueprintFlow] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_references(self) -> "Blueprint":
-        stock_keys = {s.key for s in self.stocks}
         stock_names = {s.name for s in self.stocks}
-        aux_keys = {a.key for a in self.auxiliary_variables}
         aux_names = {a.name for a in self.auxiliary_variables}
 
         # Validate flow operands
         for flow in self.flows:
-            if flow.stock_key not in stock_keys:
+            if flow.stock_name not in stock_names:
                 raise ValueError(
-                    f"Flow '{flow.key}' references unknown stock_key '{flow.stock_key}'."
+                    f"Flow '{flow.name}' references unknown stock '{flow.stock_name}'."
                 )
             for op in flow.operands:
                 if op.stock_name and op.stock_name not in stock_names:
                     raise ValueError(
-                        f"Operand in flow '{flow.key}' references unknown stock_name '{op.stock_name}'."
+                        f"Operand in flow '{flow.name}' references unknown stock_name '{op.stock_name}'."
                     )
                 if op.aux_name and op.aux_name not in aux_names:
                     raise ValueError(
-                        f"Operand in flow '{flow.key}' references unknown aux_name '{op.aux_name}'."
+                        f"Operand in flow '{flow.name}' references unknown aux_name '{op.aux_name}'."
                     )
 
         # Validate auxiliary variable operands
@@ -71,11 +69,11 @@ class Blueprint(BaseModel):
             for op in aux.operands:
                 if op.stock_name and op.stock_name not in stock_names:
                     raise ValueError(
-                        f"Operand in auxiliary variable '{aux.key}' references unknown stock_name '{op.stock_name}'."
+                        f"Operand in auxiliary variable '{aux.name}' references unknown stock_name '{op.stock_name}'."
                     )
                 if op.aux_name and op.aux_name not in aux_names:
                     raise ValueError(
-                        f"Operand in auxiliary variable '{aux.key}' references unknown aux_name '{op.aux_name}'."
+                        f"Operand in auxiliary variable '{aux.name}' references unknown aux_name '{op.aux_name}'."
                     )
 
         return self

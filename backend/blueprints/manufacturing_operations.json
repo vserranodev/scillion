@@ -5,55 +5,46 @@
   "category": "operations",
   "stocks": [
     {
-      "key": "raw_material_inventory",
       "name": "raw_material_inventory",
       "initial_value": 50000,
       "description": "Units of raw material on hand"
     },
     {
-      "key": "wip_inventory",
       "name": "work_in_progress",
       "initial_value": 2000,
       "description": "Units currently being processed"
     },
     {
-      "key": "finished_goods",
       "name": "finished_goods_inventory",
       "initial_value": 8000,
       "description": "Units ready for shipment"
     },
     {
-      "key": "workforce_size",
       "name": "workforce_size",
       "initial_value": 120,
       "description": "Number of production workers"
     },
     {
-      "key": "worker_fatigue",
       "name": "worker_fatigue_index",
       "initial_value": 0.2,
       "description": "Normalised 0\u20131 cumulative fatigue level"
     },
     {
-      "key": "equipment_health",
       "name": "equipment_health",
       "initial_value": 0.9,
       "description": "Normalised 0\u20131 asset condition"
     },
     {
-      "key": "defect_backlog",
       "name": "defect__rework_backlog",
       "initial_value": 300,
       "description": "Units flagged for rework"
     },
     {
-      "key": "quality_score",
       "name": "quality_score",
       "initial_value": 0.95,
       "description": "Rolling first-pass yield rate (0\u20131)"
     },
     {
-      "key": "maintenance_budget",
       "name": "maintenance_budget",
       "initial_value": 30000,
       "description": "Allocated budget for equipment upkeep (USD)"
@@ -61,85 +52,71 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "production_rate_base",
       "name": "base_production_rate",
       "value": 500,
       "description": "Units per worker per month at full health"
     },
     {
-      "key": "fatigue_growth_rate",
       "name": "fatigue_growth_rate",
       "value": 0.003,
       "description": "Fatigue index increase per period under overtime load"
     },
     {
-      "key": "overtime_multiplier",
       "name": "overtime_load_multiplier",
       "value": 1.2,
       "description": "Extra output from overtime (1.2 = 20% over baseline)"
     },
     {
-      "key": "fatigue_recovery_rate",
       "name": "fatigue_recovery_rate",
       "value": 0.05,
       "description": "Natural fatigue recovery per period (rest & recovery)"
     },
     {
-      "key": "defect_rate_base",
       "name": "base_defect_rate",
       "value": 0.03,
       "description": "Defects per WIP unit at nominal quality"
     },
     {
-      "key": "rework_capacity",
       "name": "rework_capacity",
       "value": 200,
       "description": "Units reworked per month"
     },
     {
-      "key": "equipment_wear_rate",
       "name": "equipment_wear_rate",
       "value": 0.02,
       "description": "Health lost per month under normal production load"
     },
     {
-      "key": "maintenance_effectiveness",
       "name": "maintenance_effectiveness",
       "value": 0.04,
       "description": "Health restored per 1000 USD of maintenance budget"
     },
     {
-      "key": "maintenance_spend_rate",
       "name": "monthly_maintenance_spend",
       "value": 5000,
       "description": "USD spent on maintenance per month"
     },
     {
-      "key": "hiring_rate",
       "name": "monthly_hiring_rate",
       "value": 5,
       "description": "New workers onboarded per month"
     },
     {
-      "key": "attrition_rate",
       "name": "workforce_attrition_rate",
       "value": 0.03,
       "description": "Fraction of workforce leaving monthly"
     },
     {
-      "key": "material_order_rate",
       "name": "material_order_rate",
       "value": 6000,
       "description": "Raw material purchased per month (units)"
     },
     {
-      "key": "material_per_unit",
       "name": "material_per_unit",
       "value": 3,
       "description": "Raw material units consumed per finished unit"
     },
     {
-      "key": "shipment_demand",
       "name": "monthly_shipment_demand",
       "value": 4500,
       "description": "Units customers need shipped per month"
@@ -147,9 +124,8 @@
   ],
   "flows": [
     {
-      "key": "material_procurement",
       "name": "material_procurement",
-      "stock_key": "raw_material_inventory",
+      "stock_name": "raw_material_inventory",
       "operation": "material_order_rate",
       "operands": [
         {
@@ -160,9 +136,8 @@
       "description": "Raw material arriving from suppliers each month"
     },
     {
-      "key": "material_consumption_flow",
       "name": "material_into_production",
-      "stock_key": "raw_material_inventory",
+      "stock_name": "raw_material_inventory",
       "operation": "workforce_size * base_production_rate * material_per_unit",
       "operands": [
         {
@@ -181,9 +156,8 @@
       "description": "Raw material consumed as workforce starts new production"
     },
     {
-      "key": "wip_inflow",
       "name": "production_start",
-      "stock_key": "wip_inventory",
+      "stock_name": "work_in_progress",
       "operation": "workforce_size * base_production_rate * equipment_health",
       "operands": [
         {
@@ -202,9 +176,8 @@
       "description": "Units entering WIP \u2014 workforce output scaled by equipment health"
     },
     {
-      "key": "wip_outflow",
       "name": "wip_completion_wip_out",
-      "stock_key": "wip_inventory",
+      "stock_name": "work_in_progress",
       "operation": "work_in_progress * quality_score",
       "operands": [
         {
@@ -219,9 +192,8 @@
       "description": "Units leaving WIP after processing \u2014 quality-adjusted throughput"
     },
     {
-      "key": "wip_to_finished",
       "name": "production_completion_fg_in",
-      "stock_key": "finished_goods",
+      "stock_name": "finished_goods_inventory",
       "operation": "work_in_progress * quality_score",
       "operands": [
         {
@@ -236,9 +208,8 @@
       "description": "Good units completing into finished goods inventory"
     },
     {
-      "key": "finished_shipment",
       "name": "goods_shipped",
-      "stock_key": "finished_goods",
+      "stock_name": "finished_goods_inventory",
       "operation": "monthly_shipment_demand",
       "operands": [
         {
@@ -249,9 +220,8 @@
       "description": "Units shipped to fulfil customer demand each month"
     },
     {
-      "key": "defect_generation",
       "name": "defects_generated",
-      "stock_key": "defect_backlog",
+      "stock_name": "defect__rework_backlog",
       "operation": "work_in_progress * base_defect_rate * worker_fatigue_index",
       "operands": [
         {
@@ -270,9 +240,8 @@
       "description": "Defective units flagged during QC \u2014 rises with fatigue"
     },
     {
-      "key": "rework_completion",
       "name": "rework_completed",
-      "stock_key": "defect_backlog",
+      "stock_name": "defect__rework_backlog",
       "operation": "rework_capacity",
       "operands": [
         {
@@ -283,9 +252,8 @@
       "description": "Defective units successfully reworked and cleared"
     },
     {
-      "key": "equipment_degradation",
       "name": "equipment_degradation",
-      "stock_key": "equipment_health",
+      "stock_name": "equipment_health",
       "operation": "equipment_wear_rate * overtime_load_multiplier",
       "operands": [
         {
@@ -300,9 +268,8 @@
       "description": "Equipment health lost under overtime production load"
     },
     {
-      "key": "equipment_maintenance",
       "name": "equipment_maintenance",
-      "stock_key": "equipment_health",
+      "stock_name": "equipment_health",
       "operation": "maintenance_budget * maintenance_effectiveness",
       "operands": [
         {
@@ -317,9 +284,8 @@
       "description": "Equipment health restored from maintenance budget spend"
     },
     {
-      "key": "maintenance_budget_replenishment",
       "name": "maintenance_budget_replenishment",
-      "stock_key": "maintenance_budget",
+      "stock_name": "maintenance_budget",
       "operation": "monthly_maintenance_spend",
       "operands": [
         {
@@ -330,9 +296,8 @@
       "description": "Monthly maintenance budget allocation from operations"
     },
     {
-      "key": "maintenance_budget_spend",
       "name": "maintenance_budget_spent",
-      "stock_key": "maintenance_budget",
+      "stock_name": "maintenance_budget",
       "operation": "maintenance_budget * maintenance_effectiveness",
       "operands": [
         {
@@ -347,9 +312,8 @@
       "description": "Budget consumed by maintenance activities each month"
     },
     {
-      "key": "fatigue_accumulation",
       "name": "fatigue_accumulation",
-      "stock_key": "worker_fatigue",
+      "stock_name": "worker_fatigue_index",
       "operation": "fatigue_growth_rate * overtime_load_multiplier",
       "operands": [
         {
@@ -364,9 +328,8 @@
       "description": "Fatigue index rising with overtime production load"
     },
     {
-      "key": "fatigue_recovery",
       "name": "fatigue_recovery",
-      "stock_key": "worker_fatigue",
+      "stock_name": "worker_fatigue_index",
       "operation": "worker_fatigue_index * fatigue_recovery_rate",
       "operands": [
         {
@@ -381,9 +344,8 @@
       "description": "Natural fatigue recovery through rest and scheduling"
     },
     {
-      "key": "workforce_hiring",
       "name": "workforce_hiring",
-      "stock_key": "workforce_size",
+      "stock_name": "workforce_size",
       "operation": "monthly_hiring_rate",
       "operands": [
         {
@@ -394,9 +356,8 @@
       "description": "New workers onboarded monthly"
     },
     {
-      "key": "workforce_attrition",
       "name": "workforce_attrition",
-      "stock_key": "workforce_size",
+      "stock_name": "workforce_size",
       "operation": "workforce_size * workforce_attrition_rate",
       "operands": [
         {

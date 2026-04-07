@@ -3,45 +3,40 @@
   "name": "Product startup model",
   "description": "Product startup: Manufacturing, inventory, marketing, and customer acquisition. Models feedback loops where better product quality drives higher reputation, increasing sales and repeat purchases.",
   "category": "business",
+  "dimensionality": 1,
+  "deviation": 0.0,
   "stocks": [
     {
-      "key": "cash_reserves",
       "name": "cash_reserves",
       "initial_value": 300000,
       "description": "Available startup capital ($)"
     },
     {
-      "key": "inventory",
       "name": "inventory",
       "initial_value": 5000,
       "description": "Finished units in stock (units)"
     },
     {
-      "key": "customers",
       "name": "total_customers",
       "initial_value": 500,
       "description": "Cumulative customers acquired"
     },
     {
-      "key": "production_team",
       "name": "production_team",
       "initial_value": 8,
       "description": "Manufacturing/operations staff"
     },
     {
-      "key": "marketing_team",
       "name": "marketing_team",
       "initial_value": 3,
       "description": "Marketing and customer acquisition staff"
     },
     {
-      "key": "product_reputation",
       "name": "product_reputation",
       "initial_value": 75,
       "description": "Reputation score (0-100, affects repeat purchases)"
     },
     {
-      "key": "orders_in_production",
       "name": "orders_in_production",
       "initial_value": 2000,
       "description": "Units currently being manufactured (units)"
@@ -49,103 +44,86 @@
   ],
   "auxiliary_variables": [
     {
-      "key": "unit_selling_price",
       "name": "unit_selling_price",
       "value": 50,
       "description": "Retail price per unit ($)"
     },
     {
-      "key": "unit_manufacturing_cost",
       "name": "unit_manufacturing_cost",
       "value": 20,
       "description": "Cost to produce one unit ($)"
     },
     {
-      "key": "gross_profit_per_unit",
       "name": "gross_profit_per_unit",
       "value": 30,
       "description": "Selling price minus manufacturing cost ($)"
     },
     {
-      "key": "manufacturing_capacity",
       "name": "manufacturing_capacity",
       "value": 3000,
       "description": "Max units production team can make per month (units/month)"
     },
     {
-      "key": "manufacturing_efficiency",
       "name": "manufacturing_efficiency",
       "value": 0.95,
       "description": "Actual output as fraction of capacity (0.95 = 95% efficiency)"
     },
     {
-      "key": "manufacturing_lead_time",
       "name": "manufacturing_lead_time",
       "value": 10,
       "description": "Days to manufacture from order (days)"
     },
     {
-      "key": "inventory_holding_cost",
       "name": "inventory_holding_cost",
       "value": 2,
       "description": "Storage cost per unit per month ($)"
     },
     {
-      "key": "monthly_marketing_spend",
       "name": "monthly_marketing_spend",
       "value": 20000,
       "description": "Budget for customer acquisition ($)"
     },
     {
-      "key": "customer_acquisition_cost",
       "name": "customer_acquisition_cost",
       "value": 40,
       "description": "Average cost per new customer acquired ($)"
     },
     {
-      "key": "base_repeat_purchase_rate",
       "name": "base_repeat_purchase_rate",
       "value": 0.15,
       "description": "Fraction of existing customers who buy again"
     },
     {
-      "key": "reputation_impact_on_repeat",
       "name": "reputation_impact_on_repeat",
       "value": 0.005,
       "description": "How much reputation drives repeat rate"
     },
     {
-      "key": "word_of_mouth_factor",
       "name": "word_of_mouth_factor",
       "value": 0.1,
       "description": "Referral rate from existing customers"
     },
     {
-      "key": "base_monthly_demand",
       "name": "base_monthly_demand",
       "value": 2000,
       "description": "Expected monthly unit demand"
     },
     {
-      "key": "reputation_affect_demand",
       "name": "reputation_affects_demand",
       "value": 0.05,
       "description": "How much reputation increases demand"
     },
     {
-      "key": "monthly_payroll",
       "name": "monthly_payroll",
       "value": 44000,
       "description": "Team salaries and benefits ($)"
     },
     {
-      "key": "monthly_fixed_overhead",
       "name": "monthly_fixed_overhead",
       "value": 15000,
       "description": "Office and distribution ($)"
     },
     {
-      "key": "min_cash_buffer",
       "name": "min_cash_buffer",
       "value": 50000,
       "description": "Minimum cash to maintain operations ($)"
@@ -153,9 +131,8 @@
   ],
   "flows": [
     {
-      "key": "manufacturing_output",
       "name": "manufacturing_output",
-      "stock_key": "inventory",
+      "stock_name": "inventory",
       "operation": "manufacturing_capacity * manufacturing_efficiency",
       "operands": [
         {
@@ -170,9 +147,8 @@
       "description": "Units added to inventory"
     },
     {
-      "key": "new_customer_acquisition",
       "name": "new_customer_acquisition",
-      "stock_key": "customers",
+      "stock_name": "total_customers",
       "operation": "monthly_marketing_spend / customer_acquisition_cost",
       "operands": [
         {
@@ -187,9 +163,8 @@
       "description": "New customers acquired"
     },
     {
-      "key": "repeat_purchases",
       "name": "repeat_purchases",
-      "stock_key": "inventory",
+      "stock_name": "inventory",
       "operation": "total_customers * (base_repeat_purchase_rate + (product_reputation * reputation_impact_on_repeat))",
       "operands": [
         {
@@ -212,9 +187,8 @@
       "description": "Repeat purchases from total customer base"
     },
     {
-      "key": "inventory_outflow",
       "name": "inventory_outflow",
-      "stock_key": "inventory",
+      "stock_name": "inventory",
       "operation": "(monthly_marketing_spend / customer_acquisition_cost) + (total_customers * (base_repeat_purchase_rate + (product_reputation * reputation_impact_on_repeat)))",
       "operands": [
         {
@@ -245,9 +219,8 @@
       "description": "Units sold (New + Repeat)"
     },
     {
-      "key": "sales_revenue",
       "name": "sales_revenue",
-      "stock_key": "cash_reserves",
+      "stock_name": "cash_reserves",
       "operation": "((monthly_marketing_spend / customer_acquisition_cost) + (total_customers * (base_repeat_purchase_rate + (product_reputation * reputation_impact_on_repeat)))) * unit_selling_price",
       "operands": [
         {
@@ -282,9 +255,8 @@
       "description": "Total monthly revenue ($)"
     },
     {
-      "key": "inventory_holding_cost_flow",
       "name": "total_monthly_holding_cost",
-      "stock_key": "cash_reserves",
+      "stock_name": "cash_reserves",
       "operation": "inventory * inventory_holding_cost",
       "operands": [
         {
@@ -299,9 +271,8 @@
       "description": "Monthly storage costs ($)"
     },
     {
-      "key": "manufacturing_cost_flow",
       "name": "manufacturing_costs",
-      "stock_key": "cash_reserves",
+      "stock_name": "cash_reserves",
       "operation": "(manufacturing_capacity * manufacturing_efficiency) * unit_manufacturing_cost",
       "operands": [
         {
@@ -320,9 +291,8 @@
       "description": "Production costs ($)"
     },
     {
-      "key": "marketing_spend_flow",
       "name": "marketing_spend",
-      "stock_key": "cash_reserves",
+      "stock_name": "cash_reserves",
       "operation": "monthly_marketing_spend",
       "operands": [
         {
@@ -333,9 +303,8 @@
       "description": "Marketing budget outflow ($)"
     },
     {
-      "key": "payroll_expense",
       "name": "payroll_expense",
-      "stock_key": "cash_reserves",
+      "stock_name": "cash_reserves",
       "operation": "monthly_payroll",
       "operands": [
         {
@@ -346,9 +315,8 @@
       "description": "Salaries ($)"
     },
     {
-      "key": "overhead_expense",
       "name": "fixed_overhead",
-      "stock_key": "cash_reserves",
+      "stock_name": "cash_reserves",
       "operation": "monthly_fixed_overhead",
       "operands": [
         {
@@ -359,9 +327,8 @@
       "description": "Fixed costs ($)"
     },
     {
-      "key": "reputation_improvement",
       "name": "reputation_improvement",
-      "stock_key": "product_reputation",
+      "stock_name": "product_reputation",
       "operation": "(total_customers * (base_repeat_purchase_rate + (product_reputation * reputation_impact_on_repeat))) * 0.01",
       "operands": [
         {
