@@ -1,10 +1,10 @@
-# DotVector
+# Scillion
 
 Differentiable programming and system dynamics modeling engine.
 
 ## Brief summary
 
-DotVector is a framework that combines **automatic differentiation (autograd)** with **system dynamics** concepts. It allows building computational graphs, computing gradients via backpropagation, and modeling dynamic systems with stocks, flows and auxiliary variables.
+Scillion is a framework that combines **automatic differentiation (autograd)** with **system dynamics** concepts. It allows building computational graphs, computing gradients via backpropagation, and modeling dynamic systems with stocks, flows and auxiliary variables.
 
 * Core components
 
@@ -18,7 +18,7 @@ DotVector is a framework that combines **automatic differentiation (autograd)** 
 ## Project Structure
 
 ```text
-dotvector/
+scillion/
 ├── backend/
 │   ├── api/
 │   │   ├── api.py                      # FastAPI entrypoint + router registration
@@ -83,7 +83,7 @@ dotvector/
 
 ## Named Formulas (Entity-Based Operations)
 
-DotVector uses **entity names** in formulas instead of positional placeholders.
+Scillion uses **entity names** in formulas instead of positional placeholders.
 
 **Old format (deprecated)**: `x0 * x1 - x2`
 **New format**: `population * birth_rate - deaths`
@@ -118,7 +118,7 @@ During simulation, the engine automatically matches operand names to values and 
 
 ### 1) Overview
 
-DotVector simulates a dynamic system (for example, customers and cash over time) and then reports which inputs have the strongest effect on the final outcome.
+Scillion simulates a dynamic system (for example, customers and cash over time) and then reports which inputs have the strongest effect on the final outcome.
 
 Example:
 
@@ -397,7 +397,7 @@ How to use them in practice:
 
 ### 4) Vectorization and multi-dimensional simulations
 
-DotVector supports **vectorized simulations**, where a single model runs N parallel dimensions simultaneously. Each dimension evolves independently using the same equations, enabling scenarios like multi-agent modeling, regional variants, or parallel forecasting.
+Scillion supports **vectorized simulations**, where a single model runs N parallel dimensions simultaneously. Each dimension evolves independently using the same equations, enabling scenarios like multi-agent modeling, regional variants, or parallel forecasting.
 
 #### How vectorization works
 
@@ -463,7 +463,7 @@ It is a local "influence score" inside your current model assumptions.
 
 ### 6) Scalars, arrays, and why `shape_gradient(...)` matters
 
-DotVector supports:
+Scillion supports:
 
 - **scalar mode**: one value per variable
 - **segmented mode**: vectors/matrices (for region, cohort, channel, scenario, etc.)
@@ -581,7 +581,7 @@ The model layer defines database truth and relationships.
 - Use a simple join table only when the relationship has no own data.
 - Use an association model when the relationship has fields (for example `position` in operands).
 
-In DotVector, `FlowOperand` and `AuxiliaryVariableOperand` are association models because order matters.
+In Scillion, `FlowOperand` and `AuxiliaryVariableOperand` are association models because order matters.
 
 ---
 
@@ -693,7 +693,7 @@ The frontend must not manually re-declare backend functions.
 
 ### What was customized
 
-DotVector exposes custom authentication routes:
+Scillion exposes custom authentication routes:
 
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/logout`

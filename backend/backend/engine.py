@@ -1,10 +1,18 @@
+import sys
+import logging
 import numpy as np
 import matplotlib.pyplot as plt
 from pysindy import SINDy, STLSQ, PolynomialLibrary, SmoothedFiniteDifference, FiniteDifference
+from pysindy.differentiation import SINDyDerivative
+from pysindy.optimizers import EnsembleOptimizer
+from sklearn.ensemble import IsolationForest
+from sklearn.preprocessing import StandardScaler
 import ast
 import re
 
-class Element:
+logger = logging.getLogger(__name__)
+
+class Element: 
     def __init__(self, value, operands: tuple = (), operation: str = None, label=""):
         self.value = np.asarray(value, dtype=np.float64)
         self.operands = tuple(operands)
@@ -591,67 +599,95 @@ class Patterns:
         self.model = model
 
     def fit_sindy(
-        self, 
-        data, 
-        epsilon=1e-2, 
+        self,
+        data,
+        epsilon=1e-2,
         feature_library=PolynomialLibrary(degree=3),
         optimizer=STLSQ(threshold=1e-1, max_iter=20),
         differentiation_method=None,
-        time_step=1
-        ):
+        time_step=1,
+    ):
+        # ── Clean & validate ─────────────────────────────────────────────────
+        df = (
+            data.select_dtypes(include="number")
+            .replace([float("inf"), float("-inf")], float("nan"))
+            .dropna()
+        )
+        df = df.loc[:, df.nunique() > 1]  # drop constants
+
+        if df.empty or df.shape[1] == 0:
+            raise ValueError("No usable data after cleaning (all NaN, Inf, or constant columns).")
+
+        # ── 1. Isolation Forest outlier removal (≥50 rows) ───────────────────
+        if len(df) >= 50:
+            mask = IsolationForest(contamination=0.05, random_state=42).fit_predict(df.values) == 1
+            removed = int((~mask).sum())
+            if removed:
+                logger.info("fit_sindy: IsolationForest removed %d/%d rows", removed, len(df))
+            df = df[mask].reset_index(drop=True)
+            if df.empty:
+                raise ValueError("All rows flagged as outliers by IsolationForest. Check data quality.")
+
+        # ── 2. Multicollinearity — drop one of each pair with |r| > 0.98 ─────
+        if df.shape[1] > 1:
+            upper = df.corr().abs().where(np.triu(np.ones(df.shape[1], dtype=bool), k=1))
+            collinear = [c for c in upper.columns if (upper[c] > 0.98).any()]
+            if collinear:
+                logger.warning("fit_sindy: dropping collinear columns %s", collinear)
+                df = df.drop(columns=collinear)
+            if df.shape[1] == 0:
+                raise ValueError("All columns are near-perfectly correlated.")
+
+        columns = [c.replace(" ", "_") for c in df.columns]
+
+        # ── 3. Scale to O(1) ─────────────────────────────────────────────────
+        # Threshold-based optimizers (STLSQ) zero out coefficients below `threshold`.
+        # Without scaling, variables on different magnitudes cause real small-coefficient
+        # terms to be dropped and large ones kept regardless of dynamics.
+        scaler = StandardScaler()
+        x = scaler.fit_transform(df.to_numpy(dtype=float))
+
+        # ── 4. Differentiation method ─────────────────────────────────────────
+        # spline: best general choice for noisy real-world data (smooth, handles non-uniform t).
+        # trend_filtered: better for coarse/non-stationary series (piecewise polynomial, total variation).
+        # Explicit caller override always wins.
         if differentiation_method is None:
-            differentiation_method = SmoothedFiniteDifference()
+            if time_step > 1:
+                differentiation_method = SINDyDerivative(kind="trend_filtered", order=0, alpha=1e-2)
+                logger.info("fit_sindy: dt=%.4g → trend_filtered", time_step)
+            else:
+                differentiation_method = SINDyDerivative(kind="spline", s=1.0)
+                logger.info("fit_sindy: dt=%.4g → spline(s=1.0)", time_step)
 
-        dataframe = data.select_dtypes(include="number").replace([float("inf"), float("-inf")], float("nan")).dropna()
+        # ── 5. Ensemble SINDy (E-SINDy) ──────────────────────────────────────
+        # Bootstrap-subsample the data across n_models fits. Terms that survive in
+        # ≥ inclusion_threshold fraction of models are kept; the rest are noise artifacts.
+        # unbias=True: after thresholding, refit OLS on the surviving support to recover
+        # unbiased coefficient magnitudes (avoids L1-shrinkage of real coefficients).
+        base_optimizer = STLSQ(threshold=optimizer.threshold if hasattr(optimizer, "threshold") else 0.1,
+                               unbias=True, normalize_columns=False)
+        ensemble_optimizer = EnsembleOptimizer(
+            opt=base_optimizer,
+            bagging=True,
+            n_models=50,
+            n_subset=max(int(len(x) * 0.8), 10),
+        )
 
-        if dataframe.empty:
-            raise ValueError(
-                "All simulation data contains invalid values (NaN or Inf). "
-                "Check your model for division by zero or diverging flows, then re-run the simulation."
-            )
-
-        # Drop constant columns — they carry no regression signal and cause SVD failures
-        dataframe = dataframe.loc[:, dataframe.nunique() > 1]
-
-        if dataframe.shape[1] == 0:
-            raise ValueError(
-                "All variables are constant in the simulation data. "
-                "Ensure your model has dynamic flows, then re-run."
-            )
-
-        columns = [column.replace(" ", "_") for column in dataframe.columns.tolist()]
-        variables = columns
-        x = dataframe.to_numpy(dtype=float)
-
-        sindy = SINDy(
-            optimizer=optimizer,
-            feature_library=feature_library, 
-            differentiation_method=differentiation_method,
-            discrete_time=False)
+        sindy = SINDy(optimizer=ensemble_optimizer, feature_library=feature_library,
+                      differentiation_method=differentiation_method, discrete_time=False)
         try:
-            sindy.fit(x, t=time_step, feature_names=variables)
-        except Exception:
-            # Fallback for short/noisy series where smoothed differentiation can fail.
-            sindy = SINDy(
-                optimizer=optimizer,
-                feature_library=feature_library,
-                differentiation_method=FiniteDifference(),
-                discrete_time=False,
-            )
-            sindy.fit(x, t=time_step, feature_names=variables)
+            sindy.fit(x, t=time_step, feature_names=columns)
+        except Exception as e:
+            logger.warning("fit_sindy: ensemble fit failed (%s) — retrying with plain STLSQ + FiniteDifference", e)
+            sindy = SINDy(optimizer=base_optimizer, feature_library=feature_library,
+                          differentiation_method=FiniteDifference(), discrete_time=False)
+            sindy.fit(x, t=time_step, feature_names=columns)
         
         score = sindy.score(x, t=time_step)
 
         # We create an empty dictionary to store the equations of each stock (column)
         # to return them later
         equations = {}
-        if score < 0.8:
-            return {
-                "score": float(score),
-                "coefficients": sindy.coefficients().tolist(),
-                "equations": equations,
-            }
-
         features = [feature.replace(" ", "*").replace("^", "**") for feature in sindy.get_feature_names()]
         stocks = [self.model.stocks[column] for column in columns]
 
@@ -688,10 +724,20 @@ class Patterns:
                     terms.append(f"{auxiliary_variable.name} * {_feature}")
 
             if len(terms) == 0:
-                raise ValueError(f"No features > epsilon for target '{column}'")
+                logger.warning("fit_sindy: column '%s' has no terms above epsilon — skipped", column)
+                continue
 
             expression = " + ".join(terms).replace("+ -", "- ")
-            code = compile(ast.parse(expression, mode="eval"), filename="<sindy>", mode="eval")
+            logger.debug("fit_sindy: column=%s terms=%d expr_len=%d", column, len(terms), len(expression))
+
+            # Long polynomial expressions create deeply nested ASTs; raise the recursion
+            # limit temporarily so ast.parse + compile don't hit the default 1000 cap.
+            _prev_limit = sys.getrecursionlimit()
+            sys.setrecursionlimit(max(_prev_limit, len(terms) * 200 + 1000))
+            try:
+                code = compile(ast.parse(expression, mode="eval"), filename="<sindy>", mode="eval")
+            finally:
+                sys.setrecursionlimit(_prev_limit)
 
             # We compile the expression to a lambda function that evaluates the expression with the given arguments
             names = columns + [aux_variable.name for aux_variable in auxiliary_variables]

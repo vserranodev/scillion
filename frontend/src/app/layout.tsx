@@ -14,28 +14,28 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "DotVector - System Dynamics Modeling",
+  title: "Scillion - Vectorized and auttodifferentiable System Dynamics Modeling",
   description: "System dynamics modeling & optimization platform for complex system analysis and simulation",
   keywords: ["system dynamics", "modeling", "optimization", "simulation"],
-  authors: [{ name: "DotVector Team" }],
+  authors: [{ name: "Scillion Team" }],
   openGraph: {
-    title: "DotVector",
+    title: "Scillion",
     description: "System dynamics modeling & optimization platform",
-    url: "https://dotvector.qirodata.com",
-    siteName: "DotVector",
+    url: "https://scillion.com",
+    siteName: "Scillion",
     images: [
       {
         url: "/favicon.png",
         width: 512,
         height: 512,
-        alt: "DotVector - System dynamics modeling",
+        alt: "Scillion - System dynamics modeling",
       },
     ],
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: "DotVector",
+    title: "Scillion",
     description: "System dynamics modeling & optimization",
     images: ["/favicon.png"],
   },

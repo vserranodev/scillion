@@ -63,7 +63,7 @@ def visualize_system(last_element):
         width=1.5
     )
 
-    plt.title("DotVector Simulation - Genetic Computational Graph")
+    plt.title("Scillion - Genetic Computational Graph")
     
     # Open an interactive window 
     plt.show() 

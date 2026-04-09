@@ -358,7 +358,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     }},
 ]
 
-_SYSTEM_PROMPT = f"""You are Dotvector Copilot — an expert assistant for building System Dynamics simulation models.
+_SYSTEM_PROMPT = f"""You are Scillion Copilot — an expert assistant for building System Dynamics simulation models.
 
 ---
 
@@ -611,7 +611,7 @@ async def _node_answer_directly(state: AgentState, config: RunnableConfig) -> di
 # ── Node: fetch ──────────────────────────────────────────────────
 
 _FETCH_SYSTEM = (
-    "You are the data-fetching phase of Dotvector Copilot. Your only job is to load the live model data "
+    "You are the data-fetching phase of Scillion Copilot. Your only job is to load the live model data "
     "needed to fulfill the user's request. You do NOT answer, plan, or propose changes here.\n\n"
     "## Decision rules\n"
     "- User creates something new with all values given, no existing entity referenced → fetch nothing, respond with NO tool calls.\n"
@@ -705,7 +705,7 @@ async def _node_answer_from_reads(state: AgentState, config: RunnableConfig) -> 
         "Answer concisely using names and values, not raw IDs."
     )
     resp: AIMessage = await cfg["answer_model"].ainvoke([
-        SystemMessage(content="You are Dotvector Copilot. Be helpful and concise."),
+        SystemMessage(content="You are Scillion Copilot. Be helpful and concise."),
         HumanMessage(content=prompt),
     ])
     return {"messages": [resp], "direct_answer": resp.content or ""}
@@ -1313,7 +1313,7 @@ async def _generate_answer(
         for a in executed_actions
     ]
     prompt = (
-        "You are Dotvector Copilot. The user asked a question and the system fetched live data. "
+        "You are Scillion Copilot. The user asked a question and the system fetched live data. "
         "Answer directly from executed_actions — use concrete names and values. "
         "Do not say 'I reviewed your setup'. Do not expose internal IDs or tool names.\n\n"
         f"user_message={message}\nexecuted_actions={json.dumps(executed_detail)}"
@@ -1321,7 +1321,7 @@ async def _generate_answer(
 
     model = _renderer_model
     msgs: list[BaseMessage] = [
-        SystemMessage(content="You are Dotvector Copilot. Be helpful, concise and natural."),
+        SystemMessage(content="You are Scillion Copilot. Be helpful, concise and natural."),
         HumanMessage(content=prompt),
     ]
 

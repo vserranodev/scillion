@@ -38,7 +38,6 @@ import {
   EditVariableModal,
   EditStockModal,
   EditFlowModal,
-  PatternsModal,
   AIChatWidget,
   InfoModal,
   TutorialContent,
@@ -146,9 +145,6 @@ export default function StateDetailPage() {
             // Create a clean object that matches the SimRun interface exactly
             const run: SimRun = {
               state_id: (results.state_id as number) ?? stateId,
-              target_stock_id: results.target_stock_id as number,
-              target_stock_name: results.target_stock_name as string,
-              target_value: results.target_value as number | number[] | number[][],
               final_stocks: (results.final_stocks ?? {}) as Record<string, any>,
               history: (results.history ?? {}) as Record<string, (number | number[] | number[][])[]>,
               gradients: (results.gradients ?? {}) as Record<string, any>,
@@ -220,15 +216,10 @@ export default function StateDetailPage() {
 function handleSimulateResult(run: SimulationExecutionResponse, suggestion: any) {
   // 1. Manually construct the SimRun object
   const newSimRun: SimRun = {
-    // We use Date.now() as a temporary ID because the DB ID 
-    // isn't returned in the ExecutionResponse
-    simulationId: Date.now(), 
-    state_id: Number(stateId), // Get this from your current state
-    target_stock_id: run.target_stock_id,
-    target_stock_name: run.target_stock_name,
-    target_value: run.target_value,
+    simulationId: Date.now(),
+    state_id: Number(stateId),
     final_stocks: run.final_stocks,
-    history: run.history, // This is the 12-step data
+    history: run.history,
     gradients: run.gradients,
     agent_suggestion: suggestion,
     runAt: new Date().toISOString(),
@@ -261,7 +252,6 @@ function handleSimulateResult(run: SimulationExecutionResponse, suggestion: any)
     actions?: string[];
     confidence?: number;
   } | null>(null);
-  const [latestPatternsScore, setLatestPatternsScore] = useState<number | null>(null);
   async function handleOptimize(e: FormEvent) {
     e.preventDefault(); if (!optTarget || optParamIds.length === 0) return;
     setOptBusy(true); setOptResult(null); setError(null);
@@ -289,9 +279,6 @@ function handleSimulateResult(run: SimulationExecutionResponse, suggestion: any)
     }
     setOptBusy(false);
   }
-
-  /* ── patterns (SINDy) ── */
-  const [patternsOpen, setPatternsOpen] = useState(false);
 
   /* ── loading / error states ── */
   if (error && !state) {
@@ -372,12 +359,6 @@ function handleSimulateResult(run: SimulationExecutionResponse, suggestion: any)
           <p className="text-sm text-white/40 max-w-2xl">{state.description || "No system definition provided."}</p>
         </div>
         
-        <button
-          onClick={() => setPatternsOpen(true)}
-          className="flex items-center gap-2 rounded-full bg-white/5 px-3 sm:px-5 py-2.5 text-[11px] sm:text-[12px] font-bold text-white border border-white/10 hover:bg-white/10 transition-all hover:scale-[1.02] active:scale-95 whitespace-nowrap"
-        >
-          <span className="text-amber-500">◈</span> <span className="hidden sm:inline">Pattern recognition from data (BETA)</span><span className="sm:hidden">Pattern recognition from data (BETA)</span>
-        </button>
       </header>
 
         {/* ── Error ── */}
@@ -619,15 +600,6 @@ function handleSimulateResult(run: SimulationExecutionResponse, suggestion: any)
       {editingFlow && (
         <EditFlowModal mode="edit" flow={editingFlow} stocks={stocks} auxVars={auxVars} onClose={() => setEditingFlow(null)} onSaved={() => { setEditingFlow(null); load(); }} />
       )}
-      <PatternsModal
-        open={patternsOpen}
-        stateId={stateId}
-        agentSessionId={agentSessionId}
-        onClose={() => setPatternsOpen(false)}
-        onApplied={load}
-        onSuggestion={(suggestion) => setLatestAgentSuggestion(suggestion ?? null)}
-        onPatternsScore={setLatestPatternsScore}
-      />
       {showSimHistoryModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={() => setShowSimHistoryModal(false)}>
           <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
@@ -664,14 +636,13 @@ function handleSimulateResult(run: SimulationExecutionResponse, suggestion: any)
       <AIChatWidget
         stateId={stateId}
         sessionId={agentSessionId}
-        targetLabel={optResult?.target_stock_name ?? simResult?.target_stock_name}
-        targetValue={optResult ? fmt(optResult.target_value) : simResult ? fmt(simResult.target_value) : undefined}
+        targetLabel={optResult?.target_stock_name}
+        targetValue={optResult ? fmt(optResult.target_value) : undefined}
         optimizationSummary={
           optResult
             ? Object.entries(optResult.optimized_parameters).map(([name, value]) => `${name}=${fmt(value)}`)
             : undefined
         }
-        patternsScore={latestPatternsScore}
         latestSuggestion={latestAgentSuggestion}
         onDataChanged={load}
       />

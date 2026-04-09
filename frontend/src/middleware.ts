@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const ACCESS_TOKEN_KEY = "dotvector_access_token";
+const ACCESS_TOKEN_KEY = "scillion_access_token";
 
 export function middleware(request: NextRequest) {
   const token = request.cookies.get(ACCESS_TOKEN_KEY)?.value;

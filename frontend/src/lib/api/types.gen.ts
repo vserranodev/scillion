@@ -743,9 +743,15 @@ export type PatternsRequest = {
     /**
      * State Id
      *
-     * ID del state donde se ejecuta el descubrimiento
+     * Existing state to add to. If omitted, a new state is created.
      */
-    state_id: number;
+    state_id?: number | null;
+    /**
+     * State Name
+     *
+     * Name for the new state (used only when state_id is not provided).
+     */
+    state_name?: string | null;
     /**
      * Data
      *
@@ -796,6 +802,14 @@ export type PatternsRequest = {
      * Agent Session Id
      */
     agent_session_id?: string | null;
+    /**
+     * Roles
+     *
+     * Per-column role assigned by user after analysis. 'stock' → DB stock created + flow from SINDy equation; 'parameter' → DB aux_var created (fixed input, no flow). Time column is auto-detected and excluded before SINDy.
+     */
+    roles?: {
+        [key: string]: 'stock' | 'parameter';
+    } | null;
 };
 
 /**
@@ -821,9 +835,17 @@ export type PatternsResponse = {
      */
     applied?: boolean;
     /**
+     * Below Threshold
+     */
+    below_threshold?: boolean;
+    /**
      * Created Flows
      */
     created_flows?: Array<string>;
+    /**
+     * State Id
+     */
+    state_id?: number | null;
     /**
      * Agent Suggestion
      */

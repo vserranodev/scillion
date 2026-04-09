@@ -99,7 +99,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-6xl px-6">
           <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.06) 30%, rgba(255,255,255,0.06) 70%, transparent)" }} />
           <p className="pt-6 text-center text-[12px]" style={{ color: "white", opacity: 0.4 }}>
-            © {new Date().getFullYear()} dotvector
+            © {new Date().getFullYear()} Scillion
           </p>
         </div>
       </footer>

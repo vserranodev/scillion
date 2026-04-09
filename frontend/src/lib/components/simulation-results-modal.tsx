@@ -298,21 +298,33 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                               <tr className="text-white/30 border-b border-white/10">
                                 <th className="text-left py-2 px-2">Dim</th>
                                 {stockHistory.map((_, i) => (
-                                  <th key={i} className="text-right py-2 px-2 font-mono">t{i}</th>
+                                  <th key={i} className="text-right py-2 px-2 font-mono" style={{ color: i === stockHistory.length - 1 ? "rgba(255,255,255,0.6)" : undefined }}>step {i}</th>
                                 ))}
+                                <th className="text-right py-2 px-2 font-mono border-l border-white/10 text-white/40">Δ total</th>
+                                <th className="text-right py-2 px-2 font-mono text-white/40">% total</th>
                               </tr>
                             </thead>
                             <tbody>
-                              {Array.from({ length: stockHistory[0].length }).map((_, dimIdx) => (
-                                <tr key={dimIdx} className="border-b border-white/5 hover:bg-white/5 transition-colors group">
-                                  <td className="py-2 px-2 font-bold text-white/50 group-hover:text-[#d4a843]">D{dimIdx + 1}</td>
-                                  {stockHistory.map((step, stepIdx) => (
-                                    <td key={stepIdx} className="text-right py-2 px-2 font-mono text-white/60">
-                                      {formatNumber(step[dimIdx])}
-                                    </td>
-                                  ))}
-                                </tr>
-                              ))}
+                              {Array.from({ length: stockHistory[0].length }).map((_, dimIdx) => {
+                                const dimVals = stockHistory.map(step => step[dimIdx]);
+                                const initial = dimVals[0] ?? 0;
+                                const final = dimVals[dimVals.length - 1] ?? 0;
+                                const delta = final - initial;
+                                const pct = initial !== 0 ? (delta / Math.abs(initial)) * 100 : 0;
+                                const dc = delta > 0 ? "rgba(52,211,153,0.9)" : delta < 0 ? "rgba(248,113,113,0.9)" : "rgba(255,255,255,0.4)";
+                                return (
+                                  <tr key={dimIdx} className="border-b border-white/5 hover:bg-white/5 transition-colors group">
+                                    <td className="py-2 px-2 font-bold text-white/50 group-hover:text-[#d4a843]">D{dimIdx + 1}</td>
+                                    {stockHistory.map((step, stepIdx) => (
+                                      <td key={stepIdx} className="text-right py-2 px-2 font-mono" style={{ color: stepIdx === stockHistory.length - 1 ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.5)", fontWeight: stepIdx === stockHistory.length - 1 ? 700 : 400 }}>
+                                        {formatNumber(step[dimIdx])}
+                                      </td>
+                                    ))}
+                                    <td className="text-right py-2 px-2 font-mono font-bold border-l border-white/10" style={{ color: dc }}>{delta >= 0 ? "+" : ""}{formatNumber(delta)}</td>
+                                    <td className="text-right py-2 px-2 font-mono font-bold" style={{ color: dc }}>{pct >= 0 ? "+" : ""}{pct.toFixed(1)}%</td>
+                                  </tr>
+                                );
+                              })}
                             </tbody>
                           </table>
                         </div>

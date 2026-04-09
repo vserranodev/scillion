@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, ConfirmModal } from "@/lib/components";
+import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, ConfirmModal, PatternsModal } from "@/lib/components";
 import {
   getStates,
   deleteState,
@@ -133,6 +133,7 @@ export default function DashboardPage() {
   const [creatingState, setCreatingState] = useState(false);
   const [editingState, setEditingState] = useState<StateRead | null>(null);
   const [deletingStateId, setDeletingStateId] = useState<number | null>(null);
+  const [patternsOpen, setPatternsOpen] = useState(false);
   const [agentContext, setAgentContext] = useState<{ stateId: number; sessionId: string } | null>(null);
   const [selectedChat, setSelectedChat] = useState<ChatRead | null>(null);
   const chatIndicator = selectedChat ? (
@@ -194,7 +195,7 @@ export default function DashboardPage() {
       <div className="mx-auto max-w-6xl px-6 pt-10 pb-20">
 
         {/* ── Header ── */}
-        <div className="flex items-center justify-between mb-10">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-10">
           <div>
             <h1
               className="text-[26px] font-semibold"
@@ -211,29 +212,46 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setCreatingState(true)}
-            className="flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all duration-150"
-            style={{
-              background: "var(--accent)",
-              color: "var(--bg-base)",
-              boxShadow: "0 6px 16px rgba(212, 168, 67, 0.22)",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.filter = "brightness(1.08)";
-              e.currentTarget.style.transform = "translateY(-1px)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.filter = "none";
-              e.currentTarget.style.transform = "translateY(0)";
-            }}
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            New model
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setPatternsOpen(true)}
+              className="flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all duration-150"
+              style={{
+                background: "rgba(255,255,255,0.05)",
+                color: "rgba(255,255,255,0.7)",
+                border: "1px solid rgba(255,255,255,0.1)",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.09)"; e.currentTarget.style.transform = "translateY(-1px)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.05)"; e.currentTarget.style.transform = "translateY(0)"; }}
+            >
+              <span style={{ color: "rgb(212,168,67)" }}>◈</span>
+              Models from data
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreatingState(true)}
+              className="flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all duration-150"
+              style={{
+                background: "var(--accent)",
+                color: "var(--bg-base)",
+                boxShadow: "0 6px 16px rgba(212, 168, 67, 0.22)",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.filter = "brightness(1.08)";
+                e.currentTarget.style.transform = "translateY(-1px)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.filter = "none";
+                e.currentTarget.style.transform = "translateY(0)";
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              New model
+            </button>
+          </div>
         </div>
 
         {/* ── Error ── */}
@@ -345,6 +363,16 @@ export default function DashboardPage() {
           onSaved={() => { setEditingState(null); void loadStates(); }}
         />
       )}
+
+      <PatternsModal
+        open={patternsOpen}
+        agentSessionId={agentContext?.sessionId ?? ""}
+        onClose={() => setPatternsOpen(false)}
+        onApplied={(newStateId) => {
+          setPatternsOpen(false);
+          router.push(`/dashboard/${newStateId}`);
+        }}
+      />
 
       {agentContext && (
         <AIChatWidget showChatManager stateId={agentContext.stateId} sessionId={agentContext.sessionId} />

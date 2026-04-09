@@ -391,7 +391,7 @@ function UserFriendlyChatError(rawError: unknown): string {
 }
 
 function getAuthHeaders(): Record<string, string> {
-  const token = localStorage.getItem("dotvector_access_token");
+  const token = localStorage.getItem("scillion_access_token");
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 

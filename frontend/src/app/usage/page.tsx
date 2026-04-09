@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Navbar, NoticeToast, BlueprintSection, AIChatWidget } from "@/lib/components";
 import { applyBlueprint } from "@/lib/api";
+import { getAccessToken } from "@/lib/utils";
 
 export default function UsagePage() {
   const router = useRouter();
@@ -39,15 +40,11 @@ export default function UsagePage() {
     try {
       const res = await applyBlueprint({ path: { blueprint_id: blueprintId } });
       if (res.data) {
-        const data = res.data as any;
+        const data = res.data as { state_name?: string; state_id?: number };
         setNotice(`"${data.state_name}" created`);
-        setNoticeAction({
-          label: "Go to template model",
-          onClick: () => router.push(`/dashboard/${data.state_id}`),
-        });
+        setNoticeAction({ label: "Go to template model", onClick: () => router.push(`/dashboard/${data.state_id}`) });
       }
-    } catch (error) {
-      console.error("Failed to load template:", error);
+    } catch {
       setNotice("Failed to load template");
     }
   }
@@ -68,7 +65,7 @@ export default function UsagePage() {
             User's guide
           </h1>
           <p className="text-sm" style={{ color: "rgba(255,255,255,0.6)" }}>
-            A comprehensive guide to understanding and modeling complex dynamic systems using DotVector
+            A comprehensive guide to understanding and modeling complex dynamic systems using Scillion
           </p>
         </div>
       </div>
@@ -105,25 +102,25 @@ export default function UsagePage() {
           {expandedSections.introduction && (
             <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
             <p>
-              Dotvector is a system dynamics modeling platform designed to help you understand and predict how complex systems evolve over time. Whether you're managing a business, forecasting market behavior, or analyzing organizational dynamics, this tool provides a structured approach to capturing cause-and-effect relationships and simulating their outcomes.
+              Scillion is a system dynamics modeling platform designed to help you understand and predict how complex systems evolve over time. Whether you're managing a business, forecasting market behavior, or analyzing organizational dynamics, this tool provides a structured approach to capturing cause-and-effect relationships and simulating their outcomes.
             </p>
             <p>
-              The platform addresses a fundamental challenge: real-world systems are interconnected. Changes in one area ripple through others in ways that aren't always obvious. Traditional spreadsheets make it difficult to model these interdependencies. Dotvector solves this by providing a visual, equation-based modeling framework where you define how different elements of your system interact, then watch how they evolve through time.
+              The platform addresses a fundamental challenge: real-world systems are interconnected. Changes in one area ripple through others in ways that aren't always obvious. Traditional spreadsheets make it difficult to model these interdependencies. Scillion solves this by providing a visual, equation-based modeling framework where you define how different elements of your system interact, then watch how they evolve through time.
             </p>
             <p>
-              At its core, dotvector follows the system dynamics methodology, a proven approach used by researchers, strategists, and planners to understand complex problems in business, economics, public policy, and environmental science. You'll build models by defining stocks (things that accumulate), flows (what causes change), and parameters (the rules that govern behavior), then run simulations to see what happens.
-            </p>
-
-            <p>
-              DotVector looks forward to operating on the next principles: transparency and interpretability. Every relationship in your model is explicit and visible. The rules are defined, equations are visible, and everything can be <i>understandable</i> to clarify why your system behaves the way it does. Strategic decisions require justifiable assumptions.
+              At its core, scillion follows the system dynamics methodology, a proven approach used by researchers, strategists, and planners to understand complex problems in business, economics, public policy, and environmental science. You'll build models by defining stocks (things that accumulate), flows (what causes change), and parameters (the rules that govern behavior), then run simulations to see what happens.
             </p>
 
             <p>
-              The engine powering dotvector is built on differentiable equations. Every relationship in your model is structured mathematically, enabling advanced computational capabilities. While classical system dynamics models are powerful for understanding behavior, they're often hard to optimize. Dotvector adresses this matter by making its models <strong><i>autodifferentiable</i></strong>. This means we can automatically compute sensitivity gradients, showing exactly how changing each assumption propagates through your entire system. Want to know which relations push forward some output? The engine computes it instantly. This combines the clarity and interpretability of classical system dynamics with modern AI optimization techniques, achieving both understanding and deep-tech power.
+              Scillion looks forward to operating on the next principles: transparency and interpretability. Every relationship in your model is explicit and visible. The rules are defined, equations are visible, and everything can be <i>understandable</i> to clarify why your system behaves the way it does. Strategic decisions require justifiable assumptions.
             </p>
 
             <p>
-              This approach is particularly valuable when you have domain knowledge but limited historical data. You might not have years of customer transaction data for deep learning to work with, but you understand your business deeply. You know your sales cycle, your cost structure, your team dynamics. Dotvector lets you capture that knowledge as explicit models, then simulate and test out different outcomes, <i>playing</i> around with confidence because every assumption is visible and justifiable.
+              The engine powering scillion is built on differentiable equations. Every relationship in your model is structured mathematically, enabling advanced computational capabilities. While classical system dynamics models are powerful for understanding behavior, they're often hard to optimize. Scillion adresses this matter by making its models <strong><i>autodifferentiable</i></strong>. This means we can automatically compute sensitivity gradients, showing exactly how changing each assumption propagates through your entire system. Want to know which relations push forward some output? The engine computes it instantly. This combines the clarity and interpretability of classical system dynamics with modern AI optimization techniques, achieving both understanding and deep-tech power.
+            </p>
+
+            <p>
+              This approach is particularly valuable when you have domain knowledge but limited historical data. You might not have years of customer transaction data for deep learning to work with, but you understand your business deeply. You know your sales cycle, your cost structure, your team dynamics. Scillion lets you capture that knowledge as explicit models, then simulate and test out different outcomes, <i>playing</i> around with confidence because every assumption is visible and justifiable.
             </p>
 
              <p>
@@ -193,7 +190,7 @@ export default function UsagePage() {
             <div>
               <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Simulation and time steps</h3>
               <p>
-                A simulation runs your model forward through time in discrete steps. Each step represents a period of time—typically one month, quarter, or year. During each step, dotvector evaluates all flows using the current stock and parameter values, applies those flows to update the stocks, then moves to the next step. The number of steps you run determines how far into the future you forecast. The "time step" parameter (Δt) represents the duration of each step. If your parameters are defined for monthly behavior and you want to simulate 12 steps, you'll forecast one year ahead. Simulations let you see the full trajectory of your system and understand how it evolves under your current assumptions.
+                A simulation runs your model forward through time in discrete steps. Each step represents a period of time—typically one month, quarter, or year. During each step, scillion evaluates all flows using the current stock and parameter values, applies those flows to update the stocks, then moves to the next step. The number of steps you run determines how far into the future you forecast. The "time step" parameter (Δt) represents the duration of each step. If your parameters are defined for monthly behavior and you want to simulate 12 steps, you'll forecast one year ahead. Simulations let you see the full trajectory of your system and understand how it evolves under your current assumptions.
               </p>
             </div>
 
@@ -236,13 +233,13 @@ export default function UsagePage() {
           {expandedSections.elements && (
           <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
             <p>
-              In dotvector, everything you create, whether its Stocks, Parameters and/or Flows, is fundamentally an <strong>Element</strong>. This unified perspective is core to how the system operates mathematically. Each element is a computational unit that can be referenced, composed, and operated on within equations. Understanding this will help you think about your model more powerfully.
+              In scillion, everything you create, whether its Stocks, Parameters and/or Flows, is fundamentally an <strong>Element</strong>. This unified perspective is core to how the system operates mathematically. Each element is a computational unit that can be referenced, composed, and operated on within equations. Understanding this will help you think about your model more powerfully.
             </p>
             <p>
-              When you write an equation, you're composing elements together. A flow that references a stock and two parameters is combining three elements into a computation. A parameter that depends on another parameter is a composition of elements. This composability is what gives dotvector its flexibility and power—you can build arbitrarily complex models by combining simple elements.
+              When you write an equation, you're composing elements together. A flow that references a stock and two parameters is combining three elements into a computation. A parameter that depends on another parameter is a composition of elements. This composability is what gives scillion its flexibility and power—you can build arbitrarily complex models by combining simple elements.
             </p>
             <p>
-              Behind the scenes, every element is treated as a differentiable variable in a computational graph. This means dotvector can automatically compute how changes in one element propagate through your entire model. When you run an optimization or sensitivity analysis, the engine traces these dependencies to understand exactly how each element influences your outcomes. This is why dotvector can do advanced analysis that traditional spreadsheets cannot.
+              Behind the scenes, every element is treated as a differentiable variable in a computational graph. This means scillion can automatically compute how changes in one element propagate through your entire model. When you run an optimization or sensitivity analysis, the engine traces these dependencies to understand exactly how each element influences your outcomes. This is why scillion can do advanced analysis that traditional spreadsheets cannot.
             </p>
             <p>
               The practical takeaway: as you build your model, think of it as a system of interconnected elements. Each Stock, Parameter, and Flow is a building block. The more intentional you are about what each element represents and how it relates to others, the clearer and more powerful your model becomes.
@@ -436,9 +433,9 @@ export default function UsagePage() {
           </button>
           {expandedSections.examples && (
           <div className="space-y-4 mt-4">
-            <BlueprintSection blueprintId="supply_chain" handleLoadTemplate={handleLoadTemplate} />
-            <BlueprintSection blueprintId="business_operations" handleLoadTemplate={handleLoadTemplate} />
-            <BlueprintSection blueprintId="saas_growth" handleLoadTemplate={handleLoadTemplate} />
+            <BlueprintSection blueprintId="supply_chain" handleLoadTemplate={getAccessToken() ? handleLoadTemplate : undefined} />
+            <BlueprintSection blueprintId="business_operations" handleLoadTemplate={getAccessToken() ? handleLoadTemplate : undefined} />
+            <BlueprintSection blueprintId="saas_growth" handleLoadTemplate={getAccessToken() ? handleLoadTemplate : undefined} />
 
           </div>
           )}
@@ -602,7 +599,7 @@ export default function UsagePage() {
                 CURRENTLY IN BETA
               </p>
               <p> 
-                Dotvector can discover equations from your historical data using the SINDy (<i>Steve L. Brunton</i>) (Sparse Identification of Nonlinear Dynamics) algorithm. This is powerful when you have time-series data but are uncertain about the exact relationships in your model. Instead of manually writing all equations, you can provide historical data and let the algorithm identify candidate equations that explain the observed behavior. The discovered equations are transformed in the output layer to fit in as Stocks, Parameters and Flows in your model after analyzing the data, giving you a data-driven foundation that you can then refine with domain knowledge. This bridges the gap between data-driven and mechanistic modeling: you start with what the data shows, then adjust based on what you know should be true.
+                Scillion can discover equations from your historical data using the SINDy (<i>Steve L. Brunton</i>) (Sparse Identification of Nonlinear Dynamics) algorithm. This is powerful when you have time-series data but are uncertain about the exact relationships in your model. Instead of manually writing all equations, you can provide historical data and let the algorithm identify candidate equations that explain the observed behavior. The discovered equations are transformed in the output layer to fit in as Stocks, Parameters and Flows in your model after analyzing the data, giving you a data-driven foundation that you can then refine with domain knowledge. This bridges the gap between data-driven and mechanistic modeling: you start with what the data shows, then adjust based on what you know should be true.
               </p>
             </div>
           </div>
@@ -638,7 +635,7 @@ export default function UsagePage() {
           {expandedSections.assistant && (
           <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
             <p>
-              Dotvector includes an AI-powered chat assistant that can help you build and refine your models more efficiently. The AI widget is integrated into every model workspace and can help you understand system dynamics, suggest stocks and flows, write equations, and debug your models.
+              Scillion includes an AI-powered chat assistant that can help you build and refine your models more efficiently. The AI widget is integrated into every model workspace and can help you understand system dynamics, suggest stocks and flows, write equations, and debug your models.
             </p>
 
             <div>

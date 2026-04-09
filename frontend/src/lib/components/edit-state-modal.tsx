@@ -17,7 +17,7 @@ export function EditStateModal(props: Props) {
   const [name, setName] = useState(isEdit ? props.state.name ?? "" : (suggestedName ?? ""));
   const [description, setDescription] = useState(isEdit ? (suggestedDesc ?? props.state.description ?? "") : (suggestedDesc ?? ""));
   const [dimensionality, setDimensionality] = useState(isEdit ? String(props.state.dimensionality ?? 1) : "1");
-  const [deviation, setRandomness] = useState(isEdit ? String((props.state.deviation ?? 0) * 100) : "0");
+  const [deviation, setDeviation] = useState(isEdit ? String((props.state.deviation ?? 0) * 100) : "0");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,7 +76,7 @@ export function EditStateModal(props: Props) {
           <Input label="Description" value={description} onChange={setDescription} grow />
           <div className="flex gap-2">
             <Input label="Dimensionality" value={dimensionality} onChange={setDimensionality} placeholder="1" w="w-28" />
-            <Input label="Randomness (%)" value={deviation} onChange={setRandomness} placeholder="0" w="w-28" />
+            <Input label="Deviation (%)" value={deviation} onChange={setDeviation} placeholder="0" w="w-28" />
           </div>
         </div>
 

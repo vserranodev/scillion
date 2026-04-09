@@ -17,7 +17,7 @@ from backend.config import middleware
 
 logger = logging.getLogger("uvicorn.error")
 
-app = FastAPI(title="DotVector")
+app = FastAPI(title="Scillion")
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):

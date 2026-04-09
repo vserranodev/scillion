@@ -34,7 +34,7 @@ export function InfoModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/5 bg-white/[0.01]">
           <div className="flex items-center gap-2">
             <span className="text-amber-500 font-bold text-lg">*</span>
-            <h2 className="text-white font-bold tracking-wide">Dotvector Engine</h2>
+            <h2 className="text-white font-bold tracking-wide">Scillion engine</h2>
           </div>
           <button
             onClick={onClose}
@@ -87,7 +87,7 @@ export function TheoryContent() {
         <h3 className="text-xl font-bold text-white mb-2">Systems thinking & autodifferentiation</h3>
         <p className="text-white/60 mb-6">
           In the real world, nothing happens in isolation; everything is an interconnected system. 
-          Dotvector is a mathematical engine designed to simulate these dynamic systems (like the relationship between your budget, customers, and revenue) and <strong>discover which levers you must pull to maximize your results.</strong>
+          Scillion is a mathematical engine designed to simulate these dynamic systems (like the relationship between your budget, customers, and revenue) and <strong>discover which levers you must pull to maximize your results.</strong>
         </p>
 
         <div className="grid md:grid-cols-3 gap-4 mb-6">
@@ -129,7 +129,7 @@ export function TheoryContent() {
           <span className="text-amber-500">◈</span> Autodifferentiation
         </h4>
         <p className="text-[12px] text-white/70 mb-4 leading-relaxed">
-          Dotvector builds a <code className="bg-black/30 px-1.5 py-0.5 rounded text-amber-300 font-mono text-[10px]">Computational Graph</code> during simulation. Every operation "remembers" its origin, allowing the engine to calculate exact gradients after the simulation completes.
+          Scillion builds a <code className="bg-black/30 px-1.5 py-0.5 rounded text-amber-300 font-mono text-[10px]">Computational Graph</code> during simulation. Every operation "remembers" its origin, allowing the engine to calculate exact gradients after the simulation completes.
         </p>
         <p className="text-[12px] text-white/70 leading-relaxed">
           The optimizer then uses these gradients to precisely adjust your <code className="bg-black/30 px-1.5 py-0.5 rounded text-blue-300 font-mono text-[10px]">parameters</code> toward your goal in milliseconds.
@@ -144,7 +144,7 @@ export function TutorialContent() {
       <div className="border-b border-white/5 pb-4">
         <h3 className="text-xl font-bold text-white mb-2">System construction guide</h3>
         <p className="text-white/60">
-          Building a simulation model in Dotvector follows a logical flow. 
+          Building a simulation model in Scillion follows a logical flow. 
           Follow these steps to define, simulate and optimize your system's mechanics.
         </p>
       </div>
@@ -246,7 +246,7 @@ export function TutorialContent() {
             </div>
             <div className="flex items-start gap-3">
               <p className="text-[11px] text-white/60">
-                <strong>Auto-modeling:</strong> Once a pattern is found, you can apply the discovered equation (linear combination) directly to your <em>Flows</em>. DotVector's AI assistant can help you write in the process.
+                <strong>Auto-modeling:</strong> Once a pattern is found, you can apply the discovered equation (linear combination) directly to your <em>Flows</em>. Scillion's AI assistant can help you write in the process.
               </p>
             </div>
                         <div className="flex items-start gap-3">

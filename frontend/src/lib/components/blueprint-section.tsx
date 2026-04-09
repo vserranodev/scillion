@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { blueprintExplanations, blueprints, type BlueprintId } from "./blueprint-usage-data";
 
-export function BlueprintSection({ blueprintId, handleLoadTemplate }: { blueprintId: BlueprintId; handleLoadTemplate: (id: string) => void }) {
+export function BlueprintSection({ blueprintId, handleLoadTemplate }: { blueprintId: BlueprintId; handleLoadTemplate?: (id: string) => void }) {
   const [expanded, setExpanded] = useState(false);
   const blueprint = blueprints[blueprintId];
   const explanations = blueprintExplanations[blueprintId];
@@ -128,13 +128,15 @@ export function BlueprintSection({ blueprintId, handleLoadTemplate }: { blueprin
                   </li>
                 ))}
               </ul>
-              <button
-                onClick={() => handleLoadTemplate(blueprintId)}
-                className="text-xs font-medium px-4 py-2 rounded-lg transition-all hover:scale-105 active:scale-95"
-                style={{ background: "var(--accent)", color: "var(--bg-base)" }}
-              >
-                Load template
-              </button>
+              {handleLoadTemplate && (
+                <button
+                  onClick={() => handleLoadTemplate(blueprintId)}
+                  className="text-xs font-medium px-4 py-2 rounded-lg transition-all hover:scale-105 active:scale-95"
+                  style={{ background: "var(--accent)", color: "var(--bg-base)" }}
+                >
+                  Load template
+                </button>
+              )}
             </div>
           </div>
         </div>

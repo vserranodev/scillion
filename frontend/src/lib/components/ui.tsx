@@ -35,7 +35,7 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
 
   useEffect(() => {
     const checkAuth = () => {
-      const token = typeof window !== "undefined" ? localStorage.getItem("dotvector_access_token") : null;
+      const token = typeof window !== "undefined" ? localStorage.getItem("scillion_access_token") : null;
       setIsAuthenticated(!!(token && token !== "undefined" && token.length > 10));
     };
     checkAuth();
@@ -74,7 +74,7 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
           className="flex items-center gap-0.5 text-[14px] font-semibold tracking-tight transition-opacity hover:opacity-80"
           style={{ color: "white" }}
         >
-          <span style={{ color: "var(--accent)" }}>*</span>dotvector
+          <span style={{ color: "var(--accent)" }}>*</span>scillion
         </Link>
         
         <div className="flex items-center gap-6">
