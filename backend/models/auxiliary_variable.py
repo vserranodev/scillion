@@ -13,6 +13,7 @@ class AuxiliaryVariable(Base):
     description = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     value = Column(Float, nullable=False, default=0.0)
+    deviation = Column(Float, nullable=False, default=0.0, server_default="0.0")
     operation = Column(String(255), nullable=True)
 
     # Relationships

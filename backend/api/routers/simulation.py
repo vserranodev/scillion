@@ -261,11 +261,18 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
                 simulation_stocks_by_id[target.stock_id].flows.append(simulation_flow)
 
         # Phase 4: assemble the runtime state object consumed by simulate/optimize endpoints.
+        # Build per-variable deviations from each stock/parameter's own deviation field.
+        deviations_map = {s.name: s.deviation for s in db_state_object.stocks}
+        deviations_map.update({
+            a.name: a.deviation
+            for a in db_state_object.auxiliary_variables
+            if a.operation is None
+        })
         simulation_state = engine_state(
             stocks=list(simulation_stocks_by_id.values()),
             auxiliary_variables=list(simulation_variables_by_id.values()),
             dimensionality=db_state_object.dimensionality,
-            deviation=db_state_object.deviation,
+            deviations=deviations_map,
         )
 
         return simulation_state, simulation_stocks_by_id, simulation_variables_by_id

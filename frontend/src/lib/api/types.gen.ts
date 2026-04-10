@@ -143,6 +143,10 @@ export type AuxiliaryVariableCreate = {
      */
     value?: number;
     /**
+     * Deviation
+     */
+    deviation?: number;
+    /**
      * Operation
      */
     operation?: string | null;
@@ -229,6 +233,10 @@ export type AuxiliaryVariableRead = {
      */
     value: number;
     /**
+     * Deviation
+     */
+    deviation?: number;
+    /**
      * Operation
      */
     operation: string | null;
@@ -254,6 +262,10 @@ export type AuxiliaryVariableUpdate = {
      * Value
      */
     value?: number | null;
+    /**
+     * Deviation
+     */
+    deviation?: number | null;
     /**
      * Operation
      */
@@ -984,10 +996,6 @@ export type StateCreate = {
      * Dimensionality
      */
     dimensionality?: number;
-    /**
-     * Deviation
-     */
-    deviation?: number;
 };
 
 /**
@@ -1015,10 +1023,6 @@ export type StateRead = {
      */
     dimensionality?: number;
     /**
-     * Deviation
-     */
-    deviation?: number;
-    /**
      * Created At
      */
     created_at: string;
@@ -1040,10 +1044,6 @@ export type StateUpdate = {
      * Dimensionality
      */
     dimensionality?: number | null;
-    /**
-     * Deviation
-     */
-    deviation?: number | null;
 };
 
 /**
@@ -1058,6 +1058,10 @@ export type StockCreate = {
      * Initial Value
      */
     initial_value?: number;
+    /**
+     * Deviation
+     */
+    deviation?: number;
     /**
      * Description
      */
@@ -1093,6 +1097,10 @@ export type StockRead = {
      */
     initial_value: number;
     /**
+     * Deviation
+     */
+    deviation?: number;
+    /**
      * State Id
      */
     state_id: number;
@@ -1114,6 +1122,10 @@ export type StockUpdate = {
      * Initial Value
      */
     initial_value?: number | null;
+    /**
+     * Deviation
+     */
+    deviation?: number | null;
 };
 
 /**

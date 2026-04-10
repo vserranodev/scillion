@@ -17,6 +17,7 @@ export function EditStockModal(props: Props) {
   const isCreate = props.mode === "create";
   const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.stock.name));
   const [value, setValue] = useState(isCreate ? (suggestedValue ?? "0") : (suggestedValue ?? String(props.stock.initial_value)));
+  const [deviation, setDeviation] = useState(isCreate ? "0" : String((props.stock.deviation ?? 0) * 100));
   const [description, setDescription] = useState(isCreate ? (suggestedDescription ?? "") : (suggestedDescription ?? props.stock.description ?? ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,15 +27,17 @@ export function EditStockModal(props: Props) {
     setBusy(true);
     setError(null);
 
+    const dev = Math.max(0, Math.min(1, (parseFloat(deviation) || 0) / 100));
+
     if (props.mode === "edit") {
       const result = await updateStock({
         path: { stock_id: props.stock.id },
-        body: { name: name.trim(), initial_value: parseFloat(value) || 0, description: description.trim() || null },
+        body: { name: name.trim(), initial_value: parseFloat(value) || 0, deviation: dev, description: description.trim() || null },
       });
       if (result.error) { setError("Failed to update stock."); setBusy(false); return; }
     } else {
       const result = await createStock({
-        body: { state_id: props.stateId, name: name.trim(), initial_value: parseFloat(value) || 0, description: description.trim() || null },
+        body: { state_id: props.stateId, name: name.trim(), initial_value: parseFloat(value) || 0, deviation: dev, description: description.trim() || null },
       });
       if (result.error) { setError("Failed to create stock."); setBusy(false); return; }
     }
@@ -72,6 +75,7 @@ export function EditStockModal(props: Props) {
         <div className="flex items-end gap-2.5">
           <Input label="Name" value={name} onChange={setName} placeholder="population" grow required maxLength={20} />
           <Input label="Value" value={value} onChange={setValue} placeholder="100" w="w-24" />
+          <Input label="Deviation %" value={deviation} onChange={setDeviation} placeholder="0" w="w-20" />
         </div>
 
         <div>

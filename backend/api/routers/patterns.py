@@ -175,9 +175,7 @@ async def patterns(
                         tokens = list(dict.fromkeys(re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", expr)))
                         operand_names = [t for t in tokens if t in stocks_by_name or t in aux_by_name]
                         if operand_names:
-                            operation_expr = expr
-                            for idx, name in enumerate(operand_names):
-                                operation_expr = re.sub(rf"\b{re.escape(name)}\b", f"x{idx}", operation_expr)
+                            operation_expr = expr  # keep actual names — simulation.py wraps them at runtime
                     new_aux_param = auxiliary_variable_model(
                         state_id=applied_state_id,
                         name=col_name,
@@ -231,15 +229,13 @@ async def patterns(
                 if not operand_names:
                     continue
 
-                operation_expr = expression
-                for index, name in enumerate(operand_names):
-                    operation_expr = re.sub(rf"\b{re.escape(name)}\b", f"x{index}", operation_expr)
-
+                # Store the expression with actual variable names — simulation.py's
+                # [WRAP] layer replaces them with positional v{index} at runtime.
                 new_flow = flow_model(
                     state_id=applied_state_id,
                     stock_id=target_stock.id,
                     name=f"{target_stock_name}_flow",
-                    operation=operation_expr,
+                    operation=expression,
                 )
                 db_session.add(new_flow)
                 await db_session.flush()

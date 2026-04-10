@@ -26,6 +26,7 @@ export function EditVariableModal(props: Props) {
   const isCreate = props.mode === "create";
   const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.variable.name));
   const [value, setValue] = useState(isCreate ? (suggestedVal ?? "0") : (suggestedVal ?? String(props.variable.value)));
+  const [deviation, setDeviation] = useState(isCreate ? "0" : String((props.variable.deviation ?? 0) * 100));
   const [operation, setOperation] = useState(isCreate ? (suggestedOp ?? "") : (suggestedOp ?? props.variable.operation ?? ""));
   const [description, setDescription] = useState(isCreate ? (suggestedDescription ?? "") : (suggestedDescription ?? props.variable.description ?? ""));
   const [operands, setOperands] = useState<Operand[]>([]);
@@ -61,10 +62,12 @@ export function EditVariableModal(props: Props) {
     const extractedNames = trimmedOp ? extractOperandNamesFromFormula(trimmedOp) : [];
     const matchedOperands = operands.filter((op) => extractedNames.includes(op.name));
 
+    const dev = Math.max(0, Math.min(1, (parseFloat(deviation) || 0) / 100));
+
     if (props.mode === "edit") {
       const patchRes = await updateAuxiliaryVariable({
         path: { variable_id: props.variable.id },
-        body: { name: name.trim(), value: parseFloat(value) || 0, operation: trimmedOp || null, description: description.trim() || null },
+        body: { name: name.trim(), value: parseFloat(value) || 0, deviation: dev, operation: trimmedOp || null, description: description.trim() || null },
       });
       if (patchRes.error) { setError("Couldn't save the variable. Check all fields are correct."); setBusy(false); return; }
 
@@ -90,7 +93,7 @@ export function EditVariableModal(props: Props) {
       }
     } else {
       const createRes = await createAuxiliaryVariable({
-        body: { state_id: props.stateId, name: name.trim(), value: parseFloat(value) || 0, operation: trimmedOp || null, description: description.trim() || null },
+        body: { state_id: props.stateId, name: name.trim(), value: parseFloat(value) || 0, deviation: dev, operation: trimmedOp || null, description: description.trim() || null },
       });
       if (createRes.error) { setError("Couldn't create the variable. Make sure it has a name and a valid value."); setBusy(false); return; }
       const newId = createRes.data!.id;
@@ -143,6 +146,9 @@ export function EditVariableModal(props: Props) {
         <div className="flex items-end gap-2.5">
           <Input label="Name" value={name} onChange={setName} placeholder="birth_rate" grow required maxLength={20} />
           <Input label="Value" value={value} onChange={setValue} placeholder="0.03" w="w-20" />
+          {!operation.trim() && (
+            <Input label="Deviation %" value={deviation} onChange={setDeviation} placeholder="0" w="w-20" />
+          )}
         </div>
 
         <div>

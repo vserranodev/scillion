@@ -7,6 +7,7 @@ from schemas.flow import OperandBase, OperandUpdate
 class AuxiliaryVariableBase(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     value: float = 0.0
+    deviation: float = Field(default=0.0, ge=0.0, le=1.0)
     operation: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=255)
 
@@ -21,6 +22,7 @@ class AuxiliaryVariableRead(BaseModel):
     name: str
     description: str | None
     value: float
+    deviation: float = 0.0
     operation: str | None
     created_at: datetime | None = None
 
@@ -31,6 +33,7 @@ class AuxiliaryVariableUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=255)
     value: float | None = None
+    deviation: float | None = Field(default=None, ge=0.0, le=1.0)
     operation: str | None = Field(default=None, min_length=1, max_length=255)
 
 

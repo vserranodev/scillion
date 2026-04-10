@@ -13,6 +13,7 @@ class Stock(Base):
     description = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     initial_value = Column(Float, nullable=False, default=0.0)
+    deviation = Column(Float, nullable=False, default=0.0, server_default="0.0")
 
     # Relationships
     state = relationship("State", back_populates="stocks")

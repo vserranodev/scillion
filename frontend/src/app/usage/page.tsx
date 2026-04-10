@@ -176,7 +176,7 @@ export default function UsagePage() {
             <div>
               <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Parameters</h3>
               <p>
-                Parameters are auxiliary variable calculations or constant values that feed into your flows and other equations. They represent the "rules" and assumptions of your model. Unlike stocks, parameters don't accumulate, they're either fixed numbers (constants) or formulas that are recalculated each step, which means that parameters can be constituted of other parameters and/or stocks. Examples include profit margins, growth rates, cost per unit, conversion rates, or quality factors. Parameters make your model more readable and maintainable by breaking complex flows into smaller, understandable pieces. For instance, instead of writing a massive equation in a flow, you might create parameters for "revenue per customer" and "customer acquisition rate," then use those in your flows.
+                Parameters are auxiliary operations or constant values that feed into your flows and other equations. They represent the "rules" and assumptions of your model. Unlike stocks, parameters don't accumulate, they're either fixed numbers (constants) or formulas that are recalculated each step, which means that parameters can be constituted of other parameters and/or stocks. Examples include profit margins, growth rates, cost per unit, conversion rates, or quality factors. Parameters make your model more readable and maintainable by breaking complex flows into smaller, understandable pieces. For instance, instead of writing a massive equation in a flow, you might create parameters for "revenue per customer" and "customer acquisition rate," then use those in your flows.
               </p>
             </div>
 
@@ -332,7 +332,7 @@ export default function UsagePage() {
           )}
         </section>
 
-        {/* Vectorization / Dimensionality Section */}
+        {/* Vectorization / Monte Carlo Section */}
         <section>
           <button
             onClick={() => toggleSection('vectorization')}
@@ -340,7 +340,7 @@ export default function UsagePage() {
             style={{ background: expandedSections.vectorization ? "rgba(255,255,255,0.05)" : "transparent" }}
           >
             <h2 className="text-2xl font-bold" style={{ color: "white" }}>
-              Vectorization and multi-dimensional simulations
+              Vectorization: Monte Carlo simulations and realizations
             </h2>
             <svg
               width="24"
@@ -361,45 +361,37 @@ export default function UsagePage() {
           {expandedSections.vectorization && (
           <div className="space-y-4 mt-4">
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>What is vectorization?</h3>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>What are realizations?</h3>
               <p className="mb-3">
-                Vectorization allows you to run multiple independent simulations in parallel within a single execution. Instead of running your model once with scalar (single) values, you can run it N times simultaneously, where each "dimension" represents a separate scenario or agent evolving independently. This is useful for modeling:
+                Setting <strong>Realizations</strong> to N on a state runs N independent Monte Carlo paths in parallel within a single simulation. Each realization starts from the same initial values and evolves under the same equations, but can diverge based on per-variable deviation. This is useful for:
               </p>
               <ul className="list-disc list-inside mb-3 space-y-1">
-                <li>Multiple agents or entities following the same rules (e.g., 5 regional offices, each with their own inventory)</li>
-                <li>Scenario analysis (e.g., best case, base case, worst case all at once)</li>
-                <li>Parallel market simulations with the same dynamics but different initial conditions</li>
+                <li>Uncertainty quantification — understanding the spread of possible outcomes</li>
+                <li>Scenario analysis — best case, base case, worst case all at once</li>
+                <li>Robustness testing — how sensitive is the model to small changes in initial conditions</li>
               </ul>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>How to use dimensionality</h3>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Per-variable deviation</h3>
               <p className="mb-3">
-                When you create a state, specify its <strong>dimensionality</strong>—the number of parallel dimensions to simulate. A dimensionality of 1 is a standard scalar simulation. A dimensionality of 5 means you're running 5 independent scenarios simultaneously.
+                Each stock and parameter has its own <strong>Deviation %</strong> field (set when creating or editing the variable of the model). A deviation of 10% means each realization starts with a value drawn from a normal distribution centred on the initial value with std = 10% of that value. Flows are not directly affected as they are computed from stocks and parameters at every step.
               </p>
               <p className="mb-3">
-                Each stock, parameter, and auxiliary variable in your model is initialized across all dimensions. For example, if a stock has an initial value of 100 and dimensionality is 3, it starts as [100, 100, 100]. All flows and equations are applied to each dimension independently, so the three instances evolve according to the same rules but can diverge based on their interactions.
+                A deviation of 0% (the default) means all realizations start from identical initial values and will produce identical trajectories unless some flow or equation introduces stochasticity.
               </p>
-            </div> 
+            </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Viewing vectorized results</h3>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Viewing Monte Carlo results</h3>
               <p className="mb-3">
-                After running a vectorized simulation, the results modal displays a carousel showing results for each dimension separately. Use the navigation arrows (← →) to step through dimensions, or click the dimension indicator to see which one you're viewing. Each dimension's results show:
+                After running a multi-realization simulation, the results modal lets you navigate by <strong>variable</strong>. For each variable of the model (Stock/Parameter) you see all N realizations as separate lines on the same chart — giving an immediate visual sense of the outcome envelope. Use the ← → arrows to switch between variables.
               </p>
               <ul className="list-disc list-inside mb-3 space-y-1">
-                <li>A full trajectory graph showing how all stocks evolved for that dimension</li>
-                <li>Summary statistics: initial value, final value, total change, and percentage change</li>
-                <li>Mini graphs showing the trajectory for each individual stock</li>
+                <li>Each line is one realization (R1, R2, … RN)</li>
+                <li>The table shows rows = realizations, columns = time steps, with total change and % change</li>
+                <li>Toggle the legend on/off with the button in the chart header (hidden by default when there are more than 10 realizations)</li>
               </ul>
-              <p>
-                This per-dimension view makes it easy to compare outcomes across parallel scenarios or to understand the behavior of each agent in your model.
-              </p>
-              <p>
-                The vectorized simulation results view has as its main page a view of stocks value across time, with an averaging between vector components as an aggregated view.
-                It aso counts with a bunch of tables per element of the state to show each stock's vector component evolution over time.
-                In addition to that, on every other page the graph at the top will show the value of that dimension in particular and will get the stock values es for that dimension specifically. Below, a bunch of graphs showing the evolution of each individual element of the state over time.
-              </p>
             </div>
           </div>
           )}
@@ -413,7 +405,7 @@ export default function UsagePage() {
             style={{ background: expandedSections.examples ? "rgba(255,255,255,0.05)" : "transparent" }}
           >
             <h2 className="text-2xl font-bold" style={{ color: "white" }}>
-              Model blueprints (three examples)
+              Model blueprints (examples)
             </h2>
             <svg
               width="24"
