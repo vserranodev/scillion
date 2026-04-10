@@ -69,11 +69,11 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
   // ── Chart series for current view ─────────────────────────────────────────
   const chartSeries = useMemo((): Series[] => {
     if (!history || varNames.length === 0) return [];
-    const name = varNames[safeIdx];
-    const raw = history[name];
-    if (!raw || raw.length === 0) return [];
 
     if (isVectorized) {
+      const name = varNames[safeIdx];
+      const raw = history[name];
+      if (!raw || raw.length === 0) return [];
       const vals = raw as number[][];
       const numDims = vals[0]?.length ?? 0;
       return Array.from({ length: numDims }, (_, d) => ({
@@ -81,7 +81,13 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
         values: vals.map(step => step[d]),
       }));
     }
-    return [{ name, values: raw as number[] }];
+
+    // Scalar: all variables as separate lines
+    return varNames.flatMap(name => {
+      const raw = history[name] as number[] | undefined;
+      if (!raw || raw.length === 0) return [];
+      return [{ name, values: raw }];
+    });
   }, [history, varNames, safeIdx, isVectorized]);
 
   // ── Scalar stats (all variables, 1D case) ────────────────────────────────
