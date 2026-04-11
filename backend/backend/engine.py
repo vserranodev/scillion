@@ -468,7 +468,7 @@ class State:
             for flow in stock.flows:
                 flow.update(attach_graph=attach_graph)
 
-    def simulate(self, steps, dt=1.0, attach_graph=False, constraints: dict=None):
+    def simulate(self, steps, dt=1.0, attach_graph=False, constraints: dict = None, embed: bool = False):
         # Initialize history with stocks
         history = {stock.name: [display_value(stock.value.value)] for stock in self.stocks}
         flows = {flow for stock in self.stocks for flow in stock.flows}
@@ -526,6 +526,13 @@ class State:
             for flow in flows:
                 history[flow.name].append(display_value(flow.value.value))
 
+        if embed:
+            from backend.embeddings import Embedding
+            var_names = (
+                [s.name for s in self.stocks]
+                + [a.name for a in self.auxiliary_variables if "_operand_" not in a.name]
+            )
+            return history, Embedding.builder(history, var_names)
         return history
 
     def optimize(self, steps, target_stock, parameters, mode, learning_rate=0.01, epochs=20, dt=1.0,

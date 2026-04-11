@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from backend.database import Base
 from sqlalchemy.sql import func
@@ -10,7 +10,7 @@ class Stock(Base):
     id = Column(Integer, primary_key=True)
     state_id = Column(Integer, ForeignKey("states.id"), nullable=False)
     name = Column(String(120), nullable=False)
-    description = Column(String(255), nullable=True)
+    description = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     initial_value = Column(Float, nullable=False, default=0.0)
     deviation = Column(Float, nullable=False, default=0.0, server_default="0.0")

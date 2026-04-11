@@ -1,354 +1,565 @@
 {
   "id": "business_operations",
-  "name": "Product startup model",
-  "description": "Product startup: Manufacturing, inventory, marketing, and customer acquisition. Models feedback loops where better product quality drives higher reputation, increasing sales and repeat purchases.",
+  "name": "System dynamics model of a robotics inspection company",
+  "description": "System dynamics model of a robotics inspection company",
   "category": "business",
-  "dimensionality": 1,
-  "deviation": 0.0,
+  "dimensionality": 15,
   "stocks": [
     {
-      "name": "cash_reserves",
-      "initial_value": 300000,
-      "description": "Available startup capital ($)"
+      "name": "cash",
+      "initial_value": 9200000,
+      "deviation": 0.04,
+      "description": "FINANCE — Cash and equivalents (€). Driven by three revenue streams minus all operational costs and capex. At t=0 net: +€523k/month. 4% Monte Carlo deviation captures uncertainty in opening cash position across scenarios."
     },
     {
-      "name": "inventory",
-      "initial_value": 5000,
-      "description": "Finished units in stock (units)"
+      "name": "contracted_clients",
+      "initial_value": 72,
+      "deviation": 0.10,
+      "description": "GROWTH — Active annual inspection contracts (€170k ACV each). The primary revenue base. 10% deviation reflects that some realizations start with one or two large deals in or out — enough to materially change the trajectory."
     },
     {
-      "name": "total_customers",
-      "initial_value": 500,
-      "description": "Cumulative customers acquired"
+      "name": "sales_pipeline",
+      "initial_value": 48,
+      "deviation": 0.22,
+      "description": "GROWTH — Qualified enterprise leads in the active sales funnel. High deviation (22%): enterprise pipelines are lumpy — a single large energy client can double pipeline value in one month. Monte Carlo spread captures the full range of starting funnel states."
     },
     {
-      "name": "production_team",
-      "initial_value": 8,
-      "description": "Manufacturing/operations staff"
+      "name": "drone_fleet",
+      "initial_value": 44,
+      "deviation": 0.03,
+      "description": "PRODUCTION — Operational EASA/FOCA-certified drones with sensor arrays. Very low deviation — fleet count is known precisely. Each drone generates ~€9–12k monthly inspection capacity at full utilisation."
     },
     {
-      "name": "marketing_team",
+      "name": "certified_pilots",
+      "initial_value": 22,
+      "deviation": 0.05,
+      "description": "PRODUCTION — Active certified operators and inspection engineers. Target for 44 drones: 24.2 (at 0.55 pilots/drone). Currently understaffed by ~2.2 FTEs. This bottleneck limits mission throughput, delays client SLAs, and suppresses NPS. The DELAY STOCK pilots_in_onboarding governs how fast this resolves."
+    },
+    {
+      "name": "pilots_in_onboarding",
+      "initial_value": 1,
+      "deviation": 0.30,
+      "description": "PRODUCTION [DELAY STOCK] — Pilots recruited but not yet operationally certified: in notice period, background checks, EASA sector training, or internal onboarding. Graduates into certified_pilots at rate 1/onboarding_months. Initial value ~1 (consistent with ~0.4 hires/month × 2.5 month lag). High deviation because onboarding pipeline size is uncertain and stochastic — some months zero people in pipeline, some months three. This stock is the mechanical reason the pilot gap closes slowly even when hiring decisions are made promptly."
+    },
+    {
+      "name": "platform_users",
+      "initial_value": 160,
+      "deviation": 0.14,
+      "description": "DEVELOPMENT — SaaS platform accounts (€800/account/month). Grows via structured upsell from contracted clients and organic within-account viral expansion. The highest-margin revenue stream and long-term data moat. 14% deviation captures cohort-level variation in starting user count."
+    },
+    {
+      "name": "brand_equity",
+      "initial_value": 62,
+      "deviation": 0.08,
+      "description": "GROWTH — Brand strength index (0–100). Amplifies lead generation efficiency: same marketing budget produces more leads at higher brand. Built through marketing and client base social proof. Erodes passively. At 62 the brand multiplier is 1.37x — 37% more leads per euro vs. no-brand baseline."
+    },
+    {
+      "name": "ai_model_quality",
+      "initial_value": 58,
+      "deviation": 0.06,
+      "description": "DEVELOPMENT — Underlying AI anomaly detection model maturity (0–100). The actual technical quality of the model, improved by inspection data volume and R&D. IMPORTANT: this is the true quality, not what clients currently perceive. Clients perceive through perceived_ai_quality with a 5-month lag. This gap is where the most non-obvious business dynamics live."
+    },
+    {
+      "name": "perceived_ai_quality",
+      "initial_value": 52,
+      "deviation": 0.06,
+      "description": "DEVELOPMENT [DELAY STOCK] — Client-perceived AI report quality (0–100). Chases ai_model_quality with a ~5-month exponential lag: clients experience today the reports that reflect AI quality from 5 months ago. Starts below actual quality (52 vs 58) because the model has been improving. This is what drives NPS — not what the AI actually does, but what clients have had time to internalise. The gap between ai_model_quality and perceived_ai_quality represents unrealised NPS potential that will manifest with delay."
+    },
+    {
+      "name": "client_nps",
+      "initial_value": 72,
+      "deviation": 0.07,
+      "description": "GROWTH/PRODUCTION — Client satisfaction index (0–100). Driven by perceived_ai_quality (delayed) and operational staffing ratio. Directly feeds clients_at_risk accumulation when declining. Currently knife-edge: AI improvement feeds in but pilot bottleneck pulls in the opposite direction. The 15-realization Monte Carlo will show which dynamic wins."
+    },
+    {
+      "name": "drones_in_delivery",
       "initial_value": 3,
-      "description": "Marketing and customer acquisition staff"
+      "deviation": 0.20,
+      "description": "PRODUCTION [DELAY STOCK] — Drones ordered and paid for but not yet operationally certified: in manufacturing, shipping to Zurich, sensor integration, or EASA unit airworthiness inspection. Graduates into drone_fleet at rate 1/delivery_months. Initial value ~3 (consistent with ~1.36 orders/month × 2-month lag, rounded). 20% deviation reflects supply chain variability — component lead times, shipping delays, and EASA inspection scheduling are genuinely uncertain. This stock makes capex decisions visible with delay: an aggressive fleet investment decision today does NOT appear as operational capacity for 2 months."
     },
     {
-      "name": "product_reputation",
-      "initial_value": 75,
-      "description": "Reputation score (0-100, affects repeat purchases)"
-    },
-    {
-      "name": "orders_in_production",
-      "initial_value": 2000,
-      "description": "Units currently being manufactured (units)"
+      "name": "clients_at_risk",
+      "initial_value": 4,
+      "deviation": 0.25,
+      "description": "GROWTH [DELAY STOCK]"
     }
   ],
   "auxiliary_variables": [
     {
-      "name": "unit_selling_price",
-      "value": 50,
-      "description": "Retail price per unit ($)"
+      "name": "contract_acv",
+      "value": 170000,
+      "deviation": 0.0,
+      "description": "FINANCE — Average annual contract value per client (€). Fixed contractually. Covers periodic inspections, flight missions, anomaly detection reports, and compliance documentation."
     },
     {
-      "name": "unit_manufacturing_cost",
-      "value": 20,
-      "description": "Cost to produce one unit ($)"
+      "name": "platform_fee_monthly",
+      "value": 800,
+      "deviation": 0.0,
+      "description": "DEVELOPMENT — Monthly SaaS fee per platform account (€). Fixed per contract cohort. Covers digital twin access, real-time anomaly alerts, inspection history, and API integrations."
     },
     {
-      "name": "gross_profit_per_unit",
-      "value": 30,
-      "description": "Selling price minus manufacturing cost ($)"
+      "name": "adhoc_baseline",
+      "value": 95000,
+      "deviation": 0.40,
+      "description": "GROWTH/PRODUCTION — Monthly pay-per-use emergency inspection revenue (€). PURE STOCHASTIC LAYER (40% deviation). Demand is event-driven: winter storms on bridges, structural incidents at industrial sites, regulatory audit triggers, insurance investigations. Cannot be modeled from fundamentals — this is genuinely unpredictable. In the Monte Carlo, this creates a ±€38k/month swing that is the single largest source of short-term cash variance."
     },
     {
-      "name": "manufacturing_capacity",
-      "value": 3000,
-      "description": "Max units production team can make per month (units/month)"
+      "name": "marketing_monthly",
+      "value": 95000,
+      "deviation": 0.0,
+      "description": "GROWTH — Fixed monthly marketing budget (€). Trade shows, LinkedIn ABM, digital campaigns targeting energy, transport, and industrial infrastructure owners. Structural fixed cost."
     },
     {
-      "name": "manufacturing_efficiency",
-      "value": 0.95,
-      "description": "Actual output as fraction of capacity (0.95 = 95% efficiency)"
+      "name": "cost_per_lead",
+      "value": 6500,
+      "deviation": 0.15,
+      "description": "GROWTH — Cost per qualified enterprise lead (€). High B2B enterprise cost. 15% deviation reflects campaign mix and seasonal variation in trade show density."
     },
     {
-      "name": "manufacturing_lead_time",
-      "value": 10,
-      "description": "Days to manufacture from order (days)"
+      "name": "sales_conversion_rate",
+      "value": 0.22,
+      "deviation": 0.25,
+      "description": "GROWTH — Fraction of pipeline leads that close as contracts. HIGH VARIANCE (25%): enterprise deals are binary and lumpy. One large energy utility win doubles this metric; one lost competitive bid halves it. The 15-realization spread will show the full distribution of sales execution outcomes."
     },
     {
-      "name": "inventory_holding_cost",
-      "value": 2,
-      "description": "Storage cost per unit per month ($)"
+      "name": "sales_cycle_months",
+      "value": 4.5,
+      "deviation": 0.0,
+      "description": "GROWTH — Average months from qualified lead to signed contract. Structural constant: vendor assessment, procurement, legal, pilot project, budget approval. Enterprise infrastructure procurement does not compress."
     },
     {
-      "name": "monthly_marketing_spend",
-      "value": 20000,
-      "description": "Budget for customer acquisition ($)"
+      "name": "referral_rate",
+      "value": 0.035,
+      "deviation": 0.30,
+      "description": "GROWTH — Monthly fraction of contracted clients generating a qualified inbound referral. HIGH VARIANCE (30%): referral timing is stochastic and social. A client advocates when they have a relevant conversation at a conference or when a peer asks — not on a predictable schedule. Amplified by brand_equity and client_nps in the lead generation formula."
     },
     {
-      "name": "customer_acquisition_cost",
-      "value": 40,
-      "description": "Average cost per new customer acquired ($)"
+      "name": "monthly_churn_rate",
+      "value": 0.011,
+      "deviation": 0.35,
+      "description": "GROWTH — Base monthly contract churn rate (~13% annually). HIGHEST VARIANCE in model (35%): churn events are rare, discrete, and driven by non-continuous factors — budget cuts, insourcing, M&A, competitive displacement. A single large client loss spikes monthly churn dramatically. Importantly, this is the BASE rate: the contract_churn flow reduces it by up to 50% based on client_nps, creating the key satisfaction→retention feedback loop."
     },
     {
-      "name": "base_repeat_purchase_rate",
-      "value": 0.15,
-      "description": "Fraction of existing customers who buy again"
+      "name": "drone_unit_cost",
+      "value": 45000,
+      "deviation": 0.0,
+      "description": "PRODUCTION/FINANCE — All-in drone procurement cost (€): hardware, sensor array, EASA certification, software integration, commissioning."
     },
     {
-      "name": "reputation_impact_on_repeat",
-      "value": 0.005,
-      "description": "How much reputation drives repeat rate"
+      "name": "drone_maint_monthly",
+      "value": 850,
+      "deviation": 0.0,
+      "description": "PRODUCTION — Monthly maintenance, insurance, parts, and regulatory compliance per drone (€). Predictable fixed opex per unit."
     },
     {
-      "name": "word_of_mouth_factor",
-      "value": 0.1,
-      "description": "Referral rate from existing customers"
+      "name": "drone_depreciation_rate",
+      "value": 0.018,
+      "deviation": 0.0,
+      "description": "PRODUCTION — Monthly drone retirement rate (~21% annually). Physical wear, crash losses, sensor obsolescence, EASA airworthiness lapses."
     },
     {
-      "name": "base_monthly_demand",
-      "value": 2000,
-      "description": "Expected monthly unit demand"
+      "name": "pilot_salary",
+      "value": 7800,
+      "deviation": 0.0,
+      "description": "PRODUCTION — Fully-loaded monthly cost per certified pilot in Zurich (€). CHF ~95k salary + benefits + EASA recertification + sector training. Zurich premium is structural."
     },
     {
-      "name": "reputation_affects_demand",
-      "value": 0.05,
-      "description": "How much reputation increases demand"
+      "name": "pilot_attrition_rate",
+      "value": 0.015,
+      "deviation": 0.0,
+      "description": "PRODUCTION — Monthly pilot attrition (~18% annually). Competitive demand from logistics, utilities, defence. Structural."
     },
     {
-      "name": "monthly_payroll",
-      "value": 44000,
-      "description": "Team salaries and benefits ($)"
+      "name": "pilots_per_drone_target",
+      "value": 0.55,
+      "deviation": 0.0,
+      "description": "PRODUCTION — Target ratio of certified pilots to drones for full operational capacity. At 0.55, each pilot manages 1.8 drones across scheduling rotations, site travel, and maintenance downtime."
     },
     {
-      "name": "monthly_fixed_overhead",
-      "value": 15000,
-      "description": "Office and distribution ($)"
+      "name": "hiring_speed",
+      "value": 0.18,
+      "deviation": 0.0,
+      "description": "PRODUCTION — Fraction of the pilot staffing gap translated into hiring intake decisions each month. 18%/month: gap identification, job posting, sourcing, screening. Deliberately conservative: finding EASA-certified candidates is the bottleneck, not internal process speed."
     },
     {
-      "name": "min_cash_buffer",
-      "value": 50000,
-      "description": "Minimum cash to maintain operations ($)"
+      "name": "onboarding_months",
+      "value": 2.5,
+      "deviation": 0.0,
+      "description": "PRODUCTION [DELAY PARAMETER] — Average months from hiring decision to operational pilot status. Notice period (~1 month) + background checks + EASA sector-specific training + internal onboarding and first supervised missions (~1.5 months). This parameter governs the graduation rate from pilots_in_onboarding to certified_pilots: graduation_rate = pilots_in_onboarding / onboarding_months."
+    },
+    {
+      "name": "delivery_months",
+      "value": 2.0,
+      "deviation": 0.0,
+      "description": "PRODUCTION [DELAY PARAMETER] — Average months from drone order to operational deployment: manufacturing lead time (~3 weeks) + international shipping to Zurich (~2 weeks) + sensor integration and calibration (~2 weeks) + EASA individual airworthiness inspection and registration (~2 weeks). Governs graduation rate from drones_in_delivery to drone_fleet: delivery_rate = drones_in_delivery / delivery_months."
+    },
+    {
+      "name": "at_risk_months",
+      "value": 2.5,
+      "deviation": 0.0,
+      "description": "GROWTH [DELAY PARAMETER] — Average months a client spends in the at-risk state before either recovering or churning. Reflects the enterprise account remediation cycle: detection of dissatisfaction → account manager escalation → executive sponsor engagement → remediation mission → re-evaluation. 2.5 months is realistic for enterprise infrastructure clients who have long procurement relationships and give meaningful chances to course-correct before cancelling."
+    },
+    {
+      "name": "capex_rate",
+      "value": 0.06,
+      "deviation": 0.0,
+      "description": "FINANCE — Fraction of monthly contract MRR allocated to fleet procurement orders. At t=0: €1,020k × 6% = €61.2k/month → ~1.36 drones ordered/month. Orders enter drones_in_delivery, not drone_fleet directly — the 2-month delivery lag means this capex decision won't show as operational capacity until month +2."
+    },
+    {
+      "name": "upsell_rate",
+      "value": 0.16,
+      "deviation": 0.0,
+      "description": "DEVELOPMENT — Monthly fraction of contracted clients activating a new platform user account. 16%/month: a contracted client takes ~6 months to fully onboard onto the SaaS platform. Structural cross-sell motion."
+    },
+    {
+      "name": "platform_viral_rate",
+      "value": 0.035,
+      "deviation": 0.35,
+      "description": "DEVELOPMENT — Monthly organic platform user growth from within-account expansion and peer sharing. HIGH VARIANCE (35%): product-led growth is fundamentally non-linear and hard to predict. Some accounts expand rapidly across engineering teams; others stay static for quarters. This variance creates the largest long-term strategic bifurcation in the model — high-viral scenarios see SaaS ARR overtake inspection ARR within 18 months."
+    },
+    {
+      "name": "platform_churn_rate",
+      "value": 0.022,
+      "deviation": 0.0,
+      "description": "DEVELOPMENT — Monthly platform user churn (~24% annually). Primarily cascades from contract non-renewal. Treated as structurally linked to contract dynamics."
+    },
+    {
+      "name": "ai_perception_lag",
+      "value": 5,
+      "deviation": 0.0,
+      "description": "DEVELOPMENT [DELAY PARAMETER] — Months for clients to fully internalise an improvement in AI report quality. Governs the exponential smoothing rate: perceived_ai_quality approaches ai_model_quality at rate 1/5 per month. Reflects the reality that: clients need multiple inspection cycles to notice improvement, trust in new anomaly detections builds slowly, procurement satisfaction surveys run quarterly. This is the key parameter explaining why AI investment has a delayed NPS return."
+    },
+    {
+      "name": "rd_monthly",
+      "value": 180000,
+      "deviation": 0.0,
+      "description": "DEVELOPMENT — Monthly R&D spend (€). AI/ML engineers, flight software, sensor fusion, cloud infra. Primary driver of ai_model_quality alongside inspection data volume."
+    },
+    {
+      "name": "sales_team_monthly",
+      "value": 72000,
+      "deviation": 0.0,
+      "description": "GROWTH — Monthly fully-loaded sales team cost (€). ~6 AEs + 1 manager at Zurich compensation. Fixed regardless of deal volume."
+    },
+    {
+      "name": "hq_monthly",
+      "value": 48000,
+      "deviation": 0.0,
+      "description": "FINANCE/INFRASTRUCTURE — Monthly Zurich HQ fixed costs (€). Greater Zurich office, utilities, facilities."
+    },
+    {
+      "name": "admin_monthly",
+      "value": 55000,
+      "deviation": 0.0,
+      "description": "FINANCE/INFRASTRUCTURE — Monthly G&A (€). Finance, legal, EASA/FOCA compliance, HR, executive. Swiss regulatory overhead is structurally elevated."
+    },
+    {
+      "name": "brand_decay_rate",
+      "value": 0.008,
+      "deviation": 0.0,
+      "description": "GROWTH — Monthly brand erosion rate (~9.5% annually). Competitive noise, market attention fragmentation, recency bias in enterprise procurement. Requires ongoing marketing to offset."
+    },
+    {
+      "name": "nps_decay_rate",
+      "value": 0.012,
+      "deviation": 0.0,
+      "description": "GROWTH/PRODUCTION — Monthly NPS decay from rising client expectations. Enterprise clients who were delighted at contract start develop higher benchmarks. Continuous AI and operational improvement required to maintain, not just reach, high NPS."
     }
   ],
   "flows": [
     {
-      "name": "manufacturing_output",
-      "stock_name": "inventory",
-      "operation": "manufacturing_capacity * manufacturing_efficiency",
+      "name": "new_contracts",
+      "stock_name": "contracted_clients",
+      "operation": "sales_pipeline * sales_conversion_rate / sales_cycle_months",
       "operands": [
-        {
-          "position": 0,
-          "aux_name": "manufacturing_capacity"
-        },
-        {
-          "position": 1,
-          "aux_name": "manufacturing_efficiency"
-        }
+        { "position": 0, "stock_name": "sales_pipeline" },
+        { "position": 1, "aux_name": "sales_conversion_rate" },
+        { "position": 2, "aux_name": "sales_cycle_months" }
       ],
-      "description": "Units added to inventory"
+      "description": "GROWTH — Contracts closed per month. Pipeline × win rate, spread across the sales cycle duration. Primary engine of contracted MRR growth. At t=0: 48 × 0.22 / 4.5 = +2.35 clients/month. Highly sensitive to sales_conversion_rate Monte Carlo variance."
     },
     {
-      "name": "new_customer_acquisition",
-      "stock_name": "total_customers",
-      "operation": "monthly_marketing_spend / customer_acquisition_cost",
+      "name": "clients_leaving_contracted",
+      "stock_name": "contracted_clients",
+      "operation": "-(contracted_clients * monthly_churn_rate * (1 - client_nps / 150))",
       "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_marketing_spend"
-        },
-        {
-          "position": 1,
-          "aux_name": "customer_acquisition_cost"
-        }
+        { "position": 0, "stock_name": "contracted_clients" },
+        { "position": 1, "aux_name": "monthly_churn_rate" },
+        { "position": 2, "stock_name": "client_nps" }
       ],
-      "description": "New customers acquired"
+      "description": "GROWTH [DELAY OUTFLOW from contracted] — Clients flagged as at-risk leave the contracted_clients count and enter the clients_at_risk remediation buffer. Exact mirror of clients_entering_risk (same formula, negative sign). At t=0: 72 × 0.011 × 0.52 = 0.41/month leaving contracted. They are NOT yet permanently lost — they may be recovered via clients_contract_recovery. Only clients who exhaust the remediation window (contract_churn) are permanently gone. This is the mechanism that makes contracted_clients accounting correct: at-risk clients are excluded from the count until either recovered or confirmed churned."
     },
     {
-      "name": "repeat_purchases",
-      "stock_name": "inventory",
-      "operation": "total_customers * (base_repeat_purchase_rate + (product_reputation * reputation_impact_on_repeat))",
+      "name": "clients_entering_risk",
+      "stock_name": "clients_at_risk",
+      "operation": "contracted_clients * monthly_churn_rate * (1 - client_nps / 150)",
       "operands": [
-        {
-          "position": 0,
-          "stock_name": "total_customers"
-        },
-        {
-          "position": 1,
-          "aux_name": "base_repeat_purchase_rate"
-        },
-        {
-          "position": 2,
-          "stock_name": "product_reputation"
-        },
-        {
-          "position": 3,
-          "aux_name": "reputation_impact_on_repeat"
-        }
+        { "position": 0, "stock_name": "contracted_clients" },
+        { "position": 1, "aux_name": "monthly_churn_rate" },
+        { "position": 2, "stock_name": "client_nps" }
       ],
-      "description": "Repeat purchases from total customer base"
+      "description": "GROWTH [DELAY INFLOW to at-risk] — Rate at which contracted clients become at-risk accounts and enter the remediation buffer. Driven by base churn rate suppressed by NPS: (1 - nps/150) is 0.52 at nps=72, approaching 0 as satisfaction improves. At t=0: 72 × 0.011 × 0.52 = 0.41 clients/month entering at-risk. Paired with clients_leaving_contracted (same formula, negative) to correctly transfer clients out of contracted_clients and into the delay buffer. The remediation window (2.5 months) gives operations a chance to recover them before permanent churn. This is the first half of the NPS→churn delay chain."
     },
     {
-      "name": "inventory_outflow",
-      "stock_name": "inventory",
-      "operation": "(monthly_marketing_spend / customer_acquisition_cost) + (total_customers * (base_repeat_purchase_rate + (product_reputation * reputation_impact_on_repeat)))",
+      "name": "clients_recovered",
+      "stock_name": "clients_at_risk",
+      "operation": "-(clients_at_risk * (client_nps / 100) * 0.30)",
       "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_marketing_spend"
-        },
-        {
-          "position": 1,
-          "aux_name": "customer_acquisition_cost"
-        },
-        {
-          "position": 2,
-          "stock_name": "total_customers"
-        },
-        {
-          "position": 3,
-          "aux_name": "base_repeat_purchase_rate"
-        },
-        {
-          "position": 4,
-          "stock_name": "product_reputation"
-        },
-        {
-          "position": 5,
-          "aux_name": "reputation_impact_on_repeat"
-        }
+        { "position": 0, "stock_name": "clients_at_risk" },
+        { "position": 1, "stock_name": "client_nps" }
       ],
-      "description": "Units sold (New + Repeat)"
+      "description": "GROWTH [RECOVERY OUTFLOW] — At-risk clients successfully retained and returned to contracted_clients. Recovery rate depends directly on current NPS: when NPS is high (AI quality improving, operations reliable), account managers can credibly demonstrate improvement and retain the client. At nps=72: 4 × 0.72 × 0.30 = 0.86/month recovered. At nps=50: 4 × 0.50 × 0.30 = 0.60/month. The NPS dependency means that the same operational improvements that prevent new clients from entering the risk pool also help recover those already in it."
     },
     {
-      "name": "sales_revenue",
-      "stock_name": "cash_reserves",
-      "operation": "((monthly_marketing_spend / customer_acquisition_cost) + (total_customers * (base_repeat_purchase_rate + (product_reputation * reputation_impact_on_repeat)))) * unit_selling_price",
+      "name": "contract_churn",
+      "stock_name": "clients_at_risk",
+      "operation": "-(clients_at_risk / at_risk_months)",
       "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_marketing_spend"
-        },
-        {
-          "position": 1,
-          "aux_name": "customer_acquisition_cost"
-        },
-        {
-          "position": 2,
-          "stock_name": "total_customers"
-        },
-        {
-          "position": 3,
-          "aux_name": "base_repeat_purchase_rate"
-        },
-        {
-          "position": 4,
-          "stock_name": "product_reputation"
-        },
-        {
-          "position": 5,
-          "aux_name": "reputation_impact_on_repeat"
-        },
-        {
-          "position": 6,
-          "aux_name": "unit_selling_price"
-        }
+        { "position": 0, "stock_name": "clients_at_risk" },
+        { "position": 1, "aux_name": "at_risk_months" }
       ],
-      "description": "Total monthly revenue ($)"
+      "description": "GROWTH [DELAY OUTFLOW] — At-risk clients who were not recovered and eventually cancel their contract. Rate = at_risk_pool / average_remediation_time. At t=0: 4 / 2.5 = 1.6/month churning OUT of at_risk. Net at-risk stock change: +0.41 entering - 0.86 recovered - 1.6 churning = -2.05/month — meaning the pool is currently draining (fewer at-risk than steady state). The ACTUAL revenue impact is: churn flow × contract_acv, captured in revenue_inflow via contracted_clients. NOTE: the corresponding inflow to contracted_clients from recovery is the clients_contract_recovery flow."
     },
     {
-      "name": "total_monthly_holding_cost",
-      "stock_name": "cash_reserves",
-      "operation": "inventory * inventory_holding_cost",
+      "name": "clients_contract_recovery",
+      "stock_name": "contracted_clients",
+      "operation": "clients_at_risk * (client_nps / 100) * 0.30",
       "operands": [
-        {
-          "position": 0,
-          "stock_name": "inventory"
-        },
-        {
-          "position": 1,
-          "aux_name": "inventory_holding_cost"
-        }
+        { "position": 0, "stock_name": "clients_at_risk" },
+        { "position": 1, "stock_name": "client_nps" }
       ],
-      "description": "Monthly storage costs ($)"
+      "description": "GROWTH [RECOVERY COMPLETION] — Mirror of clients_recovered: the same recovered clients re-enter contracted_clients. Exact same formula, positive sign. This closes the at-risk recovery loop: clients_entering_risk drains contracted_clients indirectly (via eventual churn); clients_contract_recovery returns rescued clients. Net contracted_clients dynamics: +new_contracts - clients_entering_risk_indirect_loss + clients_contract_recovery."
     },
     {
-      "name": "manufacturing_costs",
-      "stock_name": "cash_reserves",
-      "operation": "(manufacturing_capacity * manufacturing_efficiency) * unit_manufacturing_cost",
+      "name": "lead_generation",
+      "stock_name": "sales_pipeline",
+      "operation": "(marketing_monthly / cost_per_lead) * (1 + brand_equity * 0.006) + contracted_clients * referral_rate * (client_nps / 80)",
       "operands": [
-        {
-          "position": 0,
-          "aux_name": "manufacturing_capacity"
-        },
-        {
-          "position": 1,
-          "aux_name": "manufacturing_efficiency"
-        },
-        {
-          "position": 2,
-          "aux_name": "unit_manufacturing_cost"
-        }
+        { "position": 0, "aux_name": "marketing_monthly" },
+        { "position": 1, "aux_name": "cost_per_lead" },
+        { "position": 2, "stock_name": "brand_equity" },
+        { "position": 3, "stock_name": "contracted_clients" },
+        { "position": 4, "aux_name": "referral_rate" },
+        { "position": 5, "stock_name": "client_nps" }
       ],
-      "description": "Production costs ($)"
+      "description": "GROWTH — New qualified leads per month. Two components: (1) paid marketing amplified by brand equity — at brand=62 the multiplier is 1.37, so 14.6 × 1.37 = 20.0 leads/month from spend; (2) client referrals, gated by NPS — satisfied clients (nps/80 > 1) refer at above-baseline rate; dissatisfied ones below. At t=0: 20.0 + 72 × 0.035 × (72/80) = 20.0 + 2.27 = 22.3 leads/month. The brand and NPS multipliers create two independent compounding loops on top of paid acquisition."
     },
     {
-      "name": "marketing_spend",
-      "stock_name": "cash_reserves",
-      "operation": "monthly_marketing_spend",
+      "name": "pipeline_loss",
+      "stock_name": "sales_pipeline",
+      "operation": "-(sales_pipeline * (sales_conversion_rate / sales_cycle_months + 0.25))",
       "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_marketing_spend"
-        }
+        { "position": 0, "stock_name": "sales_pipeline" },
+        { "position": 1, "aux_name": "sales_conversion_rate" },
+        { "position": 2, "aux_name": "sales_cycle_months" }
       ],
-      "description": "Marketing budget outflow ($)"
+      "description": "GROWTH — Leads leaving the pipeline per month: converted (~4.9%/month) plus gone cold or lost to competitors (~25%/month). The 25% monthly stall rate is the honest number for enterprise infrastructure procurement: budget freezes, procurement politics, competing priorities, and incumbent relationships kill most deals. Total exit rate ~30%/month keeps the funnel honest. At t=0: 48 × 0.299 = 14.4 exits/month vs 22.3 inflow — pipeline growing at +7.9/month."
     },
     {
-      "name": "payroll_expense",
-      "stock_name": "cash_reserves",
-      "operation": "monthly_payroll",
+      "name": "fleet_ordering",
+      "stock_name": "drones_in_delivery",
+      "operation": "contracted_clients * contract_acv / 12 * capex_rate / drone_unit_cost",
       "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_payroll"
-        }
+        { "position": 0, "stock_name": "contracted_clients" },
+        { "position": 1, "aux_name": "contract_acv" },
+        { "position": 2, "aux_name": "capex_rate" },
+        { "position": 3, "aux_name": "drone_unit_cost" }
       ],
-      "description": "Salaries ($)"
+      "description": "PRODUCTION/FINANCE [DELAY INFLOW] — Drones ordered per month via capex reinvestment. 6% of contract MRR → purchase orders placed → units enter the delivery pipeline. At t=0: €61.2k / €45k = +1.36 drones/month entering drones_in_delivery. Cash is spent NOW (captured in total_costs capex term) but operational capacity arrives LATER via fleet_delivery. This is the key distinction from the naive model: revenue growth today does not translate to inspection capacity for 2 months."
     },
     {
-      "name": "fixed_overhead",
-      "stock_name": "cash_reserves",
-      "operation": "monthly_fixed_overhead",
+      "name": "fleet_delivery",
+      "stock_name": "drones_in_delivery",
+      "operation": "-(drones_in_delivery / delivery_months)",
       "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_fixed_overhead"
-        }
+        { "position": 0, "stock_name": "drones_in_delivery" },
+        { "position": 1, "aux_name": "delivery_months" }
       ],
-      "description": "Fixed costs ($)"
+      "description": "PRODUCTION [DELAY OUTFLOW] — Drones completing delivery pipeline and exiting the queue per month. Rate = queue / delay_time. At t=0: 3 / 2.0 = 1.5/month leaving delivery. Paired with fleet_arrival which credits drone_fleet."
     },
     {
-      "name": "reputation_improvement",
-      "stock_name": "product_reputation",
-      "operation": "(total_customers * (base_repeat_purchase_rate + (product_reputation * reputation_impact_on_repeat))) * 0.01",
+      "name": "fleet_arrival",
+      "stock_name": "drone_fleet",
+      "operation": "drones_in_delivery / delivery_months",
       "operands": [
-        {
-          "position": 0,
-          "stock_name": "total_customers"
-        },
-        {
-          "position": 1,
-          "aux_name": "base_repeat_purchase_rate"
-        },
-        {
-          "position": 2,
-          "stock_name": "product_reputation"
-        },
-        {
-          "position": 3,
-          "aux_name": "reputation_impact_on_repeat"
-        }
+        { "position": 0, "stock_name": "drones_in_delivery" },
+        { "position": 1, "aux_name": "delivery_months" }
       ],
-      "description": "Repeat purchases improve reputation score"
+      "description": "PRODUCTION [DELAY COMPLETION] — Newly delivered and certified drones becoming operational per month. Mirror of fleet_delivery, positive sign, credits drone_fleet. At t=0: 3 / 2.0 = +1.5/month. Combined with fleet_depreciation (-0.79/month), net fleet growth = +0.71/month. IMPORTANT: pilot_hiring target uses drone_fleet (operational drones), not drones_in_delivery — so the hiring gap responds to actual fleet size with delay, not to purchase orders."
+    },
+    {
+      "name": "fleet_depreciation",
+      "stock_name": "drone_fleet",
+      "operation": "-(drone_fleet * drone_depreciation_rate)",
+      "operands": [
+        { "position": 0, "stock_name": "drone_fleet" },
+        { "position": 1, "aux_name": "drone_depreciation_rate" }
+      ],
+      "description": "PRODUCTION — Drones retired monthly. At t=0: 44 × 0.018 = 0.79/month. Net fleet growth = +0.57/month. The retirement rate is low but meaningful at scale: a 200-drone fleet loses 3.6/month to depreciation, requiring sustained capex just to maintain operational capacity."
+    },
+    {
+      "name": "hiring_intake",
+      "stock_name": "pilots_in_onboarding",
+      "operation": "(drone_fleet * pilots_per_drone_target - certified_pilots) * hiring_speed",
+      "operands": [
+        { "position": 0, "stock_name": "drone_fleet" },
+        { "position": 1, "aux_name": "pilots_per_drone_target" },
+        { "position": 2, "stock_name": "certified_pilots" },
+        { "position": 3, "aux_name": "hiring_speed" }
+      ],
+      "description": "PRODUCTION [DELAY INFLOW] — Pilots entering the onboarding pipeline per month based on the staffing gap. Formula: (target - actual) × hiring_speed. At t=0: (44 × 0.55 - 22) × 0.18 = 2.2 × 0.18 = 0.40/month entering onboarding. If the gap widens (fleet grows faster than pilots graduate), intake accelerates. If somehow overstaffed, this flow goes negative — representing a hiring freeze or natural pipeline drain. The gap WIDENS in the short term as fleet_expansion adds drones faster than pilot_graduation delivers operators, creating the operational squeeze visible in high-growth realizations."
+    },
+    {
+      "name": "pilot_graduation",
+      "stock_name": "pilots_in_onboarding",
+      "operation": "-(pilots_in_onboarding / onboarding_months)",
+      "operands": [
+        { "position": 0, "stock_name": "pilots_in_onboarding" },
+        { "position": 1, "aux_name": "onboarding_months" }
+      ],
+      "description": "PRODUCTION [DELAY OUTFLOW] — Pilots completing onboarding and exiting the pipeline per month. Rate = pipeline_size / delay_time. At t=0: 1 / 2.5 = 0.40/month graduating. This is the OUTFLOW side of the delay stock. The corresponding INFLOW to certified_pilots is pilot_arrival. Together these two flows implement the full pipeline delay: hiring_intake fills the pipeline; pilot_graduation drains it; pilot_arrival credits certified_pilots."
+    },
+    {
+      "name": "pilot_arrival",
+      "stock_name": "certified_pilots",
+      "operation": "pilots_in_onboarding / onboarding_months",
+      "operands": [
+        { "position": 0, "stock_name": "pilots_in_onboarding" },
+        { "position": 1, "aux_name": "onboarding_months" }
+      ],
+      "description": "PRODUCTION [DELAY COMPLETION] — Newly certified pilots becoming operational per month. Exact mirror of pilot_graduation — same quantity (pilots_in_onboarding / onboarding_months) credits certified_pilots. At t=0: +0.40/month. Combined with pilot_attrition at -0.33/month, net certified pilot growth = +0.07/month — the bottleneck closes extremely slowly. This is the mechanistic explanation for why the pilot/fleet ratio stays under target for the first 12+ months of high-growth scenarios."
+    },
+    {
+      "name": "pilot_attrition",
+      "stock_name": "certified_pilots",
+      "operation": "-(certified_pilots * pilot_attrition_rate)",
+      "operands": [
+        { "position": 0, "stock_name": "certified_pilots" },
+        { "position": 1, "aux_name": "pilot_attrition_rate" }
+      ],
+      "description": "PRODUCTION — Active pilots leaving monthly. At t=0: 22 × 0.015 = 0.33/month. Almost exactly offset by pilot_arrival (+0.40/month). Net: +0.07/month — critically slow given the 2.2 FTE gap and accelerating fleet growth. Some Monte Carlo realizations will show the gap widening before it closes."
+    },
+    {
+      "name": "platform_adoption",
+      "stock_name": "platform_users",
+      "operation": "contracted_clients * upsell_rate + platform_users * platform_viral_rate",
+      "operands": [
+        { "position": 0, "stock_name": "contracted_clients" },
+        { "position": 1, "aux_name": "upsell_rate" },
+        { "position": 2, "stock_name": "platform_users" },
+        { "position": 3, "aux_name": "platform_viral_rate" }
+      ],
+      "description": "DEVELOPMENT — New platform accounts per month. Structured upsell (72 × 0.16 = 11.5) + organic viral expansion (160 × 0.035 = 5.6). Total at t=0: +17.1/month. The viral term creates compounding: at 400 users it contributes 14/month; at 800 users, 28/month. The 35% deviation on platform_viral_rate creates the strategic bifurcation: in the top quartile of realizations, SaaS ARR overtakes inspection ARR around month 18; in the bottom quartile it plateaus."
+    },
+    {
+      "name": "platform_churn",
+      "stock_name": "platform_users",
+      "operation": "-(platform_users * platform_churn_rate)",
+      "operands": [
+        { "position": 0, "stock_name": "platform_users" },
+        { "position": 1, "aux_name": "platform_churn_rate" }
+      ],
+      "description": "DEVELOPMENT — Platform accounts lost monthly. At t=0: 160 × 0.022 = 3.5/month. Net platform growth: +13.6/month. Churn is structurally linked to contract dynamics — when contracted_clients grows, upsell grows faster than churn can offset."
+    },
+    {
+      "name": "brand_building",
+      "stock_name": "brand_equity",
+      "operation": "(100 - brand_equity) * (marketing_monthly / 4000000 + contracted_clients * 0.0004)",
+      "operands": [
+        { "position": 0, "stock_name": "brand_equity" },
+        { "position": 1, "aux_name": "marketing_monthly" },
+        { "position": 2, "stock_name": "contracted_clients" }
+      ],
+      "description": "GROWTH — Brand equity growth via saturation model. (100 - brand) ensures growth decelerates as brand matures — prevents runaway. Two drivers: paid brand (marketing spend) and earned brand (client base as social proof, reference accounts, case studies). At t=0: (100-62) × (0.02375 + 0.0288) = 38 × 0.0526 = +2.0 points/month. Brand saturates naturally near 85–90 for a company of this scale and market position."
+    },
+    {
+      "name": "brand_erosion",
+      "stock_name": "brand_equity",
+      "operation": "-(brand_equity * brand_decay_rate)",
+      "operands": [
+        { "position": 0, "stock_name": "brand_equity" },
+        { "position": 1, "aux_name": "brand_decay_rate" }
+      ],
+      "description": "GROWTH — Passive brand decay from competitive noise. At t=0: 62 × 0.008 = 0.50/month. Net brand growth: +1.5/month. If marketing is cut, growth stalls and erosion continues — brand has inertia but not permanence."
+    },
+    {
+      "name": "ai_learning",
+      "stock_name": "ai_model_quality",
+      "operation": "(100 - ai_model_quality) * (drone_fleet * certified_pilots * 0.00004 + rd_monthly / 8000000)",
+      "operands": [
+        { "position": 0, "stock_name": "ai_model_quality" },
+        { "position": 1, "stock_name": "drone_fleet" },
+        { "position": 2, "stock_name": "certified_pilots" },
+        { "position": 3, "aux_name": "rd_monthly" }
+      ],
+      "description": "DEVELOPMENT — AI model quality improvement via data flywheel and R&D. Saturation model. Two independent inputs: (1) inspection volume — drone_fleet × certified_pilots approximates mission count; every inspection generates labeled anomaly data; (2) R&D investment — dedicated ML engineers, architecture improvements, retraining pipelines. At t=0: (100-58) × (44×22×0.00004 + 0.0225) = 42 × (0.03872 + 0.0225) = 42 × 0.0612 = +2.57/month. NOTE: this improves ai_model_quality (actual). The NPS benefit is delayed via perceived_ai_quality."
+    },
+    {
+      "name": "ai_perception_update",
+      "stock_name": "perceived_ai_quality",
+      "operation": "(ai_model_quality - perceived_ai_quality) / ai_perception_lag",
+      "operands": [
+        { "position": 0, "stock_name": "ai_model_quality" },
+        { "position": 1, "stock_name": "perceived_ai_quality" },
+        { "position": 2, "aux_name": "ai_perception_lag" }
+      ],
+      "description": "DEVELOPMENT [DELAY FLOW] — The core delay mechanism for AI quality perception. At each step, perceived quality moves 1/5 of the way toward actual quality. At t=0: (58 - 52) / 5 = +1.2/month. As ai_model_quality improves faster than perceived catches up, the gap widens temporarily before converging. The flow can be positive (when actual > perceived, the normal case) or negative (if actual quality somehow degraded — model regression, data quality drop). This single flow implements the 5-month exponential lag between R&D investment and NPS improvement."
+    },
+    {
+      "name": "nps_improvement",
+      "stock_name": "client_nps",
+      "operation": "(100 - client_nps) * (perceived_ai_quality * 0.0003 + certified_pilots / (drone_fleet * pilots_per_drone_target + 1) * 0.02)",
+      "operands": [
+        { "position": 0, "stock_name": "client_nps" },
+        { "position": 1, "stock_name": "perceived_ai_quality" },
+        { "position": 2, "stock_name": "certified_pilots" },
+        { "position": 3, "stock_name": "drone_fleet" },
+        { "position": 4, "aux_name": "pilots_per_drone_target" }
+      ],
+      "description": "GROWTH/PRODUCTION — NPS improvement from two quality signals. (1) Perceived AI quality — uses perceived_ai_quality (the delayed signal), so NPS only benefits from AI investment after the 5-month lag; (2) operational staffing ratio — certified_pilots / (fleet × 0.55 + 1) measures how close to full capacity the team operates; understaffing causes rescheduled missions and SLA delays. At t=0: (100-72) × (52×0.0003 + 22/25.2×0.02) = 28 × (0.0156 + 0.0175) = 28 × 0.0331 = +0.93/month. Almost exactly balanced by nps_decay (-0.86/month) — a knife-edge that the 15-realization Monte Carlo will resolve in both directions."
+    },
+    {
+      "name": "nps_decay",
+      "stock_name": "client_nps",
+      "operation": "-(client_nps * nps_decay_rate)",
+      "operands": [
+        { "position": 0, "stock_name": "client_nps" },
+        { "position": 1, "aux_name": "nps_decay_rate" }
+      ],
+      "description": "GROWTH — NPS decay from rising expectations. Enterprise clients benchmark continuously. At t=0: 72 × 0.012 = 0.86/month. Net NPS change: +0.07/month — barely positive. This is structurally intentional: the model shows a company where NPS stability depends entirely on whether the AI flywheel and pilot hiring keep pace with growth. It is NOT a stable equilibrium — it requires active management."
+    },
+    {
+      "name": "revenue_inflow",
+      "stock_name": "cash",
+      "operation": "contracted_clients * contract_acv / 12 + platform_users * platform_fee_monthly + adhoc_baseline",
+      "operands": [
+        { "position": 0, "stock_name": "contracted_clients" },
+        { "position": 1, "aux_name": "contract_acv" },
+        { "position": 2, "stock_name": "platform_users" },
+        { "position": 3, "aux_name": "platform_fee_monthly" },
+        { "position": 4, "aux_name": "adhoc_baseline" }
+      ],
+      "description": "FINANCE — Three-stream monthly revenue (€). (1) Contract MRR: 72 × €170k/12 = €1,020k — recurring, visible, low-variance. (2) SaaS MRR: 160 × €800 = €128k — recurring, compounding, highest margin. (3) Ad-hoc: €95k baseline (40% deviation) — event-driven, purely stochastic. Total at t=0: €1,243k/month = €14.9M ARR. The ad-hoc variance (±€38k/month std) dominates short-term cash noise in the Monte Carlo."
+    },
+    {
+      "name": "total_costs",
+      "stock_name": "cash",
+      "operation": "-(drone_fleet * drone_maint_monthly + certified_pilots * pilot_salary + marketing_monthly + sales_team_monthly + rd_monthly + hq_monthly + admin_monthly + contracted_clients * contract_acv / 12 * capex_rate)",
+      "operands": [
+        { "position": 0, "stock_name": "drone_fleet" },
+        { "position": 1, "aux_name": "drone_maint_monthly" },
+        { "position": 2, "stock_name": "certified_pilots" },
+        { "position": 3, "aux_name": "pilot_salary" },
+        { "position": 4, "aux_name": "marketing_monthly" },
+        { "position": 5, "aux_name": "sales_team_monthly" },
+        { "position": 6, "aux_name": "rd_monthly" },
+        { "position": 7, "aux_name": "hq_monthly" },
+        { "position": 8, "aux_name": "admin_monthly" },
+        { "position": 9, "stock_name": "contracted_clients" },
+        { "position": 10, "aux_name": "contract_acv" },
+        { "position": 11, "aux_name": "capex_rate" }
+      ],
+      "description": "FINANCE — All monthly cash outflows consolidated (€)."
     }
   ]
 }

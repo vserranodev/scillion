@@ -79,6 +79,11 @@ class SimulationExecutionRequest(BaseModel):
         default=None,
         description="Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}"
     )
+    train_net: bool = Field(
+        default=False,
+        description="If true, train a ScillionNet on the simulation embedding and save it as the state's predictive model."
+    )
+    train_epochs: int = Field(default=50, ge=1, le=100)
 
 
 class SimulationExecutionResponse(BaseModel):

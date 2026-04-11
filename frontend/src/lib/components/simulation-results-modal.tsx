@@ -31,6 +31,7 @@ interface StatEntry {
 export function SimulationResultsModal({ simulation, onClose, stocks = [], parameters = [], flows = [] }: SimulationResultsModalProps) {
   const [showChartInfo, setShowChartInfo] = useState(false);
   const [selectedVarIdx, setSelectedVarIdx] = useState(0);
+  const [scalar1DPage, setScalar1DPage] = useState<number>(-1); // -1 = all vars, 0..n-1 = per variable
   const [showLegend, setShowLegend] = useState<boolean | null>(null); // null = auto
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({ stock: true, flow: true, parameter: true });
   const toggleSection = (type: string) => setOpenSections(prev => ({ ...prev, [type]: !prev[type] }));
@@ -61,7 +62,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
     t === 'stock' ? '#d4a843' : t === 'flow' ? '#10b981' : '#818cf8';
 
   // ── Reset variable selection when simulation changes ─────────────────────
-  useEffect(() => { setSelectedVarIdx(0); }, [simulation.id]);
+  useEffect(() => { setSelectedVarIdx(0); setScalar1DPage(-1); }, [simulation.id]);
 
   // ── Clamp index if var list shrinks ──────────────────────────────────────
   const safeIdx = Math.min(selectedVarIdx, Math.max(0, varNames.length - 1));
@@ -81,8 +82,13 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
         values: vals.map(step => step[d]),
       }));
     }
-    return [{ name, values: raw as number[] }];
-  }, [history, varNames, safeIdx, isVectorized]);
+    // 1D: all vars on overview page, single var on per-variable pages
+    if (scalar1DPage === -1) {
+      return varNames.map(n => ({ name: n, values: (history[n] ?? []) as number[] }));
+    }
+    const selName = varNames[scalar1DPage] ?? varNames[0];
+    return [{ name: selName, values: (history[selName] ?? []) as number[] }];
+  }, [history, varNames, safeIdx, isVectorized, scalar1DPage]);
 
   // ── Scalar stats (all variables, 1D case) ────────────────────────────────
   const scalarStats = useMemo((): StatEntry[] => {
@@ -119,6 +125,18 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
     return { withPct, maxAbsPct: Math.max(...withPct.map(s => Math.abs(s.pct)), 0.01) };
   }, [scalarStats, history]);
 
+  // ── Chart min/max reference lines (per-variable views only) ─────────────
+  const chartRefLines = useMemo((): { min?: number; max?: number } => {
+    const isPerVar = isVectorized || (!isVectorized && scalar1DPage >= 0);
+    if (!isPerVar || chartSeries.length === 0) return {};
+    const allVals = chartSeries.flatMap(s => s.values).filter(v => isFinite(v));
+    if (allVals.length === 0) return {};
+    const minV = Math.min(...allVals);
+    const maxV = Math.max(...allVals);
+    if (minV === maxV) return {};
+    return { min: minV, max: maxV };
+  }, [chartSeries, isVectorized, scalar1DPage]);
+
   const createdDate = simulation.created_at
     ? new Date(simulation.created_at).toLocaleString('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : "Unknown";
@@ -139,7 +157,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
           <div className="flex items-center gap-3 min-w-0">
             <h2 className="text-[14px] font-semibold whitespace-nowrap" style={{ color: "white" }}>Simulation results</h2>
 
-            {/* Variable picker — only in vectorized mode */}
+            {/* Variable picker — vectorized mode */}
             {isVectorized && varNames.length > 1 && (
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>
                 <button
@@ -160,24 +178,69 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                 <span className="text-[9px] font-mono ml-1" style={{ color: "rgba(255,255,255,0.25)" }}>{safeIdx + 1}/{varNames.length}</span>
               </div>
             )}
+
+            {/* Page picker — 1D mode (overview + one page per variable) */}
+            {!isVectorized && varNames.length > 1 && (
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>
+                <button
+                  onClick={() => setScalar1DPage(p => p <= 0 ? -1 : p - 1)}
+                  disabled={scalar1DPage === -1}
+                  className="px-1.5 py-0.5 text-[12px] font-bold rounded transition-opacity"
+                  style={{ color: scalar1DPage === -1 ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.7)", cursor: scalar1DPage === -1 ? "not-allowed" : "pointer" }}
+                >←</button>
+                <span className="text-[11px] font-semibold px-1 max-w-[140px] truncate"
+                  style={{ color: scalar1DPage === -1 ? "rgba(255,255,255,0.6)" : typeColor(typeOf(varNames[scalar1DPage])) }}
+                  title={scalar1DPage === -1 ? "All variables" : varNames[scalar1DPage]}>
+                  {scalar1DPage === -1 ? "All variables" : varNames[scalar1DPage]}
+                </span>
+                <button
+                  onClick={() => setScalar1DPage(p => Math.min(varNames.length - 1, p + 1))}
+                  disabled={scalar1DPage === varNames.length - 1}
+                  className="px-1.5 py-0.5 text-[12px] font-bold rounded transition-opacity"
+                  style={{ color: scalar1DPage === varNames.length - 1 ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.7)", cursor: scalar1DPage === varNames.length - 1 ? "not-allowed" : "pointer" }}
+                >→</button>
+                <span className="text-[9px] font-mono ml-1" style={{ color: "rgba(255,255,255,0.25)" }}>
+                  {scalar1DPage === -1 ? "ALL" : `${scalar1DPage + 1}/${varNames.length}`}
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* Variable type pills — quick jump */}
-          {isVectorized && (
-            <div className="hidden sm:flex items-center gap-1 flex-wrap justify-end">
-              {(['stock', 'flow', 'parameter'] as const).map(t => {
-                const group = varNames.filter(n => typeOf(n) === t);
-                if (group.length === 0) return null;
-                return (
-                  <button key={t} onClick={() => setSelectedVarIdx(varNames.indexOf(group[0]))}
-                    className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest transition-opacity"
-                    style={{ background: `${typeColor(t)}18`, color: typeColor(t), border: `1px solid ${typeColor(t)}30`, opacity: selectedVarType === t ? 1 : 0.45 }}>
-                    {t}s ({group.length})
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          {/* Variable type pills — quick jump (vectorized + 1D) */}
+          <div className="hidden sm:flex items-center gap-1 flex-wrap justify-end">
+            {isVectorized && (['stock', 'flow', 'parameter'] as const).map(t => {
+              const group = varNames.filter(n => typeOf(n) === t);
+              if (group.length === 0) return null;
+              return (
+                <button key={t} onClick={() => setSelectedVarIdx(varNames.indexOf(group[0]))}
+                  className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest transition-opacity"
+                  style={{ background: `${typeColor(t)}18`, color: typeColor(t), border: `1px solid ${typeColor(t)}30`, opacity: selectedVarType === t ? 1 : 0.45 }}>
+                  {t}s ({group.length})
+                </button>
+              );
+            })}
+            {!isVectorized && varNames.length > 1 && (
+              <>
+                <button onClick={() => setScalar1DPage(-1)}
+                  className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest transition-opacity"
+                  style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.5)", border: "1px solid rgba(255,255,255,0.1)", opacity: scalar1DPage === -1 ? 1 : 0.45 }}>
+                  all
+                </button>
+                {(['stock', 'flow', 'parameter'] as const).map(t => {
+                  const group = varNames.filter(n => typeOf(n) === t);
+                  if (group.length === 0) return null;
+                  const activeType = scalar1DPage >= 0 ? typeOf(varNames[scalar1DPage]) : null;
+                  return (
+                    <button key={t} onClick={() => setScalar1DPage(varNames.indexOf(group[0]))}
+                      className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest transition-opacity"
+                      style={{ background: `${typeColor(t)}18`, color: typeColor(t), border: `1px solid ${typeColor(t)}30`, opacity: activeType === t ? 1 : 0.45 }}>
+                      {t}s ({group.length})
+                    </button>
+                  );
+                })}
+              </>
+            )}
+          </div>
 
           <button onClick={onClose} className="flex-shrink-0 text-[18px] leading-none opacity-40 hover:opacity-100 transition-opacity text-white ml-2">×</button>
         </div>
@@ -191,12 +254,14 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                 <div className="flex items-start justify-between gap-4 pb-2 border-b border-white/5">
                   <div>
                     <p className="text-[12px] font-semibold" style={{ color: "rgba(255,255,255,0.85)" }}>
-                      {isVectorized ? selectedVarName : "Variable dynamics over time"}
+                      {isVectorized ? selectedVarName : scalar1DPage === -1 ? "Variable dynamics over time" : varNames[scalar1DPage]}
                     </p>
                     <p className="text-[10px] mt-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>
                       {isVectorized
                         ? `Each line is one Monte Carlo path (realization/observation). X = step, Y = value.`
-                        : `Value of all variables across ${chartSeries[0]?.values.length ?? 0} steps.`}
+                        : scalar1DPage === -1
+                          ? `Each line is one variable. X = simulation step, Y = value. ${chartSeries[0]?.values.length ?? 0} steps.`
+                          : `${varNames[scalar1DPage]} · 1 realization. X = time step, Y = value. ${chartSeries[0]?.values.length ?? 0} steps.`}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
@@ -226,13 +291,15 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                           style={{ background: "rgba(15,18,28,0.97)", border: "1px solid rgba(212,168,67,0.2)", color: "rgba(255,255,255,0.65)" }}>
                           {isVectorized
                             ? `Showing all ${chartSeries.length} Monte Carlo paths for "${selectedVarName}". Each line = one observation, pathway. Use ← → in the header to switch variable.`
-                            : "Each line is one variable. X = simulation step, Y = value."}
+                            : scalar1DPage === -1
+                              ? `Showing all ${varNames.length} variables as separate lines. Use ← → in the header to focus on a single variable.`
+                              : `Showing ${varNames[scalar1DPage]} over ${chartSeries[0]?.values.length ?? 0} steps.`}
                         </div>
                       )}
                     </div>
                   </div>
                 </div>
-                <LineChart series={chartSeries} height={480} showLegend={showLegend !== null ? showLegend : chartSeries.length <= 10} />
+                <LineChart series={chartSeries} height={480} showLegend={showLegend !== null ? showLegend : chartSeries.length <= 10} minRef={chartRefLines.min} maxRef={chartRefLines.max} />
               </div>
 
               {/* ── Vectorized: per-path table for selected variable ── */}
@@ -241,15 +308,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                 if (!raw || raw.length === 0) return null;
                 const numDims = raw[0]?.length ?? 0;
                 const numSteps = raw.length;
-                // Show max ~12 steps to keep table readable; always show first + last
-                const maxCols = 12;
-                const stepIndices = numSteps <= maxCols
-                  ? Array.from({ length: numSteps }, (_, i) => i)
-                  : [
-                      ...Array.from({ length: Math.floor(maxCols / 2) }, (_, i) => i),
-                      ...Array.from({ length: Math.ceil(maxCols / 2) }, (_, i) => numSteps - Math.ceil(maxCols / 2) + i),
-                    ].filter((v, i, a) => a.indexOf(v) === i);
-                const showEllipsis = numSteps > maxCols;
+                const stepIndices = Array.from({ length: numSteps }, (_, i) => i);
 
                 return (
                   <div>
@@ -266,20 +325,20 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                           <thead>
                             <tr style={{ background: "rgba(255,255,255,0.03)", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
                               <th className="text-left py-2 px-3 whitespace-nowrap font-bold" style={{ color: "rgba(255,255,255,0.3)" }}>Realization</th>
-                              {stepIndices.map((si, colIdx) => {
+                              {stepIndices.map((si) => {
                                 const isFirst = si === 0;
                                 const isLast = si === numSteps - 1;
-                                const showDots = showEllipsis && colIdx === Math.floor(maxCols / 2);
-                                return [
-                                  showDots && <th key="ellipsis" className="py-2 px-2 text-white/20">…</th>,
+                                return (
                                   <th key={si} className="text-right py-2 px-3 font-mono whitespace-nowrap"
                                     style={{ color: isLast ? "rgba(255,255,255,0.7)" : isFirst ? "rgba(255,255,255,0.5)" : "rgba(255,255,255,0.25)", fontWeight: isLast ? 700 : 400 }}>
                                     step {si}
                                   </th>
-                                ];
+                                );
                               })}
                               <th className="text-right py-2 px-3 font-mono font-bold text-white/40 whitespace-nowrap border-l border-white/10">Δ total</th>
                               <th className="text-right py-2 px-3 font-mono font-bold text-white/40 whitespace-nowrap">% total</th>
+                              <th className="text-right py-2 px-3 font-mono font-bold whitespace-nowrap border-l border-white/10" style={{ color: "rgba(248,113,113,0.5)" }}>min</th>
+                              <th className="text-right py-2 px-3 font-mono font-bold whitespace-nowrap" style={{ color: "rgba(52,211,153,0.5)" }}>max</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -290,22 +349,24 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                               const delta = final - initial;
                               const pct = initial !== 0 ? (delta / Math.abs(initial)) * 100 : 0;
                               const dc = delta > 0 ? "rgba(52,211,153,0.9)" : delta < 0 ? "rgba(248,113,113,0.9)" : "rgba(255,255,255,0.4)";
+                              const minVal = Math.min(...dimVals);
+                              const maxVal = Math.max(...dimVals);
                               return (
                                 <tr key={d} className="border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors group">
                                   <td className="py-1.5 px-3 font-bold whitespace-nowrap group-hover:opacity-100 transition-opacity" style={{ color: typeColor(selectedVarType), opacity: 0.6 }}>R{d + 1}</td>
-                                  {stepIndices.map((si, colIdx) => {
-                                    const showDots = showEllipsis && colIdx === Math.floor(maxCols / 2);
+                                  {stepIndices.map((si) => {
                                     const isLast = si === numSteps - 1;
-                                    return [
-                                      showDots && <td key="ellipsis" className="py-1.5 px-2 text-center text-white/20">…</td>,
+                                    return (
                                       <td key={si} className="text-right py-1.5 px-3 font-mono whitespace-nowrap"
                                         style={{ color: isLast ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.5)", fontWeight: isLast ? 700 : 400 }}>
                                         {formatNumber(dimVals[si])}
                                       </td>
-                                    ];
+                                    );
                                   })}
                                   <td className="text-right py-1.5 px-3 font-mono font-bold whitespace-nowrap border-l border-white/10" style={{ color: dc }}>{delta >= 0 ? "+" : ""}{formatNumber(delta)}</td>
                                   <td className="text-right py-1.5 px-3 font-mono font-bold whitespace-nowrap" style={{ color: dc }}>{pct >= 0 ? "+" : ""}{pct.toFixed(1)}%</td>
+                                  <td className="text-right py-1.5 px-3 font-mono whitespace-nowrap border-l border-white/10" style={{ color: "rgba(248,113,113,0.7)" }}>{formatNumber(minVal)}</td>
+                                  <td className="text-right py-1.5 px-3 font-mono whitespace-nowrap" style={{ color: "rgba(52,211,153,0.7)" }}>{formatNumber(maxVal)}</td>
                                 </tr>
                               );
                             })}
@@ -317,8 +378,8 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                 );
               })()}
 
-              {/* ── Scalar: total change overview bar chart ── */}
-              {!isVectorized && scalarStats.length > 0 && (() => {
+              {/* ── Scalar: total change overview bar chart (overview page only) ── */}
+              {!isVectorized && scalar1DPage === -1 && scalarStats.length > 0 && (() => {
                 return (
                   <div>
                     <div className="flex items-center gap-2 mb-3">
@@ -370,7 +431,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                 );
               })()}
 
-              {/* ── Scalar: step-by-step values table ── */}
+              {/* ── Scalar: step-by-step values table (overview = all vars, per-page = single var) ── */}
               {!isVectorized && scalarStats.length > 0 && (
                 <div>
                   <div className="flex items-center gap-2 mb-3">
@@ -392,16 +453,21 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                                 ))}
                                 <th className="text-right py-2 px-3 font-mono font-bold text-white/40 whitespace-nowrap border-l border-white/10">Δ total</th>
                                 <th className="text-right py-2 px-3 font-mono font-bold text-white/40 whitespace-nowrap">% total</th>
+                                <th className="text-right py-2 px-3 font-mono font-bold whitespace-nowrap border-l border-white/10" style={{ color: "rgba(248,113,113,0.5)" }}>min</th>
+                                <th className="text-right py-2 px-3 font-mono font-bold whitespace-nowrap" style={{ color: "rgba(52,211,153,0.5)" }}>max</th>
                               </tr>
                             </thead>
                             <tbody>
                               {(['stock', 'flow', 'parameter'] as const).map((type) => {
-                                const group = scalarStats.filter(s => s.type === type);
+                                const allOfType = scalarStats.filter(s => s.type === type);
+                                const group = scalar1DPage >= 0
+                                  ? allOfType.filter(s => s.name === varNames[scalar1DPage])
+                                  : allOfType;
                                 if (group.length === 0) return null;
                                 const isOpen = openSections[type] ?? true;
                                 return [
                                   <tr key={`header-${type}`} className="cursor-pointer select-none hover:bg-white/[0.02] transition-colors" onClick={() => toggleSection(type)}>
-                                    <td colSpan={steps + 3} className="py-2 px-3">
+                                    <td colSpan={steps + 5} className="py-2 px-3">
                                       <span className="text-[9px] font-bold uppercase tracking-widest flex items-center gap-1.5" style={{ color: `${typeColor(type)}80` }}>
                                         <span style={{ opacity: 0.7 }}>{isOpen ? "▾" : "▸"}</span>
                                         {type}s
@@ -435,6 +501,8 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                                         <td className="text-right py-1.5 px-3 font-mono font-bold whitespace-nowrap" style={{ color: dc(pctTotal), opacity: Math.min(0.4 + (Math.abs(pctTotal) / maxAbsPct) * 0.6, 1) }}>
                                           {pctTotal >= 0 ? "+" : ""}{pctTotal.toFixed(1)}%
                                         </td>
+                                        <td className="text-right py-1.5 px-3 font-mono whitespace-nowrap border-l border-white/10" style={{ color: "rgba(248,113,113,0.7)" }}>{formatNumber(s.minValue)}</td>
+                                        <td className="text-right py-1.5 px-3 font-mono whitespace-nowrap" style={{ color: "rgba(52,211,153,0.7)" }}>{formatNumber(s.maxValue)}</td>
                                       </tr>
                                     );
                                   }) : [])

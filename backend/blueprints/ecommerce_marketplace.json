@@ -27,17 +27,17 @@
     {
       "name": "brand_reputation",
       "initial_value": 0.6,
-      "description": "Normalised 0\u20131 trust score"
+      "description": "Normalised 0–1 trust score"
     },
     {
       "name": "buyer_satisfaction",
       "initial_value": 0.7,
-      "description": "Normalised 0\u20131 satisfaction index"
+      "description": "Normalised 0–1 satisfaction index"
     },
     {
       "name": "seller_satisfaction",
       "initial_value": 0.65,
-      "description": "Normalised 0\u20131 seller NPS proxy"
+      "description": "Normalised 0–1 seller NPS proxy"
     },
     {
       "name": "logistics_capacity",
@@ -46,7 +46,7 @@
     },
     {
       "name": "cumulative_marketing_spend",
-      "initial_value": 0,
+      "initial_value": 1,
       "description": "Total spent on buyer acquisition"
     },
     {
@@ -228,7 +228,7 @@
       "name": "platform_revenue",
       "stock_name": "platform_cash_reserve",
       "operation": "active_buyers * buyer_conversion_rate * avg_order_value * platform_take_rate",
-      "description": "GMV take-rate revenue: buyers \u00d7 conversion \u00d7 AOV \u00d7 take_rate",
+      "description": "GMV take-rate revenue: buyers × conversion × AOV × take_rate",
       "operands": [
         {
           "position": 0,

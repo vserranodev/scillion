@@ -13,6 +13,20 @@ import type { Operand } from "./ui";
 import { Input, GoldBtn, Hint, M, extractOperandNamesFromFormula } from "./ui";
 import { OperandPicker } from "./operand-picker";
 
+function HoverInfo({ text }: { text: string }) {
+  return (
+    <div className="relative group/info inline-flex ml-1 mb-0.5">
+      <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
+        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      </button>
+      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+        <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>{text}</div>
+        <div className="mx-auto w-2 h-2 -mt-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderRight: "1px solid rgba(255,255,255,0.1)", borderBottom: "1px solid rgba(255,255,255,0.1)" }} />
+      </div>
+    </div>
+  );
+}
+
 type Props =
   | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockIds?: number[]; suggestedOperands?: Operand[]; suggestedDescription?: string }
   | { mode: "edit"; flow: FlowRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockIds?: number[]; suggestedOperands?: Operand[]; suggestedDescription?: string };
@@ -153,11 +167,14 @@ export function EditFlowModal(props: Props) {
           {error && <p className="text-[12px]" style={{ color: "var(--error)" }}>{error}</p>}
 
           <div>
-            <Input label="Name" value={name} onChange={setName} placeholder="births" grow required maxLength={20} />
+            <Input label="Name" value={name} onChange={setName} placeholder="births" grow required maxLength={30} />
           </div>
 
           <div>
-            <label className="mb-2 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Target Stocks</label>
+            <div className="flex items-center mb-2">
+              <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Target Stocks</label>
+              <HoverInfo text="Which stocks does this flow affect? An inflow increases the stock each step, an outflow decreases it. A flow can target multiple stocks simultaneously." />
+            </div>
             <div className="flex flex-wrap gap-2">
               {stocks.map((s) => {
                 const isSelected = stockIds.includes(String(s.id));
@@ -182,7 +199,10 @@ export function EditFlowModal(props: Props) {
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Operation</label>
+            <div className="flex items-center mb-1.5">
+              <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Operation</label>
+              <HoverInfo text="A formula that computes how much this flow adds or removes from its target stocks each step. Use variable names as tokens (e.g. birth_rate * population). The result is multiplied by Δt and applied to each target stock." />
+            </div>
             <input
               type="text"
               value={operation}

@@ -291,7 +291,7 @@ export function PatternsModal({
                   </ul>
                   <p className="text-[10px] font-semibold mb-1" style={{ color: "white" }}>After analysis</p>
                   <p className="text-[10px] leading-relaxed" style={{ color: "rgba(255,255,255,0.6)" }}>
-                    Label each column as <strong style={{ color: "rgb(110,210,130)" }}>Stock</strong> (gets a flow) or <strong style={{ color: "rgb(130,170,255)" }}>Parameter</strong> (fixed aux var), then confirm.
+                    Label each column as <strong style={{ color: "rgb(110,210,130)" }}>Stock</strong> (gets a flow) or <strong style={{ color: "rgb(130,170,255)" }}>Parameter</strong> (constant coefficient or auxiliary variable), then confirm.
                   </p>
                 </div>
               </span>
@@ -427,12 +427,12 @@ export function PatternsModal({
                 <button type="submit" disabled={busyAnalyze}
                   className="px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-opacity"
                   style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)", color: "rgba(255,255,255,0.6)" }}>
-                  {busyAnalyze ? "Analysing…" : "Re-analyse"}
+                  {busyAnalyze ? "Analysing…" : "Re-analyze"}
                 </button>
               )}
               {previews.length === 0 && (
                 <GoldBtn type="submit" disabled={busyAnalyze}>
-                  {busyAnalyze ? "Analysing…" : "Analyse"}
+                  {busyAnalyze ? "Analysing…" : "Analyze"}
                 </GoldBtn>
               )}
             </div>

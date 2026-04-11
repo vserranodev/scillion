@@ -109,6 +109,8 @@ export function LineChart({
   yMax,
   color,
   showLegend,
+  minRef,
+  maxRef,
 }: {
   series: Series[];
   x_label?: string;
@@ -118,6 +120,8 @@ export function LineChart({
   yMax?: number;
   color?: string;
   showLegend?: boolean;
+  minRef?: number;
+  maxRef?: number;
 }) {
   if (series.length === 0) return null;
 
@@ -155,11 +159,22 @@ export function LineChart({
     yAxisConfig.title = { text: y_label, standoff: 8, font: { size: 10, color: "rgba(255, 255, 255, 0.65)" } };
   }
 
+  const refShapes: unknown[] = [];
+  const refAnnotations: unknown[] = [];
+  if (minRef !== undefined) {
+    refShapes.push({ type: "line", x0: 0, x1: 1, xref: "paper", y0: minRef, y1: minRef, yref: "y", line: { color: "rgba(248,113,113,0.45)", width: 1, dash: "dash" } });
+    refAnnotations.push({ x: 1, xref: "paper", xanchor: "left", y: minRef, yref: "y", text: "min", showarrow: false, font: { size: 9, color: "rgba(248,113,113,0.7)" }, bgcolor: "transparent" });
+  }
+  if (maxRef !== undefined) {
+    refShapes.push({ type: "line", x0: 0, x1: 1, xref: "paper", y0: maxRef, y1: maxRef, yref: "y", line: { color: "rgba(52,211,153,0.45)", width: 1, dash: "dash" } });
+    refAnnotations.push({ x: 1, xref: "paper", xanchor: "left", y: maxRef, yref: "y", text: "max", showarrow: false, font: { size: 9, color: "rgba(52,211,153,0.7)" }, bgcolor: "transparent" });
+  }
+
   const layout = {
     ...DARK_LAYOUT,
     height,
     showlegend: legendVisible,
-    margin: { ...DARK_LAYOUT.margin, b: legendVisible ? 44 : 24 },
+    margin: { ...DARK_LAYOUT.margin, b: legendVisible ? 44 : 24, r: minRef !== undefined || maxRef !== undefined ? 36 : 12 },
     xaxis: {
       ...DARK_LAYOUT.xaxis,
       title: x_label
@@ -167,6 +182,8 @@ export function LineChart({
         : undefined,
     },
     yaxis: yAxisConfig,
+    shapes: refShapes.length > 0 ? refShapes : undefined,
+    annotations: refAnnotations.length > 0 ? refAnnotations : undefined,
   };
 
   return (

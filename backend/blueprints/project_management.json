@@ -16,7 +16,7 @@
     },
     {
       "name": "completed_work",
-      "initial_value": 0,
+      "initial_value": 1,
       "description": "Items done and verified"
     },
     {

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, CheckConstraint
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, CheckConstraint, Text
 from sqlalchemy.orm import relationship
 from backend.database import Base
 from sqlalchemy.sql import func
@@ -9,7 +9,7 @@ class Flow(Base):
 
     id = Column(Integer, primary_key=True)
     name = Column(String(120), nullable=False)
-    description = Column(String(255), nullable=True)
+    description = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     state_id = Column(Integer, ForeignKey("states.id"), nullable=False)
     stock_id = Column(Integer, ForeignKey("stocks.id"), nullable=True)
