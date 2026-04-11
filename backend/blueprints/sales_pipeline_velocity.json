@@ -14,7 +14,7 @@
     },
     {
       "name": "closed_won_revenue",
-      "initial_value": 0
+      "initial_value": 1
     }
   ],
   "auxiliary_variables": [

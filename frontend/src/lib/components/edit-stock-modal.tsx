@@ -5,6 +5,20 @@ import type { StockRead } from "@/lib/api";
 import { createStock, updateStock } from "@/lib/api";
 import { GoldBtn, Input } from "./ui";
 
+function HoverInfo({ text }: { text: string }) {
+  return (
+    <div className="relative group/info inline-flex ml-1 mb-0.5">
+      <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
+        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      </button>
+      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+        <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>{text}</div>
+        <div className="mx-auto w-2 h-2 -mt-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderRight: "1px solid rgba(255,255,255,0.1)", borderBottom: "1px solid rgba(255,255,255,0.1)" }} />
+      </div>
+    </div>
+  );
+}
+
 type Props =
   | { mode: "create"; stateId: number; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string; suggestedDescription?: string }
   | { mode: "edit"; stock: StockRead; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string; suggestedDescription?: string };
@@ -73,9 +87,15 @@ export function EditStockModal(props: Props) {
         {error && <p className="text-[12px]" style={{ color: "var(--error)" }}>{error}</p>}
 
         <div className="flex items-end gap-2.5">
-          <Input label="Name" value={name} onChange={setName} placeholder="population" grow required maxLength={20} />
-          <Input label="Value" value={value} onChange={setValue} placeholder="100" w="w-24" />
-          <Input label="Deviation %" value={deviation} onChange={setDeviation} placeholder="0" w="w-20" />
+          <Input label="Name" value={name} onChange={setName} placeholder="population" grow required maxLength={30} />
+          <div className="flex flex-col">
+            <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold uppercase tracking-widest text-white/50">Value</span><HoverInfo text="The starting amount of this stock at time zero. For example, a population stock might start at 10,000." /></div>
+            <input type="number" step="any" value={value} onChange={(e) => setValue(e.target.value)} placeholder="100" className="w-24 h-10 rounded-lg px-3 text-[12px] font-mono bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-white/85 outline-none focus:border-[rgba(212,168,67,0.35)]" />
+          </div>
+          <div className="flex flex-col">
+            <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold uppercase tracking-widest text-white/50">Dev %</span><HoverInfo text="Monte Carlo uncertainty range. A 35% deviation means the simulation will sample this stock's initial value from ±35% around the set value across runs, letting you explore how sensitive outcomes are to this variable." /></div>
+            <input type="number" step="any" value={deviation} onChange={(e) => setDeviation(e.target.value)} placeholder="35" className="w-20 h-10 rounded-lg px-3 text-[12px] font-mono bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-white/85 outline-none focus:border-[rgba(212,168,67,0.35)]" />
+          </div>
         </div>
 
         <div>

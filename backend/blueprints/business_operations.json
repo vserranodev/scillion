@@ -1,7 +1,7 @@
 {
   "id": "business_operations",
-  "name": "Drone Infrastructure Inspection — Zurich HQ (~€15M ARR)",
-  "description": "System dynamics model of a Zurich-based drone inspection company at ~€15M ARR. Eleven stocks: 7 operational + 4 delay stocks implementing the four most consequential lags in the business — (1) pilots_in_onboarding: 2.5-month hiring-to-operational lag; (2) perceived_ai_quality: 5-month client perception lag on AI quality improvements; (3) drones_in_delivery: 2-month order-to-operational-fleet lag making capex decisions visible with delay; (4) clients_at_risk: 2.5-month NPS-deterioration-to-churn lag because unhappy clients warn before they leave. Four departments: Growth (pipeline, brand, contracts), Production (fleet delivery pipeline, pilots, utilisation bottleneck), Development (AI flywheel, R&D), Finance (cash, costs, capex). Run with 15 realizations: high-churn-variance realizations can exhaust cash; high-viral-platform realizations see SaaS overtake inspection ARR by month 18; pilot bottleneck paths diverge on whether the staffing gap closes or widens; fleet delivery lag means aggressive capex decisions take 2 months to materialise as inspection capacity.",
+  "name": "System dynamics model of a robotics inspection company",
+  "description": "System dynamics model of a robotics inspection company",
   "category": "business",
   "dimensionality": 15,
   "stocks": [
@@ -81,7 +81,7 @@
       "name": "clients_at_risk",
       "initial_value": 4,
       "deviation": 0.25,
-      "description": "GROWTH [DELAY STOCK] — Contracted clients who have flagged dissatisfaction (below-threshold NPS, missed SLAs, escalations) but have not yet churned. This is the warning buffer between deteriorating NPS and actual contract loss. Clients in this stock are receiving account management intervention, remediation missions, and executive attention. They churn out at rate 1/at_risk_months if not recovered; they recover back to contracted_clients at a rate driven by NPS improvement. Initial value ~4 represents the realistic backlog of accounts in active remediation at any point. High deviation (25%) — the number of clients in distress at model start is genuinely uncertain. This stock is what makes the NPS→churn relationship feel real and delayed rather than instantaneous."
+      "description": "GROWTH [DELAY STOCK]"
     }
   ],
   "auxiliary_variables": [
@@ -559,7 +559,7 @@
         { "position": 10, "aux_name": "contract_acv" },
         { "position": 11, "aux_name": "capex_rate" }
       ],
-      "description": "FINANCE — All monthly cash outflows consolidated (€). PRODUCTION: fleet maintenance (44×€850=€37.4k) + pilot salaries (22×€7.8k=€171.6k). GROWTH: marketing (€95k) + sales team (€72k). DEVELOPMENT: R&D (€180k). INFRASTRUCTURE: Zurich HQ (€48k) + G&A/compliance (€55k). CAPEX: fleet reinvestment (€61.2k). Total at t=0: €720.2k/month. Net: +€522.8k/month. As contracted_clients and fleet scale, variable costs (pilot salaries, fleet maintenance, capex) grow proportionally — margin evolution visible across the simulation horizon."
+      "description": "FINANCE — All monthly cash outflows consolidated (€)."
     }
   ]
 }

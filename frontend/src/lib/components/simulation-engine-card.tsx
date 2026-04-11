@@ -67,6 +67,8 @@ export function SimulationEngineCard({
   const [simSteps, setSimSteps] = useState("10");
   const [simDt, setSimDt] = useState("1");
   const [simBusy, setSimBusy] = useState(false);
+  const [trainNet, setTrainNet] = useState(false);
+  const [trainEpochs, setTrainEpochs] = useState("50");
   const [simConstraints, setSimConstraints] = useState<{
     [key: string]: { min?: number; max?: number };
   }>({});
@@ -91,6 +93,8 @@ export function SimulationEngineCard({
     if (Object.keys(constraintValues).length > 0) {
       simulationBody.constraints = constraintValues;
     }
+    simulationBody.train_net = trainNet;
+    if (trainNet) simulationBody.train_epochs = Math.min(100, Math.max(1, parseInt(trainEpochs, 10) || 50));
 
     const res = await simulateState({ body: simulationBody as never });
 
@@ -127,7 +131,20 @@ export function SimulationEngineCard({
       className="bg-[#0a0c12] border-emerald-500/10 shadow-2xl shadow-emerald-500/5 flex flex-col"
     >
       <div className="flex items-center justify-between pb-4 border-b border-white/5">
-        <CardHeader label="Simulation Engine" icon="⏵" />
+        <div className="flex items-center gap-1">
+          <CardHeader label="Simulation Engine" icon="⏵" />
+          <div className="relative group/info inline-flex ml-1">
+            <button type="button" className="flex h-5 w-5 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            </button>
+            <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-60 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+              <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+                Run your system dynamics model forward in time. Set the number of steps and time interval (Δt), apply value constraints to keep variables in range, and optionally train a predictive model on the results.
+              </div>
+              <div className="mx-auto w-2 h-2 -mt-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderRight: "1px solid rgba(255,255,255,0.1)", borderBottom: "1px solid rgba(255,255,255,0.1)" }} />
+            </div>
+          </div>
+        </div>
         <div className="flex items-center gap-2">
           {simHistory.length > 0 && (
             <button
@@ -232,6 +249,22 @@ export function SimulationEngineCard({
             ))}
           </div>
         </div>
+
+        <label
+          className="flex items-center gap-3 cursor-pointer select-none mb-6 mt-2"
+          onClick={() => setTrainNet((v) => !v)}
+        >
+          <div className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 ${trainNet ? "bg-teal-500/70" : "bg-white/10"}`}>
+            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${trainNet ? "translate-x-4" : ""}`} />
+          </div>
+          <span className="text-[11px] text-white/50 leading-snug">
+            Train predictive model on simulation data
+          </span>
+        </label>
+
+        {trainNet && (
+          <Input label="EPOCHS" value={trainEpochs} onChange={setTrainEpochs} placeholder="50" />
+        )}
 
         <div className="mt-auto pt-6 flex justify-end border-t border-white/5">
           <GoldBtn type="submit" disabled={simBusy}>

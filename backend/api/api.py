@@ -9,6 +9,8 @@ from api.routers.commands import router as commands_router
 from api.routers.flow import router as flow_router
 from api.routers.simulation import router as simulation_router
 from api.routers.patterns import router as patterns_router
+from api.routers.playground import router as playground_router
+from api.routers.testing import router as testing_router
 from api.routers.state import router as state_router
 from api.routers.stock import router as stock_router
 from api.routers.user import router as user_router
@@ -45,4 +47,6 @@ app.include_router(auxiliary_variable_router, prefix="/api/v1")
 app.include_router(flow_router, prefix="/api/v1")
 app.include_router(simulation_router, prefix="/api/v1")
 app.include_router(patterns_router, prefix="/api/v1")
+app.include_router(playground_router, prefix="/api/v1")
+app.include_router(testing_router, prefix="/api/v1")
 rename_user_routes(app, api_prefix="/api/v1")

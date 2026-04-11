@@ -26,4 +26,3 @@ langchain-anthropic
 langchain-core
 langchain-openai
 pgvector 
-torch

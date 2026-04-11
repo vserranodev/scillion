@@ -16,7 +16,7 @@
     },
     {
       "name": "backordered_demand",
-      "initial_value": 0,
+      "initial_value": 1,
       "description": "Customer orders that cannot be fulfilled immediately (units)"
     }
   ],
@@ -29,7 +29,7 @@
     {
       "name": "demand_variability",
       "value": 0.2,
-      "description": "Demand fluctuation factor (0.2 = \u00b120% variability)"
+      "description": "Demand fluctuation factor (0.2 = ±20% variability)"
     },
     {
       "name": "actual_customer_demand",

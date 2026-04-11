@@ -527,12 +527,12 @@ class State:
                 history[flow.name].append(display_value(flow.value.value))
 
         if embed:
-            from embeddings import Embedding
-            variable_names = (
+            from backend.embeddings import Embedding
+            var_names = (
                 [s.name for s in self.stocks]
                 + [a.name for a in self.auxiliary_variables if "_operand_" not in a.name]
             )
-            return history, Embedding.builder(history, variable_names)
+            return history, Embedding.builder(history, var_names)
         return history
 
     def optimize(self, steps, target_stock, parameters, mode, learning_rate=0.01, epochs=20, dt=1.0,

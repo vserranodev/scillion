@@ -26,7 +26,7 @@
     },
     {
       "name": "systemic_contagion",
-      "initial_value": 0,
+      "initial_value": 1,
       "description": "Fear spreading to other banks"
     }
   ],

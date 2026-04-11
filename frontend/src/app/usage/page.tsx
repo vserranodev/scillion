@@ -13,13 +13,13 @@ export default function UsagePage() {
     fundamentals: false,
     elements: false,
     workflow: false,
+    predictive: false,
     vectorization: false,
     examples: false,
     practices: false,
     troubleshooting: false,
     advanced: false,
     assistant: false,
-    nextsteps: false,
   });
   const [expandedExamples, setExpandedExamples] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<string | null>(null);
@@ -327,6 +327,49 @@ export default function UsagePage() {
               <p style={{ padding: "12px", background: "rgba(251,146,60,0.1)", border: "1px solid rgba(251,146,60,0.3)", borderRadius: "6px", marginTop: "12px" }}>
                 The optimization engine currently requires personal coordination to set up and manage. If you're interested in using optimization for your models, please reach out.
               </p>
+            </div>
+          </div>
+          )}
+        </section>
+
+        {/* Building a Predictive Model */}
+        <section>
+          <button
+            onClick={() => toggleSection('predictive')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.predictive ? "rgba(255,255,255,0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "white" }}>Building a Predictive Model</h2>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              style={{ color: "rgba(255,255,255,0.5)", transform: expandedSections.predictive ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.3s ease" }}>
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.predictive && (
+          <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+            <p>Once you have a working simulation model, you can train a neural net model directly on its data. It learns the dynamics of your system and can then forecast future states from any starting point — without re-running the full simulation engine and its corresponding computational costs. This is useful for fast "what-if" exploration and for understanding how sensitive your system is to different initial conditions.</p>
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 1: Train the model</h3>
+              <p>In the Simulation Engine panel, enable the <strong style={{ color: "white" }}>Train predictive model</strong> toggle before running your simulation. An <strong style={{ color: "white" }}>Epochs</strong> input will appear — this controls how long the neural network trains on the simulation data. The default is 50 epochs, with a maximum of 100 to keep training fast. More epochs generally produce a better fit but take longer. Once you click <em>Execute simulation engine</em>, the simulation runs first and the predictive model is trained automatically, then saved and associated with this state.</p>
+            </div>
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 2: Open the Playground</h3>
+              <p>After training, navigate to the <strong style={{ color: "white" }}>Playground</strong> panel. The model selector lists all trained predictive models for this state, labeled with their training date, number of simulation steps, and number of variables. Select the model you just trained. The <strong style={{ color: "white" }}>Starting point</strong> section pre-fills with your model's initial values — stocks and parameters are grouped separately for clarity.</p>
+            </div>
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 3: Set your starting point</h3>
+              <p>The starting point defines where your system is <em>right now</em>. Override any pre-filled value with your current real-world figures. The model projects forward from exactly this state — the more accurate your starting point, the more meaningful the forecast.</p>
+            </div>
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 4: Run a prediction</h3>
+              <p>Use the <strong style={{ color: "white" }}>How many steps into the future?</strong> slider to set your forecast horizon, then click <em>Run prediction</em>. The model generates one predicted state per step autoregressively — each step's output becomes the next step's input. Results are split into <strong style={{ color: "white" }}>Stocks</strong> and <strong style={{ color: "white" }}>Parameters</strong> sections, each with an interactive chart (X = simulation step, Y = value). Hover over any chart to read the exact value at that step.</p>
+            </div>
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Understanding the model's nature and limitations</h3>
+              <p className="mb-3">The predictive model is, at its core, a <em>learned compression</em> of one simulation run. That run itself is already a simplification: initial values are sampled from a probability distribution defined by your deviation settings, meaning every simulation run is a slightly different realisation of your system. The neural network then learns the most probable trajectory from that particular sample.</p>
+              <p className="mb-3">Think of it this way: your full simulation explores uncertainty by sampling across the deviation ranges you set. The predictive model distills that one explored path into a fast approximation. It captures the shape and direction of your system's dynamics well, but it inherits the uncertainty of its training run — if that run happened to sample toward the optimistic end of a parameter's range, the model's forecasts will lean slightly optimistic too. This is an inherent trade-off between speed and exactness.</p>
+              <p className="mb-3">The further your starting point deviates from the values seen during training, the wider this error margin becomes. Close to the training distribution, forecasts are reliable guides. Far from it, they are better understood as directional indicators — useful for knowing which variables are likely to grow or contract, but not precise enough to act on specific numbers without cross-checking against a full simulation run.</p>
+              <p>For this reason, treat the Playground as a <em>thinking tool</em>, not a measurement instrument. It is at its best when asking "what direction does my system move if I start here?" — and at its worst when you need a precise answer. When precision matters, run the simulation engine. When you need to explore quickly across many starting conditions, the predictive model is the right tool.</p>
             </div>
           </div>
           )}

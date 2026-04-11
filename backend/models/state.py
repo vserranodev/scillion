@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from backend.database import Base
 from sqlalchemy.sql import func
@@ -10,7 +10,7 @@ class State(Base):
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     name = Column(String(120), nullable=False)
-    description = Column(String(255), nullable=True)
+    description = Column(Text, nullable=True)
     dimensionality = Column(Integer, nullable=False, default=1, server_default="1")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -19,7 +19,8 @@ class State(Base):
     flows = relationship("Flow", back_populates="state", cascade="all, delete-orphan")
     stocks = relationship("Stock", back_populates="state", cascade="all, delete-orphan")
     simulations = relationship("Simulation", back_populates="state", cascade="all, delete-orphan")
-    optimizations = relationship("Optimization", back_populates="state", cascade="all, delete-orphan")
+    optimizations     = relationship("Optimization", back_populates="state", cascade="all, delete-orphan")
+    predictive_models = relationship("PredictiveModel", back_populates="state", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<State(id={self.id}, name='{self.name}', description='{self.description}', created_at='{self.created_at}')>"
