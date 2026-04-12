@@ -192,11 +192,13 @@ export function CardHeader({
   count,
   icon,
   iconColor,
+  tooltip,
 }: {
   label: string;
   count?: number;
   icon?: React.ReactNode;
   iconColor?: string;
+  tooltip?: string;
 }) {
   return (
     <div className="flex items-center gap-2.5 mb-3.5">
@@ -211,6 +213,17 @@ export function CardHeader({
       {count !== undefined && (
         <span className="rounded-full px-2 py-[1px] text-[10px] font-semibold tabular-nums" style={{ background: "rgba(255,255,255,0.06)", color: "white", opacity: 0.88, border: "1px solid rgba(255,255,255,0.12)" }}>
           {count}
+        </span>
+      )}
+      {tooltip && (
+        <span className="group/cardinfo relative ml-auto flex items-center cursor-default">
+          <span className="flex h-4 w-4 items-center justify-center rounded-full" style={{ color: "rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          </span>
+          <div className="pointer-events-none absolute right-0 top-full mt-2 w-64 rounded-xl px-3.5 py-3 opacity-0 group-hover/cardinfo:opacity-100 transition-opacity duration-150 z-50"
+            style={{ background: "rgba(12,14,22,0.98)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
+            <p className="text-[11px] leading-relaxed" style={{ color: "rgba(255,255,255,0.65)" }}>{tooltip}</p>
+          </div>
         </span>
       )}
     </div>

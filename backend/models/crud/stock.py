@@ -1,9 +1,11 @@
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from models.state import State
 from models.stock import Stock
+from models.auxiliary_variable import AuxiliaryVariable
+from models.flow import Flow
 from schemas.stock import StockCreate, StockUpdate
 
 async def create_stock(db_session: AsyncSession, stock_schema: StockCreate, user_id: int):
@@ -13,6 +15,13 @@ async def create_stock(db_session: AsyncSession, stock_schema: StockCreate, user
     db_state = state_result.scalar_one_or_none()
     if not db_state:
         raise HTTPException(status_code=404, detail="State not found")
+
+    for model in (Stock, AuxiliaryVariable, Flow):
+        dup = await db_session.execute(
+            select(model.id).where(model.state_id == stock_schema.state_id, model.name == stock_schema.name).limit(1)
+        )
+        if dup.scalar_one_or_none() is not None:
+            raise HTTPException(status_code=409, detail=f"Name '{stock_schema.name}' is already used in this model")
 
     db_object = Stock(**stock_schema.model_dump())
     db_session.add(db_object)

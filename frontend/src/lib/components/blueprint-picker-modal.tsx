@@ -42,18 +42,15 @@ export function BlueprintPickerModal({ onClose, onSuccess }: Props) {
   useEffect(() => {
     listBlueprints()
       .then((res) => {
-        console.log("[BLUEPRINTS] Response:", res);
         // Handle both direct array response and wrapped data property
         const data = (Array.isArray(res) ? res : res?.data) as Blueprint[];
         if (data && data.length > 0) {
           setBlueprints(data);
         } else {
-          console.warn("[BLUEPRINTS] No blueprints found in response");
           setError("No blueprints available.");
         }
       })
-      .catch((err) => {
-        console.error("[BLUEPRINTS] Error loading:", err);
+      .catch(() => {
         setError("Failed to load blueprints.");
       })
       .finally(() => setLoading(false));

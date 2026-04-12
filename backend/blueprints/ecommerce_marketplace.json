@@ -147,7 +147,7 @@
     {
       "name": "buyer_churn",
       "stock_name": "active_buyers",
-      "operation": "active_buyers * buyer_monthly_churn",
+      "operation": "0 - active_buyers * buyer_monthly_churn",
       "description": "Buyers going inactive monthly",
       "operands": [
         {
@@ -179,7 +179,7 @@
     {
       "name": "seller_churn",
       "stock_name": "active_sellers",
-      "operation": "active_sellers * seller_monthly_churn",
+      "operation": "0 - active_sellers * seller_monthly_churn",
       "description": "Sellers leaving due to low satisfaction or economics",
       "operands": [
         {
@@ -211,7 +211,7 @@
     {
       "name": "catalog_decay",
       "stock_name": "product_catalog_size",
-      "operation": "product_catalog_size * catalog_decay_rate",
+      "operation": "0 - product_catalog_size * catalog_decay_rate",
       "description": "SKUs removed or expired",
       "operands": [
         {
@@ -251,7 +251,7 @@
     {
       "name": "marketing_spend_outflow",
       "stock_name": "platform_cash_reserve",
-      "operation": "active_buyers * buyer_conversion_rate * avg_order_value * marketing_reinvest_fraction",
+      "operation": "0 - active_buyers * buyer_conversion_rate * avg_order_value * marketing_reinvest_fraction",
       "description": "Cash spent on buyer acquisition (reinvest fraction of revenue)",
       "operands": [
         {
@@ -331,7 +331,7 @@
     {
       "name": "reputation_erosion",
       "stock_name": "brand_reputation",
-      "operation": "open_dispute_backlog * dispute_rate",
+      "operation": "0 - open_dispute_backlog * dispute_rate",
       "description": "Reputation damage from open disputes",
       "operands": [
         {

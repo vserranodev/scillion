@@ -338,7 +338,7 @@
       ]
     },
     {
-      "name": "product_velocity",
+      "name": "product_velocity_flow",
       "stock_name": "product_velocity",
       "operation": "cumulative_r_and_d_investment * r_and_d_to_velocity_ratio",
       "description": "Feature output driven by cumulative R&D investment",

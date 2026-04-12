@@ -31,7 +31,6 @@ export { PatternsModal } from "./patterns-modal";
 export { ChatManager } from "./chat-manager";
 export { AIChatWidget, type AIChatWidgetProps } from "./ai-chat-widget";
 export { ChatInterface } from "./chat-interface";
-export { InfoModal, TutorialContent, TheoryContent } from "./info-panel";
 export { type Series, LineChart, BarChart } from "./line-chart";
 export { type SimRun } from "./simulation-results";
 export { SimulationHistoryPanel } from "./simulation-history-panel";

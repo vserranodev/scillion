@@ -175,6 +175,9 @@ export default function DashboardPage() {
 
   useEffect(() => {
     void loadStates();
+    const onFocus = () => void loadStates();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -197,12 +200,90 @@ export default function DashboardPage() {
         {/* ── Header ── */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-10">
           <div>
-            <h1
-              className="text-[26px] font-semibold"
-              style={{ color: "white", letterSpacing: "-0.03em" }}
-            >
-              Models
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1
+                className="text-[26px] font-semibold"
+                style={{ color: "white", letterSpacing: "-0.03em" }}
+              >
+                Models
+              </h1>
+              {/* Info tooltip */}
+              <div className="relative group/info flex-shrink-0 mt-0.5">
+                <div
+                  className="flex items-center justify-center w-5 h-5 rounded-full cursor-default"
+                  style={{
+                    background: "rgba(255,255,255,0.06)",
+                    border: "1px solid rgba(255,255,255,0.12)",
+                    color: "rgba(255,255,255,0.4)",
+                  }}
+                >
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <line x1="12" y1="16" x2="12" y2="12"/>
+                    <line x1="12" y1="8" x2="12.01" y2="8"/>
+                  </svg>
+                </div>
+                {/* Tooltip panel */}
+                <div
+                  className="absolute left-7 top-0 z-50 w-72 opacity-0 pointer-events-none group-hover/info:opacity-100 group-hover/info:pointer-events-auto"
+                  style={{ transition: "opacity 180ms ease" }}
+                >
+                  <div
+                    className="rounded-2xl p-4"
+                    style={{
+                      background: "linear-gradient(160deg, rgba(28,28,28,0.99) 0%, rgba(18,18,18,0.99) 100%)",
+                      border: "1px solid rgba(255,255,255,0.1)",
+                      boxShadow: "0 20px 50px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.04)",
+                      backdropFilter: "blur(20px)",
+                    }}
+                  >
+                    <p className="text-[13px] font-semibold mb-2" style={{ color: "rgba(255,255,255,0.9)", letterSpacing: "-0.01em" }}>
+                      What is a model?
+                    </p>
+                    <p className="text-[12.5px] leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>
+                      A model is a system-dynamics simulation built from three primitives:
+                    </p>
+                    <div className="mt-3 flex flex-col gap-2">
+                      {[
+                        { label: "Stocks", color: "rgba(99,179,237,0.9)", bg: "rgba(99,179,237,0.08)", border: "rgba(99,179,237,0.2)", desc: "Accumulated quantities that change over time (e.g. cash, inventory, customers)." },
+                        { label: "Flows", color: "rgba(154,205,140,0.9)", bg: "rgba(154,205,140,0.08)", border: "rgba(154,205,140,0.2)", desc: "Rates that increase or decrease a stock each step." },
+                        { label: "Parameters", color: "rgb(212,168,67)", bg: "rgba(212,168,67,0.08)", border: "rgba(212,168,67,0.22)", desc: "Auxiliary variables or constants that drive flow equations." },
+                      ].map(({ label, color, bg, border, desc }) => (
+                        <div key={label} className="flex gap-2.5">
+                          <span
+                            className="mt-0.5 flex-shrink-0 text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md"
+                            style={{ color, background: bg, border: `1px solid ${border}` }}
+                          >
+                            {label}
+                          </span>
+                          <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>
+                            {desc}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
+                      <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.35)" }}>
+                        Enable Monte Carlo mode to run probabilistic simulations across multiple realizations simultaneously.
+                      </p>
+                    </div>
+                  </div>
+                  {/* Arrow */}
+                  <div
+                    className="absolute top-3 -left-[5px]"
+                    style={{
+                      width: 10,
+                      height: 10,
+                      background: "rgba(28,28,28,0.99)",
+                      border: "1px solid rgba(255,255,255,0.1)",
+                      borderRight: "none",
+                      borderTop: "none",
+                      transform: "rotate(45deg)",
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
             {!isLoading && (
               <p className="mt-0.5 text-[13px]" style={{ color: "rgba(255,255,255,0.45)" }}>
                 {states.length === 0
@@ -366,10 +447,10 @@ export default function DashboardPage() {
 
       <PatternsModal
         open={patternsOpen}
-        agentSessionId={agentContext?.sessionId ?? ""}
         onClose={() => setPatternsOpen(false)}
         onApplied={(newStateId) => {
           setPatternsOpen(false);
+          router.refresh(); // Invalidate router cache so list is fresh on back-navigation
           router.push(`/dashboard/${newStateId}`);
         }}
       />

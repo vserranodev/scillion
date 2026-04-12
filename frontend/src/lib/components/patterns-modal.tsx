@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { discoverPatterns } from "@/lib/api";
 import { GoldBtn, Input } from "./ui";
 import { NoticeToast } from "./notice-toast";
@@ -29,7 +29,6 @@ type EquationPreview = {
 
 type PatternsModalProps = {
   open: boolean;
-  agentSessionId: string;
   onClose: () => void;
   onApplied: (newStateId: number) => void;
   onSuggestion?: (suggestion: PatternsResponse["agent_suggestion"]) => void;
@@ -142,7 +141,6 @@ function toUserFriendlyPatternsError(rawError: unknown): string {
 
 export function PatternsModal({
   open,
-  agentSessionId,
   onClose,
   onApplied,
   onSuggestion,
@@ -162,6 +160,21 @@ export function PatternsModal({
   const [editedEquations, setEditedEquations] = useState<Record<string, string>>({});
   const [columnRoles, setColumnRoles] = useState<Record<string, "stock" | "parameter">>({});
   const [uploadToast, setUploadToast] = useState<string | null>(null);
+  const [analyzeToast, setAnalyzeToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!busyAnalyze || detectedColumns.length === 0) {
+      setAnalyzeToast(null);
+      return;
+    }
+    let i = 0;
+    setAnalyzeToast(`Finding equation for ${detectedColumns[0]}…`);
+    const id = setInterval(() => {
+      i = (i + 1) % detectedColumns.length;
+      setAnalyzeToast(`Finding equation for ${detectedColumns[i]}…`);
+    }, 900);
+    return () => clearInterval(id);
+  }, [busyAnalyze, detectedColumns]);
 
   const previews: EquationPreview[] = useMemo(() => {
     return Object.entries(editedEquations).map(([target, operation]) => ({
@@ -311,7 +324,7 @@ export function PatternsModal({
                 label=""
                 value={stateName}
                 onChange={setStateName}
-                placeholder="e.g. La Liga goal dynamics"
+                placeholder="e.g. Supply chain operations dynamics"
               />
             </div>
 
@@ -573,6 +586,8 @@ export function PatternsModal({
           )}
         </div>{/* end px-5 py-4 */}
       </div>
+
+      <NoticeToast message={analyzeToast} onClose={() => {}} tone="loading" />
     </div>
   );
 }

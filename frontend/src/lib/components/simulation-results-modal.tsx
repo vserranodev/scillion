@@ -5,12 +5,14 @@ import type { SimulationRead } from "@/lib/api";
 import { LineChart, type Series } from "./line-chart";
 import { formatNumber } from "@/lib/utils";
 
+type VarMeta = { id: number; name: string; description?: string | null };
+
 type SimulationResultsModalProps = {
   simulation: SimulationRead;
   onClose: () => void;
-  stocks?: Array<{ id: number; name: string }>;
-  parameters?: Array<{ id: number; name: string }>;
-  flows?: Array<{ id: number; name: string }>;
+  stocks?: VarMeta[];
+  parameters?: VarMeta[];
+  flows?: VarMeta[];
 };
 
 interface SimulationHistory {
@@ -60,6 +62,14 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
 
   const typeColor = (t: StatEntry['type']) =>
     t === 'stock' ? '#d4a843' : t === 'flow' ? '#10b981' : '#818cf8';
+
+  const descriptionOf = (name: string): string | null | undefined => {
+    return (
+      stocks.find(s => s.name === name)?.description ??
+      flows.find(f => f.name === name)?.description ??
+      parameters.find(p => p.name === name)?.description
+    );
+  };
 
   // ── Reset variable selection when simulation changes ─────────────────────
   useEffect(() => { setSelectedVarIdx(0); setScalar1DPage(-1); }, [simulation.id]);
@@ -252,11 +262,18 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
               {/* ── Main chart ── */}
               <div className="rounded-lg p-4 space-y-3" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.08)" }}>
                 <div className="flex items-start justify-between gap-4 pb-2 border-b border-white/5">
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="text-[12px] font-semibold" style={{ color: "rgba(255,255,255,0.85)" }}>
                       {isVectorized ? selectedVarName : scalar1DPage === -1 ? "Variable dynamics over time" : varNames[scalar1DPage]}
                     </p>
-                    <p className="text-[10px] mt-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>
+                    {/* Description for the currently-focused variable */}
+                    {(() => {
+                      const focusedName = isVectorized ? selectedVarName : scalar1DPage >= 0 ? varNames[scalar1DPage] : null;
+                      const desc = focusedName ? descriptionOf(focusedName) : null;
+                      if (desc) return <p className="text-[10px] mt-1 leading-relaxed max-w-xl" style={{ color: "rgba(255,255,255,0.45)" }}>{desc}</p>;
+                      return null;
+                    })()}
+                    <p className="text-[10px] mt-0.5" style={{ color: "rgba(255,255,255,0.25)" }}>
                       {isVectorized
                         ? `Each line is one Monte Carlo path (realization/observation). X = step, Y = value.`
                         : scalar1DPage === -1
@@ -408,10 +425,18 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                           const intensity = logMax > 0 ? 0.35 + (logVal / logMax) * 0.65 : 0.35;
                           const positive = s.pct >= 0;
                           const barColor = positive ? `rgba(22,163,74,${0.55 + intensity * 0.45})` : `rgba(220,38,38,${0.55 + intensity * 0.45})`;
+                          const desc = descriptionOf(s.name);
                           return (
                             <div key={s.name} className="flex items-center gap-3">
-                              <div className="w-28 flex-shrink-0 text-right">
-                                <span className="text-[10px] font-semibold truncate block" style={{ color: typeColor(s.type) }} title={s.name}>{s.name}</span>
+                              <div className="w-28 flex-shrink-0 text-right relative group/desc">
+                                <span className="text-[10px] font-semibold truncate block cursor-default" style={{ color: typeColor(s.type) }} title={s.name}>{s.name}</span>
+                                {desc && (
+                                  <div className="absolute right-full top-1/2 -translate-y-1/2 mr-2 z-30 w-64 rounded-lg p-2.5 text-[10px] leading-relaxed shadow-xl pointer-events-none opacity-0 group-hover/desc:opacity-100 transition-opacity duration-150"
+                                    style={{ background: "rgba(10,13,22,0.97)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.7)" }}>
+                                    <span className="font-semibold block mb-1" style={{ color: typeColor(s.type) }}>{s.name}</span>
+                                    {desc}
+                                  </div>
+                                )}
                               </div>
                               <div className="flex-1 relative h-5 flex items-center">
                                 <div className="absolute inset-0 rounded" style={{ background: "rgba(255,255,255,0.02)" }} />
@@ -482,10 +507,18 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                                     const deltaLast = final - prev;
                                     const pctTotal = initial !== 0 ? ((final - initial) / Math.abs(initial)) * 100 : 0;
                                     const dc = (v: number) => v > 0 ? "rgba(52,211,153,0.9)" : v < 0 ? "rgba(248,113,113,0.9)" : "rgba(255,255,255,0.4)";
+                                    const desc = descriptionOf(s.name);
                                     return (
                                       <tr key={s.name} className="border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors">
-                                        <td className="py-1.5 px-3 font-bold whitespace-nowrap" style={{ color: typeColor(type) }} title={s.name.length > 20 ? s.name : undefined}>
-                                          {s.name.length > 20 ? s.name.slice(0, 18) + "…" : s.name}
+                                        <td className="py-1.5 px-3 font-bold whitespace-nowrap relative group/desc" style={{ color: typeColor(type) }}>
+                                          <span className="cursor-default">{s.name.length > 20 ? s.name.slice(0, 18) + "…" : s.name}</span>
+                                          {desc && (
+                                            <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 z-30 w-72 rounded-lg p-3 text-[10px] leading-relaxed shadow-xl pointer-events-none opacity-0 group-hover/desc:opacity-100 transition-opacity duration-150"
+                                              style={{ background: "rgba(10,13,22,0.97)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.7)" }}>
+                                              <span className="font-semibold block mb-1" style={{ color: typeColor(type) }}>{s.name}</span>
+                                              {desc}
+                                            </div>
+                                          )}
                                         </td>
                                         {Array.from({ length: steps }, (_, i) => {
                                           const isLast = i === steps - 1;

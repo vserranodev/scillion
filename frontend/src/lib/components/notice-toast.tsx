@@ -11,15 +11,17 @@ export function NoticeToast({
 }: {
   message: string | null;
   onClose: () => void;
-  tone?: "warning" | "error" | "info" | "success";
+  tone?: "warning" | "error" | "info" | "success" | "loading";
   autoCloseMs?: number;
   action?: { label: string; onClick: () => void };
 }) {
+  const isLoading = tone === "loading";
+
   useEffect(() => {
-    if (!message) return;
+    if (!message || isLoading) return;
     const timer = window.setTimeout(onClose, autoCloseMs);
     return () => window.clearTimeout(timer);
-  }, [message, onClose, autoCloseMs]);
+  }, [message, onClose, autoCloseMs, isLoading]);
 
   if (!message) return null;
 
@@ -30,7 +32,9 @@ export function NoticeToast({
         ? { border: "rgba(96,165,250,0.6)", bg: "rgba(96,165,250,0.22)", icon: "ℹ", title: "Notice" }
         : tone === "success"
           ? { border: "rgba(52,211,153,0.6)", bg: "rgba(52,211,153,0.22)", icon: "✓", title: "Done" }
-          : { border: "rgba(245,158,11,0.6)", bg: "rgba(245,158,11,0.22)", icon: "⚠", title: "Warning" };
+          : tone === "loading"
+            ? { border: "rgba(99,200,180,0.45)", bg: "rgba(99,200,180,0.12)", icon: null, title: "Simulating" }
+            : { border: "rgba(245,158,11,0.6)", bg: "rgba(245,158,11,0.22)", icon: "⚠", title: "Warning" };
 
   return (
     <div className="fixed right-5 top-5 z-[140] w-[min(420px,calc(100vw-2rem))] dv-slide-right">
@@ -44,7 +48,13 @@ export function NoticeToast({
         }}
       >
         <div className="flex items-start gap-2.5">
-          <span className="text-[13px]" style={{ color: "white", opacity: 0.9 }}>{palette.icon}</span>
+          {isLoading ? (
+            <svg className="mt-0.5 shrink-0 animate-spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="rgba(99,200,180,0.9)" strokeWidth="2.5" strokeLinecap="round">
+              <path d="M12 2a10 10 0 0 1 10 10" />
+            </svg>
+          ) : (
+            <span className="text-[13px]" style={{ color: "white", opacity: 0.9 }}>{palette.icon}</span>
+          )}
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em]" style={{ color: "white", opacity: 0.9 }}>
               {palette.title}
@@ -52,7 +62,7 @@ export function NoticeToast({
             <p className="mt-0.5 text-[12px] leading-relaxed" style={{ color: "white" }}>
               {message}
             </p>
-            {action && (
+            {action && !isLoading && (
               <button
                 type="button"
                 onClick={() => { action.onClick(); onClose(); }}
@@ -65,15 +75,17 @@ export function NoticeToast({
               </button>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-[12px] leading-none"
-            style={{ color: "white", opacity: 0.72 }}
-            aria-label="Dismiss notification"
-          >
-            ✕
-          </button>
+          {!isLoading && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-[12px] leading-none"
+              style={{ color: "white", opacity: 0.72 }}
+              aria-label="Dismiss notification"
+            >
+              ✕
+            </button>
+          )}
         </div>
       </div>
     </div>

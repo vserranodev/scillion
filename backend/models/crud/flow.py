@@ -39,6 +39,13 @@ async def create_flow(db_session: AsyncSession, flow_schema: FlowCreate, user_id
         logger.error(f"[CREATE_FLOW_CRUD] State not found: state_id={flow_schema.state_id}, user_id={user_id}")
         raise HTTPException(status_code=404, detail="State not found")
 
+    for model in (Stock, AuxiliaryVariable, Flow):
+        dup = await db_session.execute(
+            select(model.id).where(model.state_id == flow_schema.state_id, model.name == flow_schema.name).limit(1)
+        )
+        if dup.scalar_one_or_none() is not None:
+            raise HTTPException(status_code=409, detail=f"Name '{flow_schema.name}' is already used in this model")
+
     # Validate all stocks in a single query
     logger.info(f"[CREATE_FLOW_CRUD] Validating {len(flow_schema.stock_ids)} stocks")
     stocks = await db_session.execute(

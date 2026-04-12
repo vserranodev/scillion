@@ -4,16 +4,12 @@ import { useEffect, useState } from "react";
 import {
   getCurrentUser,
   getStates,
-  runScillionTest,
   trainScillion,
   predictScillion,
-  type ScillionTestResponse,
   type ScillionTrainResponse,
   type ScillionPredictResponse,
   type StateRead,
 } from "@/lib/api";
-import "@/lib/utils";
-
 // ── Mixture density chart ─────────────────────────────────────────────────────
 // Renders the full Gaussian mixture density as a smooth SVG curve per variable.
 function MixtureDensityChart({
@@ -271,11 +267,9 @@ export default function TestingPage() {
   const [epochs, setEpochs]           = useState(200);
   const [lr, setLr]                   = useState("0.001");
 
-  const [inferenceLoading, setInferenceLoading] = useState(false);
   const [trainLoading, setTrainLoading]         = useState(false);
   const [predictLoading, setPredictLoading]     = useState(false);
 
-  const [inferenceResult, setInferenceResult] = useState<ScillionTestResponse | null>(null);
   const [trainResult, setTrainResult]         = useState<ScillionTrainResponse | null>(null);
   const [predictResult, setPredictResult]     = useState<ScillionPredictResponse | null>(null);
 
@@ -310,22 +304,6 @@ export default function TestingPage() {
       </div>
     );
 
-  async function runInference() {
-    if (!stateId) return;
-    setInferenceLoading(true);
-    setError(null);
-    setInferenceResult(null);
-    try {
-      const { data, error: e } = await runScillionTest({ body: { state_id: parseInt(stateId), steps } });
-      if (e) throw new Error((e as any).detail ?? "Request failed");
-      setInferenceResult(data as ScillionTestResponse);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setInferenceLoading(false);
-    }
-  }
-
   async function runTrain() {
     if (!stateId) return;
     setTrainLoading(true);
@@ -359,7 +337,7 @@ export default function TestingPage() {
           model_weights:             trainResult.model_weights,
           variable_names:            trainResult.variable_names,
           input_vector:              inputValues,
-          dynamics_hessian_matrix:   trainResult.dynamics_hessian_matrix,
+          dynamics_jacobian_matrix:   trainResult.dynamics_jacobian_matrix,
           output_correlation_matrix: trainResult.output_correlation_matrix,
         },
       });
@@ -397,8 +375,8 @@ export default function TestingPage() {
       "",
       "DYNAMICS HESSIAN MATRIX",
       "  " + trainResult.variable_names.map((n) => n.slice(0, 8).padEnd(9)).join(" "),
-      ...trainResult.dynamics_hessian_matrix.map((row, i) =>
-        `${trainResult.variable_names[i].slice(0, 10).padEnd(10)}  ` + row.map((v) => v.toFixed(3)).join("  ")
+      ...trainResult.dynamics_jacobian_matrix.map((row: number[], i: number) =>
+        `${trainResult.variable_names[i].slice(0, 10).padEnd(10)}  ` + row.map((v: number) => v.toFixed(3)).join("  ")
       ),
       "",
       "OUTPUT CORRELATION MATRIX",
@@ -454,50 +432,6 @@ export default function TestingPage() {
 
         {error && <p className="text-sm text-red-400/80">{error}</p>}
 
-        {/* ── Forward pass ── */}
-        <Panel>
-          <div className="flex items-center justify-between">
-            <Label>Forward pass — untrained</Label>
-            <button onClick={runInference} disabled={inferenceLoading || !stateId}
-              className="px-4 py-1.5 rounded-lg text-sm font-medium bg-white/8 hover:bg-white/14 disabled:opacity-30 transition-colors">
-              {inferenceLoading ? "Running…" : "Run"}
-            </button>
-          </div>
-          {inferenceResult && (
-            <div className="flex flex-col gap-6">
-              <p className="text-xs text-white/30">
-                {inferenceResult.variable_names.length} vars · {inferenceResult.embedding_shape[0]} steps · {inferenceResult.embedding_shape[2]} realizations · {inferenceResult.mixture_weights[0]?.length} components
-              </p>
-              <div className="flex gap-10 flex-wrap">
-                <MixtureDensityChart
-                  weights={inferenceResult.mixture_weights}
-                  means={inferenceResult.mixture_means}
-                  stds={inferenceResult.mixture_stds}
-                  names={inferenceResult.variable_names}
-                  label="Mixture density (random weights)"
-                />
-                <ForecastVector
-                  values={inferenceResult.predicted_next_state}
-                  names={inferenceResult.variable_names}
-                  label="Mode (most probable)"
-                />
-              </div>
-              <div className="flex gap-10 flex-wrap">
-                <Heatmap data={inferenceResult.dynamics_hessian_matrix}
-                  label="Dynamics hessian [n_vars × n_vars]"
-                  rowLabels={inferenceResult.variable_names}
-                  colLabels={inferenceResult.variable_names} />
-                <Heatmap data={inferenceResult.output_correlation_matrix}
-                  label="Output correlation [n_vars × n_vars]"
-                  rowLabels={inferenceResult.variable_names}
-                  colLabels={inferenceResult.variable_names} />
-                <Heatmap data={inferenceResult.attention_weights}
-                  label="Causal attention [T × T]" />
-              </div>
-            </div>
-          )}
-        </Panel>
-
         {/* ── Training ── */}
         <Panel>
           <div className="flex items-center justify-between">
@@ -546,7 +480,7 @@ export default function TestingPage() {
                 />
               </div>
               <div className="flex gap-10 flex-wrap">
-                <Heatmap data={trainResult.dynamics_hessian_matrix}
+                <Heatmap data={trainResult.dynamics_jacobian_matrix}
                   label="Dynamics hessian [n_vars × n_vars]"
                   rowLabels={trainResult.variable_names}
                   colLabels={trainResult.variable_names} />

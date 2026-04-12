@@ -17,7 +17,7 @@ import {
   type FlowRead,
   type ChatRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, formatNumber } from "@/lib/utils";
 import {
   Shell,
   Card,
@@ -25,11 +25,11 @@ import {
   Row,
   EditBtn,
   DelBtn,
+  ConfirmModal,
   EditVariableModal,
   EditStockModal,
   EditFlowModal,
   AIChatWidget,
-  InfoModal,
 } from "@/lib/components";
 
 /* ═══════════════════════════════════════════════════
@@ -37,7 +37,6 @@ import {
    ═══════════════════════════════════════════════════ */
 
 export default function StateDetailPage() {
-  const [isInfoOpen, setIsInfoOpen] = useState(false);
   const params = useParams();
   const router = useRouter();
   const stateId = Number(params.stateId);
@@ -59,6 +58,7 @@ export default function StateDetailPage() {
   const [creatingStock, setCreatingStock] = useState(false);
   const [creatingVar, setCreatingVar] = useState(false);
   const [creatingFlow, setCreatingFlow] = useState(false);
+  const [confirmDeleteFlowId, setConfirmDeleteFlowId] = useState<number | null>(null);
 
   /* ── agent session ── */
   const [agentSessionId, setAgentSessionId] = useState<string>("");
@@ -121,20 +121,7 @@ export default function StateDetailPage() {
         {/* ── Header ── */}
         <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/5 pb-8">
           <div className="space-y-1">
-            <div className="flex items-center gap-4">
-              <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">{state.name}</h1>
-              <button
-                onClick={() => setIsInfoOpen(true)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/60 hover:text-white hover:bg-white/10 hover:border-white/20 transition-all mt-1"
-                title="How it works"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="12" y1="16" x2="12" y2="12" />
-                  <line x1="12" y1="8" x2="12.01" y2="8" />
-                </svg>
-              </button>
-            </div>
+            <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">{state.name}</h1>
             <p className="text-sm text-white/40 max-w-2xl">{state.description || "No system definition provided."}</p>
           </div>
 
@@ -167,13 +154,11 @@ export default function StateDetailPage() {
           </div>
         )}
 
-        <InfoModal isOpen={isInfoOpen} onClose={() => setIsInfoOpen(false)} />
-
         {/* ── Declarative layer: Stocks / Parameters / Flows ── */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
 
           {/* STOCKS */}
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[280px] sm:h-[360px] lg:h-[400px]">
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px]">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <CardHeader label="Stocks" icon={
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -182,20 +167,19 @@ export default function StateDetailPage() {
                 <line x1="12" y1="12" x2="12" y2="17" />
                 <line x1="9" y1="14.5" x2="15" y2="14.5" />
               </svg>
-            } count={stocks.length} />
-            <div className="mt-4 flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
+            } count={stocks.length} tooltip="Stocks are the accumulators of your system: they hold a value that changes over time. Think of them as the things you measure: cash, users, inventory. Each simulation step, flows move value in or out of them." />
+            <div className="flex items-center px-2 mb-1">
+              <span className="flex-1 text-[9px] font-bold uppercase tracking-widest text-white/20">Name</span>
+              <span className="w-20 text-right text-[9px] font-bold uppercase tracking-widest text-white/20 mr-12">Value</span>
+            </div>
+            <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
               {stocks.map((s) => (
                 <Row key={s.id} className="group/row hover:bg-white/[0.03] transition-colors rounded-lg px-2">
-                  <div className="flex flex-1 flex-col">
-                    <span className="text-sm font-medium text-white/90">{s.name}</span>
-                    <span className="text-[10px] font-mono text-white/30">Initial State</span>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <span className="font-mono text-sm text-amber-500/90">{s.initial_value}</span>
-                    <div className="flex opacity-0 group-hover/row:opacity-100 transition-opacity">
-                      <EditBtn onClick={() => setEditingStock(s)} />
-                      <DelBtn onClick={() => deleteStock({ path: { stock_id: s.id } }).then(load)} />
-                    </div>
+                  <span className="flex-1 min-w-0 truncate text-sm font-medium text-white/90">{s.name}</span>
+                  <span className="w-20 text-right font-mono text-sm text-amber-500/90 shrink-0">{formatNumber(s.initial_value)}</span>
+                  <div className="flex w-12 justify-end opacity-0 group-hover/row:opacity-100 transition-opacity shrink-0">
+                    <EditBtn onClick={() => setEditingStock(s)} />
+                    <DelBtn onClick={() => deleteStock({ path: { stock_id: s.id } }).then(load)} />
                   </div>
                 </Row>
               ))}
@@ -206,22 +190,24 @@ export default function StateDetailPage() {
           </Card>
 
           {/* PARAMETERS */}
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[260px] sm:h-[320px] lg:h-[400px]">
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px]">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <CardHeader label="Parameters" icon="ƒ" count={auxVars.length} />
-            <div className="mt-4 flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
+            <CardHeader label="Parameters" icon="ƒ" count={auxVars.length} tooltip="Parameters are the levers you control: values that stay constant or follow a rule, but don't accumulate. They influence how fast stocks grow or shrink. Examples: price, conversion rate, monthly churn." />
+            <div className="flex items-center px-2 mb-1">
+              <span className="flex-1 text-[9px] font-bold uppercase tracking-widest text-white/20">Name</span>
+              <span className="w-20 text-right text-[9px] font-bold uppercase tracking-widest text-white/20 mr-12">Value</span>
+            </div>
+            <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
               {auxVars.map((v) => (
                 <Row key={v.id} className="group/row hover:bg-white/[0.03] transition-colors rounded-lg px-2">
-                  <div className="flex flex-1 flex-col">
-                    <span className="text-sm font-medium text-white/90">{v.name}</span>
-                    <code className="text-[9px] text-blue-400/70 truncate max-w-[120px]">{v.operation || "Constant"}</code>
+                  <div className="flex-1 min-w-0">
+                    <span className="block truncate text-sm font-medium text-white/90">{v.name}</span>
+                    <code className="text-[9px] text-blue-400/70 truncate block max-w-full">{v.operation || "Constant"}</code>
                   </div>
-                  <div className="flex items-center gap-4">
-                    <span className="font-mono text-sm text-white/60">{v.value}</span>
-                    <div className="flex opacity-0 group-hover/row:opacity-100 transition-opacity">
-                      <EditBtn onClick={() => setEditingVar(v)} />
-                      <DelBtn onClick={() => deleteAuxiliaryVariable({ path: { variable_id: v.id } }).then(load)} />
-                    </div>
+                  <span className="w-20 text-right font-mono text-sm text-white/60 shrink-0">{formatNumber(v.value)}</span>
+                  <div className="flex w-12 justify-end opacity-0 group-hover/row:opacity-100 transition-opacity shrink-0">
+                    <EditBtn onClick={() => setEditingVar(v)} />
+                    <DelBtn onClick={() => deleteAuxiliaryVariable({ path: { variable_id: v.id } }).then(load)} />
                   </div>
                 </Row>
               ))}
@@ -232,17 +218,17 @@ export default function StateDetailPage() {
           </Card>
 
           {/* FLOWS */}
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[260px] sm:h-[320px] lg:h-[400px]">
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px]">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <CardHeader label="Flow dynamics" icon="⇄" count={flows.length} />
+            <CardHeader label="Flow dynamics" icon="⇄" count={flows.length} tooltip="Flows are the rates of change that move value into or out of stocks each time step. They define how your system evolves. Examples: new sales adding to revenue, churn reducing your user base, costs draining cash." />
             <div className="mt-4 flex-1 overflow-y-auto pr-1 space-y-3 custom-scrollbar">
               {flows.map((f) => (
                 <div key={f.id} className="p-3 rounded-xl bg-white/[0.03] border border-white/5 hover:border-emerald-500/30 transition-all">
                   <div className="flex justify-between items-start mb-2">
                     <span className="text-xs font-bold text-white/80">{f.name}</span>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 items-center">
                       <EditBtn onClick={() => setEditingFlow(f)} />
-                      <DelBtn onClick={() => deleteFlow({ path: { flow_id: f.id } }).then(load)} />
+                      <DelBtn onClick={() => setConfirmDeleteFlowId(f.id)} />
                     </div>
                   </div>
                   <div className="flex items-center gap-2 text-[10px] font-mono text-emerald-500/80 mb-2">
@@ -255,7 +241,7 @@ export default function StateDetailPage() {
               ))}
             </div>
             <button onClick={() => setCreatingFlow(true)} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-white/20 hover:text-white/60 transition-all flex-shrink-0">
-              + MAP FLOW DYNAMIC
+              + ADD FLOW
             </button>
           </Card>
 
@@ -269,6 +255,14 @@ export default function StateDetailPage() {
       {editingVar && <EditVariableModal mode="edit" variable={editingVar} stocks={stocks} auxVars={auxVars} onClose={() => setEditingVar(null)} onSaved={() => { setEditingVar(null); load(); }} />}
       {creatingFlow && <EditFlowModal mode="create" stateId={stateId} stocks={stocks} auxVars={auxVars} onClose={() => setCreatingFlow(false)} onSaved={() => { setCreatingFlow(false); load(); }} />}
       {editingFlow && <EditFlowModal mode="edit" flow={editingFlow} stocks={stocks} auxVars={auxVars} onClose={() => setEditingFlow(null)} onSaved={() => { setEditingFlow(null); load(); }} />}
+      <ConfirmModal
+        open={confirmDeleteFlowId !== null}
+        title="Delete this flow?"
+        description="This flow and its operands will be permanently removed."
+        confirmLabel="Delete"
+        onConfirm={() => { if (confirmDeleteFlowId !== null) { deleteFlow({ path: { flow_id: confirmDeleteFlowId } }).then(load); setConfirmDeleteFlowId(null); } }}
+        onCancel={() => setConfirmDeleteFlowId(null)}
+      />
 
       <AIChatWidget
         stateId={stateId}

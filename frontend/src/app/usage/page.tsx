@@ -43,6 +43,7 @@ export default function UsagePage() {
         const data = res.data as { state_name?: string; state_id?: number };
         setNotice(`"${data.state_name}" created`);
         setNoticeAction({ label: "Go to template model", onClick: () => router.push(`/dashboard/${data.state_id}`) });
+        router.refresh(); // Invalidate router cache so dashboard remounts on next visit
       }
     } catch {
       setNotice("Failed to load template");
@@ -308,7 +309,7 @@ export default function UsagePage() {
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 5: Run a simulation</h3>
               <p className="mb-3">
-                Once your model is set up, run a simulation to see how your system evolves. In the simulation panel, specify the number of steps (how many periods to simulate), the time step duration, the target stock you want to focus on, and any constraints you want to apply. Start with a moderate number of steps—perhaps 12 to 24 months—to see meaningful behavior without overwhelming yourself with data. You can add constraints to keep things realistic (e.g., cash ≥ 0, team size ≥ 1). Click "execute simulation engine" and wait for results. The first run usually reveals whether your equations make sense and whether your assumptions are reasonable.
+                Once your model is set up, run a simulation to see how your system evolves. In the simulation panel, specify the number of steps (how many periods to simulate), the time step duration, the target stock you want to focus on, and any constraints you want to apply. Start with a moderate number of steps—perhaps 12 to 24 months—to see meaningful behavior without overwhelming yourself with data. You can add constraints to keep things realistic (e.g., cash ≥ 0, team size ≥ 1). Click "execute simulation" and wait for results. The first run usually reveals whether your equations make sense and whether your assumptions are reasonable.
               </p>
             </div>
 
@@ -350,7 +351,7 @@ export default function UsagePage() {
             <p>Once you have a working simulation model, you can train a neural net model directly on its data. It learns the dynamics of your system and can then forecast future states from any starting point — without re-running the full simulation engine and its corresponding computational costs. This is useful for fast "what-if" exploration and for understanding how sensitive your system is to different initial conditions.</p>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 1: Train the model</h3>
-              <p>In the Simulation Engine panel, enable the <strong style={{ color: "white" }}>Train predictive model</strong> toggle before running your simulation. An <strong style={{ color: "white" }}>Epochs</strong> input will appear — this controls how long the neural network trains on the simulation data. The default is 50 epochs, with a maximum of 100 to keep training fast. More epochs generally produce a better fit but take longer. Once you click <em>Execute simulation engine</em>, the simulation runs first and the predictive model is trained automatically, then saved and associated with this state.</p>
+              <p>In the Simulation Engine panel, enable the <strong style={{ color: "white" }}>Train predictive model</strong> toggle before running your simulation. An <strong style={{ color: "white" }}>Epochs</strong> input will appear — this controls how long the neural network trains on the simulation data. The default is 50 epochs, with a maximum of 100 to keep training fast. More epochs generally produce a better fit but take longer. Once you click <em>Execute simulation</em>, the simulation runs first and the predictive model is trained automatically, then saved and associated with this state.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 2: Open the Playground</h3>

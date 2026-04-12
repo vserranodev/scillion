@@ -312,7 +312,7 @@
       ]
     },
     {
-      "name": "exit_proceeds_recycled",
+      "name": "exit_proceeds_recycled_flow",
       "stock_name": "dry_powder",
       "operation": "deployed_capital * monthly_exit_rate * exit_proceeds_recycled",
       "description": "Fraction of exit proceeds returned to dry powder for redeployment",
@@ -360,7 +360,7 @@
       ]
     },
     {
-      "name": "portfolio_revenue_growth",
+      "name": "portfolio_revenue_growth_flow",
       "stock_name": "aggregate_portfolio_revenue",
       "operation": "aggregate_portfolio_revenue * portfolio_revenue_growth",
       "description": "Compounding revenue growth across active portfolio companies",

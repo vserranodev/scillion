@@ -75,7 +75,7 @@
     {
       "name": "desired_order_rate",
       "value": 10,
-      "operation": "customer_demand + retailer_inventory Gap / inventory_adjustment_time",
+      "operation": "customer_demand + retailer_inventory_gap / inventory_adjustment_time",
       "operands": [
         {
           "position": 0,

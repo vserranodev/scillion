@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from models.auxiliary_variable import AuxiliaryVariable, AuxiliaryVariableOperand
 from models.state import State
 from models.stock import Stock
+from models.flow import Flow
 from schemas.auxiliary_variable import (
     AuxiliaryVariableCreate,
     AuxiliaryVariableOperandCreate,
@@ -23,6 +24,13 @@ async def create_auxiliary_variable(
     db_state = state_result.scalar_one_or_none()
     if not db_state:
         raise HTTPException(status_code=404, detail="State not found")
+
+    for model in (Stock, AuxiliaryVariable, Flow):
+        dup = await db_session.execute(
+            select(model.id).where(model.state_id == variable_schema.state_id, model.name == variable_schema.name).limit(1)
+        )
+        if dup.scalar_one_or_none() is not None:
+            raise HTTPException(status_code=409, detail=f"Name '{variable_schema.name}' is already used in this model")
 
     db_object = AuxiliaryVariable(**variable_schema.model_dump())
     db_session.add(db_object)

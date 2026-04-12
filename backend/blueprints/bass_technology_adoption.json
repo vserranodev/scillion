@@ -37,11 +37,15 @@
       "name": "innovationdriven_adoption",
       "stock_name": "potential_adopters",
       "operation": "innovation_coefficient_p * potential_adopters",
-      "description": "Adoption from advertising: p\u00b7(m-N)",
+      "description": "Adoption from advertising: p * (m-N)",
       "operands": [
         {
-          "position": 4,
-          "stock_name": "adopters"
+          "position": 0,
+          "aux_name": "innovation_coefficient_p"
+        },
+        {
+          "position": 1,
+          "stock_name": "potential_adopters"
         }
       ]
     },
@@ -49,15 +53,23 @@
       "name": "imitationdriven_adoption",
       "stock_name": "potential_adopters",
       "operation": "imitation_coefficient_q * adopters * potential_adopters / total_market_size",
-      "description": "Word-of-mouth adoption: q\u00b7N\u00b7(m-N)/m",
+      "description": "Word-of-mouth adoption: q * N * (m-N) / m",
       "operands": [
         {
-          "position": 3,
+          "position": 0,
+          "aux_name": "imitation_coefficient_q"
+        },
+        {
+          "position": 1,
           "stock_name": "adopters"
         },
         {
-          "position": 5,
-          "stock_name": "adopters"
+          "position": 2,
+          "stock_name": "potential_adopters"
+        },
+        {
+          "position": 3,
+          "aux_name": "total_market_size"
         }
       ]
     }

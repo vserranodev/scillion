@@ -469,6 +469,20 @@ class State:
                 flow.update(attach_graph=attach_graph)
 
     def simulate(self, steps, dt=1.0, attach_graph=False, constraints: dict = None, embed: bool = False):
+        # Guard: element names must be unique across stocks, aux vars, and flows.
+        names = (
+            [s.name for s in self.stocks]
+            + [a.name for a in self.auxiliary_variables]
+            + [f.name for f in self.flows]
+        )
+        seen, duplicates = set(), set()
+        for name in names:
+            if name in seen:
+                duplicates.add(name)
+            seen.add(name)
+        if duplicates:
+            raise ValueError(f"Duplicate element names in model — each stock, parameter and flow must have a unique name. Duplicates: {sorted(duplicates)}")
+
         # Initialize history with stocks
         history = {stock.name: [display_value(stock.value.value)] for stock in self.stocks}
         flows = {flow for stock in self.stocks for flow in stock.flows}
@@ -532,7 +546,7 @@ class State:
                 [s.name for s in self.stocks]
                 + [a.name for a in self.auxiliary_variables if "_operand_" not in a.name]
             )
-            return history, Embedding.builder(history, var_names)
+            return history, Embedding.builder(history, var_names, dimensionality=self.dimensionality)
         return history
 
     def optimize(self, steps, target_stock, parameters, mode, learning_rate=0.01, epochs=20, dt=1.0,

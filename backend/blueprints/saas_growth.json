@@ -1,217 +1,224 @@
 {
   "id": "saas_growth",
-  "name": "SaaS business model",
-  "description": "Complete SaaS business model showing customer acquisition, churn, team growth, and the feedback loops between product quality and support capacity. Demonstrates how team size affects product quality and customer satisfaction.",
+  "name": "SaaS Startup Model",
+  "description": "Seed-to-Series-A SaaS dynamics: MRR growth through sales and viral loops, churn modulated by NPS and product quality, cash runway, and team scaling feedback. Models the race to profitability.",
   "category": "business",
   "stocks": [
     {
-      "name": "cash_reserves",
-      "initial_value": 100000,
-      "description": "Company cash position ($)"
+      "name": "mrr",
+      "initial_value": 25000,
+      "description": "Monthly Recurring Revenue ($). Driven by sales velocity and expansion; eroded by churn."
     },
     {
       "name": "paying_customers",
-      "initial_value": 10,
-      "description": "Active paying subscribers"
+      "initial_value": 50,
+      "description": "Active paying accounts."
     },
     {
-      "name": "engineering_team",
+      "name": "engineering_headcount",
+      "initial_value": 4,
+      "description": "Full-time engineers on payroll."
+    },
+    {
+      "name": "sales_headcount",
       "initial_value": 2,
-      "description": "Number of engineers"
+      "description": "Quota-carrying sales and CS reps."
+    },
+    {
+      "name": "cash",
+      "initial_value": 2000000,
+      "description": "Cash in bank ($). Funded by MRR inflows; drained by monthly burn."
+    },
+    {
+      "name": "nps_score",
+      "initial_value": 30,
+      "description": "Net Promoter Score (-100 to 100). Rises with product quality; falls with churn signals."
     }
   ],
   "auxiliary_variables": [
     {
-      "name": "base_salary_per_engineer",
-      "value": 5000,
-      "description": "Monthly salary per engineer ($)"
+      "name": "arpu",
+      "value": 500,
+      "description": "Average Revenue Per User per month ($)."
     },
     {
-      "name": "base_revenue_per_customer",
-      "value": 100,
-      "description": "Base monthly subscription price per customer ($)"
+      "name": "base_monthly_churn_rate",
+      "value": 0.025,
+      "description": "Baseline monthly churn rate (2.5%)."
     },
     {
-      "name": "product_quality_factor",
-      "operation": "(engineering_team / 3) ^ 0.5",
+      "name": "cac",
+      "value": 1200,
+      "description": "Customer Acquisition Cost per new customer ($)."
+    },
+    {
+      "name": "sales_quota_per_rep",
+      "value": 6,
+      "description": "New customers closed per sales rep per month."
+    },
+    {
+      "name": "engineer_monthly_cost",
+      "value": 10000,
+      "description": "Fully-loaded monthly cost per engineer ($)."
+    },
+    {
+      "name": "sales_monthly_cost",
+      "value": 7000,
+      "description": "Fully-loaded monthly cost per sales rep ($)."
+    },
+    {
+      "name": "monthly_expansion_rate",
+      "value": 0.012,
+      "description": "Monthly MRR expansion rate from upsells and seat additions (1.2%)."
+    },
+    {
+      "name": "viral_k_factor",
+      "value": 0.01,
+      "description": "Fraction of customers that generate a referral each month (1%)."
+    },
+    {
+      "name": "product_quality",
+      "operation": "(engineering_headcount / 8) ** 0.4",
       "operands": [
         {
           "position": 0,
-          "stock_name": "engineering_team"
+          "stock_name": "engineering_headcount"
         }
       ],
-      "description": "Product quality improves with team size (non-linear scaling)"
+      "description": "Composite product quality index. Scales sub-linearly with engineering team size; baseline = 1.0 at 8 engineers."
     },
     {
-      "name": "revenue_per_customer",
-      "operation": "base_revenue_per_customer * product_quality_factor",
+      "name": "churn_nps_multiplier",
+      "operation": "1 + (20 - nps_score) * 0.005",
       "operands": [
         {
           "position": 0,
-          "aux_name": "base_revenue_per_customer"
+          "stock_name": "nps_score"
+        }
+      ],
+      "description": "Churn rate modifier driven by NPS. High NPS reduces churn; low NPS amplifies it."
+    },
+    {
+      "name": "effective_churn_rate",
+      "operation": "base_monthly_churn_rate * churn_nps_multiplier",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "base_monthly_churn_rate"
         },
         {
           "position": 1,
-          "aux_name": "product_quality_factor"
+          "aux_name": "churn_nps_multiplier"
         }
       ],
-      "description": "Revenue scales with product quality from engineering team"
+      "description": "Real monthly churn rate after NPS adjustment."
     },
     {
-      "name": "base_acquisition_rate",
-      "value": 0.05,
-      "description": "Base monthly customer acquisition rate"
-    },
-    {
-      "name": "market_saturation_factor",
-      "operation": "1 - (paying_customers / 50000)",
+      "name": "monthly_burn",
+      "operation": "engineering_headcount * engineer_monthly_cost + sales_headcount * sales_monthly_cost + sales_headcount * sales_quota_per_rep * cac",
       "operands": [
         {
           "position": 0,
-          "stock_name": "paying_customers"
-        }
-      ],
-      "description": "Market becomes saturated as customer base grows"
-    },
-    {
-      "name": "acquisition_rate",
-      "operation": "base_acquisition_rate * market_saturation_factor",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "base_acquisition_rate"
+          "stock_name": "engineering_headcount"
         },
         {
           "position": 1,
-          "aux_name": "market_saturation_factor"
-        }
-      ],
-      "description": "Actual acquisition rate accounting for market saturation"
-    },
-    {
-      "name": "base_churn_rate",
-      "value": 0.03,
-      "description": "Base monthly churn rate (3%)"
-    },
-    {
-      "name": "support_quality_factor",
-      "value": 0.8,
-      "description": "Support quality factor (constant)"
-    },
-    {
-      "name": "churn_rate",
-      "operation": "base_churn_rate * support_quality_factor",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "base_churn_rate"
+          "aux_name": "engineer_monthly_cost"
         },
         {
-          "position": 1,
-          "aux_name": "support_quality_factor"
-        }
-      ],
-      "description": "Churn rate affected by support quality"
-    },
-    {
-      "name": "monthly_revenue",
-      "operation": "paying_customers * revenue_per_customer",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "paying_customers"
+          "position": 2,
+          "stock_name": "sales_headcount"
         },
         {
-          "position": 1,
-          "aux_name": "revenue_per_customer"
-        }
-      ],
-      "description": "Total monthly recurring revenue ($)"
-    },
-    {
-      "name": "monthly_payroll",
-      "operation": "engineering_team * base_salary_per_engineer",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "engineering_team"
+          "position": 3,
+          "aux_name": "sales_monthly_cost"
         },
         {
-          "position": 1,
-          "aux_name": "base_salary_per_engineer"
-        }
-      ],
-      "description": "Total monthly payroll expense ($)"
-    },
-    {
-      "name": "profit_margin",
-      "operation": "monthly_revenue - monthly_payroll",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_revenue"
+          "position": 4,
+          "aux_name": "cac"
         },
         {
-          "position": 1,
-          "aux_name": "monthly_payroll"
+          "position": 5,
+          "aux_name": "sales_quota_per_rep"
         }
       ],
-      "description": "Monthly profit (revenue minus payroll)"
+      "description": "Total monthly cash burn: payroll (eng + sales) plus customer acquisition spend."
     }
   ],
   "flows": [
     {
-      "name": "monthly_revenue",
-      "stock_name": "cash_reserves",
-      "operation": "paying_customers * revenue_per_customer",
+      "name": "revenue_inflow",
+      "stock_name": "mrr",
+      "operation": "sales_headcount * sales_quota_per_rep * arpu",
+      "description": "New MRR booked by sales team each month.",
       "operands": [
         {
           "position": 0,
-          "stock_name": "paying_customers"
+          "stock_name": "sales_headcount"
         },
         {
           "position": 1,
-          "aux_name": "revenue_per_customer"
+          "aux_name": "sales_quota_per_rep"
+        },
+        {
+          "position": 2,
+          "aux_name": "arpu"
         }
-      ],
-      "description": "Revenue from subscriptions (adds to cash)"
+      ]
     },
     {
-      "name": "payroll_expense",
-      "stock_name": "cash_reserves",
-      "operation": "engineering_team * base_salary_per_engineer",
+      "name": "expansion_inflow",
+      "stock_name": "mrr",
+      "operation": "mrr * monthly_expansion_rate",
+      "description": "MRR growth from upsells, seat expansions, and tier upgrades.",
       "operands": [
         {
           "position": 0,
-          "stock_name": "engineering_team"
+          "stock_name": "mrr"
         },
         {
           "position": 1,
-          "aux_name": "base_salary_per_engineer"
+          "aux_name": "monthly_expansion_rate"
         }
-      ],
-      "description": "Payroll costs (subtracts from cash)"
+      ]
     },
     {
-      "name": "new_customer_acquisition",
+      "name": "churn_outflow",
+      "stock_name": "mrr",
+      "operation": "0 - mrr * effective_churn_rate",
+      "description": "MRR lost to cancellations and downgrades each month.",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "mrr"
+        },
+        {
+          "position": 1,
+          "aux_name": "effective_churn_rate"
+        }
+      ]
+    },
+    {
+      "name": "new_customer_sales",
       "stock_name": "paying_customers",
-      "operation": "paying_customers * acquisition_rate",
+      "operation": "sales_headcount * sales_quota_per_rep",
+      "description": "New accounts closed by the sales team each month.",
       "operands": [
         {
           "position": 0,
-          "stock_name": "paying_customers"
+          "stock_name": "sales_headcount"
         },
         {
           "position": 1,
-          "aux_name": "acquisition_rate"
+          "aux_name": "sales_quota_per_rep"
         }
-      ],
-      "description": "New customers acquired each month"
+      ]
     },
     {
-      "name": "customer_churn",
+      "name": "viral_acquisition",
       "stock_name": "paying_customers",
-      "operation": "paying_customers * churn_rate",
+      "operation": "paying_customers * viral_k_factor",
+      "description": "Customers acquired through referrals and word-of-mouth.",
       "operands": [
         {
           "position": 0,
@@ -219,22 +226,97 @@
         },
         {
           "position": 1,
-          "aux_name": "churn_rate"
+          "aux_name": "viral_k_factor"
         }
-      ],
-      "description": "Customers cancelling subscription"
+      ]
     },
     {
-      "name": "new_hires",
-      "stock_name": "engineering_team",
-      "operation": "monthly_revenue * 0.01",
+      "name": "customer_churn_outflow",
+      "stock_name": "paying_customers",
+      "operation": "0 - paying_customers * effective_churn_rate",
+      "description": "Accounts lost to churn each month.",
       "operands": [
         {
           "position": 0,
-          "aux_name": "monthly_revenue"
+          "stock_name": "paying_customers"
+        },
+        {
+          "position": 1,
+          "aux_name": "effective_churn_rate"
         }
-      ],
-      "description": "Hire engineers based on revenue (1% growth)"
+      ]
+    },
+    {
+      "name": "cash_revenue_inflow",
+      "stock_name": "cash",
+      "operation": "mrr",
+      "description": "Monthly cash collected from subscriptions.",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "mrr"
+        }
+      ]
+    },
+    {
+      "name": "cash_burn_outflow",
+      "stock_name": "cash",
+      "operation": "0 - monthly_burn",
+      "description": "Total monthly cash outflow: payroll plus acquisition spend.",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "monthly_burn"
+        }
+      ]
+    },
+    {
+      "name": "engineer_hiring_flow",
+      "stock_name": "engineering_headcount",
+      "operation": "mrr / 100000",
+      "description": "Hiring rate scales with revenue: one additional engineer per $100K MRR.",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "mrr"
+        }
+      ]
+    },
+    {
+      "name": "sales_hiring_flow",
+      "stock_name": "sales_headcount",
+      "operation": "mrr / 150000",
+      "description": "Sales team grows with revenue: one additional rep per $150K MRR.",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "mrr"
+        }
+      ]
+    },
+    {
+      "name": "nps_improvement_flow",
+      "stock_name": "nps_score",
+      "operation": "product_quality * 3",
+      "description": "NPS improvement driven by product quality from the engineering team.",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "product_quality"
+        }
+      ]
+    },
+    {
+      "name": "nps_decay_outflow",
+      "stock_name": "nps_score",
+      "operation": "0 - effective_churn_rate * 50",
+      "description": "NPS erosion: high churn signals customer dissatisfaction.",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "effective_churn_rate"
+        }
+      ]
     }
   ]
 }

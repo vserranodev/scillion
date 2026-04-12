@@ -57,7 +57,7 @@
     {
       "name": "prey_growth",
       "stock_name": "prey",
-      "operation": "prey * prey Birth Rate",
+      "operation": "prey * prey_birth_rate",
       "operands": [
         {
           "position": 0,
@@ -113,7 +113,7 @@
     {
       "name": "predator_deaths",
       "stock_name": "predators",
-      "operation": "predators * predator_death_rate",
+      "operation": "0 - predators * predator_death_rate",
       "operands": [
         {
           "position": 0,

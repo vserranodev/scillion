@@ -4,6 +4,7 @@ import { useState, type FormEvent as ReactFormEvent } from "react";
 import { simulateState, type StockRead, type AuxiliaryVariableRead, type FlowRead } from "@/lib/api";
 import { Card, CardHeader, Input, GoldBtn } from "./ui";
 import { type SimRun } from "./simulation-results";
+import { NoticeToast } from "./notice-toast";
 
 interface SimulationEngineCardProps {
   stateId: number;
@@ -14,7 +15,6 @@ interface SimulationEngineCardProps {
   onError: (message: string) => void;
   onShowHistory: () => void;
   simHistory: SimRun[];
-  agentSessionId: string;
 }
 
 interface ConstraintInputProps {
@@ -62,7 +62,6 @@ export function SimulationEngineCard({
   onError,
   onShowHistory,
   simHistory,
-  agentSessionId,
 }: SimulationEngineCardProps) {
   const [simSteps, setSimSteps] = useState("10");
   const [simDt, setSimDt] = useState("1");
@@ -267,19 +266,19 @@ export function SimulationEngineCard({
 
         <div className="mt-auto pt-6 flex justify-end border-t border-white/5">
           <GoldBtn type="submit" disabled={simBusy}>
-            {simBusy ? (
-              "Computing..."
-            ) : (
-              <>
-                <svg className="sm:hidden w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-                <span className="hidden sm:inline">Execute simulation engine</span>
-              </>
-            )}
+            <svg className="sm:hidden w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+            <span className="hidden sm:inline">Execute simulation</span>
           </GoldBtn>
         </div>
       </form>
+
+      <NoticeToast
+        message={simBusy ? "Running your system forward in time…" : null}
+        onClose={() => {}}
+        tone="loading"
+      />
     </Card>
   );
 }

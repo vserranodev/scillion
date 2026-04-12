@@ -66,7 +66,7 @@
     {
       "name": "normal_withdrawals",
       "stock_name": "total_deposits",
-      "operation": "total_deposits * normal_withdrawal_rate",
+      "operation": "0 - total_deposits * normal_withdrawal_rate",
       "description": "Regular customer withdrawals",
       "operands": [
         {
@@ -82,7 +82,7 @@
     {
       "name": "panic_withdrawals",
       "stock_name": "total_deposits",
-      "operation": "total_deposits * panic_withdrawal_multiplier / depositor_confidence",
+      "operation": "0 - total_deposits * panic_withdrawal_multiplier / depositor_confidence",
       "description": "Fear-driven withdrawals (inverse of confidence)",
       "operands": [
         {
@@ -138,7 +138,7 @@
     {
       "name": "confidence_erosion",
       "stock_name": "depositor_confidence",
-      "operation": "systemic_contagion * news_sensitivity",
+      "operation": "0 - systemic_contagion * news_sensitivity",
       "description": "Confidence lost from contagion",
       "operands": [
         {

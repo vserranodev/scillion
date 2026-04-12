@@ -44,14 +44,23 @@ class Embedding:
         return self.tensor.shape[2]
 
     @classmethod
-    def builder(cls, history: dict, variable_names: list[str]) -> "Embedding":
+    def builder(cls, history: dict, variable_names: list[str], dimensionality: int = 1) -> "Embedding":
+        D = max(1, dimensionality)
         cols = []
         for name in variable_names:
-            array = np.asarray(history[name], dtype=np.float32)
-            if array.ndim == 1:
-                array = array[:, np.newaxis]
-            cols.append(array)
-        matrix = np.stack(cols, axis=1)        # [T+1, n_vars, D]
+            steps = [
+                np.broadcast_to(np.atleast_1d(np.asarray(v, dtype=np.float32)), (D,))
+                for v in history.get(name, [])
+            ]
+            cols.append(np.stack(steps))  # [T+1, D]
+
+        # Diagnostic: surface which variable has a mismatched shape
+        shapes = [c.shape for c in cols]
+        if len(set(shapes)) > 1:
+            detail = {name: shape for name, shape in zip(variable_names, shapes) if shape != shapes[0]}
+            raise ValueError(f"Embedding shape mismatch — D={D}, expected {shapes[0]}, offenders: {detail}")
+
+        matrix = np.stack(cols, axis=1)   # [T+1, n_vars, D]
         return cls(tensor=torch.from_numpy(matrix), variable_names=variable_names)
 
     def to_bytes(self) -> bytes:

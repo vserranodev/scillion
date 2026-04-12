@@ -35,7 +35,7 @@
       "description": "Normalised 0\u20131 asset condition"
     },
     {
-      "name": "defect__rework_backlog",
+      "name": "defect_rework_backlog",
       "initial_value": 300,
       "description": "Units flagged for rework"
     },
@@ -221,7 +221,7 @@
     },
     {
       "name": "defects_generated",
-      "stock_name": "defect__rework_backlog",
+      "stock_name": "defect_rework_backlog",
       "operation": "work_in_progress * base_defect_rate * worker_fatigue_index",
       "operands": [
         {
@@ -241,7 +241,7 @@
     },
     {
       "name": "rework_completed",
-      "stock_name": "defect__rework_backlog",
+      "stock_name": "defect_rework_backlog",
       "operation": "rework_capacity",
       "operands": [
         {

@@ -579,7 +579,6 @@ export default function PlaygroundPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [agentSessionId, setAgentSessionId] = useState<string>("");
   const [predictModelsVersion, setPredictModelsVersion] = useState(0);
   const [simHistory, setSimHistory] = useState<SimRun[]>([]);
   const [showSimHistoryModal, setShowSimHistoryModal] = useState(false);
@@ -621,14 +620,6 @@ export default function PlaygroundPage() {
   }, [stateId, handleAuthError]);
 
   useEffect(() => { void load(); }, [load]);
-
-  useEffect(() => {
-    const key = `agentSession-${stateId}`;
-    const stored = localStorage.getItem(key);
-    const id = stored || `state-${stateId}-${Date.now()}`;
-    if (!stored) localStorage.setItem(key, id);
-    setAgentSessionId(id);
-  }, [stateId]);
 
   useEffect(() => {
     async function loadPastSimulations() {
@@ -741,7 +732,6 @@ export default function PlaygroundPage() {
             onError={(msg) => setError(msg)}
             onShowHistory={() => setShowSimHistoryModal(true)}
             simHistory={simHistory}
-            agentSessionId={agentSessionId}
           />
 
           {/* Predict */}
