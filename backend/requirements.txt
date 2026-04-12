@@ -20,9 +20,13 @@ pysindy==2.0
 langgraph
 openai
 requests
+slowapi
 pytest
 langchain
 langchain-anthropic
 langchain-core
 langchain-openai
 pgvector 
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch 
+

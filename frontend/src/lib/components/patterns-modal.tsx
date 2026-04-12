@@ -182,7 +182,6 @@ export function PatternsModal({
         apply_if_pass: applyIfPass,
         equations_override: equationsOverride ?? null,
         with_agent: true,
-        agent_session_id: agentSessionId,
         roles: applyIfPass && Object.keys(columnRoles).length > 0 ? columnRoles : undefined,
       },
     });

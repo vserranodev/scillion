@@ -1,7 +1,6 @@
 from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, JSON, String
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
-
 from backend.database import Base
 
 
@@ -16,18 +15,21 @@ class PredictiveModel(Base):
     model_weights = Column(String, nullable=False)
 
     # Analytical structural matrices (JSON lists of lists)
-    dynamics_hessian_matrix   = Column(JSON, nullable=False)   # [[float]] n_vars × n_vars
+    dynamics_jacobian_matrix  = Column(JSON, nullable=False)   # [[float]] n_vars × n_vars  Jacobian J
     output_correlation_matrix = Column(JSON, nullable=False)   # [[float]] n_vars × n_vars
 
     # Scaling parameters — captured at training time, required for consistent inference
-    x_min   = Column(JSON, nullable=False)   # [float] n_vars
-    x_range = Column(JSON, nullable=False)   # [float] n_vars
+    x_min         = Column(JSON, nullable=False)   # [float] n_vars
+    x_range       = Column(JSON, nullable=False)   # [float] n_vars
+    delta_x_min   = Column(JSON, nullable=False)   # [float] n_vars
+    delta_x_range = Column(JSON, nullable=False)   # [float] n_vars
 
     # Bounds applied during the training simulation run — replayed at inference
     # [[min|None, max|None]] in variable_names order; None means unbounded
     variable_bounds = Column(JSON, nullable=True)
 
     # Metadata
+    name             = Column(String, nullable=False)
     variable_names   = Column(JSON, nullable=False)   # [str]
     n_vars           = Column(Integer, nullable=False)
     n_components     = Column(Integer, nullable=False, default=3)

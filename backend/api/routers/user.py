@@ -1,5 +1,9 @@
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, status
 from fastapi.routing import APIRoute
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+
+_limiter = Limiter(key_func=get_remote_address)
 from fastapi_users.exceptions import UserAlreadyExists
 from backend.authentication import (
     current_active_user,
@@ -18,7 +22,9 @@ router = APIRouter()
     summary="login",
     operation_id="login",
 )
+@_limiter.limit("10/minute")
 async def login_endpoint(
+    request: Request,
     schema: LoginRequest,
     user_manager=Depends(get_user_manager),
 ):

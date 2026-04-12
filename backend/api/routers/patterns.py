@@ -13,6 +13,7 @@ from backend.engine import Model as EngineModel, Patterns as EnginePatterns, Pol
 from models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model, AuxiliaryVariableOperand as aux_operand_model
 from models.flow import Flow as flow_model
 from models.flow import FlowOperand as flow_operand_model
+from models.flow import FlowTarget as flow_target_model
 from models.state import State as state_model
 from models.stock import Stock as stock_model
 from models.user import User
@@ -108,7 +109,7 @@ async def patterns(
         # below_threshold = informational only, score vs r2_pass, never blocks creation.
         should_apply = bool(request.apply_if_pass)
         equations = request.equations_override or response["equations"]
-        below_threshold = bool(equations) and score < (request.r2_pass or 0.0)
+        below_threshold = score < (request.r2_pass or 0.0)
         created_flows: list[str] = []
         logger.info("patterns: score=%.6f, equations=%s, should_apply=%s, below_threshold=%s", score, list(equations.keys()), should_apply, below_threshold)
         agent_suggestion = None
@@ -215,6 +216,44 @@ async def patterns(
                 aux_by_name[aux_name] = new_aux
             await db_session.flush()
 
+            # 1b) Validate every named token in every equation is a known stock or aux var.
+            # If equations_override references a name that doesn't exist, reject early
+            # rather than saving a broken formula to the DB.
+            for target, expr in equations.items():
+                for token in re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", expr):
+                    if token not in stocks_by_name and token not in aux_by_name:
+                        raise HTTPException(
+                            status_code=400,
+                            detail=f"Formula for '{target}' references unknown variable '{token}'. "
+                                   "All names in the equation must be existing stocks or parameters.",
+                        )
+
+            # 1b) Guarantee every named token in every equation has a DB record.
+            # equations_override / second-run mismatch can leave coefficient names
+            # unresolved — scan all expressions and create fallback aux vars for any
+            # token that is neither a known stock nor an already-created aux var.
+            for expr in equations.values():
+                for token in re.findall(r"\b[A-Za-z_][A-Za-z0-9_]*\b", expr):
+                    if token in stocks_by_name or token in aux_by_name:
+                        continue
+                    # Try to get the value from the engine model; default to 0.0.
+                    coeff_val = 0.0
+                    if token in simulation_model.auxiliary_variables:
+                        try:
+                            raw = simulation_model.auxiliary_variables[token].value.value
+                            coeff_val = float(raw.reshape(-1)[0]) if hasattr(raw, "reshape") else float(raw)
+                        except Exception:
+                            pass
+                    fallback = auxiliary_variable_model(
+                        state_id=applied_state_id,
+                        name=token,
+                        value=coeff_val,
+                        operation=None,
+                    )
+                    db_session.add(fallback)
+                    aux_by_name[token] = fallback
+            await db_session.flush()
+
             # 2) Persist one flow per stock column (skip parameter columns — no flow for them).
             for target_stock_name, expression in equations.items():
                 if target_stock_name not in stock_cols:
@@ -239,6 +278,7 @@ async def patterns(
                 )
                 db_session.add(new_flow)
                 await db_session.flush()
+                db_session.add(flow_target_model(flow_id=new_flow.id, stock_id=target_stock.id))
 
                 for position, name in enumerate(operand_names):
                     new_operand = flow_operand_model(

@@ -51,6 +51,7 @@ from models.crud.agent import (
     get_flows_tool,
     get_operands_by_auxiliary_variable_tool,
     get_operands_by_flow_tool,
+    get_last_simulation_tool,
     get_state_snapshot_tool,
     get_states_tool,
     get_stock_tool,
@@ -128,6 +129,7 @@ _WRITE_TOOL_SCHEMAS: dict[str, type[BaseModel]] = {
 
 _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "get_state_snapshot": set(),
+    "get_last_simulation": set(),
     "get_states": set(),
     "get_stocks": set(),
     "get_auxiliary_variables": set(),
@@ -266,6 +268,11 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "parameters": {"type": "object", "properties": {}, "required": []},
     }},
     {"type": "function", "function": {
+        "name": "get_last_simulation",
+        "description": "Get a summary of the most recent completed simulation: per-variable initial, final, min, and max values. Use when the user references simulation results or asks for behaviour-based suggestions.",
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    }},
+    {"type": "function", "function": {
         "name": "get_stocks",
         "description": "Get all stocks (accumulators) in the model with their current values.",
         "parameters": {"type": "object", "properties": {}, "required": []},
@@ -378,6 +385,7 @@ Names are always **snake_case**: `birth_rate`, `inventory_adjustment`. No spaces
 You have read tools and a write tool. Use them freely at any point in the conversation — they are always available.
 
 **Read tools** (call whenever you need fresh data or an ID):
+- `get_last_simulation` — per-variable summary of the most recent simulation run (initial, final, min, max). Use when the user references results or asks behaviour of simulations-based questions.
 - `get_state_snapshot` — overview of the current model (counts, name)
 - `get_stocks` / `get_flows` / `get_auxiliary_variables` — full list of each entity type
 - `get_stock` / `get_flow` / `get_auxiliary_variable` — single entity by ID
@@ -1123,6 +1131,10 @@ async def _run_tool(
     # ── Reads ─────────────────────────────────────────────────────────────────
     if tool == "get_state_snapshot":
         return success_result(tool, await get_state_snapshot_tool(**sc), "State snapshot loaded.")
+    if tool == "get_last_simulation":
+        payload = await get_last_simulation_tool(**sc)
+        return (success_result(tool, payload, f"Last simulation loaded ({payload['steps']} steps).")
+                if payload else _err_result(tool, "No completed simulation found for this state."))
     if tool == "get_states":
         payload = await get_states_tool(**uc)
         return success_result(tool, payload, f"States loaded: {len(payload)}.")

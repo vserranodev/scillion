@@ -9,8 +9,6 @@ from backend.database import get_db
 from backend.embeddings import ScillionNet, TrainingResult
 from models.user import User
 from schemas.testing import (
-    ScillionTestRequest,
-    ScillionTestResponse,
     ScillionTrainRequest,
     ScillionTrainResponse,
     ScillionPredictRequest,
@@ -30,51 +28,6 @@ def _guard(user: User) -> None:
             detail="Not authorized for testing playground.",
         )
 
-
-@router.post(
-    "/scillion",
-    response_model=ScillionTestResponse,
-    summary="run_scillion_test",
-    operation_id="run_scillion_test",
-)
-async def run_scillion_test(
-    request: ScillionTestRequest,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(current_active_user),
-):
-    _guard(user)
-
-    simulation_state, _, _ = await _build_state_from_db(db, request.state_id, user.id)
-    history, embedding = simulation_state.simulate(steps=request.steps, embed=True)
-
-    network = ScillionNet.from_embedding(embedding)
-    network.eval()
-    with torch.no_grad():
-        (
-            prediction,
-            mixture_weights,
-            mixture_means,
-            mixture_stds,
-            dynamics_hessian_matrix,
-            output_correlation_matrix,
-            attention_weights,
-        ) = network(embedding.tensor)
-
-    return ScillionTestResponse(
-        state_id=request.state_id,
-        steps=request.steps,
-        embedding_shape=list(embedding.tensor.shape),
-        variable_names=embedding.variable_names,
-        predicted_next_state=prediction.tolist(),
-        mixture_weights=mixture_weights.tolist(),
-        mixture_means=mixture_means.tolist(),
-        mixture_stds=mixture_stds.tolist(),
-        dynamics_hessian_matrix=dynamics_hessian_matrix.tolist(),
-        output_correlation_matrix=output_correlation_matrix.tolist(),
-        attention_weights=attention_weights.tolist(),
-    )
-
-
 @router.post(
     "/train",
     response_model=ScillionTrainResponse,
@@ -83,12 +36,12 @@ async def run_scillion_test(
 )
 async def train_scillion(
     request: ScillionTrainRequest,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(current_active_user),
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    _guard(user)
+    _guard(current_user)
 
-    simulation_state, _, _ = await _build_state_from_db(db, request.state_id, user.id)
+    simulation_state, _, _ = await _build_state_from_db(db_session, request.state_id, current_user.id)
     history, embedding = simulation_state.simulate(steps=request.steps, embed=True)
 
     network = ScillionNet.from_embedding(embedding)
@@ -106,7 +59,7 @@ async def train_scillion(
             _,
         ) = network(
             embedding.tensor,
-            dynamics_hessian_matrix   = result.dynamics_hessian_matrix,
+            dynamics_jacobian_matrix   = result.dynamics_jacobian_matrix,
             output_correlation_matrix = result.output_correlation_matrix,
         )
 
@@ -122,7 +75,7 @@ async def train_scillion(
         mixture_weights=mixture_weights.tolist(),
         mixture_means=mixture_means.tolist(),
         mixture_stds=mixture_stds.tolist(),
-        dynamics_hessian_matrix=result.dynamics_hessian_matrix.tolist(),
+        dynamics_jacobian_matrix=result.dynamics_jacobian_matrix.tolist(),
         output_correlation_matrix=result.output_correlation_matrix.tolist(),
         model_weights=network.to_base64(),
     )
@@ -134,11 +87,11 @@ async def train_scillion(
     summary="predict_scillion",
     operation_id="predict_scillion",
 )
-async def predict_scillion(
+async def predict(
     request: ScillionPredictRequest,
-    user: User = Depends(current_active_user),
+    current_user: User = Depends(current_active_user),
 ):
-    _guard(user)
+    _guard(current_user)
 
     n_vars = len(request.variable_names)
     if len(request.input_vector) != n_vars:
@@ -148,7 +101,7 @@ async def predict_scillion(
         )
 
     network = ScillionNet.from_base64(request.model_weights, n_vars=n_vars)
-    dynamics_hessian_matrix   = torch.tensor(request.dynamics_hessian_matrix,   dtype=torch.float32)
+    dynamics_jacobian_matrix   = torch.tensor(request.dynamics_jacobian_matrix,   dtype=torch.float32)
     output_correlation_matrix = torch.tensor(request.output_correlation_matrix, dtype=torch.float32)
 
     # Minimal [2, n_vars, 1] embedding — two steps minimum for causal mask
@@ -167,7 +120,7 @@ async def predict_scillion(
             _,
         ) = network(
             minimal_embedding,
-            dynamics_hessian_matrix=dynamics_hessian_matrix,
+            dynamics_jacobian_matrix=dynamics_jacobian_matrix,
             output_correlation_matrix=output_correlation_matrix,
         )
 

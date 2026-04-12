@@ -12,6 +12,7 @@ import {
   optimizeState,
   getPredictiveModels,
   predictPlayground,
+  downloadPredictiveModel,
   SimulationExecutionResponse,
   type StateRead,
   type StockRead,
@@ -22,7 +23,7 @@ import {
   type PlaygroundModelRead,
   type PlaygroundPredictResponse,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, formatNumber } from "@/lib/utils";
 import {
   Shell,
   Card,
@@ -186,6 +187,77 @@ function ForecastChart({ values, color = "rgba(99,200,180,0.8)" }: { values: num
   );
 }
 
+function DownloadConfirmModal({
+  model,
+  onConfirm,
+  onCancel,
+}: {
+  model: PlaygroundModelRead;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(4px)" }}
+    >
+      <div
+        className="w-full max-w-md rounded-2xl flex flex-col gap-5 p-6"
+        style={{ background: "rgba(10,12,20,0.98)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 24px 64px rgba(0,0,0,0.6)" }}
+      >
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 flex-shrink-0 w-9 h-9 rounded-xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="rgba(45,212,191,0.8)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+          </div>
+          <div>
+            <h3 className="text-[14px] font-semibold text-white/90">Export ScillionNet model</h3>
+            <p className="text-[11px] text-white/40 mt-0.5">
+              {model.n_vars} variables · {model.steps_trained_on} training steps · {model.epochs} epochs
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 text-[11px] text-white/50 leading-relaxed">
+          <p>
+            Downloads a <span className="text-white/70 font-medium">self-contained JSON bundle</span> with everything needed to reconstruct and run this model outside this platform:
+          </p>
+          <ul className="flex flex-col gap-1 ml-3 list-disc list-outside text-white/40">
+            <li><span className="text-white/60">model_weights</span> — base64 PyTorch state_dict</li>
+            <li><span className="text-white/60">x_min / x_range / delta_x_min / delta_x_range</span> — value & delta scaling</li>
+            <li><span className="text-white/60">dynamics_jacobian_matrix</span> — causal coupling map [n×n]</li>
+            <li><span className="text-white/60">output_correlation_matrix</span> — Pearson co-position [n×n]</li>
+            <li><span className="text-white/60">variable_names / variable_bounds / architecture params</span></li>
+          </ul>
+          <p className="mt-1">
+            Reconstruct in Python with{" "}
+            <span className="font-mono text-teal-400/70">ScillionNet.from_base64(...)</span> and the saved scaling tensors.
+          </p>
+        </div>
+
+        <div className="flex items-center justify-end gap-3 pt-1 border-t border-white/5">
+          <button
+            onClick={onCancel}
+            className="px-4 py-2 rounded-lg text-[12px] text-white/40 hover:text-white/60 transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onConfirm}
+            className="px-5 py-2 rounded-lg text-[12px] font-semibold text-teal-900 transition-all hover:brightness-110"
+            style={{ background: "rgba(45,212,191,0.85)", boxShadow: "0 0 20px rgba(45,212,191,0.2)" }}
+          >
+            Export JSON
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PredictCard({
   stateId,
   stocks,
@@ -204,6 +276,8 @@ function PredictCard({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<PlaygroundPredictResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showDownloadModal, setShowDownloadModal] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     getPredictiveModels({ path: { state_id: stateId } }).then((res) => {
@@ -232,6 +306,25 @@ function PredictCard({
     setInputVector(prefilled);
     setResult(null);
   }, [selectedId, selectedModel, stocks, parameters]);
+
+  async function handleDownloadConfirm() {
+    if (!selectedModel) return;
+    setShowDownloadModal(false);
+    setDownloading(true);
+    try {
+      const res = await downloadPredictiveModel({ path: { model_id: selectedModel.id } });
+      if (res.error) return;
+      const blob = new Blob([JSON.stringify(res.data)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `scillion_state${stateId}_model${selectedModel.id}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   async function runPredict() {
     if (!selectedModel) return;
@@ -295,22 +388,19 @@ function PredictCard({
               onChange={(e) => setSelectedId(e.target.value)}
               className="w-full h-10 bg-white/5 border border-white/10 rounded-lg px-3 text-sm text-white outline-none focus:border-teal-500/50"
             >
-              {models.map((m) => {
-                const d = new Date(m.trained_at);
-                const date = d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-                const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-                return (
-                  <option key={m.id} value={String(m.id)}>
-                    Trained {date} at {time} — {m.steps_trained_on} simulation steps, {m.n_vars} variables
-                  </option>
-                );
-              })}
+              {models.map((m) => (
+                <option key={m.id} value={String(m.id)}>
+                  {m.name}
+                </option>
+              ))}
             </select>
             {selectedModel && (
-              <div className="flex gap-4 text-[10px] text-white/30 font-mono px-1">
-                <span>{selectedModel.n_vars} variables</span>
-                <span>| trained on {selectedModel.steps_trained_on} steps | </span>
-                <span>{selectedModel.epochs} epochs</span>
+              <div className="flex items-center px-1">
+                <div className="flex gap-3 text-[10px] text-white/30 font-mono">
+                  <span>{selectedModel.n_vars} variables</span>
+                  <span>| {selectedModel.steps_trained_on} steps |</span>
+                  <span>{selectedModel.epochs} epochs</span>
+                </div>
               </div>
             )}
           </div>
@@ -393,7 +483,13 @@ function PredictCard({
                   Predicting...
                 </span>
               ) : (
-                "Predict"
+                <>
+                  <svg className="sm:hidden w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M3 17L9 11L13 14L20 7" />
+                    <polyline points="15 7 20 7 20 12" />
+                  </svg>
+                  <span className="hidden sm:inline">Predict</span>
+                </>
               )}
             </GoldBtn>
           </div>
@@ -419,10 +515,10 @@ function PredictCard({
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-[11px] font-medium text-white/70 truncate max-w-[55%]" title={name}>{name}</span>
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono" style={{ color: chartColor }}>{finalVal?.toFixed(2) ?? "—"}</span>
+                      <span className="text-[11px] font-mono" style={{ color: chartColor }}>{finalVal != null ? formatNumber(finalVal) : "—"}</span>
                       <span
                         className={`text-[10px] font-mono ${isFlat ? "text-white/25" : up ? "text-emerald-400/80" : "text-red-400/80"}`}
-                        title={`From your input (${inputVal}) to step ${trajectory.length}`}
+                        title={`From your input (${formatNumber(inputVal)}) to step ${trajectory.length}`}
                       >
                         {isFlat ? "≈ 0%" : `${up ? "▲" : "▼"} ${Math.abs(pct).toFixed(1)}%`}
                       </span>
@@ -456,6 +552,14 @@ function PredictCard({
             );
           })()}
         </div>
+      )}
+
+      {showDownloadModal && selectedModel && (
+        <DownloadConfirmModal
+          model={selectedModel}
+          onConfirm={handleDownloadConfirm}
+          onCancel={() => setShowDownloadModal(false)}
+        />
       )}
     </Card>
   );
@@ -583,7 +687,6 @@ export default function PlaygroundPage() {
         learning_rate: parseFloat(optLr) || 0.01,
         epochs: parseInt(optEpochs, 10) || 20,
         with_agent: true,
-        agent_session_id: agentSessionId,
       } as never,
     });
     if (res.response?.status === 401) { await handleAuthError(); return; }
@@ -699,7 +802,13 @@ export default function PlaygroundPage() {
                         Optimizing...
                       </span>
                     ) : (
-                      <span className="hidden sm:inline">Execute optimization engine</span>
+                      <>
+                        <svg className="sm:hidden w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <circle cx="12" cy="12" r="3" />
+                          <path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12" />
+                        </svg>
+                        <span className="hidden sm:inline">Execute optimization engine</span>
+                      </>
                     )}
                   </GoldBtn>
                 </div>

@@ -22,7 +22,6 @@ class PatternsRequest(BaseModel):
     apply_if_pass: Optional[bool] = True
     equations_override: Optional[Dict[str, str]] = None
     with_agent: Optional[bool] = False
-    agent_session_id: Optional[str] = None
     roles: Optional[Dict[str, Literal["stock", "parameter"]]] = Field(
         default=None,
         description=(

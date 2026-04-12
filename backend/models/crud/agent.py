@@ -21,6 +21,8 @@ from models.crud.flow import (
     update_flow_operand,
 )
 from models.crud.state import get_state, get_states, update_state
+from models.simulation import Simulation
+from models.state import State
 from models.crud.stock import create_stock, get_all_stocks_from_state, get_stock, update_stock
 from schemas.auxiliary_variable import (
     AuxiliaryVariableCreate,
@@ -60,6 +62,31 @@ async def get_state_snapshot_tool(db_session: AsyncSession, state_id: int, user_
     return {
         "state": {"id": db_state.id, "name": db_state.name},
         "counts": {"stocks": len(stocks), "aux_variables": len(aux_vars), "flows": len(flows)},
+    }
+
+
+async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user_id: int) -> dict | None:
+    result = await db_session.execute(
+        select(Simulation)
+        .join(State, State.id == Simulation.state_id)
+        .where(Simulation.state_id == state_id, State.user_id == user_id, Simulation.status == "completed")
+        .order_by(Simulation.created_at.desc())
+        .limit(1)
+    )
+    sim = result.scalar_one_or_none()
+    if not sim or not sim.results:
+        return None
+    history: dict = sim.results.get("history", {})
+    return {
+        "simulation_id": sim.id,
+        "steps": sim.steps,
+        "dt": sim.dt,
+        "ran_at": sim.created_at.isoformat() if sim.created_at else None,
+        "variables": {
+            name: {"initial": vals[0], "final": vals[-1], "min": min(vals), "max": max(vals)}
+            for name, vals in history.items()
+            if isinstance(vals, list) and vals
+        },
     }
 
 

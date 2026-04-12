@@ -354,7 +354,7 @@ export default function UsagePage() {
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 2: Open the Playground</h3>
-              <p>After training, navigate to the <strong style={{ color: "white" }}>Playground</strong> panel. The model selector lists all trained predictive models for this state, labeled with their training date, number of simulation steps, and number of variables. Select the model you just trained. The <strong style={{ color: "white" }}>Starting point</strong> section pre-fills with your model's initial values — stocks and parameters are grouped separately for clarity.</p>
+              <p>After training, navigate to the <strong style={{ color: "white" }}>Playground</strong> panel. The model selector lists all trained predictive models for this state, each named with the date and time it was trained. Select the model you just trained. The <strong style={{ color: "white" }}>Starting point</strong> section pre-fills with your model's initial values — stocks and parameters are grouped separately for clarity.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 3: Set your starting point</h3>

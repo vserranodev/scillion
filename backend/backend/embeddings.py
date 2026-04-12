@@ -12,9 +12,11 @@ import torch.nn as nn
 class TrainingResult:
     """All quantities produced during training — computed once, used by caller."""
     training_log:              list[dict]
-    x_min:                     torch.Tensor   # [n_vars]
-    x_range:                   torch.Tensor   # [n_vars]
-    dynamics_hessian_matrix:   torch.Tensor   # [n_vars, n_vars]
+    x_min:                     torch.Tensor   # [n_vars]  value summary min
+    x_range:                   torch.Tensor   # [n_vars]  value summary range
+    delta_x_min:               torch.Tensor   # [n_vars]  delta summary min
+    delta_x_range:             torch.Tensor   # [n_vars]  delta summary range
+    dynamics_jacobian_matrix:  torch.Tensor   # [n_vars, n_vars]  Jacobian J
     output_correlation_matrix: torch.Tensor   # [n_vars, n_vars]
 
 
@@ -97,7 +99,7 @@ class _Transformer(nn.Module):
 
         # Part 2 — multi-head feedforward (4× expansion, GELU)
         self.pre_feedforward_norm = nn.LayerNorm(n_vars)
-        self.feedforward          = nn.Sequential(
+        self.feedforward = nn.Sequential(
             nn.Linear(n_vars, n_vars * 4),
             nn.GELU(),
             nn.Linear(n_vars * 4, n_vars),
@@ -108,15 +110,45 @@ class _Transformer(nn.Module):
         sequence: torch.Tensor,     # [1, T, n_vars]
         causal_mask: torch.Tensor,  # [T, T] boolean upper-triangular
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        # Part 1 — self-attention with residual
-        normed           = self.pre_attention_norm(sequence)
+        
+        normed = self.pre_attention_norm(sequence)
         attended, weights = self.self_attention(normed, normed, normed, attn_mask=causal_mask)
-        sequence         = sequence + attended
+        sequence = sequence + attended
 
         # Part 2 — feedforward with residual
         sequence = sequence + self.feedforward(self.pre_feedforward_norm(sequence))
 
         return sequence, weights
+
+
+# ── Cross-attention block ──────────────────────────────────────────────────────
+
+class _CrossAttentionBlock(nn.Module):
+    """
+    One cross-attention step: x attends to context (key/value stream).
+
+    Pre-norm applied independently to both query (x) and context before MHA.
+    Causal mask applied — position t only attends to context positions ≤ t,
+    preserving temporal consistency across streams.
+    Residual applied to the query stream only.
+    No FFN — self-attention in _Transformer already covers position-wise nonlinearity.
+    """
+
+    def __init__(self, n_vars: int, n_heads: int):
+        super().__init__()
+        self.query_norm   = nn.LayerNorm(n_vars)
+        self.context_norm = nn.LayerNorm(n_vars)
+        self.attention    = nn.MultiheadAttention(n_vars, n_heads, batch_first=True)
+
+    def forward(
+        self,
+        x:           torch.Tensor,   # [1, T, n_vars]  — query stream
+        context:     torch.Tensor,   # [1, T, n_vars]  — key/value stream
+        causal_mask: torch.Tensor,   # [T, T]  — shared causal mask
+    ) -> torch.Tensor:               # [1, T, n_vars]
+        q, k = self.query_norm(x), self.context_norm(context)
+        attended, _ = self.attention(q, k, k, attn_mask=causal_mask)
+        return x + attended          # residual on query stream
 
 
 # ── ScillionNet ────────────────────────────────────────────────────────────────
@@ -127,72 +159,76 @@ class ScillionNet(nn.Module):
     Architecture — analytically grounded, minimal learned parameters.
     ────────────────────────────────────────────────────────────────
 
-    Phase 0 — Min-max scaling  [T+1, n_vars, D] → [T+1, n_vars, D]
-        Per-variable: x̂ = (x - min) / (max - min)
-        Preserves the real empirical distribution shape.
-        Does NOT force a Gaussian — the distribution that emerges from
-        the simulation's behaviour is kept intact.
+    Phase 0 — KDE mode extraction  [T+1, n_vars, D] → [T+1, n_vars]
+        Most probable value via mean shift: finds the mode of D Monte Carlo
+        realizations at each (t, v) using Gaussian KDE with Scott's bandwidth.
+        For D=1 returns the single value unchanged.
+
+    Phase 1 — Min-max scaling + finite differences  [T+1, n_vars] → [T, n_vars]
+        scaled_mode = (mode - min) / (max - min)   per variable, over time axis
+        delta       = scaled_mode[1:] - scaled_mode[:-1]
         min and max saved for denormalization of mixture means.
 
-    Phase 1 — Consensus + finite differences  [T+1, n_vars, D] → [T, n_vars]
-        consensus = mean(X̂, dim=D)                [T+1, n_vars]
-        delta     = consensus[1:] - consensus[:-1] [T, n_vars]
-        Network operates entirely in dynamics space.
-
-    Phase 2 — Dynamics hessian matrix  [n_vars, n_vars]  (analytical, no parameters)
-        Pure covariance of the finite differences — no Pearson normalization.
-        H[i,j] = cov(Δx_i, Δx_j) = E[Δx_i·Δx_j] - E[Δx_i]·E[Δx_j]
-        Preserves real magnitudes of co-movement.
-        Applied: dynamics_sequence = delta @ dynamics_hessian_matrix  [T, n_vars]
+    Phase 2 — Dynamics Jacobian  [n_vars, n_vars]  (analytical, no parameters)
+        J[i,j] = ∂(Δxᵢ)/∂xⱼ — change in variable i per unit change in variable j.
+        Estimated via least squares: X @ Jᵀ ≈ Δ  →  J = lstsq(X, Δ).solutionᵀ
+        Asymmetric: preserves causal direction (who drives whom).
 
     Phase 3 — Sinusoidal positional encoding  (no parameters)
-        dynamics_sequence += PE(T, n_vars)
+        Shared PE added to both streams before the transformer.
 
-    Phase 4 — N × transformer phases  (LEARNED PARAMETERS)
-        embed_dim = n_vars — no projection, dynamics space preserved.
-        Part 1: causal self-attention (Q,K,V weights) + residual
-        Part 2: multi-head feedforward (Linear→GELU→Linear) + residual
-        Learns: which past dynamics predict the next step,
-                and the stochastic margin the simulation's randomness introduces.
+    Phase 4 — Dual-stream transformer  (LEARNED PARAMETERS)
+        Two parallel causal streams, N layers each, communicating via cross-attention.
 
-    Phase 5 — Output correlation matrix  [n_vars, n_vars]  (analytical, Pearson here)
-        Pearson correlation of the scaled values across all timesteps and realizations.
+        Local stream  — delta @ J  [T, n_vars]
+            Captures HOW FAST each variable moves and in what causal direction.
+            Self-attention: which past dynamics predict current dynamics?
+
+        Global stream — scaled_mode[:-1]  [T, n_vars]
+            Captures WHERE the system is in state space.
+            Self-attention: which past states predict current state?
+
+        Per layer — applied in order:
+            local_seq  = _Transformer(local_seq)              self-attn + FFN
+            global_seq = _Transformer(global_seq)             self-attn + FFN
+            local_seq  = _CrossAttention(Q=local,  KV=global) local asks: where am I?
+            global_seq = _CrossAttention(Q=global, KV=local)  global asks: how fast?
+
+        Merge: last_token = local_seq[T-1] + global_seq[T-1]
+        Causal mask applied to both self- and cross-attention.
+
+    Phase 5 — Output correlation matrix  [n_vars, n_vars]  (analytical, Pearson)
+        Pearson correlation of scaled_mode across timesteps.
         Applied with a learnable gate:  (GATE IS LEARNED)
             output = σ(gate) · (last_token @ output_correlation_matrix)
                    + (1 - σ(gate)) · last_token
-        Reintroduces co-position structure for decoding back to value space.
-        Gate learns how much of the structural decoding to apply.
 
     Phase 6 — Mixture Density head  (LEARNED PARAMETERS)
         LayerNorm → Linear(n_vars → n_vars · n_components · 3)
-        reshape → [n_vars, n_components, 3]
-        π[v,k] = softmax(raw[v,:,0])        mixture weights
-        μ[v,k] = raw[v,k,1]                 component means (scaled space)
-        σ[v,k] = exp(raw[v,k,2]).clamp(≥ε) component stds
+        π[v,k] = softmax   μ[v,k] = raw   σ[v,k] = exp(raw).clamp(≥ε)
 
     Phase 7 — Denormalization + mode  → [n_vars]
-        μ_real[v,k] = μ[v,k] · (max[v] - min[v]) + min[v]
-        σ_real[v,k] = σ[v,k] · (max[v] - min[v])
-        Mode: evaluate full mixture density at each component mean,
-              select the mean with the highest density value.
+        Denormalize mixture means/stds to real-world units.
+        Mode: dominant component by full mixture density evaluation.
 
     Learned parameters
     ──────────────────
-    - Transformer Q, K, V, FFN weights (phases 4)
-    - Output correlation gate — scalar (phase 5)
-    - Mixture density head weights (phase 6)
+    - Local/global self-attention Q, K, V, FFN weights  (phase 4)
+    - Local→global and global→local cross-attention weights  (phase 4)
+    - Output correlation gate — scalar  (phase 5)
+    - Mixture density head weights  (phase 6)
 
     Analytical (no parameters)
     ──────────────────────────
-    - Min-max scaling (phase 0)
-    - Finite differences (phase 1)
-    - Dynamics hessian matrix — pure covariance of Δ (phase 2)
+    - KDE mode via mean shift (phase 0)
+    - Min-max scaling + finite differences (phases 1)
+    - Dynamics Jacobian J (phase 2)
     - Positional encoding (phase 3)
-    - Output correlation matrix — Pearson of values (phase 5)
+    - Output correlation matrix — Pearson (phase 5)
 
     Training objective
     ──────────────────
-    Target: all D realization values at step T in scaled space [n_vars, D]
+    Target: all D realization values at step T, scaled via mode-derived params [n_vars, D]
     Loss:   Gaussian mixture NLL
             L = -1/D · Σ_d Σ_v log( Σ_k π[v,k] · N(x[v,d] | μ[v,k], σ[v,k]) )
     """
@@ -208,10 +244,11 @@ class ScillionNet(nn.Module):
         self.n_vars       = n_vars
         self.n_components = n_components
 
-        # Phase 4 — transformer phases
-        self.transformer_phases = nn.ModuleList([
-            _Transformer(n_vars, n_heads) for _ in range(n_layers)
-        ])
+        # Phase 4 — dual-stream transformer
+        self.local_phases        = nn.ModuleList([_Transformer(n_vars, n_heads)        for _ in range(n_layers)])
+        self.global_phases       = nn.ModuleList([_Transformer(n_vars, n_heads)        for _ in range(n_layers)])
+        self.local_cross_phases  = nn.ModuleList([_CrossAttentionBlock(n_vars, n_heads) for _ in range(n_layers)])
+        self.global_cross_phases = nn.ModuleList([_CrossAttentionBlock(n_vars, n_heads) for _ in range(n_layers)])
 
         # Phase 5 — learnable gate for output correlation matrix
         # sigmoid(0) = 0.5 — balanced starting point
@@ -226,39 +263,46 @@ class ScillionNet(nn.Module):
     # ── Analytical structural matrices ────────────────────────────────────────
 
     @staticmethod
-    def compute_dynamics_hessian_matrix(
+    def compute_dynamics_jacobian_matrix(
         delta_tensor: torch.Tensor,   # [T, n_vars]
+        state_tensor: torch.Tensor,   # [T, n_vars] — scaled mode at t = 0..T-1
     ) -> torch.Tensor:
         """
-        Pure covariance matrix of the finite differences. No Pearson normalization.
-        Preserves real magnitudes of co-movement between variables.
+        Jacobian J of the dynamics: Δx ≈ J @ x.
 
-        H[i,j] = cov(Δx_i, Δx_j)
+        Estimated via least squares:
+            X @ Jᵀ ≈ Δ   (in matrix form, X = state [T, n_vars], Δ = delta [T, n_vars])
+            Jᵀ = lstsq(X, Δ).solution   [n_vars, n_vars]
+            J  = Jᵀ.T
 
-        Input:  [T, n_vars]  — consensus finite differences
+        J[i,j] = ∂(Δxᵢ)/∂xⱼ — change in variable i per unit change in variable j.
+        Asymmetric: preserves causal direction. Applied as delta @ J in the backbone.
+
+        Named dynamics_jacobian_matrix for API compatibility; the matrix computed
+        is the Jacobian J (not JᵀJ). Use delta @ J to preserve who-drives-whom.
+
+        Input:  delta_tensor [T, n_vars], state_tensor [T, n_vars]
         Output: [n_vars, n_vars]
         """
-        centered   = delta_tensor - delta_tensor.mean(dim=0, keepdim=True)
-        covariance = (centered.T @ centered) / max(delta_tensor.shape[0] - 1, 1)
-        return torch.nan_to_num(covariance)
+        J_T = torch.linalg.lstsq(state_tensor, delta_tensor).solution   # Jᵀ [n_vars, n_vars]
+        return torch.nan_to_num(J_T.T)                                   # J = Jᵀ.T
 
     @staticmethod
     def compute_output_correlation_matrix(
-        scaled_tensor: torch.Tensor,   # [T+1, n_vars, D]
+        scaled_mode: torch.Tensor,   # [T+1, n_vars]
     ) -> torch.Tensor:
         """
-        Pearson correlation of the scaled values across all timesteps and
-        realizations. Used in phase 5 to reintroduce co-position structure.
+        Pearson correlation of the scaled mode trajectory across timesteps.
+        Used in phase 5 to reintroduce co-position structure.
         Pearson is correct here because we are decoding — we want a symmetric
         matrix in [-1, 1] that maps relative co-position, not raw magnitudes.
 
         Output: [n_vars, n_vars]
         """
-        observations = scaled_tensor.permute(0, 2, 1).reshape(-1, scaled_tensor.shape[1])
-        observations = observations - observations.mean(dim=0, keepdim=True)
-        covariance   = (observations.T @ observations) / max(observations.shape[0] - 1, 1)
-        std_per_var  = covariance.diagonal().sqrt().clamp(min=1e-6)
-        return torch.nan_to_num(covariance / (std_per_var.unsqueeze(0) * std_per_var.unsqueeze(1)))
+        obs = scaled_mode - scaled_mode.mean(dim=0, keepdim=True)          # [T+1, n_vars]
+        cov = (obs.T @ obs) / max(obs.shape[0] - 1, 1)
+        std = cov.diagonal().sqrt().clamp(min=1e-6)
+        return torch.nan_to_num(cov / (std.unsqueeze(0) * std.unsqueeze(1)))
 
     @staticmethod
     def compute_positional_encoding(
@@ -279,54 +323,64 @@ class ScillionNet(nn.Module):
 
     # ── Core forward backbone ─────────────────────────────────────────────────
 
-    def _forward_backbone(
+    def backbone(
         self,
-        scaled_tensor:            torch.Tensor,   # [T+1, n_vars, D]
-        dynamics_hessian_matrix:  torch.Tensor,   # [n_vars, n_vars]
-        output_correlation_matrix: torch.Tensor,  # [n_vars, n_vars]
+        values: torch.Tensor,           # [T+1, n_vars]  — value summary: most probable value over R per step
+        deltas: torch.Tensor,           # [T,   n_vars]  — delta summary: most probable change over R per step
+        dynamics_jacobian_matrix:  torch.Tensor,   # [n_vars, n_vars]  Jacobian J
+        output_correlation_matrix: torch.Tensor,   # [n_vars, n_vars]
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """
-        Phases 1–5. Returns (decoded_last_token [n_vars], attention_weights [T, T]).
+        Phases 1–5. Returns (decoded_last_token [n_vars], local attention_weights [T, T]).
+
+        Two independent summaries over R enter as separate streams:
+            local  — deltas @ J  [T, n_vars]  causal rates of change
+            global — values[:-1] [T, n_vars]  absolute state position
         """
-        # Phase 1 — consensus across D + finite differences
-        consensus         = scaled_tensor.mean(dim=-1)                    # [T+1, n_vars]
-        delta_tensor      = consensus[1:] - consensus[:-1]                # [T, n_vars]
+        T = deltas.size(0)
 
-        # Phase 2 — apply dynamics hessian matrix
-        dynamics_sequence = delta_tensor @ dynamics_hessian_matrix        # [T, n_vars]
+        # Local stream: most probable change per step, projected through Jacobian
+        local_seq  = deltas @ dynamics_jacobian_matrix        # [T, n_vars]
 
-        # Phase 3 — positional encoding
-        dynamics_sequence = dynamics_sequence + self.compute_positional_encoding(
-            dynamics_sequence.size(0), self.n_vars, dynamics_sequence.device
-        )
+        # Global stream: most probable value per step (drop last — that's the prediction target)
+        global_seq = values[:-1]                              # [T, n_vars]
 
-        # Phase 4 — causal transformer phases
-        sequence_length = dynamics_sequence.size(0)
-        causal_mask     = torch.triu(
-            torch.ones(sequence_length, sequence_length, device=dynamics_sequence.device),
-            diagonal=1,
+        # Phase 3 — shared positional encoding
+        pe = self.compute_positional_encoding(T, self.n_vars, local_seq.device)
+        local_seq  = (local_seq  + pe).unsqueeze(0)                   # [1, T, n_vars]
+        global_seq = (global_seq + pe).unsqueeze(0)                   # [1, T, n_vars]
+
+        # Phase 4 — causal mask (shared across both streams and cross-attention)
+        causal_mask = torch.triu(
+            torch.ones(T, T, device=local_seq.device), diagonal=1
         ).bool()
 
-        transformer_input      = dynamics_sequence.unsqueeze(0)           # [1, T, n_vars]
-        last_attention_weights = torch.zeros(
-            sequence_length, sequence_length, device=dynamics_sequence.device
-        )
-        for transformer_phase in self.transformer_phases:
-            transformer_input, last_attention_weights = transformer_phase(
-                transformer_input, causal_mask
-            )
-            last_attention_weights = last_attention_weights.squeeze(0)
+        last_local_weights = torch.zeros(T, T, device=local_seq.device)
 
-        last_token = transformer_input[0, -1, :]                          # [n_vars]
+        for local_self, global_self, local_cross, global_cross in zip(
+            self.local_phases, self.global_phases,
+            self.local_cross_phases, self.global_cross_phases,
+        ):
+            # Self-attention in each stream independently
+            local_seq,  lw = local_self( local_seq,  causal_mask)
+            global_seq, _  = global_self(global_seq, causal_mask)
+            last_local_weights = lw.squeeze(0)
+
+            # Cross-attention: each stream attends to the other
+            local_seq  = local_cross( local_seq,  global_seq, causal_mask)  # local asks: where am I?
+            global_seq = global_cross(global_seq, local_seq,  causal_mask)  # global asks: how fast?
+
+        # Merge: sum last tokens from both streams
+        last_token = local_seq[0, -1, :] + global_seq[0, -1, :]      # [n_vars]
 
         # Phase 5 — output correlation matrix with learnable gate
-        gate         = self.output_correlation_gate.sigmoid()
+        gate          = self.output_correlation_gate.sigmoid()
         decoded_token = (
             gate * (last_token @ output_correlation_matrix)
             + (1.0 - gate) * last_token
-        )                                                                  # [n_vars]
+        )                                                              # [n_vars]
 
-        return decoded_token, last_attention_weights
+        return decoded_token, last_local_weights
 
     def _mixture_parameters(
         self,
@@ -349,45 +403,46 @@ class ScillionNet(nn.Module):
 
     def forward(
         self,
-        embedding_tensor:           torch.Tensor,        # [T+1, n_vars, D]
-        dynamics_hessian_matrix:    torch.Tensor | None = None,
-        output_correlation_matrix:  torch.Tensor | None = None,
+        embedding_tensor:          torch.Tensor,          # [T+1, n_vars, R]
+        dynamics_jacobian_matrix:  torch.Tensor | None = None,
+        output_correlation_matrix: torch.Tensor | None = None,
     ) -> tuple[
         torch.Tensor,   # prediction               [n_vars]  real-world units
         torch.Tensor,   # mixture_weights           [n_vars, n_components]
         torch.Tensor,   # mixture_means             [n_vars, n_components]  real units
         torch.Tensor,   # mixture_stds              [n_vars, n_components]  real units
-        torch.Tensor,   # dynamics_hessian_matrix   [n_vars, n_vars]
+        torch.Tensor,   # dynamics_jacobian_matrix  [n_vars, n_vars]
         torch.Tensor,   # output_correlation_matrix [n_vars, n_vars]
         torch.Tensor,   # attention_weights         [T, T]
     ]:
-        # Phase 0 — min-max scaling
-        scaled_tensor, x_min, x_range = minmax_scale(embedding_tensor)
+        # Two independent R-summaries
+        # Summary 1 — most probable value at each timestep (KDE mode over R)
+        value_mode              = _kde_mode_shift(embedding_tensor)              # [T+1, n_vars]
+        values, x_min, x_range  = minmax_scale_1d(value_mode)                   # [T+1, n_vars], [n_vars], [n_vars]
 
-        if dynamics_hessian_matrix is None:
-            consensus              = scaled_tensor.mean(dim=-1)
-            delta_tensor           = consensus[1:] - consensus[:-1]
-            dynamics_hessian_matrix = self.compute_dynamics_hessian_matrix(delta_tensor)
+        # Summary 2 — most probable change at each timestep (KDE mode over R of per-R deltas)
+        # Independent from summary 1: mode(Δx) ≠ Δ(mode(x)) for nonlinear systems
+        delta_per_r               = embedding_tensor[1:] - embedding_tensor[:-1] # [T, n_vars, R]
+        delta_mode                = _kde_mode_shift(delta_per_r)                 # [T, n_vars]
+        deltas, _, _              = minmax_scale_1d(delta_mode)                 # [T, n_vars]  (delta scaling params not needed in forward)
+
+        if dynamics_jacobian_matrix is None:
+            dynamics_jacobian_matrix  = self.compute_dynamics_jacobian_matrix(deltas, values[:-1])
 
         if output_correlation_matrix is None:
-            output_correlation_matrix = self.compute_output_correlation_matrix(scaled_tensor)
+            output_correlation_matrix = self.compute_output_correlation_matrix(values)
 
-        decoded_token, attention_weights = self._forward_backbone(
-            scaled_tensor, dynamics_hessian_matrix, output_correlation_matrix
+        decoded_token, attention_weights = self.backbone(
+            values, deltas, dynamics_jacobian_matrix, output_correlation_matrix
         )
 
         mixture_weights, mixture_means_scaled, mixture_stds_scaled = (
             self._mixture_parameters(decoded_token)
         )
 
-        # Phase 7 — denormalize to real-world units
-        variable_range = x_range.squeeze(0).mean(dim=-1)                  # [n_vars]
-        variable_min   = x_min.squeeze(0).mean(dim=-1)                    # [n_vars]
-
-        mixture_means_real = (
-            mixture_means_scaled * variable_range.unsqueeze(1) + variable_min.unsqueeze(1)
-        )                                                                   # [n_vars, n_components]
-        mixture_stds_real = mixture_stds_scaled * variable_range.unsqueeze(1)
+        # Denormalize to real-world units using value summary scaling
+        mixture_means_real = mixture_means_scaled * x_range.unsqueeze(1) + x_min.unsqueeze(1)
+        mixture_stds_real  = mixture_stds_scaled  * x_range.unsqueeze(1)
 
         prediction = _mixture_mode(
             mixture_weights, mixture_means_scaled, mixture_stds_scaled, mixture_means_real
@@ -398,7 +453,7 @@ class ScillionNet(nn.Module):
             mixture_weights,
             mixture_means_real,
             mixture_stds_real,
-            dynamics_hessian_matrix,
+            dynamics_jacobian_matrix,
             output_correlation_matrix,
             attention_weights,
         )
@@ -409,12 +464,13 @@ class ScillionNet(nn.Module):
         self,
         input_vector:              torch.Tensor,          # [n_vars] real-world values
         n_steps:                   int,
-        x_min:                     torch.Tensor,          # [n_vars] from training
-        x_range:                   torch.Tensor,          # [n_vars] from training
-        dynamics_hessian_matrix:   torch.Tensor,          # [n_vars, n_vars]
+        x_min:                     torch.Tensor,          # [n_vars] value summary min
+        x_range:                   torch.Tensor,          # [n_vars] value summary range
+        delta_x_min:               torch.Tensor,          # [n_vars] delta summary min
+        delta_x_range:             torch.Tensor,          # [n_vars] delta summary range
+        dynamics_jacobian_matrix:  torch.Tensor,          # [n_vars, n_vars]
         output_correlation_matrix: torch.Tensor,          # [n_vars, n_vars]
         variable_bounds:           list[list[float | None]] | None = None,
-        # [[min|None, max|None]] in variable_names order — same constraints used during training
     ) -> list[dict]:
         """
         Autoregressive n-step prediction from a single input state.
@@ -440,33 +496,35 @@ class ScillionNet(nn.Module):
                 dtype=torch.float32,
             )
 
-        # Scale input to the same space the network was trained in
-        scaled_input = (input_vector - x_min) / x_range.clamp(min=1e-6)    # [n_vars]
+        # Scale input value into the training value space
+        first_value  = (input_vector - x_min) / x_range.clamp(min=1e-6)    # [n_vars]
 
-        # Seed sequence: two identical steps — delta = 0 (no change detected yet)
-        current_sequence = scaled_input.unsqueeze(0).unsqueeze(-1).expand(2, -1, 1).clone()
+        # Seed: two identical steps so delta = 0 at the start (no prior change known)
+        value_seq = first_value.unsqueeze(0).expand(2, -1).clone()          # [2, n_vars]
 
         step_predictions: list[dict] = []
         self.eval()
         with torch.no_grad():
             for step in range(n_steps):
-                decoded_token, _ = self._forward_backbone(
-                    current_sequence, dynamics_hessian_matrix, output_correlation_matrix
+                # Compute delta summary from growing value sequence
+                # Unscale diffs back to real-world units, then rescale with delta params
+                raw_diffs  = (value_seq[1:] - value_seq[:-1]) * x_range     # [T, n_vars] real units
+                delta_seq  = (raw_diffs - delta_x_min) / delta_x_range.clamp(min=1e-6)  # [T, n_vars]
+
+                decoded_token, _ = self.backbone(
+                    value_seq, delta_seq, dynamics_jacobian_matrix, output_correlation_matrix
                 )
                 mixture_weights, mixture_means_scaled, mixture_stds_scaled = (
                     self._mixture_parameters(decoded_token)
                 )
 
-                mixture_means_real = (
-                    mixture_means_scaled * x_range.unsqueeze(1) + x_min.unsqueeze(1)
-                )
-                mixture_stds_real = mixture_stds_scaled * x_range.unsqueeze(1)
+                mixture_means_real = mixture_means_scaled * x_range.unsqueeze(1) + x_min.unsqueeze(1)
+                mixture_stds_real  = mixture_stds_scaled  * x_range.unsqueeze(1)
 
                 prediction_real = _mixture_mode(
                     mixture_weights, mixture_means_scaled, mixture_stds_scaled, mixture_means_real
                 )
 
-                # Apply simulation constraints — same hard floors/ceilings used at training time
                 if lower_bounds is not None:
                     prediction_real = torch.maximum(prediction_real, lower_bounds)
                 if upper_bounds is not None:
@@ -480,10 +538,9 @@ class ScillionNet(nn.Module):
                     "mixture_stds": mixture_stds_real.tolist(),
                 })
 
-                # Scale back and append as the next input step
-                next_scaled      = (prediction_real - x_min) / x_range.clamp(min=1e-6)
-                next_step        = next_scaled.unsqueeze(0).unsqueeze(-1)
-                current_sequence = torch.cat([current_sequence, next_step], dim=0)
+                # Append next step to value sequence (scaled)
+                next_value = (prediction_real - x_min) / x_range.clamp(min=1e-6)
+                value_seq  = torch.cat([value_seq, next_value.unsqueeze(0)], dim=0)
 
         return step_predictions
 
@@ -518,7 +575,7 @@ class ScillionNet(nn.Module):
         """
         Self-supervised Mixture Density training.
 
-        Target: all D realization values at step T in scaled space [n_vars, D].
+        Target: all D realization values at step T, scaled via mode-derived params [n_vars, D].
         Loss:   Gaussian mixture NLL against every realization.
         The mixture learns whatever shape the Monte Carlo distribution has —
         bimodal, skewed, heavy-tailed.
@@ -526,27 +583,31 @@ class ScillionNet(nn.Module):
         Returns TrainingResult with training_log plus all precomputed analytical
         quantities so callers never recompute them.
         """
-        scaled_tensor, x_min_tensor, x_range_tensor = minmax_scale(embedding.tensor)
+        # Two independent R-summaries (same logic as forward())
+        value_mode                          = _kde_mode_shift(embedding.tensor)
+        values, x_min_tensor, x_range_tensor = minmax_scale_1d(value_mode)
 
-        x_min_per_var   = x_min_tensor.squeeze(0).mean(dim=-1)    # [n_vars]
-        x_range_per_var = x_range_tensor.squeeze(0).mean(dim=-1)  # [n_vars]
+        delta_per_r                              = embedding.tensor[1:] - embedding.tensor[:-1]  # [T, n_vars, R]
+        delta_mode                               = _kde_mode_shift(delta_per_r)
+        deltas, dx_min_tensor, dx_range_tensor   = minmax_scale_1d(delta_mode)
 
-        # Compute analytical matrices once — fixed for all epochs
-        consensus                 = scaled_tensor.mean(dim=-1)
-        delta_tensor              = consensus[1:] - consensus[:-1]
-        dynamics_hessian_matrix   = self.compute_dynamics_hessian_matrix(delta_tensor)
-        output_correlation_matrix = self.compute_output_correlation_matrix(scaled_tensor)
+        # Analytical matrices — computed once, fixed across all epochs
+        dynamics_jacobian_matrix  = self.compute_dynamics_jacobian_matrix(deltas, values[:-1])
+        output_correlation_matrix = self.compute_output_correlation_matrix(values)
 
-        # Target: all D realization values at the final step [n_vars, D]
-        target_realizations = scaled_tensor[-1]
+        # Target: all R realization values at the final step, scaled via value summary params
+        final_realizations  = torch.nan_to_num(embedding.tensor[-1]).clamp(-1e30, 1e30)   # [n_vars, R]
+        target_realizations = (
+            final_realizations - x_min_tensor.unsqueeze(-1)
+        ) / x_range_tensor.clamp(min=1e-6).unsqueeze(-1)                                  # [n_vars, R]
 
         optimizer    = torch.optim.Adam(self.parameters(), lr=lr)
         training_log: list[dict] = []
 
         self.train()
         for epoch in range(epochs):
-            decoded_token, _ = self._forward_backbone(
-                scaled_tensor, dynamics_hessian_matrix, output_correlation_matrix
+            decoded_token, _ = self.backbone(
+                values, deltas, dynamics_jacobian_matrix, output_correlation_matrix
             )
             mixture_weights, mixture_means, mixture_stds = self._mixture_parameters(decoded_token)
 
@@ -568,30 +629,58 @@ class ScillionNet(nn.Module):
 
         return TrainingResult(
             training_log              = training_log,
-            x_min                     = x_min_per_var,
-            x_range                   = x_range_per_var,
-            dynamics_hessian_matrix   = dynamics_hessian_matrix,
+            x_min                     = x_min_tensor,
+            x_range                   = x_range_tensor,
+            delta_x_min               = dx_min_tensor,
+            delta_x_range             = dx_range_tensor,
+            dynamics_jacobian_matrix  = dynamics_jacobian_matrix,
             output_correlation_matrix = output_correlation_matrix,
         )
 
 
 # ── Module-level helpers ───────────────────────────────────────────────────────
 
-def minmax_scale(
-    tensor: torch.Tensor,                          # [T+1, n_vars, D]
+def _kde_mode_shift(tensor: torch.Tensor) -> torch.Tensor:
+    """
+    KDE mode via mean shift algorithm.
+    Input:  [T+1, n_vars, D] — raw Monte Carlo realizations
+    Output: [T+1, n_vars]    — most probable value across D at each (t, v)
+
+    For D=1 returns the single value unchanged.
+    Bandwidth uses Scott's rule: h = D^(-1/5) · std(x, dim=D).
+    Converges in ~5 iterations; capped at 10.
+    """
+    D = tensor.shape[-1]
+    if D == 1:
+        return tensor.squeeze(-1)
+
+    x_mode = tensor.median(dim=-1).values                    # [T+1, n_vars]  start at median
+    h      = tensor.std(dim=-1).clamp(min=1e-6) * (D ** -0.2)  # Scott's bandwidth [T+1, n_vars]
+
+    for _ in range(10):
+        diff    = (tensor - x_mode.unsqueeze(-1)) / h.unsqueeze(-1)   # [T+1, n_vars, D]
+        weights = torch.exp(-0.5 * diff ** 2)                          # Gaussian kernel
+        weights = weights / weights.sum(dim=-1, keepdim=True)          # normalize to sum=1
+        x_mode  = (weights * tensor).sum(dim=-1)                       # weighted mean → mode
+
+    return x_mode
+
+
+def minmax_scale_1d(
+    tensor: torch.Tensor,   # [T+1, n_vars]
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """
-    Per-variable min-max scaling over the time axis.
+    Per-variable min-max scaling of a mode trajectory.
     x̂ = (x - min) / (max - min)
-    Preserves the real empirical distribution — does not force Gaussian shape.
-    Returns (scaled_tensor, x_min [1, n_vars, D], x_range [1, n_vars, D]).
+    Returns (scaled [T+1, n_vars], x_min [n_vars], x_range [n_vars]).
     Range is clamped to avoid division by zero for constant variables.
     """
-    tensor  = torch.nan_to_num(tensor).clamp(-1e30, 1e30)  # remove inf/nan, then clamp so x_max - x_min never overflows float32
-    x_min   = tensor.min(dim=0, keepdim=True).values
-    x_max   = tensor.max(dim=0, keepdim=True).values
+    tensor  = torch.nan_to_num(tensor).clamp(-1e30, 1e30)
+    x_min   = tensor.min(dim=0).values    # [n_vars]
+    x_max   = tensor.max(dim=0).values    # [n_vars]
     x_range = (x_max - x_min).clamp(min=1e-6)
     return (tensor - x_min) / x_range, x_min, x_range
+
 
 
 def _gaussian_mixture_nll(

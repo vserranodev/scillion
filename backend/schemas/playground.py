@@ -2,13 +2,16 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
-class PredictiveModelSave(BaseModel):
+class PredictiveModelCreate(BaseModel):
     """Internal schema — carries all data produced by training to be persisted."""
+    name:                      str
     model_weights:             str
-    dynamics_hessian_matrix:   list[list[float]]
+    dynamics_jacobian_matrix:  list[list[float]]
     output_correlation_matrix: list[list[float]]
     x_min:                     list[float]
     x_range:                   list[float]
+    delta_x_min:               list[float]
+    delta_x_range:             list[float]
     variable_names:            list[str]
     n_vars:                    int
     n_components:              int
@@ -25,6 +28,7 @@ class PredictiveModelSave(BaseModel):
 class PlaygroundModelRead(BaseModel):
     id:               int
     state_id:         int
+    name:             str
     variable_names:   list[str]
     n_vars:           int
     n_components:     int

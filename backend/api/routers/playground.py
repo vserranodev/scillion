@@ -1,8 +1,11 @@
 import logging
 
 import torch
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi.responses import Response
+import json
+
 
 from backend.authentication import current_active_user
 from backend.database import get_db
@@ -34,10 +37,10 @@ router = APIRouter(prefix="/playground", tags=["playground"])
 )
 async def get_predictive_models(
     state_id: int,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(current_active_user),
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    return await get_predictive_models_by_state(db, state_id, user.id)
+    return await get_predictive_models_by_state(db_session, state_id, current_user.id)
 
 
 @router.post(
@@ -48,18 +51,18 @@ async def get_predictive_models(
 )
 async def predict_playground(
     request: PlaygroundPredictRequest,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(current_active_user),
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
 ):
-    db_object = await get_predictive_model_by_id(db, request.predictive_model_id, user.id)
+    db_object = await get_predictive_model_by_id(db_session, request.predictive_model_id, current_user.id)
     if not db_object:
-        raise HTTPException(status_code=404, detail="Predictive model not found.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Predictive model not found.")
 
     logger.info(f"[PREDICT] model_id={db_object.id}, n_vars={db_object.n_vars}, input_len={len(request.input_vector)}, n_steps={request.n_steps}")
 
     if len(request.input_vector) != db_object.n_vars:
         raise HTTPException(
-            status_code=422,
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"input_vector length {len(request.input_vector)} must match n_vars {db_object.n_vars}",
         )
 
@@ -77,7 +80,9 @@ async def predict_playground(
         n_steps                   = request.n_steps,
         x_min                     = torch.tensor(db_object.x_min,                     dtype=torch.float32),
         x_range                   = torch.tensor(db_object.x_range,                   dtype=torch.float32),
-        dynamics_hessian_matrix   = torch.tensor(db_object.dynamics_hessian_matrix,   dtype=torch.float32),
+        delta_x_min               = torch.tensor(db_object.delta_x_min,               dtype=torch.float32),
+        delta_x_range             = torch.tensor(db_object.delta_x_range,             dtype=torch.float32),
+        dynamics_jacobian_matrix  = torch.tensor(db_object.dynamics_jacobian_matrix,  dtype=torch.float32),
         output_correlation_matrix = torch.tensor(db_object.output_correlation_matrix, dtype=torch.float32),
         variable_bounds           = db_object.variable_bounds,
     )
@@ -89,4 +94,47 @@ async def predict_playground(
         variable_names      = db_object.variable_names,
         n_steps             = request.n_steps,
         sequence            = [PlaygroundStepPrediction(**s) for s in step_predictions],
+    )
+
+
+@router.get(
+    "/{model_id}/download",
+    summary="download_predictive_model",
+    operation_id="download_predictive_model",
+)
+async def download_predictive_model(
+    model_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    db_object = await get_predictive_model_by_id(db_session, model_id, current_user.id)
+    if not db_object:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Predictive model not found.")
+
+    bundle = {
+        "schema_version": 1,
+        "model_weights":              db_object.model_weights,
+        "variable_names":             db_object.variable_names,
+        "variable_bounds":            db_object.variable_bounds,
+        "n_vars":                     db_object.n_vars,
+        "n_components":               db_object.n_components,
+        "n_heads":                    db_object.n_heads,
+        "n_layers":                   db_object.n_layers,
+        "x_min":                      db_object.x_min,
+        "x_range":                    db_object.x_range,
+        "delta_x_min":                db_object.delta_x_min,
+        "delta_x_range":              db_object.delta_x_range,
+        "dynamics_jacobian_matrix":   db_object.dynamics_jacobian_matrix,
+        "output_correlation_matrix":  db_object.output_correlation_matrix,
+        "steps_trained_on":           db_object.steps_trained_on,
+        "final_loss":                 db_object.final_loss,
+        "epochs":                     db_object.epochs,
+    }
+
+    filename = f"scillion_state{db_object.state_id}_model{model_id}.json"
+    logger.info(f"[DOWNLOAD] model_id={model_id}, state_id={db_object.state_id}")
+    return Response(
+        content=json.dumps(bundle, separators=(",", ":")),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

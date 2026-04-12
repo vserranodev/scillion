@@ -642,10 +642,6 @@ export type OptimizationExecutionRequest = {
      * With Agent
      */
     with_agent?: boolean;
-    /**
-     * Agent Session Id
-     */
-    agent_session_id?: string | null;
 };
 
 /**
@@ -811,10 +807,6 @@ export type PatternsRequest = {
      */
     with_agent?: boolean | null;
     /**
-     * Agent Session Id
-     */
-    agent_session_id?: string | null;
-    /**
      * Roles
      *
      * Per-column role assigned by user after analysis. 'stock' → DB stock created + flow from SINDy equation; 'parameter' → DB aux_var created (fixed input, no flow). Time column is auto-detected and excluded before SINDy.
@@ -878,6 +870,10 @@ export type PlaygroundModelRead = {
      * State Id
      */
     state_id: number;
+    /**
+     * Name
+     */
+    name: string;
     /**
      * Variable Names
      */
@@ -999,9 +995,9 @@ export type ScillionPredictRequest = {
      */
     input_vector: Array<number>;
     /**
-     * Dynamics Hessian Matrix
+     * Dynamics Jacobian Matrix
      */
-    dynamics_hessian_matrix: Array<Array<number>>;
+    dynamics_jacobian_matrix: Array<Array<number>>;
     /**
      * Output Correlation Matrix
      */
@@ -1032,70 +1028,6 @@ export type ScillionPredictResponse = {
      * Mixture Stds
      */
     mixture_stds: Array<Array<number>>;
-};
-
-/**
- * ScillionTestRequest
- */
-export type ScillionTestRequest = {
-    /**
-     * State Id
-     */
-    state_id: number;
-    /**
-     * Steps
-     */
-    steps?: number;
-};
-
-/**
- * ScillionTestResponse
- */
-export type ScillionTestResponse = {
-    /**
-     * State Id
-     */
-    state_id: number;
-    /**
-     * Steps
-     */
-    steps: number;
-    /**
-     * Embedding Shape
-     */
-    embedding_shape: Array<number>;
-    /**
-     * Variable Names
-     */
-    variable_names: Array<string>;
-    /**
-     * Predicted Next State
-     */
-    predicted_next_state: Array<number>;
-    /**
-     * Mixture Weights
-     */
-    mixture_weights: Array<Array<number>>;
-    /**
-     * Mixture Means
-     */
-    mixture_means: Array<Array<number>>;
-    /**
-     * Mixture Stds
-     */
-    mixture_stds: Array<Array<number>>;
-    /**
-     * Dynamics Hessian Matrix
-     */
-    dynamics_hessian_matrix: Array<Array<number>>;
-    /**
-     * Output Correlation Matrix
-     */
-    output_correlation_matrix: Array<Array<number>>;
-    /**
-     * Attention Weights
-     */
-    attention_weights: Array<Array<number>>;
 };
 
 /**
@@ -1171,9 +1103,9 @@ export type ScillionTrainResponse = {
      */
     mixture_stds: Array<Array<number>>;
     /**
-     * Dynamics Hessian Matrix
+     * Dynamics Jacobian Matrix
      */
-    dynamics_hessian_matrix: Array<Array<number>>;
+    dynamics_jacobian_matrix: Array<Array<number>>;
     /**
      * Output Correlation Matrix
      */
@@ -1208,10 +1140,6 @@ export type SimulationExecutionRequest = {
      * With Agent
      */
     with_agent?: boolean;
-    /**
-     * Agent Session Id
-     */
-    agent_session_id?: string | null;
     /**
      * Constraints
      *
@@ -3181,30 +3109,33 @@ export type PredictPlaygroundResponses = {
 
 export type PredictPlaygroundResponse = PredictPlaygroundResponses[keyof PredictPlaygroundResponses];
 
-export type RunScillionTestData = {
-    body: ScillionTestRequest;
-    path?: never;
+export type DownloadPredictiveModelData = {
+    body?: never;
+    path: {
+        /**
+         * Model Id
+         */
+        model_id: number;
+    };
     query?: never;
-    url: '/api/v1/testing/scillion';
+    url: '/api/v1/playground/{model_id}/download';
 };
 
-export type RunScillionTestErrors = {
+export type DownloadPredictiveModelErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type RunScillionTestError = RunScillionTestErrors[keyof RunScillionTestErrors];
+export type DownloadPredictiveModelError = DownloadPredictiveModelErrors[keyof DownloadPredictiveModelErrors];
 
-export type RunScillionTestResponses = {
+export type DownloadPredictiveModelResponses = {
     /**
      * Successful Response
      */
-    200: ScillionTestResponse;
+    200: unknown;
 };
-
-export type RunScillionTestResponse = RunScillionTestResponses[keyof RunScillionTestResponses];
 
 export type TrainScillionData = {
     body: ScillionTrainRequest;

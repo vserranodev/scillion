@@ -1,10 +1,8 @@
 from datetime import datetime, timezone
 import re
 import logging
-import sys
-import numpy as np
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -33,10 +31,12 @@ from models.crud.simulation import (
     create_optimization,
     create_optimization_parameter,
     create_simulation,
+    delete_simulation as crud_delete_simulation,
+    get_simulations_by_state,
+    get_optimizations_by_state,
 )
-from schemas.playground import PredictiveModelSave
+from schemas.playground import PredictiveModelCreate
 from models.flow import Flow as flow_model
-from models.crud.operations_parsing.operations import build_operation
 from models.state import State as state_model
 from models.user import User
 
@@ -55,13 +55,8 @@ from models.simulation import Simulation as simulation_model, Optimization as op
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
 
-def _wrap_named_operation(raw_operation, formula: str, operands: list):
-    """
-    Wrap an operation to evaluate using operand values.
-
-    Converts display names (with spaces) to numbered placeholders (v0, v1, ...)
-    for safe evaluation.
-    """
+def _wrap_named_operation(formula: str, operands: list):
+    """Wraps a formula string into a callable, replacing named operands with numbered placeholders for safe eval."""
     name_map = {obj.name: obj for obj in operands}
     var_names = list(name_map.keys())
 
@@ -74,8 +69,8 @@ def _wrap_named_operation(raw_operation, formula: str, operands: list):
     name_to_placeholder = {}
     sorted_names_with_idx = sorted(enumerate(var_names), key=lambda x: len(x[1]), reverse=True)
 
-    print(f"[WRAP] Original formula: '{formula}'", flush=True)
-    print(f"[WRAP] Operand names: {var_names}", flush=True)
+    logger.debug(f"[WRAP] Original formula: '{formula}'")
+    logger.debug(f"[WRAP] Operand names: {var_names}")
 
     for idx, name in sorted_names_with_idx:
         placeholder = f"v{idx}"
@@ -84,15 +79,15 @@ def _wrap_named_operation(raw_operation, formula: str, operands: list):
         # Instead, match the exact string and handle boundaries differently
         # Match the name surrounded by non-alphanumeric chars, or at string start/end
         pattern = r'(?<![a-zA-Z0-9_])' + re.escape(name) + r'(?![a-zA-Z0-9_])'
-        print(f"[WRAP] Replacing '{name}' with '{placeholder}' using pattern: {pattern}", flush=True)
+        logger.debug(f"[WRAP] Replacing '{name}' with '{placeholder}' using pattern: {pattern}")
         before = normalized_formula
         normalized_formula = re.sub(pattern, placeholder, normalized_formula)
-        print(f"[WRAP]   Before: '{before}' → After: '{normalized_formula}'", flush=True)
+        logger.debug(f"[WRAP]   Before: '{before}' → After: '{normalized_formula}'")
 
-    print(f"[WRAP] Final normalized formula: '{normalized_formula}'", flush=True)
-    print(f"[WRAP] Name mapping: {name_to_placeholder}", flush=True)
+    logger.debug(f"[WRAP] Final normalized formula: '{normalized_formula}'")
+    logger.debug(f"[WRAP] Name mapping: {name_to_placeholder}")
 
-    def operation_with_names(*args, **kwargs):
+    def operation_with_names(*_):  # args discarded — scope built from live object references in closure
         # Build scope with numbered placeholders
         scope = {}
         for name, placeholder in name_to_placeholder.items():
@@ -104,29 +99,17 @@ def _wrap_named_operation(raw_operation, formula: str, operands: list):
 
         logger.debug(f"Evaluating with scope: {list(scope.keys())}")
 
-        if raw_operation is None:
-            # Direct evaluation of normalized formula
-            # If no operands (empty scope), return 0 as default for flows
-            if not scope:
-                print(f"[WRAP] No operands for formula '{formula}', returning 0", flush=True)
-                return 0
+        if not scope:
+            logger.debug(f"[WRAP] No operands for formula '{formula}', returning 0")
+            return 0
 
-            try:
-                result = eval(normalized_formula, {"__builtins__": {}}, scope)
-                logger.debug(f"Formula result: {result}")
-                return result
-            except Exception as e:
-                logger.error(f"Formula evaluation failed for '{normalized_formula}': {e}", exc_info=True)
-                raise
-        else:
-            # Call wrapped operation with named operands
-            try:
-                result = raw_operation(**scope)
-                logger.debug(f"Operation result: {result}")
-                return result
-            except Exception as e:
-                logger.error(f"Operation call failed: {e}", exc_info=True)
-                raise
+        try:
+            result = eval(normalized_formula, {"__builtins__": {}}, scope)
+            logger.debug(f"Formula result: {result}")
+            return result
+        except Exception as e:
+            logger.error(f"Formula evaluation failed for '{normalized_formula}': {e}", exc_info=True)
+            raise
 
     return operation_with_names
 
@@ -151,8 +134,8 @@ async def _load_state_graph(db_session: AsyncSession, state_id: int, user_id: in
 async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id: int):
     db_state_object = await _load_state_graph(db_session, state_id, user_id=user_id)
     if not db_state_object:
-        raise HTTPException(status_code=404, detail="State not found")
-    print(f"DEBUG: Found {len(db_state_object.stocks)} stocks in DB for state {state_id}")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="State not found")
+    logger.debug(f"Found {len(db_state_object.stocks)} stocks for state {state_id}")
 
     try:
         # Phase 1: build stock runtime objects (base nodes).
@@ -224,7 +207,7 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
                     continue
 
                 logger.debug(f"Building auxiliary variable '{db_auxiliary_variable.name}' with operation: {db_auxiliary_variable.operation}")
-                wrapped_operation = _wrap_named_operation(None, db_auxiliary_variable.operation, simulation_auxiliary_operands)
+                wrapped_operation = _wrap_named_operation(db_auxiliary_variable.operation, simulation_auxiliary_operands)
                 simulation_variables_by_id[auxiliary_variable_id] = engine_auxiliary_variable(
                     name=db_auxiliary_variable.name,
                     operands=simulation_auxiliary_operands,
@@ -255,7 +238,7 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
                     simulation_operands.append(simulation_stocks_by_id[operand.operand_stock_id])
 
             logger.debug(f"Flow '{db_flow.name}' has {len(simulation_operands)} operands: {[op.name for op in simulation_operands]}")
-            wrapped_operation = _wrap_named_operation(None, db_flow.operation, simulation_operands)
+            wrapped_operation = _wrap_named_operation(db_flow.operation, simulation_operands)
             simulation_flow = engine_flow(
                 name=db_flow.name,
                 operation=wrapped_operation,
@@ -282,7 +265,7 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
         return simulation_state, simulation_stocks_by_id, simulation_variables_by_id
     except Exception as exc:
         logger.error(f"Failed to build state from db: {exc}", exc_info=True)
-        raise HTTPException(status_code=400, detail=f"Unable to build state model from db: {exc}") from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unable to build state model from db: {exc}") from exc
 
 
 def _get_simulation_target_stock(
@@ -290,11 +273,11 @@ def _get_simulation_target_stock(
     target_stock_id: int | None,
 ):
     if target_stock_id is None:
-        raise HTTPException(status_code=400, detail="target_stock_id is required")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="target_stock_id is required")
 
     target_stock = simulation_stocks_by_id.get(target_stock_id)
     if not target_stock:
-        raise HTTPException(status_code=404, detail="Target stock not found in the state")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target stock not found in the state")
     return target_stock
 
 
@@ -307,7 +290,7 @@ def _get_simulation_parameters(
         simulation_variable = simulation_variables_by_id.get(parameter_id)
         
         if not simulation_variable:
-            raise HTTPException(status_code=404, detail=f"Auxiliary variable {parameter_id} not found in this state")
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Auxiliary variable {parameter_id} not found in this state")
         
         parameter_variables.append(simulation_variable)
     
@@ -398,12 +381,15 @@ async def simulate_endpoint(
             db_model = await save_predictive_model(
                 db_session = db_session,
                 state_id   = request.state_id,
-                predictive_model_schema = PredictiveModelSave(
+                predictive_model_schema = PredictiveModelCreate(
+                    name                      = datetime.now(timezone.utc).strftime("Network · %d %b %Y · %H:%M"),
                     model_weights             = network.to_base64(),
-                    dynamics_hessian_matrix   = result.dynamics_hessian_matrix.tolist(),
+                    dynamics_jacobian_matrix  = result.dynamics_jacobian_matrix.tolist(),
                     output_correlation_matrix = result.output_correlation_matrix.tolist(),
                     x_min                     = result.x_min.tolist(),
                     x_range                   = result.x_range.tolist(),
+                    delta_x_min               = result.delta_x_min.tolist(),
+                    delta_x_range             = result.delta_x_range.tolist(),
                     variable_names            = embedding.variable_names,
                     n_vars                    = embedding.n_vars,
                     n_components              = 3,
@@ -451,7 +437,6 @@ async def optimize_endpoint(
     schema = OptimizationCreate(
         state_id=request.state_id,
         target_stock_id=request.target_stock_id,
-        simulation_id=None,
         steps=request.steps,
         dt=request.dt,
         mode=request.mode,
@@ -558,17 +543,7 @@ async def get_simulations(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
-    result = await db_session.execute(
-        select(simulation_model)
-        .join(state_model)
-        .where(
-            simulation_model.state_id == state_id,
-            state_model.user_id == current_user.id,
-        )
-        .order_by(simulation_model.created_at.desc())
-        .limit(10)
-    )
-    return result.scalars().all()
+    return await get_simulations_by_state(db_session, state_id, user_id=current_user.id)
 
 
 @router.get(
@@ -582,17 +557,7 @@ async def get_optimizations(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
-    result = await db_session.execute(
-        select(optimization_model)
-        .join(state_model)
-        .where(
-            optimization_model.state_id == state_id,
-            state_model.user_id == current_user.id,
-        )
-        .order_by(optimization_model.created_at.desc())
-        .limit(10)
-    )
-    return result.scalars().all()
+    return await get_optimizations_by_state(db_session, state_id, user_id=current_user.id)
 
 
 @router.delete(
@@ -605,21 +570,8 @@ async def delete_simulation(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
-    # Load simulation with state relationship
-    result = await db_session.execute(
-        select(simulation_model)
-        .join(state_model)
-        .where(
-            simulation_model.id == simulation_id,
-            state_model.user_id == current_user.id,
-        )
-    )
-    simulation = result.scalar_one_or_none()
-
-    if not simulation:
-        raise HTTPException(status_code=404, detail="Simulation not found or unauthorized")
-
-    await db_session.delete(simulation)
+    deleted = await crud_delete_simulation(db_session, simulation_id, user_id=current_user.id)
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Simulation not found or unauthorized")
     await db_session.commit()
-
     return {"status": "deleted"}

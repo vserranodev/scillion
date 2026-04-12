@@ -2,6 +2,8 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 from api.routers.agent import router as agent_router
 from api.routers.auxiliary_variable import router as auxiliary_variable_router
 from api.routers.blueprints import router as blueprints_router
@@ -20,6 +22,7 @@ from backend.config import middleware
 logger = logging.getLogger("uvicorn.error")
 
 app = FastAPI(title="Scillion")
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):

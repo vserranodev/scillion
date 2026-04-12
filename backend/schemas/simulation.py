@@ -30,7 +30,6 @@ class SimulationRead(BaseModel):
 class OptimizationCreate(BaseModel):
     state_id: int
     target_stock_id: int
-    simulation_id: int | None = None
     steps: int = Field(default=12, ge=1)
     dt: float = Field(default=1.0, gt=0)
     mode: Literal["maximize", "minimize"] = "maximize"
@@ -74,7 +73,6 @@ class SimulationExecutionRequest(BaseModel):
     dt: float = Field(default=1.0, gt=0)
     attach_graph: bool = Field(default=False)
     with_agent: bool = False
-    agent_session_id: str | None = None
     constraints: dict[str, dict[str, float]] | None = Field(
         default=None,
         description="Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}"
@@ -104,7 +102,6 @@ class OptimizationExecutionRequest(BaseModel):
     epochs: int = Field(default=20, ge=1)
     mode: Literal["maximize", "minimize"] = "maximize"
     with_agent: bool = False
-    agent_session_id: str | None = None
 
 
 class OptimizationExecutionResponse(BaseModel):

@@ -39,16 +39,18 @@ async def create_flow(db_session: AsyncSession, flow_schema: FlowCreate, user_id
         logger.error(f"[CREATE_FLOW_CRUD] State not found: state_id={flow_schema.state_id}, user_id={user_id}")
         raise HTTPException(status_code=404, detail="State not found")
 
-    # Validate all stocks
+    # Validate all stocks in a single query
     logger.info(f"[CREATE_FLOW_CRUD] Validating {len(flow_schema.stock_ids)} stocks")
+    stocks = await db_session.execute(
+        select(Stock).where(Stock.id.in_(flow_schema.stock_ids))
+    )
+    stocks_db = {s.id: s for s in stocks.scalars().all()}
     for stock_id in flow_schema.stock_ids:
-        stock_db = await db_session.execute(select(Stock).where(Stock.id == stock_id))
-        stock = stock_db.scalar_one_or_none()
-        if not stock:
+        if stock_id not in stocks_db:
             logger.error(f"[CREATE_FLOW_CRUD] Stock not found: stock_id={stock_id}")
             raise HTTPException(status_code=404, detail=f"Stock {stock_id} not found")
-        if stock.state_id != flow_schema.state_id:
-            logger.error(f"[CREATE_FLOW_CRUD] Stock belongs to different state: stock_id={stock_id}, stock.state_id={stock.state_id}, flow.state_id={flow_schema.state_id}")
+        if stocks_db[stock_id].state_id != flow_schema.state_id:
+            logger.error(f"[CREATE_FLOW_CRUD] Stock belongs to different state: stock_id={stock_id}")
             raise HTTPException(
                 status_code=400,
                 detail=f"Flow stock {stock_id} must belong to the same state as the flow",
@@ -110,16 +112,16 @@ async def update_flow(db_session: AsyncSession, flow_id: int, flow_schema: FlowU
 
         # Handle stock_ids update
         if "stock_ids" in flow_object:
-            stock_ids = flow_object.pop("stock_ids")  # Remove from flow_object dict
-            # Validate all stocks
+            stock_ids = flow_object.pop("stock_ids")
+            # Validate all stocks in a single query
+            stocks = await db_session.execute(
+                select(Stock).where(Stock.id.in_(stock_ids))
+            )
+            stocks_db = {s.id: s for s in stocks.scalars().all()}
             for stock_id in stock_ids:
-                stock_result = await db_session.execute(
-                    select(Stock).where(Stock.id == stock_id)
-                )
-                db_stock = stock_result.scalar_one_or_none()
-                if not db_stock:
+                if stock_id not in stocks_db:
                     raise HTTPException(status_code=404, detail=f"Stock {stock_id} not found")
-                if db_stock.state_id != flow_db.state_id:
+                if stocks_db[stock_id].state_id != flow_db.state_id:
                     raise HTTPException(
                         status_code=400,
                         detail=f"Flow stock {stock_id} must belong to the same state as the flow",

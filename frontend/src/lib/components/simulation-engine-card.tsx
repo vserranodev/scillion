@@ -82,7 +82,6 @@ export function SimulationEngineCard({
       steps: parseInt(simSteps, 10) || 10,
       dt: parseFloat(simDt) || 1,
       with_agent: true,
-      agent_session_id: agentSessionId,
     };
 
     const constraintValues = Object.fromEntries(

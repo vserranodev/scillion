@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.predictive_model import PredictiveModel
 from models.state import State
-from schemas.playground import PredictiveModelSave
+from schemas.playground import PredictiveModelCreate
 
 
 async def get_predictive_models_by_state(
@@ -36,7 +36,7 @@ async def get_predictive_model_by_id(
 async def save_predictive_model(
     db_session: AsyncSession,
     state_id: int,
-    predictive_model_schema: PredictiveModelSave,
+    predictive_model_schema: PredictiveModelCreate,
 ):
     db_object = PredictiveModel(
         state_id = state_id,

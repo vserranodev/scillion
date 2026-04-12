@@ -1,89 +1,279 @@
-# ScillionNet — Network Architecture
+# ScillionNet — Architecture Reference
 
-ScillionNet is a custom neural architecture built specifically to learn the dynamics of system dynamics simulations and predict future system states autoregressively. It is not a general-purpose time-series model. Every design decision is grounded in the structure of the problem: variables that co-evolve, Monte Carlo uncertainty across realizations, and the need to produce a probability distribution over next states rather than a single point estimate.
-
----
-
-## The problem it solves
-
-A system dynamics simulation produces a trajectory: at each time step, every stock, flow, and parameter has a value. If the simulation is vectorized (Monte Carlo), it produces R such trajectories simultaneously — one per realization. ScillionNet takes that simulation data, trains on it, and learns to predict what the system will look like at the next step given its current state. At inference time, you hand it a starting state and it rolls forward autoregressively, with each predicted step feeding into the next.
+ScillionNet is a self-supervised neural network that learns the dynamics of a system dynamics simulation and predicts future states autoregressively. It trains on a single simulation run — no external labels, no ground truth. Its only signal is the structure of the simulation's own trajectory.
 
 ---
 
-## Input representation
+## What goes in, what comes out
 
-The raw simulation output is a tensor of shape `[T+1, n_vars, R]` where T is the number of simulation steps, n_vars is the total number of variables (stocks + flows + parameters), and R is the number of Monte Carlo realizations (1 for scalar simulations). This is called the Embedding. It is the only training signal — no labels, no external targets. The model trains entirely on the structure of the simulation's own dynamics.
+**Input at training time:** an `Embedding` — a float32 tensor of shape `[T+1, n_vars, R]`.
+- `T+1` = simulation steps (including initial state)
+- `n_vars` = total variables: stocks + flows + parameters
+- `R` = Monte Carlo realizations (1 for scalar simulations; N for vectorized)
 
----
+**Output:** for each variable, a Gaussian mixture distribution over its next value — `n_components` components, each with a weight π, mean μ, and standard deviation σ. The returned prediction is the **mode** of the mixture in real-world units.
 
-## Architecture: 8 phases
+**What is stored after training:**
+- network weights (base64 state_dict)
+- `x_min`, `x_range` — value summary scaling params, `[n_vars]` each
+- `delta_x_min`, `delta_x_range` — delta summary scaling params, `[n_vars]` each
+- `dynamics_jacobian_matrix` `[n_vars, n_vars]`
+- `output_correlation_matrix` `[n_vars, n_vars]`
 
-### Phase 0 — Min-max scaling
-Every variable is scaled independently to [0, 1] using its observed min and max across the simulation run. This is done per-variable, not globally, so a stock worth millions and a rate worth 0.02 are treated on the same footing. The scaling is empirical — it preserves whatever distribution shape the simulation produced, rather than forcing a Gaussian. The min and max values are saved and used at inference to denormalize predictions back to real-world units.
-
-### Phase 1 — Consensus and finite differences
-For Monte Carlo runs, the D realizations are averaged into a single consensus trajectory `[T+1, n_vars]`. Then finite differences are computed: `delta[t] = consensus[t+1] - consensus[t]`, producing a `[T, n_vars]` tensor. The network operates entirely in dynamics space — it learns how variables *change*, not what their absolute values are. This is the right inductive bias for system dynamics: the interesting information is in the rate of change and how variables move together.
-
-### Phase 2 — Dynamics Hessian matrix (analytical, no parameters)
-A `[n_vars, n_vars]` covariance matrix is computed from the finite differences: `H[i,j] = cov(Δx_i, Δx_j)`. This is pure covariance — no Pearson normalization — so real magnitudes of co-movement are preserved. It captures which variables move together and by how much. The dynamics sequence is then projected through this matrix: `dynamics = delta @ H`, injecting structural knowledge about the system's coupling directly into the sequence before the transformer ever sees it. This is not learned — it is computed analytically from the simulation data on each forward pass.
-
-### Phase 3 — Sinusoidal positional encoding (analytical, no parameters)
-Standard sinusoidal positional encoding is added to the dynamics sequence so the transformer knows where each step sits in the temporal order. Without this, the attention mechanism has no sense of early vs late in the simulation. The encoding uses the same sin/cos formulation as the original Transformer paper, adapted to `n_vars` dimensions.
-
-### Phase 4 — Causal transformer (learned)
-One or more transformer blocks process the dynamics sequence causally — each position can only attend to previous positions, never future ones. Each block has two parts: causal multi-head self-attention followed by a position-wise feedforward network with 4x expansion and GELU activation, both with pre-norm and residual connections. The embed dimension equals `n_vars` exactly — there is no projection up or down. The dynamics space is preserved as-is. The transformer learns which past dynamics patterns are predictive of the next step, and implicitly learns the stochastic margin introduced by the simulation's Monte Carlo variance.
-
-The last token of the sequence — after all transformer blocks — represents the network's compressed view of the entire dynamics history, encoded as a `[n_vars]` vector.
-
-### Phase 5 — Output correlation matrix with learnable gate (partially learned)
-A Pearson correlation matrix `[n_vars, n_vars]` is computed from the scaled values across all timesteps and realizations. Unlike Phase 2 (which uses covariance for magnitudes), Pearson is used here because the task is decoding: we want a symmetric matrix in `[-1, 1]` that maps relative co-position, not raw magnitudes. The last token is blended between a raw pass-through and the correlation-decoded version using a learned scalar gate: `output = σ(gate) * (token @ C) + (1 - σ(gate)) * token`. The gate initializes to 0.5 and learns how much structural co-position to reintroduce. This gives the network a soft path to ignore the correlation structure entirely if the dynamics already encode it.
-
-### Phase 6 — Mixture Density head (learned)
-The decoded token passes through a LayerNorm and a single linear layer that outputs `n_vars × n_components × 3` values. These are reshaped into three tensors per variable: mixture weights (softmax), means, and standard deviations (exp-clamped). The result is a Gaussian mixture model with `n_components` components per variable. This is how the network expresses uncertainty: instead of saying "stock X will be 1,240 at the next step," it says "here is a probability distribution over what stock X could be." With 3 components, it can represent bimodal, skewed, and heavy-tailed distributions — shapes that naturally emerge from Monte Carlo simulations where some realizations diverge.
-
-### Phase 7 — Denormalization and mode selection
-The mixture means and standard deviations are converted back to real-world units using the saved min and max from Phase 0. The prediction returned to the user is the mode of the mixture — specifically, the component mean whose location has the highest total mixture density when evaluated as a full Gaussian mixture. This is more robust than the component with the highest weight alone, because it accounts for the full shape of the distribution.
+These six quantities are the only things needed at inference — no simulation engine required.
 
 ---
 
-## Training objective
+## Big picture
 
-The model is trained self-supervised on a single simulation run. The target is the final step's D realization values `[n_vars, R]` in scaled space. The loss is the Gaussian mixture negative log-likelihood across all D realizations and all n_vars variables:
+The architecture is organized around one core idea: **inject as much structure analytically as possible, and use learned parameters only for what structure cannot capture.**
+
+Before a single gradient is computed, four things are derived directly from the simulation data: the most probable value at each timestep (KDE mode), the most probable change at each timestep (KDE mode of per-R deltas, independent), the Jacobian of the dynamics (who drives whom), and the Pearson correlation of values (how variables co-position). All four are analytical. The transformer and mixture head — the only learned components — are then asked to model temporal dependencies and output uncertainty on top of that foundation.
+
+---
+
+## Phase 0 — KDE mode extraction
+
+**Input:** `[T+1, n_vars, R]`  
+**Output:** `[T+1, n_vars]`
+
+For each `(t, v)` cell, there are R values — one per Monte Carlo realization. Rather than taking their mean, the most probable value is found via **Gaussian KDE mean shift**: a weighted average that converges to the mode of the empirical distribution.
+
+Algorithm:
+1. Initialize `x_mode` at the median across R: `[T+1, n_vars]`
+2. Compute Scott's bandwidth: `h = R^(-1/5) · std(x, dim=R)`, shape `[T+1, n_vars]`
+3. For 10 iterations:
+   - `diff = (x - x_mode) / h` → `[T+1, n_vars, R]`
+   - `w = exp(-0.5 · diff²)` (Gaussian kernel), normalize across R
+   - `x_mode = Σ_r w_r · x_r` (weighted mean → mode)
+
+For R=1, returns the single value unchanged with no computation.
+
+**Why not mean?** For nonlinear dynamics, the mean across realizations can land in a low-probability region if the distribution is bimodal or skewed. The mode is the most defensible single summary of a Monte Carlo ensemble.
+
+---
+
+## Phase 1 — Two independent R-summaries
+
+This phase produces two tensors that enter the transformer as separate streams. They are computed independently and scaled independently.
+
+**Summary 1 — Values** (where is the system?)
 
 ```
-L = -1/D · Σ_d Σ_v log( Σ_k π[v,k] · N(x[v,d] | μ[v,k], σ[v,k]) )
+value_mode = _kde_mode_shift(embedding)          [T+1, n_vars]
+values     = (value_mode - x_min) / x_range      [T+1, n_vars]  ∈ [0, 1] per variable
 ```
 
-Log-sum-exp is used for numerical stability. The optimizer is Adam. The model trains for a configurable number of epochs (default 50, max 100) with a learning rate of 1e-3. The analytical matrices (Phase 2, Phase 5) are computed once before training and held fixed — only the transformer weights, gate, and mixture head are updated by gradient descent.
+Min-max per variable over the time axis. `x_min` and `x_range` are saved for denormalization.
+
+**Summary 2 — Deltas** (how fast is it changing?)
+
+```
+delta_per_r = embedding[1:] - embedding[:-1]     [T, n_vars, R]
+delta_mode  = _kde_mode_shift(delta_per_r)        [T, n_vars]
+deltas      = (delta_mode - dx_min) / dx_range    [T, n_vars]
+```
+
+Deltas are computed **per realization first**, then the KDE mode is extracted. This is not the same as `Δ(mode(x))`. For nonlinear systems, `mode(Δx) ≠ Δ(mode(x))` — the change distribution is structurally different from the distribution of changes in the consensus trajectory. `dx_min` and `dx_range` are saved for consistent rescaling at inference.
 
 ---
 
-## Learned vs analytical
+## Phase 2 — Dynamics Jacobian matrix (analytical)
 
-**Learned parameters:**
-- Transformer Q, K, V, and feedforward weights (Phase 4)
-- Output correlation gate — one scalar (Phase 5)
-- Mixture density head — LayerNorm + Linear (Phase 6)
+**Input:** `deltas [T, n_vars]`, `values[:-1] [T, n_vars]`  
+**Output:** `J [n_vars, n_vars]`
 
-**Analytical (computed from data, no gradient):**
-- Min/max scaling statistics (Phase 0)
-- Finite differences (Phase 1)
-- Dynamics Hessian matrix — covariance of Δ (Phase 2)
-- Sinusoidal positional encoding (Phase 3)
-- Output correlation matrix — Pearson of values (Phase 5)
+`J[i,j] = ∂(Δxᵢ)/∂xⱼ` — the partial derivative of variable i's change with respect to variable j's current value. Estimated via least squares over the T training steps:
 
-The design philosophy is deliberate: inject as much structural knowledge as possible analytically, and reserve the learned parameters for what cannot be derived from the data's statistics alone — the temporal dependencies and the shape of the output distribution.
+```
+X @ Jᵀ ≈ Δ        where X = values[:-1], Δ = deltas, both [T, n_vars]
+Jᵀ = lstsq(X, Δ)  →  J = Jᵀ.T
+```
+
+J is **asymmetric**. If j drives i but i does not drive j, `J[i,j] ≠ J[j,i]`. This preserves the causal direction of the simulation's equations. The local stream uses `deltas @ J` — projecting each step's changes through the causal coupling map before any attention is applied.
+
+This is not the Hessian (which is `JᵀJ`, symmetric, loses direction). It is not a correlation matrix (normalized, loses magnitude). It is the raw first-order linear approximation of the system's coupling.
+
+---
+
+## Phase 3 — Sinusoidal positional encoding (analytical)
+
+Standard sinusoidal encoding added to both streams before the transformer:
+
+```
+PE[t, 2i]   = sin(t / 10000^(2i/n_vars))
+PE[t, 2i+1] = cos(t / 10000^(2i/n_vars))
+```
+
+Shape `[T, n_vars]`, shared across local and global streams. Without this, attention has no notion of temporal order — step 3 looks identical to step 30.
+
+---
+
+## Phase 4 — Dual-stream causal transformer (learned)
+
+**The only part with real temporal reasoning.** Two parallel causal transformer streams process the local and global summaries, communicating via cross-attention at each layer.
+
+**Local stream:** `deltas @ J`  `[T, n_vars]`  
+Represents: how fast is each variable moving, weighted by causal coupling. The Jacobian projection means "what does this rate of change imply about downstream variables."
+
+**Global stream:** `values[:-1]`  `[T, n_vars]`  
+Represents: where is the system in state space right now. Absolute positions, not changes.
+
+**Per layer, applied in order:**
+
+```
+local_seq  = _Transformer(local_seq,  causal_mask)   # self-attn + FFN
+global_seq = _Transformer(global_seq, causal_mask)   # self-attn + FFN
+local_seq  = _CrossAttention(Q=local,  KV=global)    # local asks: where am I?
+global_seq = _CrossAttention(Q=global, KV=local)     # global asks: how fast?
+```
+
+After all layers:
+
+```
+last_token = local_seq[0, T-1, :] + global_seq[0, T-1, :]   [n_vars]
+```
+
+The last token is the network's compressed summary of the entire trajectory — used in the next two phases.
+
+### _Transformer block
+
+One layer of self-attention + FFN, both with pre-norm and residual:
+
+```
+x → LayerNorm → MultiheadAttention(Q=K=V=x, mask=causal) → x + attended
+x → LayerNorm → Linear(n_vars → 4·n_vars) → GELU → Linear(4·n_vars → n_vars) → x + ff_out
+```
+
+embed_dim = n_vars exactly. No projection up or down — the dynamics space is preserved as-is. `n_heads` must divide `n_vars`.
+
+### _CrossAttentionBlock
+
+Query from one stream, key/value from the other:
+
+```
+q = LayerNorm(x)
+k = LayerNorm(context)
+attended, _ = MultiheadAttention(Q=q, K=k, V=k, mask=causal)
+return x + attended   # residual on query stream only
+```
+
+No FFN — position-wise nonlinearity lives in the self-attention block. The causal mask is shared: position t can only attend to context positions ≤ t.
+
+### Causal mask
+
+Upper-triangular boolean matrix `[T, T]`, filled True above the diagonal. Passed as `attn_mask` to PyTorch's `MultiheadAttention` — True positions are masked out (set to -inf before softmax). Applied identically to self-attention and cross-attention in both streams.
+
+---
+
+## Phase 5 — Output correlation matrix with learnable gate (partially analytical)
+
+**Analytical:** Pearson correlation of `values` across timesteps:
+
+```
+obs = values - mean(values, dim=t)               [T+1, n_vars]
+C   = obs.T @ obs / (T)                          [n_vars, n_vars]  covariance
+C   = C / (std_i · std_j)                        [n_vars, n_vars]  Pearson, ∈ [-1, 1]
+```
+
+**Learned gate** (one scalar parameter, initialized at 0 → sigmoid = 0.5):
+
+```
+gate   = sigmoid(output_correlation_gate)        scalar ∈ (0, 1)
+output = gate · (last_token @ C) + (1 - gate) · last_token
+```
+
+When gate→0: pass-through, ignore correlation. When gate→1: fully re-decode through co-position structure. The gate learns how much structural co-position to reintroduce. If the dynamics already encode it, the gate learns to stay near 0.
+
+Pearson is the right matrix here — not covariance — because the task is decoding position, not magnitude of co-movement (that's what the Jacobian is for).
+
+---
+
+## Phase 6 — Mixture Density head (learned)
+
+```
+LayerNorm(n_vars) → Linear(n_vars → n_vars · n_components · 3)
+reshape → [n_vars, n_components, 3]
+
+π[v,k] = softmax(raw[:,:,0], dim=-1)    mixture weights,   [n_vars, n_components]
+μ[v,k] = raw[:,:,1]                     means, scaled space
+σ[v,k] = exp(raw[:,:,2]).clamp(≥1e-4)  stds,  scaled space
+```
+
+One Gaussian mixture per variable, `n_components` components (default 3). With 3 components the head can represent bimodal, skewed, and heavy-tailed distributions — shapes that naturally appear in Monte Carlo ensembles where some realizations diverge.
+
+---
+
+## Phase 7 — Denormalization and mode selection
+
+Mixture means and stds are in scaled value space. Convert to real-world units:
+
+```
+μ_real[v,k] = μ_scaled[v,k] · x_range[v] + x_min[v]
+σ_real[v,k] = σ_scaled[v,k] · x_range[v]
+```
+
+The returned prediction is the **mixture mode**: the component mean `μ_real[v, k*]` where k* has the highest total mixture density when evaluated as a full Gaussian mixture. This is more robust than argmax(π) alone — a component with high weight but very wide sigma can be dominated by a sharper component.
+
+---
+
+## Training
+
+Self-supervised. The target is the full distribution of R realization values at the **final step** `T`, scaled into value summary space: `[n_vars, R]`.
+
+Loss — Gaussian mixture negative log-likelihood across all R and all n_vars:
+
+```
+L = -1/R · Σ_r Σ_v  log( Σ_k π[v,k] · N(x[v,r] | μ[v,k], σ[v,k]) )
+```
+
+Computed with log-sum-exp for numerical stability. Optimizer: Adam. Default: 50 epochs, lr=1e-3.
+
+The analytical matrices (Jacobian, correlation) are computed once before the training loop and held fixed. Only transformer weights, gate, and mixture head are updated by gradient descent.
 
 ---
 
 ## Autoregressive inference
 
-At inference, the model takes a single starting state `[n_vars]` in real-world units and rolls forward for n steps. Each predicted mode becomes the next step's input. The sequence fed to the transformer grows by one step at each iteration, giving it progressively more context. Uncertainty naturally widens over time because each new step's mixture distribution is conditioned on a predicted input rather than an observed one — compounding errors propagate through the mixture standard deviations.
+At inference, there is no simulation — no R realizations, no KDE. Input is a single real-world state vector `[n_vars]`.
 
-The inference sequence is seeded with two identical copies of the scaled input so the finite difference at step 0 is zero — meaning "no change has been detected yet." This is the correct prior for a system observed at a single point in time with no prior history.
+**Seeding:** scale input with `x_min`/`x_range`, duplicate into two identical steps so the initial delta is zero — meaning "no prior change known":
+
+```
+value_seq = [first_value, first_value]   [2, n_vars]
+```
+
+**Each step:**
+1. Reconstruct deltas from the value sequence, consistent with training scaling:
+   ```
+   raw_diffs = (value_seq[1:] - value_seq[:-1]) · x_range    [T, n_vars]  real units
+   delta_seq = (raw_diffs - delta_x_min) / delta_x_range      [T, n_vars]
+   ```
+2. Run `backbone(value_seq, delta_seq, J, C)` → `decoded_token [n_vars]`
+3. Run mixture head → π, μ, σ in scaled space
+4. Denormalize → real-world units
+5. Extract mode → `prediction_real [n_vars]`
+6. Optionally clamp to variable bounds
+7. Scale prediction back and append to `value_seq`
+8. Repeat
+
+The sequence fed to the transformer **grows by one step** at each iteration, giving it progressively more context. Uncertainty widens naturally over time because each predicted step is conditioned on a predicted input, compounding mixture stds across the autoregressive chain.
 
 ---
 
-## What the model is and is not
+## Learned vs analytical
 
-ScillionNet is a probabilistic approximation of one simulation run. It learns the trajectory patterns from that run and generalises to nearby starting points. It is fast — inference is a handful of matrix multiplications and attention over a short sequence — and it captures the distributional structure of Monte Carlo uncertainty through the mixture density output. It is not a physics model, not a causal graph, and not a replacement for the full simulation engine. It is a trained compression of one system's dynamics, useful for rapid what-if exploration from novel starting conditions.
+| Component | Type | Shape |
+|---|---|---|
+| Local self-attention Q, K, V, FFN | learned | per layer |
+| Global self-attention Q, K, V, FFN | learned | per layer |
+| Local→global cross-attention | learned | per layer |
+| Global→local cross-attention | learned | per layer |
+| Output correlation gate | learned | scalar |
+| Mixture density head (LayerNorm + Linear) | learned | — |
+| KDE mode via mean shift | analytical | — |
+| Value min-max scaling | analytical | `[n_vars]` × 2 |
+| Delta min-max scaling | analytical | `[n_vars]` × 2 |
+| Dynamics Jacobian J | analytical | `[n_vars, n_vars]` |
+| Output Pearson correlation C | analytical | `[n_vars, n_vars]` |
+| Sinusoidal positional encoding | analytical | — |

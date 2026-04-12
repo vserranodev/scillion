@@ -1,4 +1,4 @@
-# Voliro Agent Backend — Architecture & LangGraph Deep Guide
+
 
 This document explains how the backend works, how LangGraph orchestrates everything under the hood, and every decision you need to make when building it. Read this before writing any backend code.
 
@@ -375,7 +375,7 @@ checkpointer = SqliteSaver.from_conn_string("checkpoints.db")
 
 # Postgres for production
 checkpointer = PostgresSaver.from_conn_string(
-    "postgresql://user:pass@host:5432/voliro_agents"
+    "postgresql://user:pass@host:5432/db"
 )
 
 # Attach to the compiled graph
