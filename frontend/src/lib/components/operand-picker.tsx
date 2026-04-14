@@ -115,7 +115,7 @@ export function OperandPicker({
             )}
             {auxVars.length > 0 && (
               <div>
-                <p className="text-[9px] uppercase tracking-widest mb-1" style={{ color: "rgba(129,140,248,0.5)" }}>Variables</p>
+                <p className="text-[9px] uppercase tracking-widest mb-1" style={{ color: "rgba(129,140,248,0.5)" }}>Parameters</p>
                 <div className="flex flex-wrap gap-1">
                   {auxVars.map((a) => (
                     <button

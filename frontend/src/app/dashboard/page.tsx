@@ -247,7 +247,7 @@ export default function DashboardPage() {
                       {[
                         { label: "Stocks", color: "rgba(99,179,237,0.9)", bg: "rgba(99,179,237,0.08)", border: "rgba(99,179,237,0.2)", desc: "Accumulated quantities that change over time (e.g. cash, inventory, customers)." },
                         { label: "Flows", color: "rgba(154,205,140,0.9)", bg: "rgba(154,205,140,0.08)", border: "rgba(154,205,140,0.2)", desc: "Rates that increase or decrease a stock each step." },
-                        { label: "Parameters", color: "rgb(212,168,67)", bg: "rgba(212,168,67,0.08)", border: "rgba(212,168,67,0.22)", desc: "Auxiliary variables or constants that drive flow equations." },
+                        { label: "Parameters", color: "rgb(212,168,67)", bg: "rgba(212,168,67,0.08)", border: "rgba(212,168,67,0.22)", desc: "Named constants that drive flow equations. Every value in a formula must be a parameter." },
                       ].map(({ label, color, bg, border, desc }) => (
                         <div key={label} className="flex gap-2.5">
                           <span
@@ -424,7 +424,7 @@ export default function DashboardPage() {
       <ConfirmModal
         open={deletingStateId !== null}
         title="Delete this model?"
-        description="All stocks, variables, flows and simulations will be permanently removed."
+        description="All stocks, parameters, flows and simulations will be permanently removed."
         confirmLabel="Delete"
         onConfirm={() => deletingStateId !== null && handleDeleteState(deletingStateId)}
         onCancel={() => setDeletingStateId(null)}

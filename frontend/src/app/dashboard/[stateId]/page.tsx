@@ -158,7 +158,8 @@ export default function StateDetailPage() {
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
 
           {/* STOCKS */}
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px]">
+          <div className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/stocks`)}>
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-amber-500/20 transition-colors">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <CardHeader label="Stocks" icon={
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -174,8 +175,8 @@ export default function StateDetailPage() {
             </div>
             <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
               {stocks.map((s) => (
-                <Row key={s.id} className="group/row hover:bg-white/[0.03] transition-colors rounded-lg px-2">
-                  <span className="flex-1 min-w-0 truncate text-sm font-medium text-white/90">{s.name}</span>
+                <Row key={s.id} className="group/row hover:bg-amber-500/[0.04] transition-colors rounded-lg px-2">
+                  <span onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/stocks/${s.id}`); }} className="flex-1 min-w-0 truncate text-sm font-medium text-white/90 hover:text-amber-300 transition-colors cursor-pointer">{s.name}</span>
                   <span className="w-20 text-right font-mono text-sm text-amber-500/90 shrink-0">{formatNumber(s.initial_value)}</span>
                   <div className="flex w-12 justify-end opacity-0 group-hover/row:opacity-100 transition-opacity shrink-0">
                     <EditBtn onClick={() => setEditingStock(s)} />
@@ -184,13 +185,15 @@ export default function StateDetailPage() {
                 </Row>
               ))}
             </div>
-            <button onClick={() => setCreatingStock(true)} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-white/20 hover:text-white/60 transition-all flex-shrink-0">
+            <button onClick={(e) => { e.stopPropagation(); setCreatingStock(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-amber-500/25 hover:text-amber-400/60 transition-all flex-shrink-0">
               + INITIALIZE STOCK
             </button>
           </Card>
+          </div>
 
           {/* PARAMETERS */}
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px]">
+          <div className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/parameters`)}>
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-blue-500/20 transition-colors">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <CardHeader label="Parameters" icon="ƒ" count={auxVars.length} tooltip="Parameters are the levers you control: values that stay constant or follow a rule, but don't accumulate. They influence how fast stocks grow or shrink. Examples: price, conversion rate, monthly churn." />
             <div className="flex items-center px-2 mb-1">
@@ -199,11 +202,11 @@ export default function StateDetailPage() {
             </div>
             <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
               {auxVars.map((v) => (
-                <Row key={v.id} className="group/row hover:bg-white/[0.03] transition-colors rounded-lg px-2">
-                  <div className="flex-1 min-w-0">
-                    <span className="block truncate text-sm font-medium text-white/90">{v.name}</span>
+                <Row key={v.id} className="group/row hover:bg-blue-500/[0.04] transition-colors rounded-lg px-2">
+                  <span onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/parameters/${v.id}`); }} className="flex-1 min-w-0 cursor-pointer">
+                    <span className="block truncate text-sm font-medium text-white/90 hover:text-blue-300 transition-colors">{v.name}</span>
                     <code className="text-[9px] text-blue-400/70 truncate block max-w-full">{v.operation || "Constant"}</code>
-                  </div>
+                  </span>
                   <span className="w-20 text-right font-mono text-sm text-white/60 shrink-0">{formatNumber(v.value)}</span>
                   <div className="flex w-12 justify-end opacity-0 group-hover/row:opacity-100 transition-opacity shrink-0">
                     <EditBtn onClick={() => setEditingVar(v)} />
@@ -212,38 +215,50 @@ export default function StateDetailPage() {
                 </Row>
               ))}
             </div>
-            <button onClick={() => setCreatingVar(true)} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-white/20 hover:text-white/60 transition-all flex-shrink-0">
+            <button onClick={(e) => { e.stopPropagation(); setCreatingVar(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-blue-500/25 hover:text-blue-400/60 transition-all flex-shrink-0">
               + DEFINE PARAMETER
             </button>
           </Card>
+          </div>
 
           {/* FLOWS */}
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px]">
+          <div className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/flows`)}>
+          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-emerald-500/20 transition-colors">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <CardHeader label="Flow dynamics" icon="⇄" count={flows.length} tooltip="Flows are the rates of change that move value into or out of stocks each time step. They define how your system evolves. Examples: new sales adding to revenue, churn reducing your user base, costs draining cash." />
+            <CardHeader label="Flows" icon="⇄" count={flows.length} tooltip="Flows are the rates of change that move value into or out of stocks each time step. They define how your system evolves. Examples: new sales adding to revenue, churn reducing your user base, costs draining cash." />
             <div className="mt-4 flex-1 overflow-y-auto pr-1 space-y-3 custom-scrollbar">
               {flows.map((f) => (
-                <div key={f.id} className="p-3 rounded-xl bg-white/[0.03] border border-white/5 hover:border-emerald-500/30 transition-all">
+                <div key={f.id} className="relative p-3 rounded-xl bg-white/[0.03] border border-white/5 hover:border-emerald-500/25 transition-all group/flow">
                   <div className="flex justify-between items-start mb-2">
-                    <span className="text-xs font-bold text-white/80">{f.name}</span>
+                    <span onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/flows/${f.id}`); }} className="text-xs font-bold text-white/80 hover:text-emerald-300 transition-colors cursor-pointer">{f.name}</span>
                     <div className="flex gap-1 items-center">
                       <EditBtn onClick={() => setEditingFlow(f)} />
                       <DelBtn onClick={() => setConfirmDeleteFlowId(f.id)} />
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 text-[10px] font-mono text-emerald-500/80 mb-2">
-                    <span>Δt</span>
-                    <div className="h-px flex-1 bg-emerald-500/20" />
-                    <span>{(f.stock_ids ?? []).map(sid => stocks.find(s => s.id === sid)?.name).filter(Boolean).join(", ")}</span>
+                  <div className="flex items-center gap-1.5 text-[10px] font-mono text-emerald-500/70 mb-2 min-w-0">
+                    <span className="shrink-0">Δt</span>
+                    <div className="flex-1 flex items-center min-w-[8px]">
+                      <div className="h-px flex-1 bg-emerald-500/20" />
+                      <svg width="5" height="8" viewBox="0 0 5 8" fill="none" className="shrink-0">
+                        <path d="M1 1l3 3-3 3" stroke="rgba(52,211,153,0.35)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                    </div>
+                    <div className="flex flex-col gap-0.5 shrink-0 max-w-[45%]">
+                      {(f.stock_ids ?? []).map(sid => stocks.find(s => s.id === sid)?.name).filter(Boolean).map(name => (
+                        <span key={name} className="truncate">{name}</span>
+                      ))}
+                    </div>
                   </div>
-                  <code className="block p-2 bg-black/20 rounded text-[11px] text-white/50 truncate">{f.operation || ""}</code>
+                  <code className="block p-2 bg-black/20 rounded text-[11px] text-emerald-400/40 truncate">{f.operation || ""}</code>
                 </div>
               ))}
             </div>
-            <button onClick={() => setCreatingFlow(true)} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-white/20 hover:text-white/60 transition-all flex-shrink-0">
+            <button onClick={(e) => { e.stopPropagation(); setCreatingFlow(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-emerald-500/25 hover:text-emerald-400/60 transition-all flex-shrink-0">
               + ADD FLOW
             </button>
           </Card>
+          </div>
 
         </section>
       </div>

@@ -9,14 +9,12 @@ type Blueprint = {
   name: string;
   description: string;
   category: string;
-  stock_count: number;
-  flow_count: number;
-  aux_variable_count: number;
 };
 
 type Props = {
   onClose: () => void;
   onSuccess: (stateId: number, stateName: string) => void;
+  showUseButton?: boolean;
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -33,7 +31,7 @@ const CATEGORY_TEXT: Record<string, string> = {
   general: "rgba(255,255,255,0.5)",
 };
 
-export function BlueprintPickerModal({ onClose, onSuccess }: Props) {
+export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true }: Props) {
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
   const [loading, setLoading] = useState(true);
   const [applying, setApplying] = useState<string | null>(null);
@@ -142,22 +140,19 @@ export function BlueprintPickerModal({ onClose, onSuccess }: Props) {
                         {bp.category}
                       </span>
                     </div>
-                    <p className="text-[10px] leading-snug mb-1.5" style={{ color: "rgba(255,255,255,0.4)" }}>
+                    <p className="text-[10px] leading-snug" style={{ color: "rgba(255,255,255,0.4)" }}>
                       {bp.description}
                     </p>
-                    <div className="flex items-center gap-3">
-                      <Pill label={`${bp.stock_count} stock${bp.stock_count !== 1 ? "s" : ""}`} />
-                      <Pill label={`${bp.flow_count} flow${bp.flow_count !== 1 ? "s" : ""}`} />
-                      <Pill label={`${bp.aux_variable_count} var${bp.aux_variable_count !== 1 ? "s" : ""}`} />
-                    </div>
                   </div>
-                  <GoldBtn
-                    type="button"
-                    onClick={() => handleApply(bp.id)}
-                    disabled={isBusy || applying !== null}
-                  >
-                    {isBusy ? "…" : "Use"}
-                  </GoldBtn>
+                  {showUseButton && (
+                    <GoldBtn
+                      type="button"
+                      onClick={() => handleApply(bp.id)}
+                      disabled={isBusy || applying !== null}
+                    >
+                      {isBusy ? "…" : "Use"}
+                    </GoldBtn>
+                  )}
                 </div>
               );
             })
@@ -165,13 +160,5 @@ export function BlueprintPickerModal({ onClose, onSuccess }: Props) {
         </div>
       </div>
     </div>
-  );
-}
-
-function Pill({ label }: { label: string }) {
-  return (
-    <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>
-      {label}
-    </span>
   );
 }

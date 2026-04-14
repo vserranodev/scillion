@@ -13,6 +13,8 @@
 # testing
 /coverage
 
+business_operations.json*
+
 # next.js
 /.next/
 /out/

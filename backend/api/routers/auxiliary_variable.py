@@ -3,6 +3,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.authentication import current_active_user
 from backend.database import get_db
+from api.routers.flow import _validate_formula
+from models.crud.stock import get_all_stocks_from_state
 from models.crud.auxiliary_variable import (
     create_auxiliary_variable,
     create_auxiliary_variable_operand,
@@ -40,6 +42,13 @@ async def create_auxiliary_variable_endpoint(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
+    if schema.operation:
+        stocks = await get_all_stocks_from_state(db_session, schema.state_id, user_id=current_user.id)
+        aux_vars = await get_auxiliary_variables_by_state(db_session, schema.state_id, user_id=current_user.id)
+        known_names = {s.name for s in stocks} | {v.name for v in aux_vars}
+        formula_error = _validate_formula(schema.operation, known_names)
+        if formula_error:
+            raise HTTPException(status_code=422, detail=formula_error)
     db_object = await create_auxiliary_variable(db_session, schema, user_id=current_user.id)
     await db_session.commit()
     return db_object
@@ -148,6 +157,16 @@ async def update_auxiliary_variable_endpoint(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
+    if schema.operation:
+        existing = await get_auxiliary_variable(db_session, variable_id, user_id=current_user.id)
+        if existing:
+            stocks = await get_all_stocks_from_state(db_session, existing.state_id, user_id=current_user.id)
+            aux_vars = await get_auxiliary_variables_by_state(db_session, existing.state_id, user_id=current_user.id)
+            known_names = {s.name for s in stocks} | {v.name for v in aux_vars}
+            formula_error = _validate_formula(schema.operation, known_names)
+            if formula_error:
+                raise HTTPException(status_code=422, detail=formula_error)
+            
     db_object = await update_auxiliary_variable(
         db_session,
         variable_id,

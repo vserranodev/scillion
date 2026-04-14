@@ -100,6 +100,17 @@ function ForecastChart({ values, color = "rgba(99,200,180,0.8)" }: { values: num
     setHover({ xi: pts[idx][0], yi: pts[idx][1], val: values[idx], step: idx + 1 });
   }
 
+  function handleTouchMove(e: React.TouchEvent<SVGSVGElement>) {
+    const touch = e.touches[0];
+    if (!touch) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const scaleX = VB_W / rect.width;
+    const mx = (touch.clientX - rect.left) * scaleX;
+    const rawIdx = (mx - PAD.left) / cW * (values.length - 1);
+    const idx = Math.max(0, Math.min(values.length - 1, Math.round(rawIdx)));
+    setHover({ xi: pts[idx][0], yi: pts[idx][1], val: values[idx], step: idx + 1 });
+  }
+
   function fmtVal(v: number) {
     if (Math.abs(v) >= 1_000_000) return (v / 1_000_000).toFixed(2) + "M";
     if (Math.abs(v) >= 1_000) return (v / 1_000).toFixed(1) + "k";
@@ -116,6 +127,10 @@ function ForecastChart({ values, color = "rgba(99,200,180,0.8)" }: { values: num
         className="cursor-crosshair overflow-visible"
         onMouseMove={handleMouseMove}
         onMouseLeave={() => setHover(null)}
+        onTouchMove={handleTouchMove}
+        onTouchStart={handleTouchMove}
+        onTouchEnd={() => setHover(null)}
+        style={{ touchAction: "none" }}
       >
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -534,7 +549,7 @@ function PredictCard({
                 <p className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-3">
                   {result.n_steps}-step forecast
                 </p>
-                <div className="flex flex-col gap-4 max-h-[520px] overflow-y-auto pr-1 custom-scrollbar">
+                <div className="flex flex-col gap-4 sm:max-h-[520px] sm:overflow-y-auto pr-1 custom-scrollbar">
                   {stockVars.length > 0 && (
                     <div className="flex flex-col gap-2">
                       <p className="text-[9px] font-bold text-amber-500/50 uppercase tracking-widest px-1">Stocks</p>

@@ -79,17 +79,15 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
         
         <div className="flex items-center gap-6">
           {rightSlot}
-          {isAuthenticated && (
-            <button
-              onClick={() => setShowBlueprints(true)}
-              className="text-[11px] font-medium transition-all duration-200"
-              style={{ color: "rgba(255,255,255,0.45)" }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = "white")}
-              onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.45)")}
-            >
-              Blueprints
-            </button>
-          )}
+          <button
+            onClick={() => setShowBlueprints(true)}
+            className="text-[11px] font-medium transition-all duration-200"
+            style={{ color: "rgba(255,255,255,0.45)" }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = "white")}
+            onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.45)")}
+          >
+            Blueprints
+          </button>
           <Link
             href="/usage"
             className="text-[11px] font-medium transition-all duration-200"
@@ -122,6 +120,7 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
         <BlueprintPickerModal
           onClose={() => setShowBlueprints(false)}
           onSuccess={handleBlueprintApplied}
+          showUseButton={isAuthenticated}
         />
       )}
       <NoticeToast

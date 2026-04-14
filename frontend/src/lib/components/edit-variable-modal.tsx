@@ -83,7 +83,7 @@ export function EditVariableModal(props: Props) {
         path: { variable_id: props.variable.id },
         body: { name: name.trim(), value: parseFloat(value) || 0, deviation: dev, operation: trimmedOp || null, description: description.trim() || null },
       });
-      if (patchRes.error) { setError("Couldn't save the variable. Check all fields are correct."); setBusy(false); return; }
+      if (patchRes.error) { setError((patchRes.error as any)?.detail ?? "Couldn't save the parameter. Possible causes: name already in use, raw numbers in the operation (replace with named parameters), or invalid formula syntax."); setBusy(false); return; }
 
       const oldRes = await getAuxiliaryVariableOperands({ path: { auxiliary_variable_id: props.variable.id } });
       if (oldRes.data) {
@@ -109,7 +109,7 @@ export function EditVariableModal(props: Props) {
       const createRes = await createAuxiliaryVariable({
         body: { state_id: props.stateId, name: name.trim(), value: parseFloat(value) || 0, deviation: dev, operation: trimmedOp || null, description: description.trim() || null },
       });
-      if (createRes.error) { setError("Couldn't create the variable. Make sure it has a name and a valid value."); setBusy(false); return; }
+      if (createRes.error) { setError((createRes.error as any)?.detail ?? "Couldn't create the parameter. Possible causes: name already in use, raw numbers in the operation (replace with named parameters), or invalid formula syntax."); setBusy(false); return; }
       const newId = createRes.data!.id;
       if (trimmedOp && matchedOperands.length > 0) {
         for (let i = 0; i < matchedOperands.length; i++) {
@@ -141,7 +141,7 @@ export function EditVariableModal(props: Props) {
       >
         <div className="flex items-center justify-between">
           <h3 className="text-[14px] font-semibold" style={{ color: "white" }}>
-            {props.mode === "edit" ? "Edit variable" : "New variable"}
+            {props.mode === "edit" ? "Edit parameter" : "New parameter"}
           </h3>
           <button
             type="button"
@@ -206,7 +206,7 @@ export function EditVariableModal(props: Props) {
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="What this variable represents…"
+            placeholder="What this parameter represents…"
             rows={2}
             className="w-full rounded-lg px-3 py-2 text-[12px] resize-none transition-all"
             style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(255,255,255,0.85)", outline: "none", fontFamily: "inherit" }}

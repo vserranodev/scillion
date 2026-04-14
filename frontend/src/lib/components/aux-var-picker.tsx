@@ -89,7 +89,7 @@ export function AuxVarPicker({
           onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(129, 140, 248, 0.4)")}
           onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
         >
-          <option value="">Select aux var…</option>
+          <option value="">Select parameter…</option>
           {auxVars
             .filter((a) => !selectedIds.includes(a.id))
             .map((a) => (

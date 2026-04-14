@@ -27,7 +27,7 @@ class AgentMemory(Base):
     chat_id = Column(Integer, ForeignKey("chats.id"), index=True, nullable=True)
     session_id = Column(String, index=True, nullable=False)
     user_id = Column(Integer, ForeignKey("users.id"), index=True)
-    state_id = Column(Integer, ForeignKey("states.id"), index=True, nullable=True)
+    state_id = Column(Integer, ForeignKey("states.id", ondelete="CASCADE"), index=True, nullable=True)
 
     messages = Column(JSONB, server_default='[]')
     context = Column(JSONB, server_default='{}')

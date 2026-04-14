@@ -70,7 +70,12 @@ export function SimulationEngineCard({
   const [trainEpochs, setTrainEpochs] = useState("50");
   const [simConstraints, setSimConstraints] = useState<{
     [key: string]: { min?: number; max?: number };
-  }>({});
+  }>(() => {
+    const defaults: { [key: string]: { min?: number; max?: number } } = {};
+    for (const s of stocks) defaults[s.name] = { min: 0 };
+    for (const a of auxVars) defaults[a.name] = { min: 0 };
+    return defaults;
+  });
 
   async function handleSimulate(e: ReactFormEvent<HTMLFormElement>) {
     e.preventDefault();

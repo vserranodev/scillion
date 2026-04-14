@@ -27,6 +27,42 @@ function HoverInfo({ text }: { text: string }) {
   );
 }
 
+function OperationHoverInfo() {
+  return (
+    <div className="relative group/info inline-flex ml-1 mb-0.5">
+      <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
+        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      </button>
+      <div className="pointer-events-none absolute bottom-full right-0 mb-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+        <div className="rounded-xl px-3 py-3 space-y-2.5" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+          <p className="text-[9px] font-bold uppercase tracking-widest text-white/30">Operation formula</p>
+          <p className="text-[11px] leading-relaxed text-white/55">Reference named <span className="text-amber-400/80">stocks</span> and <span className="text-blue-400/80">parameters</span> by their exact name, combined with operators.</p>
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-widest text-white/25 mb-1.5">Supported operators</p>
+            <div className="flex gap-1 flex-wrap">
+              {["+", "−", "×", "÷", "( )"].map(op => (
+                <code key={op} className="px-1.5 py-0.5 rounded text-[10px] font-mono text-white/50" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)" }}>{op}</code>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-widest text-emerald-500/40 mb-0.5">Inflow</p>
+              <code className="text-[10px] font-mono text-emerald-400/70">birth_rate * population</code>
+            </div>
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-widest text-red-400/40 mb-0.5">Outflow</p>
+              <code className="text-[10px] font-mono text-red-400/65">0 - churn_rate * customers</code>
+            </div>
+          </div>
+          <p className="text-[10px] text-red-400/55">Raw numbers are not allowed — all values must be named parameters.</p>
+        </div>
+        <div className="ml-auto mr-1 w-2 h-2 -mt-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderRight: "1px solid rgba(255,255,255,0.1)", borderBottom: "1px solid rgba(255,255,255,0.1)" }} />
+      </div>
+    </div>
+  );
+}
+
 type Props =
   | { mode: "create"; stateId: number; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockIds?: number[]; suggestedOperands?: Operand[]; suggestedDescription?: string }
   | { mode: "edit"; flow: FlowRead; stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedOperation?: string; suggestedStockIds?: number[]; suggestedOperands?: Operand[]; suggestedDescription?: string };
@@ -93,7 +129,7 @@ export function EditFlowModal(props: Props) {
         path: { flow_id: props.flow.id },
         body: { name: name.trim(), stock_ids: parsedStockIds, operation: trimmedOp, description: description.trim() || null },
       });
-      if (patchRes.error) { setError("Couldn't save the flow. Check all fields are filled in correctly."); setBusy(false); return; }
+      if (patchRes.error) { setError((patchRes.error as any)?.detail ?? "Couldn't save the flow. Possible causes: numbers in the formula (replace with named existing parameters selected), unknown names or no target stock selected."); setBusy(false); return; }
 
       const oldRes = await getFlowOperands({ path: { flow_id: props.flow.id } });
       if (oldRes.data) {
@@ -119,7 +155,7 @@ export function EditFlowModal(props: Props) {
       const createRes = await createFlow({
         body: { state_id: props.stateId, stock_ids: parsedStockIds, name: name.trim(), operation: trimmedOp, description: description.trim() || null },
       });
-      if (createRes.error) { setError("Couldn't create the flow. Make sure a name, stock, and formula are set."); setBusy(false); return; }
+      if (createRes.error) { setError((createRes.error as any)?.detail ?? "Couldn't create the flow. Possible causes: raw numbers in the formula (replace with named parameters), unknown names, or no target stock selected."); setBusy(false); return; }
       const newId = createRes.data!.id;
       for (let i = 0; i < matchedOperands.length; i++) {
         const op = matchedOperands[i];
@@ -201,7 +237,7 @@ export function EditFlowModal(props: Props) {
           <div>
             <div className="flex items-center mb-1.5">
               <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Operation</label>
-              <HoverInfo text="A formula that computes how much this flow adds or removes from its target stocks each step. Use variable names as tokens (e.g. birth_rate * population). The result is multiplied by Δt and applied to each target stock." />
+              <OperationHoverInfo />
             </div>
             <input
               type="text"
