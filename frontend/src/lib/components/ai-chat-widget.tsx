@@ -280,7 +280,6 @@ function ActionCard({
 
 const CMD_ITEMS = [
   { cmd: "/simulate",  label: "run",      color: "rgba(212,168,67,0.85)" },
-  { cmd: "/optimize",  label: "optimize", color: "rgba(212,168,67,0.85)" },
   { cmd: "/create_stock",              label: "stock",    color: "rgba(74,222,128,0.85)" },
   { cmd: "/create_flow",               label: "flow",     color: "rgba(74,222,128,0.85)" },
   { cmd: "/create_auxiliary_variable", label: "parameter", color: "rgba(74,222,128,0.85)" },

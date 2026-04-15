@@ -19,9 +19,39 @@ function HoverInfo({ text }: { text: string }) {
       <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
         <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
       </button>
-      <div className="pointer-events-none absolute bottom-full right-0 mb-2 w-56 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+      <div className="pointer-events-none absolute top-full right-0 mt-2 w-56 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+        <div className="ml-auto mr-1 w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderLeft: "1px solid rgba(255,255,255,0.1)", borderTop: "1px solid rgba(255,255,255,0.1)" }} />
         <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>{text}</div>
-        <div className="ml-auto mr-1 w-2 h-2 -mt-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderRight: "1px solid rgba(255,255,255,0.1)", borderBottom: "1px solid rgba(255,255,255,0.1)" }} />
+      </div>
+    </div>
+  );
+}
+
+function OperationHoverInfo() {
+  return (
+    <div className="group/info inline-flex ml-1 mb-0.5">
+      <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
+        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      </button>
+      <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+        <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderLeft: "1px solid rgba(255,255,255,0.1)", borderTop: "1px solid rgba(255,255,255,0.1)" }} />
+        <div className="rounded-xl px-3 py-3 space-y-2.5" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+          <p className="text-[9px] font-bold uppercase tracking-widest text-white/30">Operation formula</p>
+          <p className="text-[11px] leading-relaxed text-white/55">Reference named <span className="text-amber-400/80">stocks</span> and other <span className="text-blue-400/80">parameters</span> by their exact name, combined with operators. Leave empty to use the fixed value above.</p>
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-widest text-white/25 mb-1.5">Supported operators</p>
+            <div className="flex gap-1 flex-wrap">
+              {["+", "−", "×", "÷", "( )"].map(op => (
+                <code key={op} className="px-1.5 py-0.5 rounded text-[10px] font-mono text-white/50" style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)" }}>{op}</code>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-widest text-blue-400/40 mb-0.5">Example</p>
+            <code className="text-[10px] font-mono text-blue-300/70">interest_rate * capital_base</code>
+          </div>
+          <p className="text-[10px] text-red-400/55">Raw numbers are not allowed: all values must be named Parameters and/or Stocks.</p>
+        </div>
       </div>
     </div>
   );
@@ -160,19 +190,22 @@ export function EditVariableModal(props: Props) {
         <div className="flex items-end gap-2.5">
           <Input label="Name" value={name} onChange={setName} placeholder="birth_rate" grow required maxLength={30} />
           <div className="flex flex-col">
-            <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold uppercase tracking-widest text-white/50">Value</span><HoverInfo text="A fixed numeric value for this parameter. Used directly in the simulation if no operation is defined. E.g. 0.03 for a 3% birth rate." /></div>
+            <div className="flex items-center mb-1.5"><span className="text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "white", opacity: 0.7 }}>Value</span><HoverInfo text="A fixed numeric value for this parameter. Used directly in the simulation if no operation is defined. E.g. 0.03 for a 3% birth rate." /></div>
             <input type="number" step="any" value={value} onChange={(e) => setValue(e.target.value)} placeholder="0.03" className="w-20 h-10 rounded-lg px-3 text-[12px] font-mono bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-white/85 outline-none focus:border-[rgba(212,168,67,0.35)]" />
           </div>
           {!operation.trim() && (
             <div className="flex flex-col">
-              <div className="flex items-center mb-1.5"><span className="text-[11px] font-semibold uppercase tracking-widest text-white/50">Dev %</span><HoverInfo text="Monte Carlo uncertainty range. A 35% deviation means this parameter is sampled from ±35% of its value across simulation runs, revealing how sensitive outcomes are to changes in this parameter." /></div>
+              <div className="flex items-center mb-1.5"><span className="text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "white", opacity: 0.7 }}>Deviation</span><HoverInfo text="Monte Carlo uncertainty range. A 35% deviation means this parameter is sampled from ±35% of its value across simulation runs, revealing how sensitive outcomes are to changes in this parameter." /></div>
               <input type="number" step="any" value={deviation} onChange={(e) => setDeviation(e.target.value)} placeholder="35" className="w-20 h-10 rounded-lg px-3 text-[12px] font-mono bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-white/85 outline-none focus:border-[rgba(212,168,67,0.35)]" />
             </div>
           )}
         </div>
 
         <div>
-          <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Operation</label>
+          <div className="relative flex items-center mb-1.5">
+            <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Operation</label>
+            <OperationHoverInfo />
+          </div>
           <input
             type="text"
             value={operation}
@@ -205,14 +238,18 @@ export function EditVariableModal(props: Props) {
           </label>
           <textarea
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => setDescription(e.target.value.slice(0, 300))}
             placeholder="What this parameter represents…"
-            rows={2}
+            rows={4}
+            maxLength={300}
             className="w-full rounded-lg px-3 py-2 text-[12px] resize-none transition-all"
             style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(255,255,255,0.85)", outline: "none", fontFamily: "inherit" }}
             onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
             onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
           />
+          <p className="text-right text-[10px] mt-1 font-mono tabular-nums" style={{ color: description.length >= 280 ? "rgba(248,113,113,0.8)" : "rgba(255,255,255,0.2)" }}>
+            {300 - description.length} left
+          </p>
         </div>
 
         <div className="flex justify-end gap-2.5 pt-2">

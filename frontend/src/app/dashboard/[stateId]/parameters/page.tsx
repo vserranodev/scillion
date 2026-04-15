@@ -78,7 +78,18 @@ export default function ParametersPage() {
           <div className="flex items-end justify-between mb-8">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-widest text-blue-400/50 block mb-1.5">Model</span>
-              <h1 className="text-3xl font-bold text-white tracking-tight">Parameters</h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-3xl font-bold text-white tracking-tight">Parameters</h1>
+                <div className="relative group/info inline-flex mb-0.5">
+                  <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
+                    <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                  </button>
+                  <div className="pointer-events-none absolute top-full left-0 mt-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+                    <div className="ml-2 w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderLeft: "1px solid rgba(255,255,255,0.1)", borderTop: "1px solid rgba(255,255,255,0.1)" }} />
+                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Fixed parameters hold a constant value referenced by name in flow formulas. Computed parameters derive their value from other stocks or parameters via a formula. Leaf parameters can be tuned automatically by the optimizer to hit any target stock.</div>
+                  </div>
+                </div>
+              </div>
               <p className="text-[12px] text-white/25 mt-1">Levers and computed rules that drive system flows</p>
             </div>
             <div className="flex items-end gap-5 text-right">

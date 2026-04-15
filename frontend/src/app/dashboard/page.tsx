@@ -66,9 +66,18 @@ function StateCard({
               border: "1px solid rgba(255,255,255,0.1)",
             }}
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="3"/>
-              <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="12" y1="12" x2="4" y2="5"/>
+              <line x1="12" y1="12" x2="20" y2="5"/>
+              <line x1="12" y1="12" x2="21" y2="13"/>
+              <line x1="12" y1="12" x2="6" y2="20"/>
+              <line x1="4" y1="5" x2="20" y2="5"/>
+              <line x1="20" y1="5" x2="21" y2="13"/>
+              <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>
+              <circle cx="4" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+              <circle cx="20" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+              <circle cx="21" cy="13" r="1.8" fill="currentColor" stroke="none"/>
+              <circle cx="6" cy="20" r="1.8" fill="currentColor" stroke="none"/>
             </svg>
           </div>
           <h3
@@ -225,57 +234,67 @@ export default function DashboardPage() {
                 </div>
                 {/* Tooltip panel */}
                 <div
-                  className="absolute left-7 top-0 z-50 w-72 opacity-0 pointer-events-none group-hover/info:opacity-100 group-hover/info:pointer-events-auto"
+                  className="absolute left-7 top-0 z-50 w-[300px] opacity-0 pointer-events-none group-hover/info:opacity-100 group-hover/info:pointer-events-auto"
                   style={{ transition: "opacity 180ms ease" }}
                 >
                   <div
-                    className="rounded-2xl p-4"
+                    className="rounded-2xl overflow-hidden"
                     style={{
-                      background: "linear-gradient(160deg, rgba(28,28,28,0.99) 0%, rgba(18,18,18,0.99) 100%)",
-                      border: "1px solid rgba(255,255,255,0.1)",
-                      boxShadow: "0 20px 50px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.04)",
-                      backdropFilter: "blur(20px)",
+                      background: "rgba(10,11,18,0.99)",
+                      border: "1px solid rgba(255,255,255,0.09)",
+                      boxShadow: "0 24px 64px rgba(0,0,0,0.65), 0 0 0 1px rgba(255,255,255,0.03)",
+                      backdropFilter: "blur(24px)",
                     }}
                   >
-                    <p className="text-[13px] font-semibold mb-2" style={{ color: "rgba(255,255,255,0.9)", letterSpacing: "-0.01em" }}>
-                      What is a model?
-                    </p>
-                    <p className="text-[12.5px] leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>
-                      A model is a system-dynamics simulation built from three primitives:
-                    </p>
-                    <div className="mt-3 flex flex-col gap-2">
-                      {[
-                        { label: "Stocks", color: "rgba(99,179,237,0.9)", bg: "rgba(99,179,237,0.08)", border: "rgba(99,179,237,0.2)", desc: "Accumulated quantities that change over time (e.g. cash, inventory, customers)." },
-                        { label: "Flows", color: "rgba(154,205,140,0.9)", bg: "rgba(154,205,140,0.08)", border: "rgba(154,205,140,0.2)", desc: "Rates that increase or decrease a stock each step." },
-                        { label: "Parameters", color: "rgb(212,168,67)", bg: "rgba(212,168,67,0.08)", border: "rgba(212,168,67,0.22)", desc: "Named constants that drive flow equations. Every value in a formula must be a parameter." },
-                      ].map(({ label, color, bg, border, desc }) => (
-                        <div key={label} className="flex gap-2.5">
-                          <span
-                            className="mt-0.5 flex-shrink-0 text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md"
-                            style={{ color, background: bg, border: `1px solid ${border}` }}
-                          >
-                            {label}
-                          </span>
-                          <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>
-                            {desc}
-                          </p>
-                        </div>
-                      ))}
+                    {/* Header */}
+                    <div className="px-4 pt-4 pb-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                      <p className="text-[9px] font-bold uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.2)" }}>How it works</p>
+                      <p className="text-[13px] font-semibold" style={{ color: "rgba(255,255,255,0.88)", letterSpacing: "-0.02em" }}>Build and analyze</p>
                     </div>
-                    <div className="mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
-                      <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.35)" }}>
-                        Enable Monte Carlo mode to run probabilistic simulations across multiple realizations simultaneously.
-                      </p>
+
+                    {/* Steps */}
+                    <div className="p-3 space-y-1.5">
+                      {/* Step 1 */}
+                      <div className="p-2.5 rounded-xl" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
+                        <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(255,255,255,0.75)" }}>Define the model structure</p>
+                        <p className="text-[11px] leading-relaxed" style={{ color: "rgba(255,255,255,0.38)" }}>Set stocks (what accumulates), parameters (constants and rules), and flows (how they interact). See usage guide for more.</p>
+                      </div>
+
+                      {/* Step 2 */}
+                      <div className="p-2.5 rounded-xl" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
+                        <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(255,255,255,0.75)" }}>Extract patterns from data</p>
+                        <p className="text-[11px] leading-relaxed" style={{ color: "rgba(255,255,255,0.38)" }}>Import a dataset and let the engine suggest stocks, parameters and flows automatically.</p>
+                      </div>
+
+                      {/* Step 3 — Playground */}
+                      <div className="p-2.5 rounded-xl" style={{ background: "rgba(99,200,180,0.04)", border: "1px solid rgba(99,200,180,0.1)" }}>
+                        <p className="text-[11px] font-semibold mb-1.5" style={{ color: "rgba(99,200,180,0.9)" }}>Explore and analyze the playground page </p>
+                          <div className="space-y-1">
+                            <div className="flex gap-1.5 items-start">
+                              <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.5)" }}>Simulate</span>
+                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(255,255,255,0.35)" }}>Run the model forward in time and simulate Monte Carlo uncertainty for yourmodel.</p>
+                            </div>
+                            <div className="flex gap-1.5 items-start">
+                              <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.5)" }}>Predict</span>
+                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(255,255,255,0.35)" }}>Train a neural network on simulation data to forecast future values of Stocks and Parameters.</p>
+                            </div>
+                            <div className="flex gap-1.5 items-start">
+                              <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.5)" }}>Optimize</span>
+                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(255,255,255,0.35)" }}>Tune parameters automatically to hit a target stock value.</p>
+                            </div>
+                          </div>
+                      </div>
                     </div>
                   </div>
+
                   {/* Arrow */}
                   <div
-                    className="absolute top-3 -left-[5px]"
+                    className="absolute top-3.5 -left-[5px]"
                     style={{
                       width: 10,
                       height: 10,
-                      background: "rgba(28,28,28,0.99)",
-                      border: "1px solid rgba(255,255,255,0.1)",
+                      background: "rgba(10,11,18,0.99)",
+                      border: "1px solid rgba(255,255,255,0.09)",
                       borderRight: "none",
                       borderTop: "none",
                       transform: "rotate(45deg)",
@@ -375,9 +394,18 @@ export default function DashboardPage() {
                 border: "1px solid rgba(255,255,255,0.1)",
               }}
             >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="3"/>
-                <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="12" y1="12" x2="4" y2="5"/>
+                <line x1="12" y1="12" x2="20" y2="5"/>
+                <line x1="12" y1="12" x2="21" y2="13"/>
+                <line x1="12" y1="12" x2="6" y2="20"/>
+                <line x1="4" y1="5" x2="20" y2="5"/>
+                <line x1="20" y1="5" x2="21" y2="13"/>
+                <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>
+                <circle cx="4" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+                <circle cx="20" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+                <circle cx="21" cy="13" r="1.8" fill="currentColor" stroke="none"/>
+                <circle cx="6" cy="20" r="1.8" fill="currentColor" stroke="none"/>
               </svg>
             </div>
             <p className="text-[15px] font-semibold" style={{ color: "white" }}>

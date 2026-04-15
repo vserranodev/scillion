@@ -69,7 +69,18 @@ export default function StocksPage() {
           <div className="flex items-end justify-between mb-8">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-widest text-amber-500/50 block mb-1.5">Model</span>
-              <h1 className="text-3xl font-bold text-white tracking-tight">Stocks</h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-3xl font-bold text-white tracking-tight">Stocks</h1>
+                <div className="relative group/info inline-flex mb-0.5">
+                  <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
+                    <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                  </button>
+                  <div className="pointer-events-none absolute top-full left-0 mt-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+                    <div className="ml-2 w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderLeft: "1px solid rgba(255,255,255,0.1)", borderTop: "1px solid rgba(255,255,255,0.1)" }} />
+                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Set initial values and uncertainty (deviation %) for each stock. Deviation is used in Monte Carlo runs — the higher it is, the wider the spread of simulated outcomes. Connect stocks to flows to start building causal structure.</div>
+                  </div>
+                </div>
+              </div>
               <p className="text-[12px] text-white/25 mt-1">Accumulators, values that grow or decay over time</p>
             </div>
             <span className="text-7xl font-bold font-mono text-amber-500/10 leading-none select-none">{stocks.length}</span>
@@ -115,7 +126,7 @@ export default function StocksPage() {
                   <span className="text-[13px] font-mono text-white/50 tabular-nums">±{Math.round((s.deviation ?? 0) * 100)}%</span>
 
                   {/* Flows */}
-                  <div className="hidden sm:flex flex-wrap gap-1.5 min-w-0">
+                  <div className="hidden sm:flex flex-wrap gap-1.5 min-w-0 relative group/flows">
                     {inflows.slice(0, 2).map(f => (
                       <span
                         key={f.id}
@@ -132,6 +143,21 @@ export default function StocksPage() {
                     ))}
                     {relatedFlows.length > 4 && (
                       <span className="text-[9px] text-white/20 self-center">+{relatedFlows.length - 4}</span>
+                    )}
+                    {relatedFlows.length > 0 && (
+                      <div className="pointer-events-none absolute bottom-full left-0 mb-2 z-50 opacity-0 group-hover/flows:opacity-100 transition-opacity">
+                        <div className="rounded-xl px-3 py-2.5 flex flex-col gap-1.5 min-w-[160px]" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+                          {relatedFlows.map(f => {
+                            const isIn = !f.operation.trimStart().startsWith("-");
+                            return (
+                              <div key={f.id} className="flex items-center gap-1.5">
+                                <span style={{ color: isIn ? "rgba(52,211,153,0.7)" : "rgba(248,113,113,0.7)" }}>{isIn ? "↑" : "↓"}</span>
+                                <span className="text-[11px] text-white/70 truncate">{f.name}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
                     )}
                   </div>
 

@@ -195,7 +195,7 @@ export default function StateDetailPage() {
           <div className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/parameters`)}>
           <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-blue-500/20 transition-colors">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <CardHeader label="Parameters" icon="ƒ" count={auxVars.length} tooltip="Parameters are the levers you control: values that stay constant or follow a rule, but don't accumulate. They influence how fast stocks grow or shrink. Examples: price, conversion rate, monthly churn." />
+            <CardHeader label="Parameters" icon="ƒ" count={auxVars.length} tooltip="Parameters are the levers you control: values that stay constant or follow a rule, but don't accumulate. They can influence how fast stocks grow or shrink by using them in a Flow formula. Examples: price, conversion rate, monthly churn." />
             <div className="flex items-center px-2 mb-1">
               <span className="flex-1 text-[9px] font-bold uppercase tracking-widest text-white/20">Name</span>
               <span className="w-20 text-right text-[9px] font-bold uppercase tracking-widest text-white/20 mr-12">Value</span>

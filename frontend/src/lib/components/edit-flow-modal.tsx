@@ -19,9 +19,9 @@ function HoverInfo({ text }: { text: string }) {
       <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
         <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
       </button>
-      <div className="pointer-events-none absolute bottom-full right-0 mb-2 w-56 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+      <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+        <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderLeft: "1px solid rgba(255,255,255,0.1)", borderTop: "1px solid rgba(255,255,255,0.1)" }} />
         <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>{text}</div>
-        <div className="ml-auto mr-1 w-2 h-2 -mt-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderRight: "1px solid rgba(255,255,255,0.1)", borderBottom: "1px solid rgba(255,255,255,0.1)" }} />
       </div>
     </div>
   );
@@ -29,11 +29,12 @@ function HoverInfo({ text }: { text: string }) {
 
 function OperationHoverInfo() {
   return (
-    <div className="relative group/info inline-flex ml-1 mb-0.5">
+    <div className="group/info inline-flex ml-1 mb-0.5">
       <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
         <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
       </button>
-      <div className="pointer-events-none absolute bottom-full right-0 mb-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+      <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+        <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderLeft: "1px solid rgba(255,255,255,0.1)", borderTop: "1px solid rgba(255,255,255,0.1)" }} />
         <div className="rounded-xl px-3 py-3 space-y-2.5" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
           <p className="text-[9px] font-bold uppercase tracking-widest text-white/30">Operation formula</p>
           <p className="text-[11px] leading-relaxed text-white/55">Reference named <span className="text-amber-400/80">stocks</span> and <span className="text-blue-400/80">parameters</span> by their exact name, combined with operators.</p>
@@ -52,12 +53,11 @@ function OperationHoverInfo() {
             </div>
             <div>
               <p className="text-[9px] font-bold uppercase tracking-widest text-red-400/40 mb-0.5">Outflow</p>
-              <code className="text-[10px] font-mono text-red-400/65">0 - churn_rate * customers</code>
+              <code className="text-[10px] font-mono text-red-400/65">-churn_rate * customers</code>
             </div>
           </div>
-          <p className="text-[10px] text-red-400/55">Raw numbers are not allowed — all values must be named parameters.</p>
+          <p className="text-[10px] text-red-400/55">Raw numbers are not allowed: all values must be named Parameters and/or Stocks.</p>
         </div>
-        <div className="ml-auto mr-1 w-2 h-2 -mt-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderRight: "1px solid rgba(255,255,255,0.1)", borderBottom: "1px solid rgba(255,255,255,0.1)" }} />
       </div>
     </div>
   );
@@ -211,7 +211,7 @@ export function EditFlowModal(props: Props) {
               <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Target Stocks</label>
               <HoverInfo text="Which stocks does this flow affect? An inflow increases the stock each step, an outflow decreases it. A flow can target multiple stocks simultaneously." />
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2 overflow-y-auto" style={{ maxHeight: stocks.length > 5 ? "7.5rem" : undefined }}>
               {stocks.map((s) => {
                 const isSelected = stockIds.includes(String(s.id));
                 return (
@@ -235,7 +235,7 @@ export function EditFlowModal(props: Props) {
           </div>
 
           <div>
-            <div className="flex items-center mb-1.5">
+            <div className="relative flex items-center mb-1.5">
               <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>Operation</label>
               <OperationHoverInfo />
             </div>
@@ -264,7 +264,7 @@ export function EditFlowModal(props: Props) {
             onInsert={(token) => setOperation((prev) => prev ? `${prev} ${token}` : token)}
           />
 
-          <Hint>Click a name above to add it to the formula. Use <M>+</M> <M>-</M> <M>*</M> <M>/</M><M>+</M> between them.</Hint>
+          <Hint>Click a name above to add it to the formula. Use <M>+</M> <M>-</M> <M>*</M> <M>/</M>... between them.</Hint>
 
           <div>
             <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "white", opacity: 0.5 }}>
@@ -272,14 +272,18 @@ export function EditFlowModal(props: Props) {
             </label>
             <textarea
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => setDescription(e.target.value.slice(0, 300))}
               placeholder="What this flow represents…"
-              rows={2}
+              rows={4}
+              maxLength={300}
               className="w-full rounded-lg px-3 py-2 text-[12px] resize-none transition-all"
               style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(255,255,255,0.85)", outline: "none", fontFamily: "inherit" }}
               onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
               onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
             />
+            <p className="text-right text-[10px] mt-1 font-mono tabular-nums" style={{ color: description.length >= 280 ? "rgba(248,113,113,0.8)" : "rgba(255,255,255,0.2)" }}>
+              {300 - description.length} left
+            </p>
           </div>
         </div>
 
