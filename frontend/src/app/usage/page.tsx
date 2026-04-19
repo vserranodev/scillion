@@ -348,14 +348,47 @@ export default function UsagePage() {
           </button>
           {expandedSections.predictive && (
           <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
-            <p>Once you have a working simulation model, you can train a neural net model directly on its data. It learns the dynamics of your system and can then forecast future states from any starting point — without re-running the full simulation engine and its corresponding computational costs. This is useful for fast "what-if" exploration and for understanding how sensitive your system is to different initial conditions.</p>
+            <p>Once you have a working simulation model, you can train a predictive model directly on its data. It learns the dynamics of your system and can then forecast future states from any starting point — without re-running the full simulation engine. This is useful for fast what-if exploration and for understanding how sensitive your system is to different initial conditions.</p>
+
+            {/* How it works — big picture */}
+            <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "10px", padding: "20px" }}>
+              <h3 className="font-semibold mb-4" style={{ color: "white", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How it works</h3>
+              <div className="flex items-start gap-0" style={{ flexWrap: "nowrap", overflowX: "auto" }}>
+                {[
+                  { step: "01", label: "Build", desc: "Define stocks, flows, and parameters to describe your system." },
+                  { step: "02", label: "Simulate", desc: "Run the engine to generate time-series trajectories for all variables." },
+                  { step: "03", label: "Train", desc: "Select simulation runs as training data. The model fits in under a second." },
+                  { step: "04", label: "Forecast", desc: "Set a starting point and project forward. Each step feeds the next." },
+                ].map((item, i, arr) => (
+                  <div key={item.step} className="flex items-start" style={{ flex: "1 1 0", minWidth: "140px" }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.3)", marginBottom: "4px", fontVariantNumeric: "tabular-nums" }}>{item.step}</div>
+                      <div style={{ fontWeight: 600, color: "var(--accent)", marginBottom: "6px" }}>{item.label}</div>
+                      <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.6)", lineHeight: "1.5" }}>{item.desc}</div>
+                    </div>
+                    {i < arr.length - 1 && (
+                      <div style={{ padding: "0 12px", paddingTop: "18px", color: "rgba(255,255,255,0.2)", flexShrink: 0 }}>→</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Analytical training callout */}
+            <div style={{ background: "var(--accent-subtle)", border: "1px solid var(--accent-muted)", borderRadius: "8px", padding: "16px 20px" }}>
+              <p style={{ margin: 0 }}>
+                <strong style={{ color: "white" }}>Training is analytical, not learned.</strong>{" "}
+                The model fits a linear transition matrix directly from your simulation data using linear algebra — no gradient descent, no epochs, no randomness. Training typically completes in under a second regardless of how many variables your model has. The more simulation runs you include as training data, the better the model captures the range of your system's behaviour.
+              </p>
+            </div>
+
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 1: Train the model</h3>
-              <p>In the Simulation Engine panel, enable the <strong style={{ color: "white" }}>Train predictive model</strong> toggle before running your simulation. An <strong style={{ color: "white" }}>Epochs</strong> input will appear — this controls how long the neural network trains on the simulation data. The default is 50 epochs, with a maximum of 100 to keep training fast. More epochs generally produce a better fit but take longer. Once you click <em>Execute simulation</em>, the simulation runs first and the predictive model is trained automatically, then saved and associated with this state.</p>
+              <p>Open the <strong style={{ color: "white" }}>Train Model</strong> panel and select which simulation runs to use as training data. Each run you include gives the model more trajectories to learn from. Click <em>Train</em> — the model fits and saves in under a second, associated with this state.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 2: Open the Playground</h3>
-              <p>After training, navigate to the <strong style={{ color: "white" }}>Playground</strong> panel. The model selector lists all trained predictive models for this state, each named with the date and time it was trained. Select the model you just trained. The <strong style={{ color: "white" }}>Starting point</strong> section pre-fills with your model's initial values — stocks and parameters are grouped separately for clarity.</p>
+              <p>Navigate to the <strong style={{ color: "white" }}>Playground</strong> panel. The model selector lists all trained predictive models for this state. Select the model you just trained. The <strong style={{ color: "white" }}>Starting point</strong> section pre-fills with your model's initial values — stocks and parameters are grouped separately for clarity.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 3: Set your starting point</h3>
@@ -366,10 +399,14 @@ export default function UsagePage() {
               <p>Use the <strong style={{ color: "white" }}>How many steps into the future?</strong> slider to set your forecast horizon, then click <em>Run prediction</em>. The model generates one predicted state per step autoregressively — each step's output becomes the next step's input. Results are split into <strong style={{ color: "white" }}>Stocks</strong> and <strong style={{ color: "white" }}>Parameters</strong> sections, each with an interactive chart (X = simulation step, Y = value). Hover over any chart to read the exact value at that step.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 5: Compare models against the simulation</h3>
+              <p className="mb-3">The <strong style={{ color: "white" }}>Compare vs Simulation</strong> button runs a fresh simulation from the same starting point and overlays every trained model's predictions on top of the ground truth. The dashed white line is the simulation. Each colored line is a model. A <strong style={{ color: "rgba(248,113,113,0.8)" }}>diverged</strong> badge means that model was more than 50% off the simulation at some point for that variable — a quick signal of where to not trust it.</p>
+              <p>Use this view before committing to a prediction: if two models have similar Loss scores but one diverges on your key stocks, pick the other. As always,low loss does not guarantee accurate multi-step prediction.</p>
+            </div>
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Understanding the model's nature and limitations</h3>
-              <p className="mb-3">The predictive model is, at its core, a <em>learned compression</em> of one simulation run. That run itself is already a simplification: initial values are sampled from a probability distribution defined by your deviation settings, meaning every simulation run is a slightly different realisation of your system. The neural network then learns the most probable trajectory from that particular sample.</p>
-              <p className="mb-3">Think of it this way: your full simulation explores uncertainty by sampling across the deviation ranges you set. The predictive model distills that one explored path into a fast approximation. It captures the shape and direction of your system's dynamics well, but it inherits the uncertainty of its training run — if that run happened to sample toward the optimistic end of a parameter's range, the model's forecasts will lean slightly optimistic too. This is an inherent trade-off between speed and exactness.</p>
-              <p className="mb-3">The further your starting point deviates from the values seen during training, the wider this error margin becomes. Close to the training distribution, forecasts are reliable guides. Far from it, they are better understood as directional indicators — useful for knowing which variables are likely to grow or contract, but not precise enough to act on specific numbers without cross-checking against a full simulation run.</p>
+              <p className="mb-3">The predictive model is, at its core, a <em>compact representation</em> of your simulation's dynamics. It captures the shape and direction of your system's behaviour well, but it is only as good as the training data it was built from — if the simulation runs you trained on happened to sample toward one end of your parameter distributions, the model's forecasts will reflect that.</p>
+              <p className="mb-3">The further your starting point deviates from the values seen during training, the wider the error margin becomes. Close to the training distribution, forecasts are reliable guides. Far from it, they are better understood as directional indicators — useful for knowing which variables are likely to grow or contract, but not precise enough to act on specific numbers without cross-checking against a full simulation run.</p>
               <p>For this reason, treat the Playground as a <em>thinking tool</em>, not a measurement instrument. It is at its best when asking "what direction does my system move if I start here?" — and at its worst when you need a precise answer. When precision matters, run the simulation engine. When you need to explore quickly across many starting conditions, the predictive model is the right tool.</p>
             </div>
           </div>

@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AgentChatData, AgentChatErrors, AgentChatResponses, AgentChatStreamData, AgentChatStreamErrors, AgentChatStreamResponses, ApplyBlueprintData, ApplyBlueprintErrors, ApplyBlueprintResponses, CreateAgentChatData, CreateAgentChatErrors, CreateAgentChatResponses, CreateAuxiliaryVariableData, CreateAuxiliaryVariableErrors, CreateAuxiliaryVariableOperandData, CreateAuxiliaryVariableOperandErrors, CreateAuxiliaryVariableOperandResponses, CreateAuxiliaryVariableResponses, CreateFlowData, CreateFlowErrors, CreateFlowOperandData, CreateFlowOperandErrors, CreateFlowOperandResponses, CreateFlowResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStockData, CreateStockErrors, CreateStockResponses, DeleteAgentChatData, DeleteAgentChatErrors, DeleteAgentChatResponses, DeleteAuxiliaryVariableData, DeleteAuxiliaryVariableErrors, DeleteAuxiliaryVariableOperandData, DeleteAuxiliaryVariableOperandErrors, DeleteAuxiliaryVariableOperandResponses, DeleteAuxiliaryVariableResponses, DeleteFlowData, DeleteFlowErrors, DeleteFlowOperandData, DeleteFlowOperandErrors, DeleteFlowOperandResponses, DeleteFlowResponses, DeleteSimulationData, DeleteSimulationErrors, DeleteSimulationResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStockData, DeleteStockErrors, DeleteStockResponses, DeleteUserByIdData, DeleteUserByIdErrors, DeleteUserByIdResponses, DiscoverPatternsData, DiscoverPatternsErrors, DiscoverPatternsResponses, DownloadPredictiveModelData, DownloadPredictiveModelErrors, DownloadPredictiveModelResponses, GetAgentChatData, GetAgentChatErrors, GetAgentChatResponses, GetAgentChatsData, GetAgentChatsResponses, GetAuxiliaryVariableData, GetAuxiliaryVariableErrors, GetAuxiliaryVariableOperandData, GetAuxiliaryVariableOperandErrors, GetAuxiliaryVariableOperandResponses, GetAuxiliaryVariableOperandsData, GetAuxiliaryVariableOperandsErrors, GetAuxiliaryVariableOperandsResponses, GetAuxiliaryVariableResponses, GetAuxiliaryVariablesData, GetAuxiliaryVariablesErrors, GetAuxiliaryVariablesResponses, GetCommandSchemasData, GetCommandSchemasResponses, GetCurrentUserData, GetCurrentUserErrors, GetCurrentUserResponses, GetFlowData, GetFlowErrors, GetFlowOperandData, GetFlowOperandErrors, GetFlowOperandResponses, GetFlowOperandsData, GetFlowOperandsErrors, GetFlowOperandsResponses, GetFlowResponses, GetFlowsData, GetFlowsErrors, GetFlowsResponses, GetOptimizationsData, GetOptimizationsErrors, GetOptimizationsResponses, GetPredictiveModelsData, GetPredictiveModelsErrors, GetPredictiveModelsResponses, GetSimulationsData, GetSimulationsErrors, GetSimulationsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStatesData, GetStatesResponses, GetStockData, GetStockErrors, GetStockResponses, GetStocksData, GetStocksErrors, GetStocksResponses, GetUserByIdData, GetUserByIdErrors, GetUserByIdResponses, ListBlueprintsData, ListBlueprintsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, OptimizeStateData, OptimizeStateErrors, OptimizeStateResponses, PredictPlaygroundData, PredictPlaygroundErrors, PredictPlaygroundResponses, PredictScillionData, PredictScillionErrors, PredictScillionResponses, RegisterUserData, RegisterUserErrors, RegisterUserResponses, SimulateStateData, SimulateStateErrors, SimulateStateResponses, TrainScillionData, TrainScillionErrors, TrainScillionResponses, UpdateAgentChatData, UpdateAgentChatErrors, UpdateAgentChatResponses, UpdateAuxiliaryVariableData, UpdateAuxiliaryVariableErrors, UpdateAuxiliaryVariableOperandData, UpdateAuxiliaryVariableOperandErrors, UpdateAuxiliaryVariableOperandResponses, UpdateAuxiliaryVariableResponses, UpdateCurrentUserData, UpdateCurrentUserErrors, UpdateCurrentUserResponses, UpdateFlowData, UpdateFlowErrors, UpdateFlowOperandData, UpdateFlowOperandErrors, UpdateFlowOperandResponses, UpdateFlowResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStockData, UpdateStockErrors, UpdateStockResponses, UpdateUserByIdData, UpdateUserByIdErrors, UpdateUserByIdResponses } from './types.gen';
+import type { AgentChatData, AgentChatErrors, AgentChatResponses, AgentChatStreamData, AgentChatStreamErrors, AgentChatStreamResponses, ApplyBlueprintData, ApplyBlueprintErrors, ApplyBlueprintResponses, CreateAgentChatData, CreateAgentChatErrors, CreateAgentChatResponses, CreateAuxiliaryVariableData, CreateAuxiliaryVariableErrors, CreateAuxiliaryVariableOperandData, CreateAuxiliaryVariableOperandErrors, CreateAuxiliaryVariableOperandResponses, CreateAuxiliaryVariableResponses, CreateFlowData, CreateFlowErrors, CreateFlowOperandData, CreateFlowOperandErrors, CreateFlowOperandResponses, CreateFlowResponses, CreateStateData, CreateStateErrors, CreateStateResponses, CreateStockData, CreateStockErrors, CreateStockResponses, DeleteAgentChatData, DeleteAgentChatErrors, DeleteAgentChatResponses, DeleteAuxiliaryVariableData, DeleteAuxiliaryVariableErrors, DeleteAuxiliaryVariableOperandData, DeleteAuxiliaryVariableOperandErrors, DeleteAuxiliaryVariableOperandResponses, DeleteAuxiliaryVariableResponses, DeleteFlowData, DeleteFlowErrors, DeleteFlowOperandData, DeleteFlowOperandErrors, DeleteFlowOperandResponses, DeleteFlowResponses, DeletePredictiveModelData, DeletePredictiveModelErrors, DeletePredictiveModelResponses, DeleteSimulationData, DeleteSimulationErrors, DeleteSimulationResponses, DeleteStateData, DeleteStateErrors, DeleteStateResponses, DeleteStockData, DeleteStockErrors, DeleteStockResponses, DeleteUserByIdData, DeleteUserByIdErrors, DeleteUserByIdResponses, DiscoverPatternsData, DiscoverPatternsErrors, DiscoverPatternsResponses, DownloadPredictiveModelData, DownloadPredictiveModelErrors, DownloadPredictiveModelResponses, GetAgentChatData, GetAgentChatErrors, GetAgentChatResponses, GetAgentChatsData, GetAgentChatsResponses, GetAuxiliaryVariableData, GetAuxiliaryVariableErrors, GetAuxiliaryVariableOperandData, GetAuxiliaryVariableOperandErrors, GetAuxiliaryVariableOperandResponses, GetAuxiliaryVariableOperandsData, GetAuxiliaryVariableOperandsErrors, GetAuxiliaryVariableOperandsResponses, GetAuxiliaryVariableResponses, GetAuxiliaryVariablesData, GetAuxiliaryVariablesErrors, GetAuxiliaryVariablesResponses, GetCommandSchemasData, GetCommandSchemasResponses, GetCurrentUserData, GetCurrentUserErrors, GetCurrentUserResponses, GetFlowData, GetFlowErrors, GetFlowOperandData, GetFlowOperandErrors, GetFlowOperandResponses, GetFlowOperandsData, GetFlowOperandsErrors, GetFlowOperandsResponses, GetFlowResponses, GetFlowsData, GetFlowsErrors, GetFlowsResponses, GetOptimizationsData, GetOptimizationsErrors, GetOptimizationsResponses, GetPredictiveModelsData, GetPredictiveModelsErrors, GetPredictiveModelsResponses, GetSimulationData, GetSimulationErrors, GetSimulationResponses, GetSimulationsData, GetSimulationsErrors, GetSimulationsResponses, GetStateData, GetStateErrors, GetStateResponses, GetStatesData, GetStatesResponses, GetStockData, GetStockErrors, GetStockResponses, GetStocksData, GetStocksErrors, GetStocksResponses, GetUserByIdData, GetUserByIdErrors, GetUserByIdResponses, ListBlueprintsData, ListBlueprintsResponses, LoginData, LoginErrors, LoginResponses, LogoutData, LogoutResponses, OptimizeStateData, OptimizeStateErrors, OptimizeStateResponses, PredictPlaygroundData, PredictPlaygroundErrors, PredictPlaygroundResponses, PredictScillionData, PredictScillionErrors, PredictScillionResponses, RegisterUserData, RegisterUserErrors, RegisterUserResponses, SimulateStateData, SimulateStateErrors, SimulateStateResponses, TrainPredictiveModelData, TrainPredictiveModelErrors, TrainPredictiveModelResponses, TrainScillionData, TrainScillionErrors, TrainScillionResponses, UpdateAgentChatData, UpdateAgentChatErrors, UpdateAgentChatResponses, UpdateAuxiliaryVariableData, UpdateAuxiliaryVariableErrors, UpdateAuxiliaryVariableOperandData, UpdateAuxiliaryVariableOperandErrors, UpdateAuxiliaryVariableOperandResponses, UpdateAuxiliaryVariableResponses, UpdateCurrentUserData, UpdateCurrentUserErrors, UpdateCurrentUserResponses, UpdateFlowData, UpdateFlowErrors, UpdateFlowOperandData, UpdateFlowOperandErrors, UpdateFlowOperandResponses, UpdateFlowResponses, UpdatePredictiveModelData, UpdatePredictiveModelErrors, UpdatePredictiveModelResponses, UpdateStateData, UpdateStateErrors, UpdateStateResponses, UpdateStockData, UpdateStockErrors, UpdateStockResponses, UpdateUserByIdData, UpdateUserByIdErrors, UpdateUserByIdResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -574,6 +574,15 @@ export const deleteSimulation = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
+ * get_simulation
+ */
+export const getSimulation = <ThrowOnError extends boolean = false>(options: Options<GetSimulationData, ThrowOnError>) => (options.client ?? client).get<GetSimulationResponses, GetSimulationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/simulation/{simulation_id}',
+    ...options
+});
+
+/**
  * discover_patterns
  */
 export const discoverPatterns = <ThrowOnError extends boolean = false>(options: Options<DiscoverPatternsData, ThrowOnError>) => (options.client ?? client).post<DiscoverPatternsResponses, DiscoverPatternsErrors, ThrowOnError>({
@@ -596,6 +605,19 @@ export const getPredictiveModels = <ThrowOnError extends boolean = false>(option
 });
 
 /**
+ * train_predictive_model
+ */
+export const trainPredictiveModel = <ThrowOnError extends boolean = false>(options: Options<TrainPredictiveModelData, ThrowOnError>) => (options.client ?? client).post<TrainPredictiveModelResponses, TrainPredictiveModelErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/playground/train',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * predict_playground
  */
 export const predictPlayground = <ThrowOnError extends boolean = false>(options: Options<PredictPlaygroundData, ThrowOnError>) => (options.client ?? client).post<PredictPlaygroundResponses, PredictPlaygroundErrors, ThrowOnError>({
@@ -615,6 +637,28 @@ export const downloadPredictiveModel = <ThrowOnError extends boolean = false>(op
     security: [{ scheme: 'bearer', type: 'http' }],
     url: '/api/v1/playground/{model_id}/download',
     ...options
+});
+
+/**
+ * delete_predictive_model
+ */
+export const deletePredictiveModel = <ThrowOnError extends boolean = false>(options: Options<DeletePredictiveModelData, ThrowOnError>) => (options.client ?? client).delete<DeletePredictiveModelResponses, DeletePredictiveModelErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/playground/{model_id}',
+    ...options
+});
+
+/**
+ * update_predictive_model
+ */
+export const updatePredictiveModel = <ThrowOnError extends boolean = false>(options: Options<UpdatePredictiveModelData, ThrowOnError>) => (options.client ?? client).patch<UpdatePredictiveModelResponses, UpdatePredictiveModelErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/playground/{model_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

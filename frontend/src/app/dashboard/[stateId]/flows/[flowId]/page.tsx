@@ -111,7 +111,7 @@ export default function FlowDetailPage() {
     setAuxVars(avRes.data ?? []);
     const sims = (simRes.data ?? []).filter(s => s.status === "completed");
     const last = sims.sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())[0];
-    setSimHistory((last?.results?.history as Record<string, unknown[]>) ?? null);
+    setSimHistory(null);
   }, [stateId, flowId, handleAuthError]);
 
   useEffect(() => { void load(); }, [load]);

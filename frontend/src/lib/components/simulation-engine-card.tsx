@@ -66,8 +66,6 @@ export function SimulationEngineCard({
   const [simSteps, setSimSteps] = useState("10");
   const [simDt, setSimDt] = useState("1");
   const [simBusy, setSimBusy] = useState(false);
-  const [trainNet, setTrainNet] = useState(false);
-  const [trainEpochs, setTrainEpochs] = useState("50");
   const [simConstraints, setSimConstraints] = useState<{
     [key: string]: { min?: number; max?: number };
   }>(() => {
@@ -96,9 +94,6 @@ export function SimulationEngineCard({
     if (Object.keys(constraintValues).length > 0) {
       simulationBody.constraints = constraintValues;
     }
-    simulationBody.train_net = trainNet;
-    if (trainNet) simulationBody.train_epochs = Math.min(100, Math.max(1, parseInt(trainEpochs, 10) || 50));
-
     const res = await simulateState({ body: simulationBody as never });
 
     if (res.response?.status === 401) {
@@ -252,22 +247,6 @@ export function SimulationEngineCard({
             ))}
           </div>
         </div>
-
-        <label
-          className="flex items-center gap-3 cursor-pointer select-none mb-6 mt-2"
-          onClick={() => setTrainNet((v) => !v)}
-        >
-          <div className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 ${trainNet ? "bg-teal-500/70" : "bg-white/10"}`}>
-            <span className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform ${trainNet ? "translate-x-4" : ""}`} />
-          </div>
-          <span className="text-[11px] text-white/50 leading-snug">
-            Train predictive model on simulation data
-          </span>
-        </label>
-
-        {trainNet && (
-          <Input label="EPOCHS" value={trainEpochs} onChange={setTrainEpochs} placeholder="50" />
-        )}
 
         <div className="mt-auto pt-6 flex justify-end border-t border-white/5">
           <GoldBtn type="submit" disabled={simBusy}>

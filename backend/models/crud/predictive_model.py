@@ -48,6 +48,21 @@ async def save_predictive_model(
     return db_object
 
 
+async def update_predictive_model(
+    db_session: AsyncSession,
+    predictive_model_id: int,
+    user_id: int,
+    name: str,
+):
+    db_object = await get_predictive_model_by_id(db_session, predictive_model_id, user_id)
+    if db_object:
+        db_object.name = name
+        await db_session.flush()
+        await db_session.refresh(db_object)
+        return db_object
+    return None
+
+
 async def delete_predictive_model(
     db_session: AsyncSession,
     predictive_model_id: int,

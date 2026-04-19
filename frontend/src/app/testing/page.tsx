@@ -4,239 +4,53 @@ import { useEffect, useState } from "react";
 import {
   getCurrentUser,
   getStates,
-  trainScillion,
-  predictScillion,
-  type ScillionTrainResponse,
-  type ScillionPredictResponse,
+  getStocks,
+  getAuxiliaryVariables,
+  simulateState,
+  getPredictiveModels,
+  trainPredictiveModel,
+  predictPlayground,
+  type PlaygroundPredictResponse,
+  type PlaygroundModelRead,
   type StateRead,
 } from "@/lib/api";
-// ── Mixture density chart ─────────────────────────────────────────────────────
-// Renders the full Gaussian mixture density as a smooth SVG curve per variable.
-function MixtureDensityChart({
-  weights,
-  means,
-  stds,
-  names,
-  label,
+
+// ── Forecast table: variables × steps ────────────────────────────────────────
+function ForecastTable({
+  forecast,
+  variableNames,
 }: {
-  weights: number[][];   // [n_vars, n_components]
-  means:   number[][];   // [n_vars, n_components] real-world units
-  stds:    number[][];   // [n_vars, n_components] real-world units
-  names:   string[];
-  label:   string;
+  forecast: PlaygroundPredictResponse;
+  variableNames: string[];
 }) {
-  if (!weights?.length) return null;
-
-  const W = 220;
-  const H = 52;
-  const N_POINTS = 120;
-
+  const steps = forecast.sequence;
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-xs text-white/40 uppercase tracking-widest">{label}</p>
-      <div className="flex flex-col gap-5">
-        {names.map((name, v) => {
-          const w  = weights[v];
-          const mu = means[v];
-          const si = stds[v];
-
-          if (!w || !mu || !si) return null;
-
-          // Determine x range: cover ±3σ around the outermost means
-          const allMeans = mu;
-          const allStds  = si;
-          const xMin = Math.min(...allMeans.map((m, k) => m - 3 * allStds[k]));
-          const xMax = Math.max(...allMeans.map((m, k) => m + 3 * allStds[k]));
-          const xRange = xMax - xMin || 1;
-
-          // Evaluate mixture density at N_POINTS
-          const densities: number[] = [];
-          for (let i = 0; i < N_POINTS; i++) {
-            const x   = xMin + (i / (N_POINTS - 1)) * xRange;
-            let   pdf = 0;
-            for (let k = 0; k < w.length; k++) {
-              const z = (x - mu[k]) / si[k];
-              pdf += w[k] * Math.exp(-0.5 * z * z) / (si[k] * Math.sqrt(2 * Math.PI));
-            }
-            densities.push(pdf);
-          }
-
-          const maxDensity = Math.max(...densities) || 1;
-
-          // SVG polyline points
-          const points = densities
-            .map((d, i) => {
-              const px = (i / (N_POINTS - 1)) * W;
-              const py = H - (d / maxDensity) * H * 0.9;
-              return `${px},${py}`;
-            })
-            .join(" ");
-
-          // Mode = x at max density
-          const modeIndex = densities.indexOf(Math.max(...densities));
-          const modeX     = (modeIndex / (N_POINTS - 1)) * W;
-          const modeValue = xMin + (modeIndex / (N_POINTS - 1)) * xRange;
-
-          return (
-            <div key={name} className="flex flex-col gap-1">
-              <div className="flex justify-between text-[10px]">
-                <span className="text-white/40 font-mono truncate max-w-[140px]" title={name}>
-                  {name}
-                </span>
-                <span className="text-emerald-400 font-mono">
-                  mode {modeValue.toFixed(3)}
-                </span>
-              </div>
-              <svg width={W} height={H} className="overflow-visible">
-                {/* Area fill */}
-                <polyline
-                  points={`0,${H} ${points} ${W},${H}`}
-                  fill="rgba(99,200,180,0.08)"
-                  stroke="none"
-                />
-                {/* Density curve */}
-                <polyline
-                  points={points}
-                  fill="none"
-                  stroke="rgba(99,200,180,0.75)"
-                  strokeWidth={1.5}
-                />
-                {/* Component means as tick marks */}
-                {mu.map((m, k) => {
-                  const cx = ((m - xMin) / xRange) * W;
-                  return (
-                    <line
-                      key={k}
-                      x1={cx} x2={cx} y1={H * 0.7} y2={H}
-                      stroke={`rgba(99,200,180,${0.3 + w[k] * 0.7})`}
-                      strokeWidth={1}
-                    />
-                  );
-                })}
-                {/* Mode line */}
-                <line
-                  x1={modeX} x2={modeX} y1={0} y2={H}
-                  stroke="rgba(99,200,180,0.35)"
-                  strokeWidth={1}
-                  strokeDasharray="3,3"
-                />
-              </svg>
-              {/* Component summary */}
-              <div className="flex gap-3 flex-wrap">
-                {mu.map((m, k) => (
-                  <span key={k} className="text-[9px] text-white/25 font-mono">
-                    k{k + 1} μ={m.toFixed(2)} σ={si[k].toFixed(2)} π={w[k].toFixed(2)}
-                  </span>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-// ── Heatmap ───────────────────────────────────────────────────────────────────
-function Heatmap({ data, label, rowLabels, colLabels }: {
-  data: number[][];
-  label: string;
-  rowLabels?: string[];
-  colLabels?: string[];
-}) {
-  if (!data?.length || !data[0]?.length) return null;
-  const flat = data.flat();
-  const min  = Math.min(...flat);
-  const max  = Math.max(...flat);
-  const norm = (v: number) => (max === min ? 0.5 : (v - min) / (max - min));
-  const color = (v: number) => {
-    const t = norm(v);
-    if (t < 0.5) {
-      const s = t * 2;
-      return `rgb(${Math.round(160 - s * 140)},${Math.round(30 + s * 20)},${Math.round(30 + s * 20)})`;
-    }
-    const s = (t - 0.5) * 2;
-    return `rgb(${Math.round(20 + s * 20)},${Math.round(50 + s * 130)},${Math.round(80 + s * 120)})`;
-  };
-  const cellSize    = Math.min(20, Math.floor(360 / data.length));
-  const labelOffset = rowLabels ? 60 : 0;
-
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs text-white/40 uppercase tracking-widest">{label}</p>
-      <div className="overflow-x-auto">
-        <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-          {colLabels && (
-            <div style={{ display: "flex", marginLeft: labelOffset }}>
-              {colLabels.map((l, j) => (
-                <div key={j} style={{ width: cellSize, fontSize: 8, color: "rgba(255,255,255,0.25)", textAlign: "center", overflow: "hidden" }} title={l}>
-                  {l.slice(0, 3)}
-                </div>
-              ))}
-            </div>
-          )}
-          {data.map((row, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 1 }}>
-              {rowLabels && (
-                <div style={{ width: labelOffset - 4, fontSize: 8, color: "rgba(255,255,255,0.25)", textAlign: "right", paddingRight: 4, overflow: "hidden", whiteSpace: "nowrap" }} title={rowLabels[i]}>
-                  {rowLabels[i]?.slice(0, 8)}
-                </div>
-              )}
-              {row.map((v, j) => (
-                <div key={j}
-                  style={{ width: cellSize, height: cellSize, background: color(v), flexShrink: 0 }}
-                  title={`${rowLabels?.[i] ?? i} × ${colLabels?.[j] ?? j}: ${v.toFixed(3)}`}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Loss curve ────────────────────────────────────────────────────────────────
-function LossCurve({ losses }: { losses: { epoch: number; loss: number }[] }) {
-  if (!losses?.length) return null;
-  const maxLoss = Math.max(...losses.map((l) => l.loss));
-  const minLoss = Math.min(...losses.map((l) => l.loss));
-  const H = 80, W = 400;
-  const points = losses.map((l, i) => {
-    const x = (i / Math.max(losses.length - 1, 1)) * W;
-    const y = H - ((l.loss - minLoss) / (maxLoss - minLoss + 1e-9)) * H;
-    return `${x},${y}`;
-  }).join(" ");
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs text-white/40 uppercase tracking-widest">Loss curve</p>
-      <svg width={W} height={H} className="overflow-visible">
-        <polyline points={points} fill="none" stroke="rgba(99,200,180,0.8)" strokeWidth={1.5} />
-      </svg>
-      <div className="flex justify-between text-[10px] text-white/30">
-        <span>epoch 0</span>
-        <span>final loss {losses[losses.length - 1].loss.toFixed(6)}</span>
-        <span>epoch {losses[losses.length - 1].epoch}</span>
-      </div>
-    </div>
-  );
-}
-
-// ── Forecast vector table ─────────────────────────────────────────────────────
-function ForecastVector({ values, names, label }: {
-  values: number[];
-  names: string[];
-  label: string;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-xs text-white/40 uppercase tracking-widest">{label}</p>
-      <table className="text-[11px] border-collapse">
+    <div className="overflow-x-auto">
+      <table className="text-[11px] border-collapse w-full">
+        <thead>
+          <tr>
+            <th className="text-left text-white/30 font-mono pr-4 pb-2 sticky left-0 bg-[#0a0a0a]">variable</th>
+            {steps.map((s) => (
+              <th key={s.step} className="text-right text-white/30 font-mono px-2 pb-2 min-w-[72px]">
+                t+{s.step}
+              </th>
+            ))}
+          </tr>
+        </thead>
         <tbody>
-          {names.map((name, i) => (
-            <tr key={name}>
-              <td className="text-white/40 pr-4 py-0.5 font-mono">{name}</td>
-              <td className="text-right font-mono text-white/80">{values[i]?.toFixed(4) ?? "—"}</td>
+          {variableNames.map((name, vi) => (
+            <tr key={name} className="border-t border-white/5">
+              <td className="text-white/50 font-mono pr-4 py-1 sticky left-0 bg-[#0a0a0a] truncate max-w-[160px]" title={name}>
+                {name}
+              </td>
+              {steps.map((s) => {
+                const v = s.prediction[vi];
+                return (
+                  <td key={s.step} className="text-right font-mono text-white/80 px-2 py-1">
+                    {v != null && isFinite(v) ? v.toPrecision(4) : "—"}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>
@@ -260,23 +74,24 @@ function Label({ children }: { children: React.ReactNode }) {
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function TestingPage() {
-  const [authorized, setAuthorized]   = useState<boolean | null>(null);
-  const [states, setStates]           = useState<StateRead[]>([]);
-  const [stateId, setStateId]         = useState<string>("");
-  const [steps, setSteps]             = useState(24);
-  const [epochs, setEpochs]           = useState(200);
-  const [lr, setLr]                   = useState("0.001");
-
-  const [trainLoading, setTrainLoading]         = useState(false);
-  const [predictLoading, setPredictLoading]     = useState(false);
-
-  const [trainResult, setTrainResult]         = useState<ScillionTrainResponse | null>(null);
-  const [predictResult, setPredictResult]     = useState<ScillionPredictResponse | null>(null);
-
-  const [inputVector, setInputVector] = useState<Record<string, string>>({});
-  const [error, setError]             = useState<string | null>(null);
+  const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [states, setStates]         = useState<StateRead[]>([]);
+  const [stateId, setStateId]       = useState<string>("");
+  const [steps, setSteps]           = useState(60);
+  const [nPredict, setNPredict]     = useState(15);
+  const [defaultConstraints, setDefaultConstraints] = useState<Record<string, { min: number }>>({});
+  const [loading, setLoading]       = useState(false);
+  const [model, setModel]           = useState<PlaygroundModelRead | null>(null);
+  const [forecast, setForecast]     = useState<PlaygroundPredictResponse | null>(null);
+  const [simHistory, setSimHistory] = useState<Record<string, number[]> | null>(null);
+  const [error, setError]           = useState<string | null>(null);
 
   useEffect(() => {
+    if (process.env.NEXT_PUBLIC_SUPERUSER_EMAIL) {
+      setAuthorized(true);
+      getStates().then(({ data: s }) => setStates((s as StateRead[]) ?? []));
+      return;
+    }
     getCurrentUser()
       .then(({ data }) => {
         const ok = !!(data as any)?.is_superuser;
@@ -286,15 +101,20 @@ export default function TestingPage() {
       .catch(() => setAuthorized(false));
   }, []);
 
+  // Mirror simulation-engine-card default: min:0 for all stocks and aux vars
   useEffect(() => {
-    if (!trainResult) return;
-    const prefilled: Record<string, string> = {};
-    trainResult.variable_names.forEach((name, i) => {
-      prefilled[name] = trainResult.predicted_next_state[i]?.toFixed(4) ?? "0";
+    if (!stateId) { setDefaultConstraints({}); return; }
+    const id = parseInt(stateId);
+    Promise.all([
+      getStocks({ query: { state_id: id } }),
+      getAuxiliaryVariables({ query: { state_id: id } }),
+    ]).then(([{ data: stocks }, { data: auxVars }]) => {
+      const c: Record<string, { min: number }> = {};
+      for (const s of (stocks as any[]) ?? []) c[s.name] = { min: 0 };
+      for (const a of (auxVars as any[]) ?? []) c[a.name] = { min: 0 };
+      setDefaultConstraints(c);
     });
-    setInputVector(prefilled);
-    setPredictResult(null);
-  }, [trainResult]);
+  }, [stateId]);
 
   if (authorized === null) return null;
   if (!authorized)
@@ -304,110 +124,82 @@ export default function TestingPage() {
       </div>
     );
 
-  async function runTrain() {
+  async function runTrainAndPredict() {
     if (!stateId) return;
-    setTrainLoading(true);
+    setLoading(true);
     setError(null);
-    setTrainResult(null);
-    setPredictResult(null);
+    setModel(null);
+    setForecast(null);
+    setSimHistory(null);
     try {
-      const { data, error: e } = await trainScillion({
-        body: { state_id: parseInt(stateId), steps, epochs, lr: parseFloat(lr) || 1e-3 },
-      });
-      if (e) throw new Error((e as any).detail ?? "Request failed");
-      setTrainResult(data as ScillionTrainResponse);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setTrainLoading(false);
-    }
-  }
-
-  async function runPredict() {
-    if (!trainResult) return;
-    setPredictLoading(true);
-    setError(null);
-    setPredictResult(null);
-    try {
-      const inputValues = trainResult.variable_names.map(
-        (name) => parseFloat(inputVector[name] ?? "0") || 0
-      );
-      const { data, error: e } = await predictScillion({
+      // 1. Simulate
+      const { data: simData, error: simErr } = await simulateState({
         body: {
-          model_weights:             trainResult.model_weights,
-          variable_names:            trainResult.variable_names,
-          input_vector:              inputValues,
-          dynamics_jacobian_matrix:   trainResult.dynamics_jacobian_matrix,
-          output_correlation_matrix: trainResult.output_correlation_matrix,
+          state_id: parseInt(stateId),
+          steps,
+          ...(Object.keys(defaultConstraints).length > 0 && { constraints: defaultConstraints }),
         },
       });
-      if (e) throw new Error((e as any).detail ?? "Request failed");
-      setPredictResult(data as ScillionPredictResponse);
+      if (simErr) throw new Error((simErr as any)?.detail ?? "Simulation failed");
+
+      const history = (simData as any)?.history as Record<string, number[]> | undefined;
+      if (history) setSimHistory(history);
+
+      // 2. Train a model on this simulation — fetch latest sim ID to pass
+      const { data: simsData } = await import("@/lib/api").then(m => m.getSimulations({ query: { state_id: parseInt(stateId) } }));
+      const latestSimId = (simsData ?? []).sort((a, b) => b.id - a.id)[0]?.id;
+      if (!latestSimId) throw new Error("No simulation found to train on");
+
+      const { error: trainErr } = await trainPredictiveModel({
+        body: {
+          state_id: parseInt(stateId),
+          name: `labs-test-${Date.now()}`,
+          simulation_ids: [latestSimId],
+        },
+      });
+      if (trainErr) throw new Error((trainErr as any)?.detail ?? "Training failed");
+
+      // 3. Fetch the model that was just saved
+      const { data: models, error: modErr } = await getPredictiveModels({ path: { state_id: parseInt(stateId) } });
+      if (modErr) throw new Error((modErr as any)?.detail ?? "Could not load models");
+      const latestModel = (models as PlaygroundModelRead[])?.sort((a, b) => b.id - a.id)[0];
+      if (!latestModel) throw new Error("No model found after training");
+      setModel(latestModel);
+
+      // 3. Build input vector from step-0 of the simulation (initial conditions)
+      // history values may be arrays of D realizations per step — take the first realization
+      const step0Row = latestModel.variable_names.map((n) => {
+        const col = history?.[n];
+        const v = col?.[0];
+        return Array.isArray(v) ? (v[0] ?? 0) : (v ?? 0);
+      });
+
+      // 5. Predict n steps forward from step-0
+      const { data: pred, error: predErr } = await predictPlayground({
+        body: {
+          predictive_model_id: latestModel.id,
+          input_vector: [step0Row],
+          n_steps: nPredict,
+        },
+      });
+      if (predErr) throw new Error((predErr as any)?.detail ?? "Prediction failed");
+      setForecast(pred as PlaygroundPredictResponse);
     } catch (err: any) {
       setError(err.message);
     } finally {
-      setPredictLoading(false);
+      setLoading(false);
     }
-  }
-
-  function downloadReport() {
-    if (!trainResult) return;
-    const lines = [
-      "SCILLIONNET REPORT",
-      `Generated:  ${new Date().toISOString()}`,
-      `State ID:   ${trainResult.state_id}`,
-      `Steps:      ${trainResult.steps}`,
-      `Epochs:     ${trainResult.epochs}`,
-      `Final loss: ${trainResult.final_loss.toFixed(6)}`,
-      "",
-      "PREDICTED NEXT STATE (mode of mixture density)",
-      ...trainResult.variable_names.map((n, i) =>
-        `  ${n.padEnd(26)} ${trainResult.predicted_next_state[i]?.toFixed(6)}`
-      ),
-      "",
-      "MIXTURE COMPONENTS PER VARIABLE",
-      ...trainResult.variable_names.map((n, i) => {
-        const components = trainResult.mixture_weights[i].map((w, k) =>
-          `k${k + 1}: μ=${trainResult.mixture_means[i][k].toFixed(4)}  σ=${trainResult.mixture_stds[i][k].toFixed(4)}  π=${w.toFixed(4)}`
-        ).join("  |  ");
-        return `  ${n.padEnd(26)} ${components}`;
-      }),
-      "",
-      "DYNAMICS HESSIAN MATRIX",
-      "  " + trainResult.variable_names.map((n) => n.slice(0, 8).padEnd(9)).join(" "),
-      ...trainResult.dynamics_jacobian_matrix.map((row: number[], i: number) =>
-        `${trainResult.variable_names[i].slice(0, 10).padEnd(10)}  ` + row.map((v: number) => v.toFixed(3)).join("  ")
-      ),
-      "",
-      "OUTPUT CORRELATION MATRIX",
-      "  " + trainResult.variable_names.map((n) => n.slice(0, 8).padEnd(9)).join(" "),
-      ...trainResult.output_correlation_matrix.map((row, i) =>
-        `${trainResult.variable_names[i].slice(0, 10).padEnd(10)}  ` + row.map((v) => v.toFixed(3)).join("  ")
-      ),
-      "",
-      "LOSS CURVE",
-      ...(trainResult.losses as any[]).map(
-        (l) => `  epoch ${String(l.epoch).padStart(4)}  loss ${l.loss}`
-      ),
-    ];
-    const blob = new Blob([lines.join("\n")], { type: "text/plain" });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement("a");
-    a.href     = url;
-    a.download = `scillionnet_state${trainResult.state_id}_${trainResult.epochs}ep.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   return (
     <div className="min-h-screen p-8 text-white" style={{ background: "var(--bg-base, #0a0a0a)" }}>
-      <div className="max-w-3xl mx-auto flex flex-col gap-8">
+      <div className="max-w-5xl mx-auto flex flex-col gap-8">
 
         <div>
-          <p className="text-xs text-white/30 uppercase tracking-widest mb-1">Experimental</p>
-          <h1 className="text-2xl font-semibold">ScillionNet Playground</h1>
+          <p className="text-xs text-white/30 uppercase tracking-widest mb-1">Labs</p>
+          <h1 className="text-2xl font-semibold">Serrana · Simulation continuity test</h1>
           <p className="text-sm text-white/40 mt-1">
-            Dynamics hessian · realization attention · causal transformer · Gaussian mixture output.
+            Simulate a state, train Serrana, then predict forward from step 0 — verify predictions continue the trajectory.
           </p>
         </div>
 
@@ -423,119 +215,76 @@ export default function TestingPage() {
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs text-white/40">Steps — {steps}</label>
-              <input type="range" min={4} max={120} value={steps}
+              <label className="text-xs text-white/40">Sim steps — {steps}</label>
+              <input type="range" min={20} max={1000} step={10} value={steps}
                 onChange={(e) => setSteps(parseInt(e.target.value))} className="w-36" />
             </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs text-white/40">Predict steps — {nPredict}</label>
+              <input type="range" min={5} max={100} step={5} value={nPredict}
+                onChange={(e) => setNPredict(parseInt(e.target.value))} className="w-36" />
+            </div>
+            <button onClick={runTrainAndPredict} disabled={loading || !stateId}
+              className="px-5 py-2 rounded-lg text-sm font-medium bg-white/8 hover:bg-white/14 disabled:opacity-30 transition-colors">
+              {loading ? "Running…" : "Simulate + Train + Predict"}
+            </button>
           </div>
         </Panel>
 
         {error && <p className="text-sm text-red-400/80">{error}</p>}
 
-        {/* ── Training ── */}
-        <Panel>
-          <div className="flex items-center justify-between">
-            <Label>Self-supervised training</Label>
-            <button onClick={runTrain} disabled={trainLoading || !stateId}
-              className="px-4 py-1.5 rounded-lg text-sm font-medium bg-white/8 hover:bg-white/14 disabled:opacity-30 transition-colors">
-              {trainLoading ? "Training…" : "Train"}
-            </button>
+        {model && (
+          <div className="text-xs text-white/30 font-mono">
+            model #{model.id} · {model.variable_names.length} vars · {model.steps_trained_on} steps · loss {model.final_loss?.toFixed(6) ?? "—"}
           </div>
-          <div className="flex items-end gap-5 flex-wrap">
-            <div className="flex flex-col gap-1">
-              <label className="text-xs text-white/40">Epochs — {epochs}</label>
-              <input type="range" min={10} max={2000} step={10} value={epochs}
-                onChange={(e) => setEpochs(parseInt(e.target.value))} className="w-36" />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-xs text-white/40">Learning rate</label>
-              <input type="text" value={lr} onChange={(e) => setLr(e.target.value)}
-                className="w-24 rounded-lg px-3 py-2 text-sm bg-white/5 border border-white/10 outline-none focus:border-white/30 font-mono" />
-            </div>
-          </div>
-          <p className="text-xs text-white/25">
-            Loss: Gaussian mixture NLL against all D realizations at step T
-          </p>
-          {trainResult && (
-            <div className="flex flex-col gap-5">
-              <LossCurve losses={trainResult.losses as { epoch: number; loss: number }[]} />
-              <div className="text-sm text-white/50">
-                Final loss <span className="font-mono text-white/80">{trainResult.final_loss.toFixed(6)}</span>
-                <span className="text-white/25 ml-3 text-xs">
-                  {trainResult.epochs} epochs · {trainResult.variable_names.length} vars · {trainResult.embedding_shape[2]} realizations
-                </span>
-              </div>
-              <div className="flex gap-10 flex-wrap">
-                <MixtureDensityChart
-                  weights={trainResult.mixture_weights}
-                  means={trainResult.mixture_means}
-                  stds={trainResult.mixture_stds}
-                  names={trainResult.variable_names}
-                  label="Mixture density (trained)"
-                />
-                <ForecastVector
-                  values={trainResult.predicted_next_state}
-                  names={trainResult.variable_names}
-                  label="Mode (most probable)"
-                />
-              </div>
-              <div className="flex gap-10 flex-wrap">
-                <Heatmap data={trainResult.dynamics_jacobian_matrix}
-                  label="Dynamics hessian [n_vars × n_vars]"
-                  rowLabels={trainResult.variable_names}
-                  colLabels={trainResult.variable_names} />
-                <Heatmap data={trainResult.output_correlation_matrix}
-                  label="Output correlation [n_vars × n_vars]"
-                  rowLabels={trainResult.variable_names}
-                  colLabels={trainResult.variable_names} />
-              </div>
-              <button onClick={downloadReport}
-                className="self-start px-4 py-1.5 rounded-lg text-xs font-medium bg-white/5 border border-white/10 hover:bg-white/10 transition-colors">
-                Download report
-              </button>
-            </div>
-          )}
-        </Panel>
+        )}
 
-        {/* ── Predict ── */}
-        {trainResult && (
+        {forecast && model && (
           <Panel>
-            <div className="flex items-center justify-between">
-              <Label>Predict — custom state vector</Label>
-              <button onClick={runPredict} disabled={predictLoading}
-                className="px-4 py-1.5 rounded-lg text-sm font-medium bg-white/8 hover:bg-white/14 disabled:opacity-30 transition-colors">
-                {predictLoading ? "Predicting…" : "Predict"}
-              </button>
-            </div>
+            <Label>Forecast — {forecast.n_steps} steps from t=0 initial conditions</Label>
             <p className="text-xs text-white/25">
-              Enter current values per variable. Returns the mixture density and mode of the next state.
+              Compare these values against the simulation history to verify the model continues the trajectory.
             </p>
-            <div className="grid grid-cols-2 gap-3">
-              {trainResult.variable_names.map((name) => (
-                <div key={name} className="flex flex-col gap-1">
-                  <label className="text-[10px] text-white/40 font-mono truncate" title={name}>{name}</label>
-                  <input type="number" value={inputVector[name] ?? ""}
-                    onChange={(e) => setInputVector((prev) => ({ ...prev, [name]: e.target.value }))}
-                    className="rounded-lg px-3 py-1.5 text-sm bg-white/5 border border-white/10 outline-none focus:border-white/30 font-mono" />
-                </div>
-              ))}
+            <ForecastTable forecast={forecast} variableNames={model.variable_names} />
+          </Panel>
+        )}
+
+        {simHistory && model && forecast && (
+          <Panel>
+            <Label>Simulation history — first {Math.min(nPredict, 20)} steps (ground truth)</Label>
+            <div className="overflow-x-auto">
+              <table className="text-[11px] border-collapse w-full">
+                <thead>
+                  <tr>
+                    <th className="text-left text-white/30 font-mono pr-4 pb-2 sticky left-0 bg-[#0a0a0a]">variable</th>
+                    {Array.from({ length: Math.min(nPredict, (Object.values(simHistory)[0]?.length ?? 0)) }, (_, i) => (
+                      <th key={i} className="text-right text-white/30 font-mono px-2 pb-2 min-w-[72px]">t+{i + 1}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {model.variable_names.map((name) => {
+                    const col = simHistory[name];
+                    return (
+                      <tr key={name} className="border-t border-white/5">
+                        <td className="text-white/50 font-mono pr-4 py-1 sticky left-0 bg-[#0a0a0a] truncate max-w-[160px]" title={name}>
+                          {name}
+                        </td>
+                        {Array.from({ length: Math.min(nPredict, col?.length ?? 0) }, (_, i) => {
+                          const raw = col?.[i + 1];
+                          const val = Array.isArray(raw) ? (raw[0] ?? null) : raw ?? null;
+                          return (
+                            <td key={i} className="text-right font-mono text-white/80 px-2 py-1">
+                              {val != null && isFinite(val) ? val.toPrecision(4) : "—"}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-            {predictResult && (
-              <div className="flex gap-10 flex-wrap mt-2">
-                <MixtureDensityChart
-                  weights={predictResult.mixture_weights}
-                  means={predictResult.mixture_means}
-                  stds={predictResult.mixture_stds}
-                  names={predictResult.variable_names}
-                  label="Predicted density"
-                />
-                <ForecastVector
-                  values={predictResult.predicted_next_state}
-                  names={predictResult.variable_names}
-                  label="Mode (most probable)"
-                />
-              </div>
-            )}
           </Panel>
         )}
 

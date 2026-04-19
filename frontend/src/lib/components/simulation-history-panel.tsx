@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { SimulationRead } from "@/lib/api";
-import { getSimulations } from "@/lib/api";
+import type { SimulationRead, SimulationSummary } from "@/lib/api";
+import { getSimulations, getSimulation } from "@/lib/api";
 
 type SimulationHistoryPanelProps = {
   stateId: number;
@@ -10,8 +10,9 @@ type SimulationHistoryPanelProps = {
 };
 
 export function SimulationHistoryPanel({ stateId, onSelectSimulation }: SimulationHistoryPanelProps) {
-  const [simulations, setSimulations] = useState<SimulationRead[]>([]);
+  const [simulations, setSimulations] = useState<SimulationSummary[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadingId, setLoadingId] = useState<number | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -26,13 +27,25 @@ export function SimulationHistoryPanel({ stateId, onSelectSimulation }: Simulati
         setSimulations(res.data.sort((a, b) => {
           const timeA = new Date(a.created_at || 0).getTime();
           const timeB = new Date(b.created_at || 0).getTime();
-          return timeB - timeA; // Most recent first
+          return timeB - timeA;
         }));
       }
     } catch (err) {
       console.error("Failed to load simulations:", err);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleSelect(sim: SimulationSummary) {
+    setLoadingId(sim.id);
+    try {
+      const res = await getSimulation({ path: { simulation_id: sim.id } });
+      if (res.data) onSelectSimulation(res.data);
+    } catch (err) {
+      console.error("Failed to load simulation details:", err);
+    } finally {
+      setLoadingId(null);
     }
   }
 
@@ -63,7 +76,8 @@ export function SimulationHistoryPanel({ stateId, onSelectSimulation }: Simulati
         return (
           <div key={sim.id}>
             <button
-              onClick={() => onSelectSimulation(sim)}
+              onClick={() => handleSelect(sim)}
+              disabled={loadingId === sim.id}
               onMouseEnter={() => setExpandedId(sim.id)}
               onMouseLeave={() => setExpandedId(null)}
               className="w-full text-left rounded-lg p-3 transition-all duration-150"
@@ -77,15 +91,19 @@ export function SimulationHistoryPanel({ stateId, onSelectSimulation }: Simulati
                   Simulation results — {createdDate}
                 </p>
                 <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <span
-                    className="text-[8px] uppercase tracking-widest font-bold px-2 py-1 rounded"
-                    style={{
-                      background: statusColor,
-                      color: "var(--bg-base)",
-                    }}
-                  >
-                    {sim.status}
-                  </span>
+                  {loadingId === sim.id ? (
+                    <svg className="animate-spin h-3.5 w-3.5 text-white/40" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                  ) : (
+                    <span
+                      className="text-[8px] uppercase tracking-widest font-bold px-2 py-1 rounded"
+                      style={{ background: statusColor, color: "var(--bg-base)" }}
+                    >
+                      {sim.status}
+                    </span>
+                  )}
                 </div>
               </div>
             </button>

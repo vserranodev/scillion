@@ -9,11 +9,12 @@ from sklearn.ensemble import IsolationForest
 from sklearn.preprocessing import StandardScaler
 import ast
 import re
+from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
 class Element: 
-    def __init__(self, value, operands: tuple = (), operation: str = None, label=""):
+    def __init__(self, value, operands: tuple = (), operation: str | None = "", label=""):
         self.value = np.asarray(value, dtype=np.float64)
         self.operands = tuple(operands)
         self.operation = operation
@@ -322,7 +323,7 @@ class Element:
 
 class AuxiliaryVariable:
     """In system dynamics, this is an AUXILIARY VARIABLE"""
-    def __init__(self, name: str, operation: callable=None, operands=None):
+    def __init__(self, name: str, operation: Callable | None = None, operands=None):
         self.name = name
         self.operation = operation
         self.operands = operands if isinstance(operands, (list,tuple)) else [operands]
@@ -468,7 +469,7 @@ class State:
             for flow in stock.flows:
                 flow.update(attach_graph=attach_graph)
 
-    def simulate(self, steps, dt=1.0, attach_graph=False, constraints: dict = None, embed: bool = False):
+    def simulate(self, steps, dt=1.0, attach_graph=False, constraints: dict | None = None, embed: bool = False):
         # Guard: element names must be unique across stocks, aux vars, and flows.
         names = (
             [s.name for s in self.stocks]
@@ -549,7 +550,7 @@ class State:
             return history, Embedding.builder(history, var_names, dimensionality=self.dimensionality)
         return history
 
-    def optimize(self, steps, target_stock, parameters, mode, learning_rate=0.01, epochs=20, dt=1.0,
+    def optimize(self, steps, target_stock, parameters, mode, learning_rate=0.001, epochs=20, dt=1.0,
                  beta=0.9, beta_=0.999, epsilon=1e-8):
 
         for parameter in parameters:
@@ -783,7 +784,7 @@ class Patterns:
 
 
 class Model:
-    def __init__(self, patterns: Patterns = None):
+    def __init__(self, patterns: Patterns | None = None):
         self._patterns = patterns if patterns is not None else Patterns(self)
         self.stocks = {}
         self.auxiliary_variables = {}

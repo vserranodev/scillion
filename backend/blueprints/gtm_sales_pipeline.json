@@ -1,0 +1,730 @@
+{
+  "id": "gtm_sales_pipeline",
+  "name": "Full GTM Sales Pipeline",
+  "description": "End-to-end go-to-market model with three coupled pipeline stages: marketing funnel (brand → nurture → MQL), sales pipeline (SDR qualification → demo → opportunity → proposal), and customer lifecycle (onboarding → health score → expansion / churn). SDR and AE headcount act as capacity ceilings. Customer health score is a dynamic stock that multiplies referrals and expansion — the hidden flywheel.",
+  "category": "sales",
+  "stocks": [
+    {
+      "name": "brand_awareness_score",
+      "initial_value": 42,
+      "deviation": 0.08,
+      "description": "MARKETING — Brand perception index (0–100). Grows from visitor volume with diminishing returns; underlies organic traffic quality and inbound lead intent. Slow to build, slow to lose — a lagging consequence of content, events, and community investment."
+    },
+    {
+      "name": "website_monthly_visitors",
+      "initial_value": 3200,
+      "deviation": 0.20,
+      "description": "MARKETING — Monthly unique visitors from paid ads, organic search, and customer referrals. The top of every funnel. High deviation captures seasonality, algorithm updates, and campaign variability."
+    },
+    {
+      "name": "leads_in_nurture",
+      "initial_value": 290,
+      "deviation": 0.18,
+      "description": "MARKETING — Raw leads receiving automated nurture sequences: email drips, retargeting, and content. Too early for SDR contact. Graduates to MQL when intent threshold is reached; decays as leads go cold. This buffer absorbs top-of-funnel volatility before it hits the sales team."
+    },
+    {
+      "name": "marketing_qualified_leads",
+      "initial_value": 55,
+      "deviation": 0.15,
+      "description": "MARKETING → SALES handoff — Leads that cleared the MQL threshold: right ICP, enough behavioural intent signals (page visits, content downloads, pricing page). SDR picks up from here. Reduced by cold decay (intent fades) and SDR throughput."
+    },
+    {
+      "name": "sales_qualified_leads",
+      "initial_value": 28,
+      "deviation": 0.12,
+      "description": "SALES — SDR-confirmed leads: pain acknowledged, budget exists, decision-maker contacted. The most expensive conversion in the funnel. SDR headcount is the hard capacity ceiling here."
+    },
+    {
+      "name": "demos_scheduled",
+      "initial_value": 16,
+      "deviation": 0.18,
+      "description": "SALES — Discovery calls and product demos booked with an AE. A meaningful commitment signal from the prospect. Reduces by shows (which advance to opportunities) and no-shows/drops. Tracks AE calendar utilisation."
+    },
+    {
+      "name": "active_opportunities",
+      "initial_value": 18,
+      "deviation": 0.15,
+      "description": "SALES — Deals AEs are actively developing: business case construction, multi-threading, and stakeholder mapping. Reduced by champion turnover — the most common non-loss way to lose late-stage deals without warning."
+    },
+    {
+      "name": "proposals_submitted",
+      "initial_value": 10,
+      "deviation": 0.20,
+      "description": "SALES — Formal proposals sent and awaiting prospect decision. Win/loss resolved from this stage. The lumpiest part of the pipeline — one or two large deals can dominate the stock. High deviation intentional."
+    },
+    {
+      "name": "customers_in_onboarding",
+      "initial_value": 5,
+      "deviation": 0.25,
+      "description": "CUSTOMER [DELAY STOCK] — Closed-won accounts currently in implementation and onboarding. Not yet generating NPS, expansion signals, or referrals. A delay stock: even a perfect close month doesn't immediately grow active_customers. Onboarding failure here directly reduces realised ARR."
+    },
+    {
+      "name": "active_customers",
+      "initial_value": 65,
+      "deviation": 0.10,
+      "description": "CUSTOMER — Live, fully onboarded, paying accounts. The central stock of the entire model: it drives expansion ARR, word-of-mouth traffic, at-risk identification, and churn simultaneously. Growing this without growing CS capacity is the most common scaling failure mode."
+    },
+    {
+      "name": "avg_customer_health_score",
+      "initial_value": 0.71,
+      "deviation": 0.05,
+      "description": "CUSTOMER — Composite health index (0–1). Driven by product adoption, support resolution speed, and perceived ROI. Directly multiplies referral traffic and expansion probability — the hidden flywheel. Degrades when at-risk concentration rises (CS is overwhelmed). The most non-obvious stock in the model."
+    },
+    {
+      "name": "customers_at_risk",
+      "initial_value": 7,
+      "deviation": 0.30,
+      "description": "CUSTOMER — Accounts flagged by CS health scoring: low login frequency, unresolved escalations, missed adoption milestones, or QBR decline. Churn ~4× faster than healthy accounts. A large at-risk pool also drags down avg_customer_health_score, creating a compounding retention problem."
+    },
+    {
+      "name": "churned_customers",
+      "initial_value": 0,
+      "deviation": 0.0,
+      "description": "CUSTOMER — Cumulative lost accounts. Accumulator stock — tracks total attrition over the simulation window. Compare against new_customer_acquisition to read net customer growth."
+    },
+    {
+      "name": "net_arr",
+      "initial_value": 1170000,
+      "deviation": 0.05,
+      "description": "REVENUE — Current annualised recurring revenue (USD). Grows from new logos and expansion; shrinks from churn. The primary output metric of the GTM system. 1.17M initial = 65 accounts × 18k ACV."
+    },
+    {
+      "name": "expansion_arr_accumulated",
+      "initial_value": 0,
+      "deviation": 0.0,
+      "description": "REVENUE — Running total of expansion ARR booked (upsells, seat adds, tier upgrades). Tracks net revenue retention contribution separately from new logo ARR. Key metric: if expansion_arr / churned_arr > 1, you have NRR > 100% and ARR grows even with no new logos."
+    },
+    {
+      "name": "sdr_headcount",
+      "initial_value": 4,
+      "deviation": 0.04,
+      "description": "CAPACITY — Quota-carrying SDRs. Hard ceiling on SQL output: SDR team can only work sdr_capacity_per_rep_monthly MQLs each. Growing this stock is the primary lever to break the MQL→SQL bottleneck when MQL volume exceeds SDR throughput."
+    },
+    {
+      "name": "ae_headcount",
+      "initial_value": 6,
+      "deviation": 0.04,
+      "description": "CAPACITY — Quota-carrying account executives. Indirectly bounds how many opportunities can be actively developed at once. AE attrition mid-cycle is one of the most damaging unmodeled dynamics in most forecasts — this stock makes it visible."
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "name": "monthly_marketing_budget",
+      "value": 25000,
+      "deviation": 0.05,
+      "description": "Total monthly paid acquisition spend (USD). Primary lever for top-of-funnel visitor volume. The model wires this directly to traffic — changes in budget show up in the funnel within the same period."
+    },
+    {
+      "name": "cost_per_click",
+      "value": 7.5,
+      "deviation": 0.15,
+      "description": "Blended CPC across all paid channels (USD). Rises with competition and market saturation. Deviation 15% reflects bid auction volatility."
+    },
+    {
+      "name": "organic_traffic_multiplier",
+      "value": 1.65,
+      "deviation": 0.12,
+      "description": "Ratio of total visitors to paid-only visitors. 1.65 means organic, direct, and dark social add 65% on top of paid. Grows slowly with brand score and content investment."
+    },
+    {
+      "name": "referral_visitors_per_customer",
+      "value": 3.2,
+      "deviation": 0.22,
+      "description": "Average new monthly visitors generated per active customer through reviews, referrals, and word-of-mouth. Multiplied by avg_customer_health_score in the flow — healthy customers refer; unhappy ones don't."
+    },
+    {
+      "name": "landing_page_conversion_rate",
+      "value": 0.065,
+      "deviation": 0.20,
+      "description": "Fraction of visitors who submit a lead form or book a demo on the first visit. Sensitive to copy, offer clarity, and page speed. 6.5% is solid; below 3% signals a messaging or targeting problem."
+    },
+    {
+      "name": "nurture_to_mql_rate",
+      "value": 0.18,
+      "deviation": 0.15,
+      "description": "Monthly fraction of nurture leads that graduate to MQL status — hitting the intent threshold (e.g. pricing page visit, 3rd email click, competitor comparison). Driven by content quality and nurture sequence design."
+    },
+    {
+      "name": "nurture_cold_decay_rate",
+      "value": 0.07,
+      "deviation": 0.10,
+      "description": "Monthly fraction of nurture leads that go cold — unsubscribe, wrong ICP, or timing mismatch. A 7% monthly decay means ~58% of leads that enter nurture will eventually reach MQL if nurture is good enough."
+    },
+    {
+      "name": "mql_cold_decay_rate",
+      "value": 0.05,
+      "deviation": 0.10,
+      "description": "Monthly fraction of MQL pool that goes cold before SDR contact — intent window closes, prospect moves on, or goes with a competitor. Speed-to-contact is the primary lever to reduce this."
+    },
+    {
+      "name": "brand_lift_per_thousand_visitors",
+      "value": 0.03,
+      "deviation": 0.20,
+      "description": "Brand awareness score gain per 1,000 monthly visitors. Reflects content depth, community engagement, and PR. Applied with diminishing returns in the flow (divided by current brand score)."
+    },
+    {
+      "name": "sdr_capacity_per_rep_monthly",
+      "value": 35,
+      "deviation": 0.10,
+      "description": "Maximum MQLs a single SDR can meaningfully work per month (contact + qualify + hand off). Above this, quality drops and conversion rate falls. Raising this requires better tooling and sequencing infrastructure."
+    },
+    {
+      "name": "mql_to_sql_conversion_rate",
+      "value": 0.32,
+      "deviation": 0.15,
+      "description": "Of MQLs an SDR contacts, fraction that become SQLs: confirmed pain, budget signal, and decision-maker access. Industry range 20–40%. Below 25% usually signals ICP mismatch or SDR training gaps."
+    },
+    {
+      "name": "sdr_monthly_hiring",
+      "value": 0.5,
+      "deviation": 0.20,
+      "description": "New SDRs onboarded per month (fractional = 1 hire every 2 months). Ramp time not modeled — treat as already ramped. Increase this parameter to model an SDR expansion plan."
+    },
+    {
+      "name": "sdr_monthly_attrition_rate",
+      "value": 0.06,
+      "deviation": 0.20,
+      "description": "Monthly SDR turnover rate (~72% annual). SDR roles have high churn — this creates a steady drag on capacity that requires ongoing hiring just to stay flat."
+    },
+    {
+      "name": "sql_to_demo_booking_rate",
+      "value": 0.75,
+      "deviation": 0.10,
+      "description": "Fraction of SQLs who agree to a discovery call or demo. The 25% who don't are typically not decision-makers, already evaluating alternatives, or timing is poor."
+    },
+    {
+      "name": "demo_show_rate",
+      "value": 0.78,
+      "deviation": 0.10,
+      "description": "Fraction of scheduled demos that are actually held. No-shows (22%) are typically rescheduled once — but in this model they exit the demos_scheduled stock and the SQL relationship stalls."
+    },
+    {
+      "name": "demo_to_opportunity_rate",
+      "value": 0.62,
+      "deviation": 0.12,
+      "description": "Fraction of held demos that convert to an active opportunity: AE confirms fit, prospect agrees to a business case process. Below 50% signals product-market fit gaps or weak discovery skills."
+    },
+    {
+      "name": "demo_no_show_lost_rate",
+      "value": 0.18,
+      "deviation": 0.15,
+      "description": "Monthly fraction of demos_scheduled that exit without holding (no-show, ghosted after booking, disqualified before demo). These leads typically re-enter nurture rather than die completely."
+    },
+    {
+      "name": "opportunity_to_proposal_rate",
+      "value": 0.50,
+      "deviation": 0.12,
+      "description": "Fraction of active opportunities that advance to a submitted proposal per month. Gate: champion has internal buy-in, business case is accepted, and pricing is requested. Below 40% = AEs working too many unqualified opps."
+    },
+    {
+      "name": "champion_turnover_loss_rate",
+      "value": 0.04,
+      "deviation": 0.25,
+      "description": "Monthly fraction of active opportunities lost because the internal champion leaves or changes role. At 4%/month, ~40% of pipeline churns due to this alone over a 12-month cycle — the most underestimated deal killer in enterprise sales."
+    },
+    {
+      "name": "proposal_win_rate",
+      "value": 0.27,
+      "deviation": 0.15,
+      "description": "Close rate on submitted proposals (27%). Industry average is 20–30%. Below 20% indicates pricing, timing, or competitive positioning issues. Above 35% may signal proposals are only being sent when already nearly closed."
+    },
+    {
+      "name": "proposal_loss_rate",
+      "value": 0.42,
+      "deviation": 0.12,
+      "description": "Monthly fraction of proposals lost or gone to no-decision. The remaining ~31% (1 - win_rate - loss_rate) are still active — stalling in procurement or waiting on internal approval."
+    },
+    {
+      "name": "avg_contract_value",
+      "value": 18000,
+      "deviation": 0.20,
+      "description": "Average annual contract value per new logo (USD). High deviation reflects deal size variance across SMB/mid-market/enterprise segments. A key optimizer target — small ACV improvements compound significantly."
+    },
+    {
+      "name": "ae_monthly_hiring",
+      "value": 0.5,
+      "deviation": 0.15,
+      "description": "New AEs added per month (fractional). AE ramp time (typically 3–6 months) not modeled — treat new hires as immediately contributing. Adjust this to simulate a sales hiring plan."
+    },
+    {
+      "name": "ae_monthly_attrition_rate",
+      "value": 0.04,
+      "deviation": 0.20,
+      "description": "Monthly AE turnover rate (~48% annual for quota-carrying reps). Each departure removes active opportunities mid-cycle and eliminates institutional knowledge of those deals."
+    },
+    {
+      "name": "onboarding_completion_rate",
+      "value": 0.67,
+      "deviation": 0.15,
+      "description": "Monthly fraction of customers_in_onboarding who complete onboarding and go live. At 67%/month, average onboarding duration is ~1.5 months. Raise to shorten time-to-value; a key driver of early churn prevention."
+    },
+    {
+      "name": "onboarding_success_rate",
+      "value": 0.91,
+      "deviation": 0.06,
+      "description": "Fraction of completed onboardings that result in a genuinely active, adopted account (vs. technical go-live with no real usage). The 9% failure rate becomes at-risk customers within 60 days."
+    },
+    {
+      "name": "health_score_baseline_improvement",
+      "value": 0.008,
+      "deviation": 0.15,
+      "description": "Monthly natural health score improvement from product improvements, CS touchpoints, and customer learning curve. Small but consistent — represents the baseline investment in customer success activities."
+    },
+    {
+      "name": "health_drag_per_at_risk_ratio",
+      "value": 0.04,
+      "deviation": 0.20,
+      "description": "Health score reduction per unit of (customers_at_risk / active_customers) ratio. Represents CS team overload: too many at-risk accounts dilutes attention for all customers, slowly degrading the average health score."
+    },
+    {
+      "name": "monthly_healthy_churn_rate",
+      "value": 0.017,
+      "deviation": 0.20,
+      "description": "Monthly voluntary churn rate for healthy accounts (~20% annualised). Driven by strategic shifts, budget cuts, and end-of-contract non-renewals. The single most impactful lever on long-term ARR trajectory."
+    },
+    {
+      "name": "customer_risk_identification_rate",
+      "value": 0.04,
+      "deviation": 0.15,
+      "description": "Monthly fraction of active customers flagged as at-risk by CS health scoring. 4% means CS identifies ~2.6 accounts/month as at-risk given 65 accounts. Higher CS coverage → faster flagging → more intervention opportunities."
+    },
+    {
+      "name": "at_risk_recovery_rate",
+      "value": 0.12,
+      "deviation": 0.20,
+      "description": "Monthly fraction of at-risk accounts rescued by CS intervention: success plans, executive sponsor engagement, product workarounds. 12% means ~1 account recovered per month initially. Scales with CS headcount and playbook quality."
+    },
+    {
+      "name": "at_risk_churn_rate",
+      "value": 0.065,
+      "deviation": 0.20,
+      "description": "Monthly churn rate for flagged at-risk accounts — ~3.8× the healthy rate. If intervention doesn't work within 2–3 months, these accounts almost always churn. Time-to-intervention is critical."
+    },
+    {
+      "name": "expansion_trigger_rate",
+      "value": 0.07,
+      "deviation": 0.18,
+      "description": "Monthly fraction of active customers who expand: seat addition, tier upgrade, or new module purchase. Multiplied by avg_customer_health_score in the flow — healthy customers expand; unhappy ones don't. 7% monthly = ~84% of customers expand at some point annually."
+    },
+    {
+      "name": "avg_expansion_arr",
+      "value": 4500,
+      "deviation": 0.25,
+      "description": "Average incremental ARR per expansion event (USD). Wide deviation: ranges from a $500 seat add to a full $20k tier upgrade. The product packaging and land-and-expand strategy determine where this lands."
+    }
+  ],
+  "flows": [
+    {
+      "name": "paid_and_organic_traffic",
+      "stock_name": "website_monthly_visitors",
+      "operation": "monthly_marketing_budget / cost_per_click * organic_traffic_multiplier",
+      "description": "Paid clicks from ad spend scaled by organic and direct traffic multiplier. This is the primary marketing volume lever — budget changes show up here immediately.",
+      "operands": [
+        { "position": 0, "aux_name": "monthly_marketing_budget" },
+        { "position": 1, "aux_name": "cost_per_click" },
+        { "position": 2, "aux_name": "organic_traffic_multiplier" }
+      ]
+    },
+    {
+      "name": "word_of_mouth_traffic",
+      "stock_name": "website_monthly_visitors",
+      "operation": "active_customers * referral_visitors_per_customer * avg_customer_health_score",
+      "description": "Visitors generated by existing customers — reviews, referrals, case studies, community posts. Gated by health score: unhappy customers don't refer. This loop becomes the dominant traffic source at scale.",
+      "operands": [
+        { "position": 0, "stock_name": "active_customers" },
+        { "position": 1, "aux_name": "referral_visitors_per_customer" },
+        { "position": 2, "stock_name": "avg_customer_health_score" }
+      ]
+    },
+    {
+      "name": "brand_awareness_compounding",
+      "stock_name": "brand_awareness_score",
+      "operation": "website_monthly_visitors * brand_lift_per_thousand_visitors / brand_awareness_score",
+      "description": "Brand score grows with visitor volume but with diminishing returns as score increases (divided by current score). Early brand building is fast; reaching category leader status is slow and non-linear.",
+      "operands": [
+        { "position": 0, "stock_name": "website_monthly_visitors" },
+        { "position": 1, "aux_name": "brand_lift_per_thousand_visitors" },
+        { "position": 2, "stock_name": "brand_awareness_score" }
+      ]
+    },
+    {
+      "name": "visitor_nurture_capture",
+      "stock_name": "leads_in_nurture",
+      "operation": "website_monthly_visitors * landing_page_conversion_rate",
+      "description": "Visitors who convert to leads by submitting a form, downloading content, or starting a trial. Enters the nurture sequence before SDR contact.",
+      "operands": [
+        { "position": 0, "stock_name": "website_monthly_visitors" },
+        { "position": 1, "aux_name": "landing_page_conversion_rate" }
+      ]
+    },
+    {
+      "name": "nurture_cold_decay",
+      "stock_name": "leads_in_nurture",
+      "operation": "-leads_in_nurture * nurture_cold_decay_rate",
+      "description": "Leads that unsubscribe, bounce, or show no engagement in nurture. Timing mismatch, wrong ICP, or simply not ready. Reduces the productive nurture pool each month.",
+      "operands": [
+        { "position": 0, "stock_name": "leads_in_nurture" },
+        { "position": 1, "aux_name": "nurture_cold_decay_rate" }
+      ]
+    },
+    {
+      "name": "nurture_mql_graduation",
+      "stock_name": "marketing_qualified_leads",
+      "operation": "leads_in_nurture * nurture_to_mql_rate",
+      "description": "Nurtured leads that cross the MQL threshold: pricing page visited, demo requested, or engagement score reached. Signals genuine purchase intent.",
+      "operands": [
+        { "position": 0, "stock_name": "leads_in_nurture" },
+        { "position": 1, "aux_name": "nurture_to_mql_rate" }
+      ]
+    },
+    {
+      "name": "mql_cold_decay",
+      "stock_name": "marketing_qualified_leads",
+      "operation": "-marketing_qualified_leads * mql_cold_decay_rate",
+      "description": "MQLs not reached by SDR in time — intent window closes and they move on. The biggest argument for SDR capacity investment: speed to contact is the primary driver here.",
+      "operands": [
+        { "position": 0, "stock_name": "marketing_qualified_leads" },
+        { "position": 1, "aux_name": "mql_cold_decay_rate" }
+      ]
+    },
+    {
+      "name": "sdr_mql_to_sql",
+      "stock_name": "sales_qualified_leads",
+      "operation": "sdr_headcount * sdr_capacity_per_rep_monthly * mql_to_sql_conversion_rate",
+      "description": "SQLs produced by the SDR team. Capacity-constrained: output is bounded by headcount × capacity, not just MQL volume. When MQLs outnumber SDR capacity, cold decay accelerates — a non-obvious system leak.",
+      "operands": [
+        { "position": 0, "stock_name": "sdr_headcount" },
+        { "position": 1, "aux_name": "sdr_capacity_per_rep_monthly" },
+        { "position": 2, "aux_name": "mql_to_sql_conversion_rate" }
+      ]
+    },
+    {
+      "name": "sdr_headcount_growth",
+      "stock_name": "sdr_headcount",
+      "operation": "sdr_monthly_hiring",
+      "description": "New SDRs hired and onboarded each month. Treat as already ramped in this model. Ramp delay (typically 60–90 days) can be added by making this a delay stock.",
+      "operands": [
+        { "position": 0, "aux_name": "sdr_monthly_hiring" }
+      ]
+    },
+    {
+      "name": "sdr_attrition",
+      "stock_name": "sdr_headcount",
+      "operation": "-sdr_headcount * sdr_monthly_attrition_rate",
+      "description": "SDRs leaving each month from burnout, promotion, or resignation. High-turnover role — at 6%/month, the team effectively replaces itself every ~17 months.",
+      "operands": [
+        { "position": 0, "stock_name": "sdr_headcount" },
+        { "position": 1, "aux_name": "sdr_monthly_attrition_rate" }
+      ]
+    },
+    {
+      "name": "sql_demo_booking",
+      "stock_name": "demos_scheduled",
+      "operation": "sales_qualified_leads * sql_to_demo_booking_rate",
+      "description": "SQLs who agree to a discovery call or product demo. The AE's first direct touchpoint. 75% booking rate reflects that 25% of SQLs aren't ready for a live conversation yet.",
+      "operands": [
+        { "position": 0, "stock_name": "sales_qualified_leads" },
+        { "position": 1, "aux_name": "sql_to_demo_booking_rate" }
+      ]
+    },
+    {
+      "name": "demo_held_to_opportunity",
+      "stock_name": "active_opportunities",
+      "operation": "demos_scheduled * demo_show_rate * demo_to_opportunity_rate",
+      "description": "Demos that are held and convert to active opportunities — AE confirms strategic fit and prospect commits to a business case evaluation. Product quality and demo delivery are the primary conversion drivers.",
+      "operands": [
+        { "position": 0, "stock_name": "demos_scheduled" },
+        { "position": 1, "aux_name": "demo_show_rate" },
+        { "position": 2, "aux_name": "demo_to_opportunity_rate" }
+      ]
+    },
+    {
+      "name": "demo_no_show_and_drop",
+      "stock_name": "demos_scheduled",
+      "operation": "-demos_scheduled * demo_no_show_lost_rate",
+      "description": "Demos that don't hold or where the prospect ghosts after booking. These leads typically re-enter nurture with a lower intent score — not dead, but reset.",
+      "operands": [
+        { "position": 0, "stock_name": "demos_scheduled" },
+        { "position": 1, "aux_name": "demo_no_show_lost_rate" }
+      ]
+    },
+    {
+      "name": "opportunity_champion_loss",
+      "stock_name": "active_opportunities",
+      "operation": "-active_opportunities * champion_turnover_loss_rate",
+      "description": "Opportunities killed by champion turnover — the contact leaves the company or changes role mid-cycle. At 4%/month over a typical 4-month cycle, ~15% of pipeline is at risk from this alone. Almost never appears in CRM reporting.",
+      "operands": [
+        { "position": 0, "stock_name": "active_opportunities" },
+        { "position": 1, "aux_name": "champion_turnover_loss_rate" }
+      ]
+    },
+    {
+      "name": "opportunity_to_proposal",
+      "stock_name": "proposals_submitted",
+      "operation": "active_opportunities * opportunity_to_proposal_rate",
+      "description": "Active opportunities that advance to a submitted proposal. Signals: champion secured internal buy-in, procurement is involved, pricing has been requested.",
+      "operands": [
+        { "position": 0, "stock_name": "active_opportunities" },
+        { "position": 1, "aux_name": "opportunity_to_proposal_rate" }
+      ]
+    },
+    {
+      "name": "ae_headcount_growth",
+      "stock_name": "ae_headcount",
+      "operation": "ae_monthly_hiring",
+      "description": "New AEs hired each month. Ramp delay not modeled — adjust the hiring rate to account for it if needed.",
+      "operands": [
+        { "position": 0, "aux_name": "ae_monthly_hiring" }
+      ]
+    },
+    {
+      "name": "ae_attrition",
+      "stock_name": "ae_headcount",
+      "operation": "-ae_headcount * ae_monthly_attrition_rate",
+      "description": "AEs leaving monthly. Each departure mid-cycle often means losing 2–4 in-flight opportunities that were relationship-dependent and not fully CRM-documented.",
+      "operands": [
+        { "position": 0, "stock_name": "ae_headcount" },
+        { "position": 1, "aux_name": "ae_monthly_attrition_rate" }
+      ]
+    },
+    {
+      "name": "proposal_close_lost",
+      "stock_name": "proposals_submitted",
+      "operation": "-proposals_submitted * proposal_loss_rate",
+      "description": "Proposals explicitly lost to a competitor, rejected on price, or ended in no-decision. The ~31% of proposals that are neither won nor lost this month are still active in the stock.",
+      "operands": [
+        { "position": 0, "stock_name": "proposals_submitted" },
+        { "position": 1, "aux_name": "proposal_loss_rate" }
+      ]
+    },
+    {
+      "name": "deal_close_to_onboarding",
+      "stock_name": "customers_in_onboarding",
+      "operation": "proposals_submitted * proposal_win_rate",
+      "description": "Won proposals that enter the onboarding pipeline. Not yet active customers — revenue recognised but product value not yet delivered. The gap between this flow and onboarding_completion is where early churn risk is born.",
+      "operands": [
+        { "position": 0, "stock_name": "proposals_submitted" },
+        { "position": 1, "aux_name": "proposal_win_rate" }
+      ]
+    },
+    {
+      "name": "new_arr_booked",
+      "stock_name": "net_arr",
+      "operation": "proposals_submitted * proposal_win_rate * avg_contract_value",
+      "description": "ARR added to the base from each closed-won deal. Flows simultaneously with deal_close_to_onboarding but at ACV scale, not account count.",
+      "operands": [
+        { "position": 0, "stock_name": "proposals_submitted" },
+        { "position": 1, "aux_name": "proposal_win_rate" },
+        { "position": 2, "aux_name": "avg_contract_value" }
+      ]
+    },
+    {
+      "name": "onboarding_graduation",
+      "stock_name": "active_customers",
+      "operation": "customers_in_onboarding * onboarding_completion_rate * onboarding_success_rate",
+      "description": "Onboarded accounts that go live as fully active customers. The 9% failure rate (1 - onboarding_success_rate) becomes at-risk immediately — early-life churn if not caught.",
+      "operands": [
+        { "position": 0, "stock_name": "customers_in_onboarding" },
+        { "position": 1, "aux_name": "onboarding_completion_rate" },
+        { "position": 2, "aux_name": "onboarding_success_rate" }
+      ]
+    },
+    {
+      "name": "onboarding_pool_exit",
+      "stock_name": "customers_in_onboarding",
+      "operation": "-customers_in_onboarding * onboarding_completion_rate",
+      "description": "Customers exiting the onboarding stock each month — whether successfully graduated or failed. Keeps the onboarding pool from accumulating indefinitely.",
+      "operands": [
+        { "position": 0, "stock_name": "customers_in_onboarding" },
+        { "position": 1, "aux_name": "onboarding_completion_rate" }
+      ]
+    },
+    {
+      "name": "health_score_improvement",
+      "stock_name": "avg_customer_health_score",
+      "operation": "health_score_baseline_improvement",
+      "description": "Steady monthly health score lift from product improvements, CS touchpoints, and customers deepening product adoption over time.",
+      "operands": [
+        { "position": 0, "aux_name": "health_score_baseline_improvement" }
+      ]
+    },
+    {
+      "name": "health_score_atrisk_drag",
+      "stock_name": "avg_customer_health_score",
+      "operation": "-customers_at_risk * health_drag_per_at_risk_ratio",
+      "description": "Health score erosion from at-risk concentration. As more accounts require CS attention, the team spreads thin and average health degrades — a balancing loop that makes fast growth without CS investment self-limiting.",
+      "operands": [
+        { "position": 0, "stock_name": "customers_at_risk" },
+        { "position": 1, "aux_name": "health_drag_per_at_risk_ratio" }
+      ]
+    },
+    {
+      "name": "risk_identification",
+      "stock_name": "customers_at_risk",
+      "operation": "active_customers * customer_risk_identification_rate",
+      "description": "CS flags accounts showing churn signals: low engagement, unresolved tickets, sponsor change, or missed QBR. Rate reflects CS team coverage — more accounts per rep means later flagging and worse outcomes.",
+      "operands": [
+        { "position": 0, "stock_name": "active_customers" },
+        { "position": 1, "aux_name": "customer_risk_identification_rate" }
+      ]
+    },
+    {
+      "name": "at_risk_cs_recovery",
+      "stock_name": "customers_at_risk",
+      "operation": "-customers_at_risk * at_risk_recovery_rate",
+      "description": "At-risk accounts rescued by CS: executive sponsor engagement, success plan initiated, critical bug fixed. Recovery reduces customers_at_risk and indirectly relieves health_score drag.",
+      "operands": [
+        { "position": 0, "stock_name": "customers_at_risk" },
+        { "position": 1, "aux_name": "at_risk_recovery_rate" }
+      ]
+    },
+    {
+      "name": "healthy_account_churn",
+      "stock_name": "active_customers",
+      "operation": "-active_customers * monthly_healthy_churn_rate",
+      "description": "Natural attrition from the healthy base: budget cuts, strategic pivots, end-of-contract non-renewal. The baseline retention problem even with a perfect CS team.",
+      "operands": [
+        { "position": 0, "stock_name": "active_customers" },
+        { "position": 1, "aux_name": "monthly_healthy_churn_rate" }
+      ]
+    },
+    {
+      "name": "at_risk_account_churn",
+      "stock_name": "active_customers",
+      "operation": "-customers_at_risk * at_risk_churn_rate",
+      "description": "Accelerated churn from flagged at-risk accounts. 6.5%/month on the at-risk pool — CS intervention is the only circuit breaker. Without recovery, this compounds quickly as churned accounts raise the concentration ratio.",
+      "operands": [
+        { "position": 0, "stock_name": "customers_at_risk" },
+        { "position": 1, "aux_name": "at_risk_churn_rate" }
+      ]
+    },
+    {
+      "name": "churn_accumulation",
+      "stock_name": "churned_customers",
+      "operation": "active_customers * monthly_healthy_churn_rate + customers_at_risk * at_risk_churn_rate",
+      "description": "Running total of lost accounts from both healthy and at-risk pools. Compare against new_customer_acquisition (proposals × win_rate × onboarding_success) to track net customer growth.",
+      "operands": [
+        { "position": 0, "stock_name": "active_customers" },
+        { "position": 1, "aux_name": "monthly_healthy_churn_rate" },
+        { "position": 2, "stock_name": "customers_at_risk" },
+        { "position": 3, "aux_name": "at_risk_churn_rate" }
+      ]
+    },
+    {
+      "name": "arr_healthy_churn",
+      "stock_name": "net_arr",
+      "operation": "-net_arr * monthly_healthy_churn_rate",
+      "description": "ARR lost from healthy account cancellations, proportional to current ARR base. The primary ARR drag in a mature portfolio.",
+      "operands": [
+        { "position": 0, "stock_name": "net_arr" },
+        { "position": 1, "aux_name": "monthly_healthy_churn_rate" }
+      ]
+    },
+    {
+      "name": "arr_atrisk_churn",
+      "stock_name": "net_arr",
+      "operation": "-customers_at_risk * at_risk_churn_rate * avg_contract_value",
+      "description": "ARR lost from at-risk account churn. Separate from healthy churn to make the at-risk contribution to revenue loss visible — a key metric for justifying CS investment.",
+      "operands": [
+        { "position": 0, "stock_name": "customers_at_risk" },
+        { "position": 1, "aux_name": "at_risk_churn_rate" },
+        { "position": 2, "aux_name": "avg_contract_value" }
+      ]
+    },
+    {
+      "name": "expansion_booking",
+      "stock_name": "expansion_arr_accumulated",
+      "operation": "active_customers * expansion_trigger_rate * avg_expansion_arr * avg_customer_health_score",
+      "description": "Expansion ARR from upsells and seat additions, gated by health score. Healthy customers expand; stressed ones don't. If health_score = 0.71, only 71% of the expected expansion materialises — a powerful argument for CS investment.",
+      "operands": [
+        { "position": 0, "stock_name": "active_customers" },
+        { "position": 1, "aux_name": "expansion_trigger_rate" },
+        { "position": 2, "aux_name": "avg_expansion_arr" },
+        { "position": 3, "stock_name": "avg_customer_health_score" }
+      ]
+    },
+    {
+      "name": "expansion_to_net_arr",
+      "stock_name": "net_arr",
+      "operation": "active_customers * expansion_trigger_rate * avg_expansion_arr * avg_customer_health_score",
+      "description": "Expansion ARR flowing into the live ARR base. When this exceeds arr_healthy_churn + arr_atrisk_churn, net ARR grows without any new logo closures — the NRR > 100% threshold.",
+      "operands": [
+        { "position": 0, "stock_name": "active_customers" },
+        { "position": 1, "aux_name": "expansion_trigger_rate" },
+        { "position": 2, "aux_name": "avg_expansion_arr" },
+        { "position": 3, "stock_name": "avg_customer_health_score" }
+      ]
+    },
+    {
+      "name": "nurture_mql_drain",
+      "stock_name": "leads_in_nurture",
+      "operation": "-leads_in_nurture * nurture_to_mql_rate",
+      "description": "Leads draining from the nurture pool as they graduate to MQL status. Mirror of nurture_mql_graduation — each lead that crosses the intent threshold must exit nurture. Without this, the nurture pool accumulates even as leads are successfully converted.",
+      "operands": [
+        { "position": 0, "stock_name": "leads_in_nurture" },
+        { "position": 1, "aux_name": "nurture_to_mql_rate" }
+      ]
+    },
+    {
+      "name": "sdr_mql_consumption",
+      "stock_name": "marketing_qualified_leads",
+      "operation": "-sdr_headcount * sdr_capacity_per_rep_monthly",
+      "description": "MQLs consumed by the SDR team each month — whether converted to SQL or disqualified in outreach. SDR capacity, not MQL volume, is the binding constraint here. When MQL stock exceeds SDR throughput, the unconsumed MQLs remain and decay via mql_cold_decay — a non-obvious leak that wastes marketing spend.",
+      "operands": [
+        { "position": 0, "stock_name": "sdr_headcount" },
+        { "position": 1, "aux_name": "sdr_capacity_per_rep_monthly" }
+      ]
+    },
+    {
+      "name": "sql_demo_drain",
+      "stock_name": "sales_qualified_leads",
+      "operation": "-sales_qualified_leads * sql_to_demo_booking_rate",
+      "description": "SQLs exiting the pipeline as they book a discovery call or demo. The 25% who don't book stay briefly before going cold. Without this drain, the SQL stock grows monotonically and makes the top of the sales funnel look perpetually full.",
+      "operands": [
+        { "position": 0, "stock_name": "sales_qualified_leads" },
+        { "position": 1, "aux_name": "sql_to_demo_booking_rate" }
+      ]
+    },
+    {
+      "name": "demo_held_drain",
+      "stock_name": "demos_scheduled",
+      "operation": "-demos_scheduled * demo_show_rate * demo_to_opportunity_rate",
+      "description": "Demos draining from the scheduled pool as they are held and convert to active opportunities. Mirror of demo_held_to_opportunity. The demo_no_show_and_drop flow handles non-converting exits separately — together they ensure the demo stock fully clears over time.",
+      "operands": [
+        { "position": 0, "stock_name": "demos_scheduled" },
+        { "position": 1, "aux_name": "demo_show_rate" },
+        { "position": 2, "aux_name": "demo_to_opportunity_rate" }
+      ]
+    },
+    {
+      "name": "opportunity_advance_drain",
+      "stock_name": "active_opportunities",
+      "operation": "-active_opportunities * opportunity_to_proposal_rate",
+      "description": "Opportunities exiting the active pipeline as they advance to a submitted proposal. Without this drain, the opportunity stock accumulates every deal that ever entered — making pipeline coverage look perpetually healthy even as conversion stalls.",
+      "operands": [
+        { "position": 0, "stock_name": "active_opportunities" },
+        { "position": 1, "aux_name": "opportunity_to_proposal_rate" }
+      ]
+    },
+    {
+      "name": "proposal_win_drain",
+      "stock_name": "proposals_submitted",
+      "operation": "-proposals_submitted * proposal_win_rate",
+      "description": "Won proposals exiting the proposal stock. Mirror of deal_close_to_onboarding. Without this, proposals accumulate across both wins and losses, permanently overstating the live proposal count and distorting close rate calculations.",
+      "operands": [
+        { "position": 0, "stock_name": "proposals_submitted" },
+        { "position": 1, "aux_name": "proposal_win_rate" }
+      ]
+    },
+    {
+      "name": "at_risk_churn_exit",
+      "stock_name": "customers_at_risk",
+      "operation": "-customers_at_risk * at_risk_churn_rate",
+      "description": "At-risk accounts that churn exiting the at-risk pool. Without this, churned accounts remain in customers_at_risk indefinitely — overstating the pool, generating phantom health score drag, and double-counting churn in the ARR flows.",
+      "operands": [
+        { "position": 0, "stock_name": "customers_at_risk" },
+        { "position": 1, "aux_name": "at_risk_churn_rate" }
+      ]
+    }
+  ]
+}

@@ -359,10 +359,10 @@ export default function HomePage() {
             </div>
             <div className="relative flex flex-col gap-3">
               <p className="text-[15px] font-semibold leading-snug" style={{ color: "rgba(255,255,255,0.92)" }}>Patterns learned from simulation</p>
-              <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.42)" }}>Each simulation run is encoded as a <span style={{ color: "rgba(255,255,255,0.68)" }}>structured causal vector</span> — capturing variables, their relationships, and how each changed over time. ScillionNet, a neural network trained on those embeddings, learns the underlying dynamics of your specific model and forecasts new scenarios <span style={{ color: "rgba(255,255,255,0.68)" }}>without re-running the full engine</span> each time.</p>
+              <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.42)" }}>Each simulation run is encoded as a <span style={{ color: "rgba(255,255,255,0.68)" }}>structured causal vector</span> — capturing variables, their relationships, and how each changed over time. Serrana, our predictive model trained on those embeddings, learns the underlying dynamics of your specific model and forecasts new scenarios <span style={{ color: "rgba(255,255,255,0.68)" }}>without re-running the full engine</span> each time.</p>
               <div className="pt-1 border-t" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
                 <div className="flex flex-wrap gap-1.5 pt-2">
-                  {["Causal embeddings", "ScillionNet", "Instant forecasting", "Structural learning"].map(t => (
+                  {["Causal embeddings", "Serrana", "Instant forecasting", "Structural learning"].map(t => (
                     <span key={t} className="text-[9px] font-medium px-2 py-0.5 rounded-full" style={{ background: "rgba(167,139,250,0.07)", color: "rgba(167,139,250,0.55)", border: "1px solid rgba(167,139,250,0.12)" }}>{t}</span>
                   ))}
                 </div>

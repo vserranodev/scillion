@@ -123,12 +123,20 @@ async def get_optimization(db_session: AsyncSession, optimization_id: int, user_
 
 async def get_simulations_by_state(db_session: AsyncSession, state_id: int, user_id: int):
     result = await db_session.execute(
-        select(Simulation)
+        select(
+            Simulation.id,
+            Simulation.state_id,
+            Simulation.steps,
+            Simulation.dt,
+            Simulation.status,
+            Simulation.created_at,
+            Simulation.finished_at,
+        )
         .join(State, Simulation.state_id == State.id)
         .where(Simulation.state_id == state_id, State.user_id == user_id)
         .order_by(Simulation.created_at.desc())
     )
-    return result.scalars().all()
+    return result.mappings().all()
 
 
 async def get_optimizations_by_state(db_session: AsyncSession, state_id: int, user_id: int):

@@ -22,7 +22,7 @@ async def get_user_manager(user_db=Depends(get_user_db)):
 bearer_transport = BearerTransport(tokenUrl="auth/login")
 
 def get_jwt_strategy() -> JWTStrategy:
-    return JWTStrategy(secret=SECRET, lifetime_seconds=3600 * 24) # 
+    return JWTStrategy(secret=SECRET, lifetime_seconds=3600 * 24) #
 
 auth_backend = AuthenticationBackend(
     name="jwt",
@@ -33,3 +33,17 @@ auth_backend = AuthenticationBackend(
 fastapi_users = FastAPIUsers[User, int](get_user_manager, [auth_backend])
 
 current_active_user = fastapi_users.current_user(active=True)
+
+# ── Testing-route auth ────────────────────────────────────────────────────────
+# When SUPERUSER_EMAIL is set, testing routes don't need a JWT — the email in
+# config acts as the implicit credential.  Normal user routes still use
+# current_active_user (JWT required).
+async def testing_auth(db_session: AsyncSession = Depends(get_db)) -> User:
+    if settings.SUPERUSER_EMAIL:
+        from sqlalchemy import select
+        result = await db_session.execute(select(User).where(User.email == settings.SUPERUSER_EMAIL))
+        user = result.scalar_one_or_none()
+        if user:
+            return user
+    from fastapi import HTTPException, status
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")

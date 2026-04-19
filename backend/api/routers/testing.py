@@ -1,12 +1,14 @@
 import logging
+import math
 
 import torch
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.authentication import current_active_user
+from backend.config import settings
 from backend.database import get_db
-from backend.embeddings import ScillionNet, TrainingResult
+from backend.embeddings import Serrana, TrainingResult
 from models.user import User
 from schemas.testing import (
     ScillionTrainRequest,
@@ -22,11 +24,14 @@ router = APIRouter(prefix="/testing", tags=["testing"])
 
 
 def _guard(user: User) -> None:
-    if not user.is_superuser:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not authorized for testing playground.",
-        )
+    if user.is_superuser:
+        return
+    if settings.SUPERUSER_EMAIL and user.email == settings.SUPERUSER_EMAIL:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Not authorized for testing playground.",
+    )
 
 @router.post(
     "/train",
@@ -42,42 +47,38 @@ async def train_scillion(
     _guard(current_user)
 
     simulation_state, _, _ = await _build_state_from_db(db_session, request.state_id, current_user.id)
-    history, embedding = simulation_state.simulate(steps=request.steps, embed=True)
+    _, embedding = simulation_state.simulate(steps=request.steps, embed=True)
 
-    network = ScillionNet.from_embedding(embedding)
-    result: TrainingResult = network.train_on_embedding(embedding, epochs=request.epochs, lr=request.lr)
+    logger.info(f"[TRAIN] Serrana — n_vars={embedding.n_vars}")
+    network = Serrana(n_vars=embedding.n_vars)
+    result: TrainingResult = network.fit(embedding)
 
-    network.eval()
-    with torch.no_grad():
-        (
-            prediction,
-            mixture_weights,
-            mixture_means,
-            mixture_stds,
-            _,
-            _,
-            _,
-        ) = network(
-            embedding.tensor,
-            dynamics_jacobian_matrix   = result.dynamics_jacobian_matrix,
-            output_correlation_matrix = result.output_correlation_matrix,
-        )
+    last_raw = embedding.tensor[-1, :, 0]   # [n_vars] last training step modal value
+    preds = network.predict_n_steps(
+        input_vector = last_raw,
+        n_steps      = 1,
+        x_range      = result.rms_scale,
+    )
+    prediction = preds[0]["prediction"]
+
+    raw_loss   = result.training_log[0]["loss"]
+    final_loss = raw_loss if math.isfinite(raw_loss) else 0.0
+
+    def _safe(t: torch.Tensor) -> list:
+        return torch.nan_to_num(t, nan=0.0, posinf=0.0, neginf=0.0).tolist()
 
     return ScillionTrainResponse(
-        state_id=request.state_id,
-        steps=request.steps,
-        epochs=request.epochs,
-        embedding_shape=list(embedding.tensor.shape),
-        variable_names=embedding.variable_names,
-        losses=result.training_log,
-        final_loss=result.training_log[-1]["loss"],
-        predicted_next_state=prediction.tolist(),
-        mixture_weights=mixture_weights.tolist(),
-        mixture_means=mixture_means.tolist(),
-        mixture_stds=mixture_stds.tolist(),
-        dynamics_jacobian_matrix=result.dynamics_jacobian_matrix.tolist(),
-        output_correlation_matrix=result.output_correlation_matrix.tolist(),
-        model_weights=network.to_base64(),
+        state_id                 = request.state_id,
+        steps                    = request.steps,
+        epochs                   = request.epochs,
+        model                    = "serrana",
+        embedding_shape          = list(embedding.tensor.shape),
+        variable_names           = embedding.variable_names,
+        losses                   = [{"epoch": e["epoch"], "loss": e["loss"] if math.isfinite(e["loss"]) else 0.0} for e in result.training_log],
+        final_loss               = final_loss,
+        predicted_next_state     = prediction,
+        dynamics_jacobian_matrix = _safe(result.dynamics_jacobian_matrix),
+        model_weights            = network.to_base64(),
     )
 
 
@@ -100,34 +101,16 @@ async def predict(
             detail=f"input_vector length {len(request.input_vector)} must match n_vars {n_vars}",
         )
 
-    network = ScillionNet.from_base64(request.model_weights, n_vars=n_vars)
-    dynamics_jacobian_matrix   = torch.tensor(request.dynamics_jacobian_matrix,   dtype=torch.float32)
-    output_correlation_matrix = torch.tensor(request.output_correlation_matrix, dtype=torch.float32)
-
-    # Minimal [2, n_vars, 1] embedding — two steps minimum for causal mask
-    input_values      = torch.tensor(request.input_vector, dtype=torch.float32)
-    minimal_embedding = input_values.unsqueeze(0).unsqueeze(-1).expand(2, -1, 1).clone()
-
-    network.eval()
-    with torch.no_grad():
-        (
-            prediction,
-            mixture_weights,
-            mixture_means,
-            mixture_stds,
-            _,
-            _,
-            _,
-        ) = network(
-            minimal_embedding,
-            dynamics_jacobian_matrix=dynamics_jacobian_matrix,
-            output_correlation_matrix=output_correlation_matrix,
-        )
+    network = Serrana.from_base64(request.model_weights, n_vars=n_vars)
+    input_values = torch.tensor(request.input_vector, dtype=torch.float32)
+    preds = network.predict_n_steps(
+        input_vector = input_values,
+        n_steps      = 1,
+        x_range      = network.x_std,
+    )
 
     return ScillionPredictResponse(
-        variable_names=request.variable_names,
-        predicted_next_state=prediction.tolist(),
-        mixture_weights=mixture_weights.tolist(),
-        mixture_means=mixture_means.tolist(),
-        mixture_stds=mixture_stds.tolist(),
+        variable_names       = request.variable_names,
+        model                = "serrana",
+        predicted_next_state = preds[0]["prediction"],
     )

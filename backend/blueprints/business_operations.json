@@ -362,7 +362,7 @@
     },
     {
       "name": "capex_constraint",
-      "operation": "cash_runway_months / (cash_runway_months + 6)",
+      "operation": "((cash_runway_months + (cash_runway_months * cash_runway_months) ** 0.5) / 2) / (((cash_runway_months + (cash_runway_months * cash_runway_months) ** 0.5) / 2) + 6)",
       "operands": [
         { "position": 0, "aux_name": "cash_runway_months" }
       ],

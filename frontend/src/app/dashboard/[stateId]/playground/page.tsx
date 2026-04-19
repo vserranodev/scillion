@@ -8,11 +8,13 @@ import {
   getStocks,
   getAuxiliaryVariables,
   getFlows,
-  getSimulations,
   optimizeState,
   getPredictiveModels,
   predictPlayground,
   downloadPredictiveModel,
+  deletePredictiveModel,
+  updatePredictiveModel,
+  simulateState,
   SimulationExecutionResponse,
   type StateRead,
   type StockRead,
@@ -31,7 +33,9 @@ import {
   Input,
   GoldBtn,
   AuxVarPicker,
+  ConfirmModal,
   SimulationEngineCard,
+  TrainModelCard,
   SimulationHistoryPanel,
   SimulationResultsModal,
   NoticeToast,
@@ -54,11 +58,11 @@ function HoverInfo({ text }: { text: string }) {
           <line x1="12" y1="8" x2="12.01" y2="8" />
         </svg>
       </button>
-      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+      <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
+        <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderTop: "1px solid rgba(255,255,255,0.1)", borderLeft: "1px solid rgba(255,255,255,0.1)" }} />
         <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
           {text}
         </div>
-        <div className="mx-auto w-2 h-2 -mt-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderRight: "1px solid rgba(255,255,255,0.1)", borderBottom: "1px solid rgba(255,255,255,0.1)" }} />
       </div>
     </div>
   );
@@ -78,7 +82,8 @@ function ForecastChart({ values, color = "rgba(99,200,180,0.8)" }: { values: num
 
   const minV = Math.min(...values);
   const maxV = Math.max(...values);
-  const isFlat = minV === maxV;
+  const absScale = Math.max(Math.abs(minV), Math.abs(maxV), 1e-10);
+  const isFlat = (maxV - minV) / absScale < 1e-4;
   const range = isFlat ? 1 : maxV - minV;
 
   const toX = (i: number) => PAD.left + (i / (values.length - 1)) * cW;
@@ -202,6 +207,235 @@ function ForecastChart({ values, color = "rgba(99,200,180,0.8)" }: { values: num
   );
 }
 
+// ── CompareModal — sim vs 1 model, or sim vs N models (benchmark) ─────────────
+
+// Temporary benchmark colors — DMD teal, Analytic amber, Analytic EDMD violet
+const PRED_COLORS = ["rgba(45,212,191,0.85)", "rgba(251,191,36,0.85)", "rgba(167,139,250,0.85)"];
+function shortName(m: PlaygroundModelRead) {
+  const match = m.name.match(/\[(.+)\]$/);
+  return match ? match[1] : m.name;
+}
+
+function CompareChart({ sim, preds }: {
+  sim:   number[];
+  preds: { values: number[]; color: string; label: string }[];
+}) {
+  const VB_W = 300, VB_H = 72;
+  const PAD = { top: 6, right: 8, bottom: 20, left: 44 };
+  const cW = VB_W - PAD.left - PAD.right;
+  const cH = VB_H - PAD.top - PAD.bottom;
+  const all = [...sim, ...preds.flatMap(p => p.values)].filter(isFinite);
+  if (all.length < 2) return null;
+  const minV = Math.min(...all), maxV = Math.max(...all);
+  const absScale = Math.max(Math.abs(minV), Math.abs(maxV), 1e-10);
+  const isFlat = (maxV - minV) / absScale < 1e-4;
+  const range = isFlat ? 1 : maxV - minV;
+  const toX = (i: number, len: number) => PAD.left + (i / (len - 1)) * cW;
+  const toY = (v: number) => isFlat ? PAD.top + cH / 2 : PAD.top + cH - ((v - minV) / range) * cH;
+  function fmtV(v: number) {
+    if (Math.abs(v) >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
+    if (Math.abs(v) >= 1_000) return (v / 1_000).toFixed(1) + "k";
+    return v.toFixed(2);
+  }
+  function pathOf(vals: number[]) {
+    return vals.map((v, i) => `${i === 0 ? "M" : "L"}${toX(i, vals.length).toFixed(1)},${toY(v).toFixed(1)}`).join(" ");
+  }
+  return (
+    <svg viewBox={`0 0 ${VB_W} ${VB_H}`} width="100%" className="overflow-visible">
+      <line x1={PAD.left} y1={PAD.top} x2={PAD.left} y2={PAD.top + cH} stroke="rgba(255,255,255,0.06)" strokeWidth="0.8" />
+      <line x1={PAD.left} y1={PAD.top + cH} x2={PAD.left + cW} y2={PAD.top + cH} stroke="rgba(255,255,255,0.06)" strokeWidth="0.8" />
+      {[minV, maxV].map((v, i) => (
+        <text key={i} x={PAD.left - 4} y={toY(v) + 3.5} textAnchor="end" fontSize="7" fill="rgba(255,255,255,0.25)" fontFamily="monospace">{fmtV(v)}</text>
+      ))}
+      <path d={pathOf(sim)} fill="none" stroke="rgba(255,255,255,0.25)" strokeWidth="1.2" strokeLinejoin="round" strokeDasharray="4,3" />
+      {preds.map((p, i) => (
+        <path key={i} d={pathOf(p.values)} fill="none" stroke={p.color} strokeWidth="1.5" strokeLinejoin="round" />
+      ))}
+    </svg>
+  );
+}
+
+function CompareModal({
+  models,
+  stateId,
+  nSteps,
+  onClose,
+}: {
+  models:  PlaygroundModelRead[];
+  stateId: number;
+  nSteps:  number;
+  onClose: () => void;
+}) {
+  const isBenchmark = models.length > 1;
+  const [busy, setBusy]       = useState(true);
+  const [error, setError]     = useState<string | null>(null);
+  const [simSeries, setSimSeries]     = useState<Record<string, number[]>>({});
+  const [predsByModel, setPredsByModel] = useState<Record<number, Record<string, number[]>>>({});
+
+  useEffect(() => {
+    async function run() {
+      try {
+        const simRes = await simulateState({ body: { state_id: stateId, steps: nSteps, dt: 1 } });
+        if (simRes.error || !simRes.data) throw new Error("Simulation failed");
+        const history = simRes.data.history as Record<string, any>;
+
+        const results = await Promise.all(models.map(async (m) => {
+          const row = m.variable_names.map(n => {
+            const col = history[n]; const v = col?.[0];
+            return Array.isArray(v) ? (v[0] ?? 0) : (v ?? 0);
+          });
+          const res = await predictPlayground({ body: { predictive_model_id: m.id, input_vector: [row], n_steps: nSteps } });
+          if (res.error || !res.data) throw new Error(`Prediction failed for ${m.name}`);
+          const preds: Record<string, number[]> = {};
+          m.variable_names.forEach((name, vi) => {
+            preds[name] = [row[vi], ...res.data!.sequence.map(s => s.prediction[vi])];
+          });
+          return { id: m.id, row, preds };
+        }));
+
+        // sim series from history
+        const sim: Record<string, number[]> = {};
+        models[0].variable_names.forEach(name => {
+          const col = history[name];
+          sim[name] = col ? col.map((v: any) => Array.isArray(v) ? (v[0] ?? 0) : v) : [];
+        });
+        const map: Record<number, Record<string, number[]>> = {};
+        results.forEach(r => { map[r.id] = r.preds; });
+        setSimSeries(sim);
+        setPredsByModel(map);
+      } catch (e: any) {
+        setError(e.message ?? "Failed");
+      } finally {
+        setBusy(false);
+      }
+    }
+    void run();
+  }, []);
+
+  const variableNames = models[0]?.variable_names ?? [];
+  const sampleCount = 6;
+
+  function fmtN(v: number | undefined) {
+    if (v == null || !isFinite(v)) return "—";
+    if (Math.abs(v) >= 1_000_000) return (v / 1_000_000).toFixed(2) + "M";
+    if (Math.abs(v) >= 1_000) return (v / 1_000).toFixed(1) + "k";
+    return v.toPrecision(4);
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.75)", backdropFilter: "blur(4px)" }} onClick={onClose}>
+      <div className="relative w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden" style={{ background: "rgba(10,12,20,0.98)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 24px 64px rgba(0,0,0,0.6)" }} onClick={e => e.stopPropagation()}>
+
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/5 flex-shrink-0">
+          <div>
+            <div className="flex items-center gap-1">
+              <h2 className="text-[14px] font-semibold text-white/90">
+                {isBenchmark ? "Model benchmark" : "Model vs Simulation"}
+              </h2>
+              <HoverInfo text="The dashed line is the simulation ground truth. Colored lines are model predictions rolled out from the same starting point. Lower loss is better, but a low loss does not guarantee accurate predictions. 'DIVERGED' means the model was more than 50% off the simulation at some point for that variable." />
+            </div>
+            <div className="flex items-center gap-4 mt-1">
+              <span className="flex items-center gap-1.5 text-[10px] font-mono text-white/30">
+                <span className="inline-block w-4 border-t border-dashed border-white/30" /> Simulation
+              </span>
+              {models.map((m, i) => (
+                <span key={m.id} className="flex items-center gap-1.5 text-[10px] font-mono">
+                  <span className="inline-block w-3 h-0.5 rounded" style={{ background: PRED_COLORS[i % PRED_COLORS.length] }} />
+                  <span style={{ color: PRED_COLORS[i % PRED_COLORS.length] }}>{shortName(m)}</span>
+                  <span className="text-white/25">Loss: {m.final_loss.toExponential(2)}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+          <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-full text-white/30 hover:text-white/70 transition-all text-lg">×</button>
+        </div>
+
+        {/* Body */}
+        <div className="overflow-y-auto flex-1 px-6 py-4">
+          {busy ? (
+            <div className="flex items-center justify-center gap-3 py-16 text-white/30 text-[13px]">
+              <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+              {isBenchmark ? "Running all models…" : "Running simulation + prediction…"}
+            </div>
+          ) : error ? (
+            <p className="text-[12px] text-red-400/80 py-10 text-center">{error}</p>
+          ) : (
+            <div className="flex flex-col gap-5">
+              {variableNames.map(name => {
+                const sim = simSeries[name] ?? [];
+                const preds = models.map((m, i) => ({
+                  values: predsByModel[m.id]?.[name] ?? [],
+                  color:  PRED_COLORS[i % PRED_COLORS.length],
+                  label:  shortName(m),
+                }));
+                const len = Math.max(sim.length, ...preds.map(p => p.values.length));
+                const sampleIdxs = Array.from({ length: Math.min(sampleCount, len) }, (_, i) =>
+                  Math.round(i * (len - 1) / (Math.min(sampleCount, len) - 1))
+                );
+
+                // flag if any model diverges >50% from sim
+                const maxDiff = preds.reduce((acc, p) => sampleIdxs.reduce((a, i) => {
+                  const sv = sim[i], pv = p.values[i];
+                  if (!sv || !pv || !isFinite(sv) || !isFinite(pv) || sv === 0) return a;
+                  return Math.max(a, Math.abs((pv - sv) / sv));
+                }, acc), 0);
+                const diverged = maxDiff > 0.5;
+
+                return (
+                  <div key={name} className="rounded-xl overflow-hidden" style={{ border: `1px solid ${diverged ? "rgba(248,113,113,0.15)" : "rgba(255,255,255,0.05)"}`, background: "rgba(255,255,255,0.015)" }}>
+                    <div className="flex items-center justify-between px-3 pt-2.5 pb-1.5">
+                      <p className="text-[11px] font-medium text-white/60 truncate" title={name}>{name}</p>
+                      {diverged && <span className="text-[9px] text-red-400/60 font-mono uppercase tracking-wider">diverged</span>}
+                    </div>
+                    <div className="px-3 pb-1">
+                      <CompareChart sim={sim} preds={preds} />
+                    </div>
+                    <div className="overflow-x-auto border-t border-white/5">
+                      <table className="w-full text-[10px] font-mono">
+                        <thead>
+                          <tr className="border-b border-white/5">
+                            <th className="text-left px-3 py-1.5 text-white/25 font-normal w-20">model</th>
+                            {sampleIdxs.map(i => <th key={i} className="text-right px-2 py-1.5 text-white/25 font-normal">t={i}</th>)}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {/* sim row */}
+                          <tr className="border-b border-white/[0.03]">
+                            <td className="px-3 py-1.5 text-white/30">Simulation</td>
+                            {sampleIdxs.map(i => <td key={i} className="text-right px-2 py-1.5 text-white/45">{fmtN(sim[i])}</td>)}
+                          </tr>
+                          {/* one row per model */}
+                          {preds.map((p, pi) => (
+                            <tr key={pi} className="border-b border-white/[0.03] last:border-0">
+                              <td className="px-3 py-1.5 font-semibold" style={{ color: p.color }}>{p.label}</td>
+                              {sampleIdxs.map(i => {
+                                const sv = sim[i], pv = p.values[i];
+                                const err = sv != null && pv != null && isFinite(sv) && isFinite(pv) && sv !== 0
+                                  ? Math.abs((pv - sv) / sv) : null;
+                                const hi = err != null && err > 0.5;
+                                return (
+                                  <td key={i} className="text-right px-2 py-1.5" style={{ color: hi ? "rgba(248,113,113,0.8)" : p.color }}>
+                                    {fmtN(pv)}
+                                  </td>
+                                );
+                              })}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function DownloadConfirmModal({
   model,
   onConfirm,
@@ -229,7 +463,7 @@ function DownloadConfirmModal({
             </svg>
           </div>
           <div>
-            <h3 className="text-[14px] font-semibold text-white/90">Export ScillionNet model</h3>
+            <h3 className="text-[14px] font-semibold text-white/90">Export Serrana model</h3>
             <p className="text-[11px] text-white/40 mt-0.5">
               {model.n_vars} variables · {model.steps_trained_on} training steps · {model.epochs} epochs
             </p>
@@ -242,14 +476,13 @@ function DownloadConfirmModal({
           </p>
           <ul className="flex flex-col gap-1 ml-3 list-disc list-outside text-white/40">
             <li><span className="text-white/60">model_weights</span> — base64 PyTorch state_dict</li>
-            <li><span className="text-white/60">x_min / x_range / delta_x_min / delta_x_range</span> — value & delta scaling</li>
-            <li><span className="text-white/60">dynamics_jacobian_matrix</span> — causal coupling map [n×n]</li>
-            <li><span className="text-white/60">output_correlation_matrix</span> — Pearson co-position [n×n]</li>
-            <li><span className="text-white/60">variable_names / variable_bounds / architecture params</span></li>
+            <li><span className="text-white/60">x_min / x_range</span> — z-score mean and std per variable</li>
+            <li><span className="text-white/60">dynamics_jacobian_matrix</span> — VAR(1) transition matrix A [n×n]</li>
+            <li><span className="text-white/60">variable_names / variable_bounds / simulation_ids</span></li>
           </ul>
           <p className="mt-1">
             Reconstruct in Python with{" "}
-            <span className="font-mono text-teal-400/70">ScillionNet.from_base64(...)</span> and the saved scaling tensors.
+            <span className="font-mono text-teal-400/70">Serrana.from_base64(...)</span> and the saved scaling tensors.
           </p>
         </div>
 
@@ -278,11 +511,13 @@ function PredictCard({
   stocks,
   parameters = [],
   refreshKey = 0,
+  simHistory: latestHistory = null,
 }: {
   stateId: number;
   stocks: StockRead[];
   parameters?: AuxiliaryVariableRead[];
   refreshKey?: number;
+  simHistory?: Record<string, any[]> | null;
 }) {
   const [models, setModels] = useState<PlaygroundModelRead[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
@@ -293,6 +528,11 @@ function PredictCard({
   const [error, setError] = useState<string | null>(null);
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [showCompare, setShowCompare] = useState(false);
+  const [deletingModelId, setDeletingModelId] = useState<number | null>(null);
+  const [confirmDeleteModelId, setConfirmDeleteModelId] = useState<number | null>(null);
+  const [editingModelId, setEditingModelId] = useState<number | null>(null);
+  const [editingName, setEditingName] = useState<string>("");
 
   useEffect(() => {
     getPredictiveModels({ path: { state_id: stateId } }).then((res) => {
@@ -305,7 +545,9 @@ function PredictCard({
 
   const selectedModel = models.find((m) => String(m.id) === selectedId);
 
-  // Pre-fill input vector from current stock initial values when model changes
+  // Pre-fill input vector from current stock initial values and parameter values.
+  // Computed aux vars (fixed_costs, staffing_ratio, etc.) are left as "0" here;
+  // the CompareModal fills them correctly by extracting step-0 from a simulation run.
   useEffect(() => {
     if (!selectedModel) return;
     const prefilled: Record<string, string> = {};
@@ -321,6 +563,30 @@ function PredictCard({
     setInputVector(prefilled);
     setResult(null);
   }, [selectedId, selectedModel, stocks, parameters]);
+
+  async function handleDeleteModel(id: number) {
+    setConfirmDeleteModelId(null);
+    setDeletingModelId(id);
+    const res = await deletePredictiveModel({ path: { model_id: id } });
+    if (!res.error) {
+      const remaining = models.filter((m) => m.id !== id);
+      setModels(remaining);
+      if (selectedId === String(id)) {
+        setSelectedId(remaining.length > 0 ? String(remaining[0].id) : "");
+      }
+    }
+    setDeletingModelId(null);
+  }
+
+  async function handleRenameModel(id: number, name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const res = await updatePredictiveModel({ path: { model_id: id }, body: { name: trimmed } });
+    if (!res.error && res.data) {
+      setModels((prev) => prev.map((m) => m.id === id ? { ...m, name: trimmed } : m));
+    }
+    setEditingModelId(null);
+  }
 
   async function handleDownloadConfirm() {
     if (!selectedModel) return;
@@ -346,9 +612,14 @@ function PredictCard({
     setBusy(true);
     setError(null);
     setResult(null);
-    const input_vector = selectedModel.variable_names.map(
-      (n) => parseFloat(inputVector[n] ?? "0") || 0
-    );
+
+    // Always predict from the current form values (T=1 cold start).
+    // The backend bootstraps W warm-up steps internally so the model has velocity context.
+    // Sending the full simulation history would use the end-of-simulation (equilibrium)
+    // context, which gives flat predictions even when the user enters initial-state values.
+    const row = selectedModel.variable_names.map(n => parseFloat(inputVector[n] ?? "0") || 0);
+    const input_vector: number[][] = [row];
+
     const res = await predictPlayground({
       body: {
         predictive_model_id: selectedModel.id,
@@ -357,7 +628,8 @@ function PredictCard({
       },
     });
     if (res.error) {
-      setError((res.error as any)?.detail ?? "Prediction failed");
+      const detail = (res.error as any)?.detail;
+      setError(typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((e: any) => e.msg).join(", ") : "Prediction failed");
     } else {
       setResult(res.data ?? null);
     }
@@ -377,7 +649,7 @@ function PredictCard({
             </svg>
           }
         />
-        <HoverInfo text="Use a trained predictive model to forecast how your system evolves over time. Select a model, tell it where your system stands today by entering current variable values, then choose how many steps ahead to project. To create a model, run a simulation with the 'Train predictive model' toggle enabled." />
+        <HoverInfo text="Use a trained predictive model to forecast how your system evolves over time. Select a model, enter current variable values as the starting point, then choose how many steps ahead to project." />
       </div>
 
       {models.length === 0 ? (
@@ -390,7 +662,7 @@ function PredictCard({
             </svg>
           </div>
           <p className="text-[12px] text-white/30 max-w-[200px]">
-            No predictive model yet. Run a simulation with <span className="text-white/50 font-medium">Train predictive model on simulation data</span> enabled.
+            No predictive model yet. Run a simulation, then use <span className="text-white/50 font-medium">Train Serrana</span> to create one.
           </p>
         </div>
       ) : (
@@ -398,26 +670,111 @@ function PredictCard({
           {/* Model selector */}
           <div className="flex flex-col gap-2">
             <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest">Model</label>
-            <select
-              value={selectedId}
-              onChange={(e) => setSelectedId(e.target.value)}
-              className="w-full h-10 bg-white/5 border border-white/10 rounded-lg px-3 text-sm text-white outline-none focus:border-teal-500/50"
-            >
-              {models.map((m) => (
-                <option key={m.id} value={String(m.id)}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-            {selectedModel && (
-              <div className="flex items-center px-1">
-                <div className="flex gap-3 text-[10px] text-white/30 font-mono">
-                  <span>{selectedModel.n_vars} variables</span>
-                  <span>| {selectedModel.steps_trained_on} steps |</span>
-                  <span>{selectedModel.epochs} epochs</span>
-                </div>
-              </div>
-            )}
+            <div className="space-y-1.5 max-h-[180px] overflow-y-auto pr-1">
+              {models.map((m) => {
+                const isSelected  = String(m.id) === selectedId;
+                const isDeleting  = deletingModelId === m.id;
+                const displayName = m.name.replace(/\s*\[.*\]$/, "") || m.name;
+                const date        = m.trained_at
+                  ? new Date(m.trained_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+                    + " · "
+                    + new Date(m.trained_at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
+                  : "";
+                const isEditing = editingModelId === m.id;
+                return (
+                  <div
+                    key={m.id}
+                    className="flex items-center gap-2 px-3 py-2.5 rounded-lg transition-all cursor-pointer"
+                    style={{
+                      background: isSelected ? "rgba(45,212,191,0.07)" : "rgba(255,255,255,0.025)",
+                      border: `1px solid ${isSelected ? "rgba(45,212,191,0.25)" : "rgba(255,255,255,0.06)"}`,
+                      opacity: isDeleting ? 0.4 : 1,
+                    }}
+                    onClick={() => { if (!isDeleting && !isEditing) setSelectedId(String(m.id)); }}
+                  >
+                    <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                      {isEditing ? (
+                        <input
+                          autoFocus
+                          type="text"
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") handleRenameModel(m.id, editingName);
+                            if (e.key === "Escape") setEditingModelId(null);
+                          }}
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-[12px] bg-white/10 border border-teal-500/30 rounded px-1.5 py-0.5 outline-none text-white/80 w-full"
+                        />
+                      ) : (
+                        <span className="text-[12px] truncate" style={{ color: isSelected ? "rgba(220,255,250,0.8)" : "rgba(255,255,255,0.55)" }}>
+                          {displayName}
+                        </span>
+                      )}
+                      <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.28)" }}>
+                        {m.n_vars} vars · {m.steps_trained_on} steps{date ? ` · ${date}` : ""}
+                      </span>
+                    </div>
+                    {isEditing ? (
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); handleRenameModel(m.id, editingName); }}
+                          className="h-6 w-6 flex items-center justify-center rounded text-teal-400/60 hover:text-teal-300 hover:bg-teal-500/[0.1] transition-all"
+                          title="Save"
+                        >
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="20 6 9 17 4 12"/>
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); setEditingModelId(null); }}
+                          className="h-6 w-6 flex items-center justify-center rounded text-white/25 hover:text-white/60 hover:bg-white/[0.05] transition-all"
+                          title="Cancel"
+                        >
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                          </svg>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={(e) => { e.stopPropagation(); setEditingModelId(m.id); setEditingName(displayName); }}
+                          className="h-6 w-6 flex items-center justify-center rounded text-white/25 hover:text-white/60 hover:bg-white/[0.05] transition-all disabled:opacity-40"
+                          title="Rename model"
+                        >
+                          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={(e) => { e.stopPropagation(); setConfirmDeleteModelId(m.id); }}
+                          className="h-6 w-6 flex items-center justify-center rounded text-white/25 hover:text-red-400 hover:bg-red-500/[0.08] transition-all disabled:opacity-40"
+                          title="Delete model"
+                        >
+                          {isDeleting ? (
+                            <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                            </svg>
+                          ) : (
+                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                            </svg>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Input vector */}
@@ -487,7 +844,20 @@ function PredictCard({
 
           {error && <p className="text-[11px] text-red-400/80">{error}</p>}
 
-          <div className="mt-auto pt-4 flex justify-end border-t border-white/5">
+          <div className="mt-auto pt-4 flex items-center justify-between border-t border-white/5">
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowCompare(true)}
+                disabled={!selectedModel}
+                className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-[11px] text-white/35 hover:text-white/60 hover:bg-white/5 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                </svg>
+                Compare vs simulation
+              </button>
+            </div>
             <GoldBtn onClick={runPredict} disabled={busy || !selectedModel}>
               {busy ? (
                 <span className="flex items-center gap-2">
@@ -512,8 +882,9 @@ function PredictCard({
           {/* Results */}
           {result && (() => {
             const stockNames = new Set(stocks.map((s) => s.name));
+            const paramNames = new Set(parameters.filter((p) => !p.operation).map((p) => p.name));
             const stockVars = result.variable_names.map((name, i) => ({ name, i })).filter(({ name }) => stockNames.has(name));
-            const paramVars = result.variable_names.map((name, i) => ({ name, i })).filter(({ name }) => !stockNames.has(name));
+            const paramVars = result.variable_names.map((name, i) => ({ name, i })).filter(({ name }) => paramNames.has(name));
 
             function renderVarCard({ name, i }: { name: string; i: number }) {
               const trajectory = result!.sequence.map((s) => s.prediction[i]);
@@ -531,12 +902,26 @@ function PredictCard({
                     <span className="text-[11px] font-medium text-white/70 truncate max-w-[55%]" title={name}>{name}</span>
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-mono" style={{ color: chartColor }}>{finalVal != null ? formatNumber(finalVal) : "—"}</span>
-                      <span
-                        className={`text-[10px] font-mono ${isFlat ? "text-white/25" : up ? "text-emerald-400/80" : "text-red-400/80"}`}
-                        title={`From your input (${formatNumber(inputVal)}) to step ${trajectory.length}`}
-                      >
-                        {isFlat ? "≈ 0%" : `${up ? "▲" : "▼"} ${Math.abs(pct).toFixed(1)}%`}
-                      </span>
+                      <div className="relative group">
+                        <span className={`text-[10px] font-mono cursor-default ${isFlat ? "text-white/25" : up ? "text-emerald-400/80" : "text-red-400/80"}`}>
+                          {isFlat ? "≈ 0%" : `${up ? "▲" : "▼"} ${Math.abs(pct).toFixed(1)}%`}
+                        </span>
+                        <div className="absolute right-0 top-full mt-1 w-44 bg-[#14161f] border border-white/10 rounded-lg px-3 py-2.5 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity z-20 shadow-xl">
+                          <p className="text-[9px] font-bold text-white/30 uppercase tracking-widest mb-2">Forecast detail</p>
+                          <div className="flex justify-between items-center gap-2">
+                            <span className="text-[10px] text-white/40">Now (step 0)</span>
+                            <span className="text-[10px] font-mono text-white/55">{formatNumber(inputVal)}</span>
+                          </div>
+                          <div className="flex justify-between items-center gap-2 mt-1">
+                            <span className="text-[10px] text-white/40">Step {trajectory.length}</span>
+                            <span className="text-[10px] font-mono" style={{ color: chartColor }}>{formatNumber(finalVal)}</span>
+                          </div>
+                          <div className="flex justify-between items-center gap-2 mt-2 pt-2 border-t border-white/[0.06]">
+                            <span className="text-[10px] text-white/40">Change</span>
+                            <span className="text-[10px] font-mono" style={{ color: chartColor }}>{delta >= 0 ? "+" : ""}{formatNumber(delta)}</span>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
                   <ForecastChart values={chartValues} color={chartColor} />
@@ -576,6 +961,24 @@ function PredictCard({
           onCancel={() => setShowDownloadModal(false)}
         />
       )}
+
+      <ConfirmModal
+        open={confirmDeleteModelId !== null}
+        title="Delete a predictive model"
+        description="This model will be permanently removed and can no longer be used for predictions."
+        confirmLabel="Delete"
+        onConfirm={() => { if (confirmDeleteModelId !== null) handleDeleteModel(confirmDeleteModelId); }}
+        onCancel={() => setConfirmDeleteModelId(null)}
+      />
+
+      {showCompare && selectedModel && (
+        <CompareModal
+          models={models.length > 1 ? models : [selectedModel]}
+          stateId={stateId}
+          nSteps={nSteps}
+          onClose={() => setShowCompare(false)}
+        />
+      )}
     </Card>
   );
 }
@@ -595,6 +998,7 @@ export default function PlaygroundPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const [predictModelsVersion, setPredictModelsVersion] = useState(0);
+  const [benchmarkModels, setBenchmarkModels] = useState<PlaygroundModelRead[] | null>(null);
   const [simHistory, setSimHistory] = useState<SimRun[]>([]);
   const [showSimHistoryModal, setShowSimHistoryModal] = useState(false);
   const [showSimResultsModal, setShowSimResultsModal] = useState(false);
@@ -636,32 +1040,6 @@ export default function PlaygroundPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  useEffect(() => {
-    async function loadPastSimulations() {
-      if (!getAccessToken()) return;
-      const res = await getSimulations({ query: { state_id: stateId } });
-      if (res.data && Array.isArray(res.data)) {
-        const past: SimRun[] = res.data
-          .map((sim) => {
-            const results = sim.results as Record<string, any>;
-            if (!results?.history) return null;
-            return {
-              state_id: (results.state_id as number) ?? stateId,
-              final_stocks: (results.final_stocks ?? {}) as Record<string, any>,
-              history: (results.history ?? {}) as Record<string, any[]>,
-              gradients: (results.gradients ?? {}) as Record<string, any>,
-              agent_suggestion: results.agent_suggestion ?? null,
-              runAt: sim.created_at || new Date().toISOString(),
-              simulationId: sim.id,
-            } as SimRun;
-          })
-          .filter((x): x is SimRun => x !== null)
-          .sort((a, b) => new Date(b.runAt).getTime() - new Date(a.runAt).getTime());
-        if (past.length > 0) { setSimHistory(past); }
-      }
-    }
-    void loadPastSimulations();
-  }, [stateId]);
 
   async function handleSimulateResult(run: SimulationExecutionResponse) {
     const newRun: SimRun = {
@@ -725,6 +1103,7 @@ export default function PlaygroundPage() {
             <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">Playground</h1>
             <p className="text-sm text-white/40">Simulate, optimize, and predict.</p>
           </div>
+          <TrainModelCard stateId={stateId} onTrained={(models) => { setPredictModelsVersion(v => v + 1); setBenchmarkModels(models); }} />
         </header>
 
         {error && (
@@ -750,7 +1129,7 @@ export default function PlaygroundPage() {
           />
 
           {/* Predict */}
-          <PredictCard stateId={stateId} stocks={stocks} parameters={auxVars} refreshKey={predictModelsVersion} />
+          <PredictCard stateId={stateId} stocks={stocks} parameters={auxVars} refreshKey={predictModelsVersion} simHistory={simHistory[0]?.history ?? null} />
 
           {/* Optimization */}
           <div className="relative lg:col-span-2">
@@ -848,6 +1227,15 @@ export default function PlaygroundPage() {
           stocks={stocks}
           parameters={auxVars}
           flows={flows}
+        />
+      )}
+
+      {process.env.NEXT_PUBLIC_DEBUG === "true" && benchmarkModels && benchmarkModels.length > 0 && (
+        <CompareModal
+          models={benchmarkModels}
+          stateId={stateId}
+          nSteps={12}
+          onClose={() => setBenchmarkModels(null)}
         />
       )}
     </Shell>

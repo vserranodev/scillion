@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     OPENAI_MODEL: str = "gpt-4o"
     ANTHROPIC_API_KEY: str | None = None
     ANTHROPIC_MODEL: str = "claude-sonnet-4-6"
+    SUPERUSER_EMAIL: str | None = None
 
     # Read the single .env file from the repository root.
     model_config = SettingsConfigDict(

@@ -23,19 +23,16 @@ from backend.engine import (
     display_value,
 )
 
-from backend.embeddings import ScillionNet, TrainingResult
-
 from models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
-from models.crud.predictive_model import save_predictive_model
 from models.crud.simulation import (
     create_optimization,
     create_optimization_parameter,
     create_simulation,
     delete_simulation as crud_delete_simulation,
+    get_simulation,
     get_simulations_by_state,
     get_optimizations_by_state,
 )
-from schemas.playground import PredictiveModelCreate
 from models.flow import Flow as flow_model
 from models.state import State as state_model
 from models.user import User
@@ -49,6 +46,7 @@ from schemas.simulation import (
     SimulationExecutionRequest,
     SimulationExecutionResponse,
     SimulationRead,
+    SimulationSummary,
 )
 from models.simulation import Simulation as simulation_model, Optimization as optimization_model
 
@@ -325,10 +323,7 @@ async def simulate_endpoint(
         logger.info(f"State built successfully. Stocks: {len(simulation_stocks_by_id)}, Variables: {len(simulation_variables_by_id)}")
 
         logger.info(f"Running simulation for {request.steps} steps with dt={request.dt}")
-        if request.train_net:
-            history, embedding = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=request.constraints, embed=True)
-        else:
-            history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=request.constraints)
+        history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=request.constraints)
         logger.info(f"Simulation completed successfully")
 
         simulation_response = SimulationExecutionResponse(
@@ -342,6 +337,7 @@ async def simulate_endpoint(
                 variable.name: display_value(variable.gradient)
                 for variable in simulation_variables_by_id.values()
             } if request.attach_graph else {},
+            constraints=request.constraints,
         )
 
         if request.with_agent:
@@ -361,48 +357,6 @@ async def simulate_endpoint(
         results_dict = simulation_response.model_dump()
         db_simulation.results = results_dict
         db_simulation.finished_at = datetime.now(timezone.utc)
-
-        if request.train_net:
-            logger.info(f"[TRAIN] Starting ScillionNet training for state {request.state_id} — n_vars={embedding.n_vars}, steps={embedding.steps}")
-            network = ScillionNet.from_embedding(embedding)
-            logger.info(f"[TRAIN] Network built — n_vars={network.n_vars}, n_heads=1, n_layers=1, n_components=3")
-            result: TrainingResult = network.train_on_embedding(embedding)
-            logger.info(f"[TRAIN] Training complete — final_loss={result.training_log[-1]['loss']:.6f}, log_entries={len(result.training_log)}")
-            logger.info(f"[TRAIN] x_min shape={list(result.x_min.shape)}, x_range shape={list(result.x_range.shape)}")
-            logger.info(f"[TRAIN] variable_names={embedding.variable_names}")
-            # Lift simulation constraints into per-variable ordered bounds list
-            c = request.constraints or {}
-            variable_bounds = [
-                [c.get(name, {}).get("min", None), c.get(name, {}).get("max", None)]
-                for name in embedding.variable_names
-            ]
-            has_any_bound = any(b[0] is not None or b[1] is not None for b in variable_bounds)
-
-            db_model = await save_predictive_model(
-                db_session = db_session,
-                state_id   = request.state_id,
-                predictive_model_schema = PredictiveModelCreate(
-                    name                      = datetime.now(timezone.utc).strftime("Network · %d %b %Y · %H:%M"),
-                    model_weights             = network.to_base64(),
-                    dynamics_jacobian_matrix  = result.dynamics_jacobian_matrix.tolist(),
-                    output_correlation_matrix = result.output_correlation_matrix.tolist(),
-                    x_min                     = result.x_min.tolist(),
-                    x_range                   = result.x_range.tolist(),
-                    delta_x_min               = result.delta_x_min.tolist(),
-                    delta_x_range             = result.delta_x_range.tolist(),
-                    variable_names            = embedding.variable_names,
-                    n_vars                    = embedding.n_vars,
-                    n_components              = 3,
-                    n_heads                   = 1,
-                    n_layers                  = 1,
-                    steps_trained_on          = request.steps,
-                    epochs                    = request.train_epochs,
-                    lr                        = 1e-3,
-                    final_loss                = result.training_log[-1]["loss"],
-                    variable_bounds           = variable_bounds if has_any_bound else None,
-                ),
-            )
-            logger.info(f"[TRAIN] Predictive model persisted — id={db_model.id}, state_id={request.state_id}")
 
         await db_session.commit()
 
@@ -534,7 +488,7 @@ async def optimize_endpoint(
 
 @router.get(
     "",
-    response_model=list[SimulationRead],
+    response_model=list[SimulationSummary],
     summary="get_simulations",
     operation_id="get_simulations",
 )
@@ -558,6 +512,23 @@ async def get_optimizations(
     current_user: User = Depends(current_active_user),
 ):
     return await get_optimizations_by_state(db_session, state_id, user_id=current_user.id)
+
+
+@router.get(
+    "/{simulation_id}",
+    response_model=SimulationRead,
+    summary="get_simulation",
+    operation_id="get_simulation",
+)
+async def get_simulation_endpoint(
+    simulation_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    sim = await get_simulation(db_session, simulation_id, user_id=current_user.id)
+    if not sim:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Simulation not found")
+    return sim
 
 
 @router.delete(

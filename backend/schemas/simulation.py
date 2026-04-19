@@ -27,6 +27,19 @@ class SimulationRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class SimulationSummary(BaseModel):
+    """Lightweight list response — excludes the results/history payload."""
+    id: int
+    state_id: int
+    steps: int
+    dt: float
+    status: str
+    created_at: datetime | None = None
+    finished_at: datetime | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class OptimizationCreate(BaseModel):
     state_id: int
     target_stock_id: int
@@ -77,11 +90,6 @@ class SimulationExecutionRequest(BaseModel):
         default=None,
         description="Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}"
     )
-    train_net: bool = Field(
-        default=False,
-        description="If true, train a ScillionNet on the simulation embedding and save it as the state's predictive model."
-    )
-    train_epochs: int = Field(default=50, ge=1, le=100)
 
 
 class SimulationExecutionResponse(BaseModel):
@@ -90,6 +98,9 @@ class SimulationExecutionResponse(BaseModel):
     history: dict[str, list[value_types]]
     gradients: dict[str, value_types]
     agent_suggestion: dict | None = None
+    # Persisted so predictive models trained on this run can clip predictions to the
+    # same bounds the simulation enforced. None means the run had no constraints.
+    constraints: dict[str, dict[str, float]] | None = None
 
 
 class OptimizationExecutionRequest(BaseModel):

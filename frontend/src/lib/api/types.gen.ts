@@ -883,10 +883,6 @@ export type PlaygroundModelRead = {
      */
     n_vars: number;
     /**
-     * N Components
-     */
-    n_components: number;
-    /**
      * Steps Trained On
      */
     steps_trained_on: number;
@@ -906,6 +902,10 @@ export type PlaygroundModelRead = {
      * Trained At
      */
     trained_at: string;
+    /**
+     * Simulation Ids
+     */
+    simulation_ids?: Array<number> | null;
 };
 
 /**
@@ -919,7 +919,7 @@ export type PlaygroundPredictRequest = {
     /**
      * Input Vector
      */
-    input_vector: Array<number>;
+    input_vector: Array<Array<number>>;
     /**
      * N Steps
      */
@@ -964,18 +964,24 @@ export type PlaygroundStepPrediction = {
      * Prediction
      */
     prediction: Array<number>;
+};
+
+/**
+ * PlaygroundTrainRequest
+ */
+export type PlaygroundTrainRequest = {
     /**
-     * Mixture Weights
+     * State Id
      */
-    mixture_weights: Array<Array<number>>;
+    state_id: number;
     /**
-     * Mixture Means
+     * Name
      */
-    mixture_means: Array<Array<number>>;
+    name: string;
     /**
-     * Mixture Stds
+     * Simulation Ids
      */
-    mixture_stds: Array<Array<number>>;
+    simulation_ids: Array<number>;
 };
 
 /**
@@ -998,10 +1004,6 @@ export type ScillionPredictRequest = {
      * Dynamics Jacobian Matrix
      */
     dynamics_jacobian_matrix: Array<Array<number>>;
-    /**
-     * Output Correlation Matrix
-     */
-    output_correlation_matrix: Array<Array<number>>;
 };
 
 /**
@@ -1013,21 +1015,13 @@ export type ScillionPredictResponse = {
      */
     variable_names: Array<string>;
     /**
+     * Model
+     */
+    model: string;
+    /**
      * Predicted Next State
      */
     predicted_next_state: Array<number>;
-    /**
-     * Mixture Weights
-     */
-    mixture_weights: Array<Array<number>>;
-    /**
-     * Mixture Means
-     */
-    mixture_means: Array<Array<number>>;
-    /**
-     * Mixture Stds
-     */
-    mixture_stds: Array<Array<number>>;
 };
 
 /**
@@ -1050,6 +1044,10 @@ export type ScillionTrainRequest = {
      * Lr
      */
     lr?: number;
+    /**
+     * N Predict
+     */
+    n_predict?: number;
 };
 
 /**
@@ -1068,6 +1066,10 @@ export type ScillionTrainResponse = {
      * Epochs
      */
     epochs: number;
+    /**
+     * Model
+     */
+    model: string;
     /**
      * Embedding Shape
      */
@@ -1091,25 +1093,9 @@ export type ScillionTrainResponse = {
      */
     predicted_next_state: Array<number>;
     /**
-     * Mixture Weights
-     */
-    mixture_weights: Array<Array<number>>;
-    /**
-     * Mixture Means
-     */
-    mixture_means: Array<Array<number>>;
-    /**
-     * Mixture Stds
-     */
-    mixture_stds: Array<Array<number>>;
-    /**
      * Dynamics Jacobian Matrix
      */
     dynamics_jacobian_matrix: Array<Array<number>>;
-    /**
-     * Output Correlation Matrix
-     */
-    output_correlation_matrix: Array<Array<number>>;
     /**
      * Model Weights
      */
@@ -1150,16 +1136,6 @@ export type SimulationExecutionRequest = {
             [key: string]: number;
         };
     } | null;
-    /**
-     * Train Net
-     *
-     * If true, train a ScillionNet on the simulation embedding and save it as the state's predictive model.
-     */
-    train_net?: boolean;
-    /**
-     * Train Epochs
-     */
-    train_epochs?: number;
 };
 
 /**
@@ -1194,6 +1170,14 @@ export type SimulationExecutionResponse = {
     agent_suggestion?: {
         [key: string]: unknown;
     } | null;
+    /**
+     * Constraints
+     */
+    constraints?: {
+        [key: string]: {
+            [key: string]: number;
+        };
+    } | null;
 };
 
 /**
@@ -1226,6 +1210,42 @@ export type SimulationRead = {
     results?: {
         [key: string]: unknown;
     } | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Finished At
+     */
+    finished_at?: string | null;
+};
+
+/**
+ * SimulationSummary
+ *
+ * Lightweight list response — excludes the results/history payload.
+ */
+export type SimulationSummary = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * State Id
+     */
+    state_id: number;
+    /**
+     * Steps
+     */
+    steps: number;
+    /**
+     * Dt
+     */
+    dt: number;
+    /**
+     * Status
+     */
+    status: string;
     /**
      * Created At
      */
@@ -1382,6 +1402,16 @@ export type StockUpdate = {
      * Deviation
      */
     deviation?: number | null;
+};
+
+/**
+ * UpdatePredictiveModel
+ */
+export type UpdatePredictiveModel = {
+    /**
+     * Name
+     */
+    name: string;
 };
 
 /**
@@ -2962,7 +2992,7 @@ export type GetSimulationsResponses = {
      *
      * Successful Response
      */
-    200: Array<SimulationRead>;
+    200: Array<SimulationSummary>;
 };
 
 export type GetSimulationsResponse = GetSimulationsResponses[keyof GetSimulationsResponses];
@@ -3027,6 +3057,36 @@ export type DeleteSimulationResponses = {
     200: unknown;
 };
 
+export type GetSimulationData = {
+    body?: never;
+    path: {
+        /**
+         * Simulation Id
+         */
+        simulation_id: number;
+    };
+    query?: never;
+    url: '/api/v1/simulation/{simulation_id}';
+};
+
+export type GetSimulationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetSimulationError = GetSimulationErrors[keyof GetSimulationErrors];
+
+export type GetSimulationResponses = {
+    /**
+     * Successful Response
+     */
+    200: SimulationRead;
+};
+
+export type GetSimulationResponse = GetSimulationResponses[keyof GetSimulationResponses];
+
 export type DiscoverPatternsData = {
     body: PatternsRequest;
     path?: never;
@@ -3084,6 +3144,33 @@ export type GetPredictiveModelsResponses = {
 
 export type GetPredictiveModelsResponse = GetPredictiveModelsResponses[keyof GetPredictiveModelsResponses];
 
+export type TrainPredictiveModelData = {
+    body: PlaygroundTrainRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/playground/train';
+};
+
+export type TrainPredictiveModelErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TrainPredictiveModelError = TrainPredictiveModelErrors[keyof TrainPredictiveModelErrors];
+
+export type TrainPredictiveModelResponses = {
+    /**
+     * Response Train Predictive Model
+     *
+     * Successful Response
+     */
+    200: Array<PlaygroundModelRead>;
+};
+
+export type TrainPredictiveModelResponse = TrainPredictiveModelResponses[keyof TrainPredictiveModelResponses];
+
 export type PredictPlaygroundData = {
     body: PlaygroundPredictRequest;
     path?: never;
@@ -3136,6 +3223,64 @@ export type DownloadPredictiveModelResponses = {
      */
     200: unknown;
 };
+
+export type DeletePredictiveModelData = {
+    body?: never;
+    path: {
+        /**
+         * Model Id
+         */
+        model_id: number;
+    };
+    query?: never;
+    url: '/api/v1/playground/{model_id}';
+};
+
+export type DeletePredictiveModelErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeletePredictiveModelError = DeletePredictiveModelErrors[keyof DeletePredictiveModelErrors];
+
+export type DeletePredictiveModelResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type UpdatePredictiveModelData = {
+    body: UpdatePredictiveModel;
+    path: {
+        /**
+         * Model Id
+         */
+        model_id: number;
+    };
+    query?: never;
+    url: '/api/v1/playground/{model_id}';
+};
+
+export type UpdatePredictiveModelErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdatePredictiveModelError = UpdatePredictiveModelErrors[keyof UpdatePredictiveModelErrors];
+
+export type UpdatePredictiveModelResponses = {
+    /**
+     * Successful Response
+     */
+    200: PlaygroundModelRead;
+};
+
+export type UpdatePredictiveModelResponse = UpdatePredictiveModelResponses[keyof UpdatePredictiveModelResponses];
 
 export type TrainScillionData = {
     body: ScillionTrainRequest;

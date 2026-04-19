@@ -1,7 +1,4 @@
-pandas
-numpy
-matplotlib
-scikit-learn==1.5.2
+# ── API / backend core ────────────────────────────────────────────────────────
 fastapi
 uvicorn
 sqlalchemy
@@ -15,20 +12,33 @@ email-validator
 python-multipart
 passlib[bcrypt]
 fastapi-users[sqlalchemy]==14.0.0
-networkx
-pysindy==2.0
-langgraph
-openai
-requests
+pgvector
+mcp
+httpx
 slowapi
-pytest
+requests
+
+# ── Agent / LLM ───────────────────────────────────────────────────────────────
+openai
 langchain
 langchain-anthropic
 langchain-core
 langchain-openai
-pgvector
-mcp
-httpx
+langgraph
+
+# ── Simulation engine + patterns ─────────────────────────────────────────────
+numpy
+pandas
+networkx
+pysindy==2.0
+
+# ── ML / Serrana (playground + training) ────────────────────────────────────
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch
+torch==2.11.0
+scikit-learn==1.5.2
+xgboost
+
+# ── Dev / testing ─────────────────────────────────────────────────────────────
+pytest
+matplotlib
 

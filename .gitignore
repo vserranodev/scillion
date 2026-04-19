@@ -12,6 +12,11 @@ env/
 .env
 .env.*
 
+**/documentation/**
+documentation
+documentation/
+documentation/**
+
 # IDE
 .vscode/
 .idea/
