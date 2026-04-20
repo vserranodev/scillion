@@ -33,6 +33,7 @@ class PlaygroundModelRead(BaseModel):
     final_loss:       float
     trained_at:       datetime
     simulation_ids:   list[int] | None = None
+    variable_bounds:  list[list[float | None]] | None = None
 
 
 class UpdatePredictiveModel(BaseModel):

@@ -906,6 +906,10 @@ export type PlaygroundModelRead = {
      * Simulation Ids
      */
     simulation_ids?: Array<number> | null;
+    /**
+     * Variable Bounds
+     */
+    variable_bounds?: Array<Array<number | null>> | null;
 };
 
 /**

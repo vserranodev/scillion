@@ -135,12 +135,15 @@ async def train_predictive_model(
 
     # 4b. Build variable bounds for prediction-time clipping.
     # Stocks and parameters default to min=0 (physically non-negative).
-    # Flows are always unconstrained — they are naturally negative.
+    # Stocks and fixed parameters (no formula) default to min=0 — physically non-negative.
+    # Computed parameters (have a formula, e.g. avg_customer_health_score) are unconstrained
+    # by default — they are derived quantities that can legitimately go negative.
+    # Flows are always unconstrained — they represent rates of change.
     # User-set constraints stored on each simulation override the defaults.
-    stock_names     = {s.name for s in engine_state.stocks}
-    parameter_names = {
+    stock_names          = {s.name for s in engine_state.stocks}
+    fixed_parameter_names = {
         a.name for a in engine_state.auxiliary_variables
-        if "_operand_" not in a.name
+        if "_operand_" not in a.name and a.operation is None
     }
     # Merge user-set constraints across all training simulations
     merged: dict[str, dict[str, float]] = {}
@@ -154,7 +157,7 @@ async def train_predictive_model(
 
     variable_bounds: list[list[float | None]] = []
     for name in variable_names:
-        if name in stock_names or name in parameter_names:
+        if name in stock_names or name in fixed_parameter_names:
             c = merged.get(name, {})
             variable_bounds.append([c.get("min", 0.0), c.get("max", None)])
         else:

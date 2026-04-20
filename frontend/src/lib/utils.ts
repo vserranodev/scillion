@@ -5,8 +5,8 @@ const ACCESS_TOKEN_KEY = "scillion_access_token";
 // Number formatting utilities
 export function formatNumber(value: number): string {
   return new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
   }).format(value);
 }
 

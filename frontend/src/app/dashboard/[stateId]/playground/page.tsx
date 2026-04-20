@@ -276,7 +276,24 @@ function CompareModal({
   useEffect(() => {
     async function run() {
       try {
-        const simRes = await simulateState({ body: { state_id: stateId, steps: nSteps, dt: 1, save: false } });
+        // Build constraints from the first model's variable_bounds (already merged across all
+        // training simulations at train time). Mirrors the clamps applied at prediction time
+        // so the ground-truth simulation and model predictions operate under the same envelope.
+        const constraints: Record<string, { min?: number; max?: number }> = {};
+        const refModel = models[0];
+        if (refModel.variable_bounds) {
+          refModel.variable_names.forEach((name, i) => {
+            const b = refModel.variable_bounds![i];
+            if (!b) return;
+            const entry: { min?: number; max?: number } = {};
+            if (b[0] != null) entry.min = b[0];
+            if (b[1] != null) entry.max = b[1];
+            if (Object.keys(entry).length > 0) constraints[name] = entry;
+          });
+        }
+        const simBody: Record<string, unknown> = { state_id: stateId, steps: nSteps, dt: 1, save: false };
+        if (Object.keys(constraints).length > 0) simBody.constraints = constraints;
+        const simRes = await simulateState({ body: simBody as never });
         if (simRes.error || !simRes.data) throw new Error("Simulation failed");
         const history = simRes.data.history as Record<string, any>;
 

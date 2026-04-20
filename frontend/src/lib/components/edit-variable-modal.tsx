@@ -165,11 +165,11 @@ export function EditVariableModal(props: Props) {
     <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
-        className="relative w-full max-w-md rounded-2xl p-6 space-y-4 dv-scale-in"
+        className="relative w-full max-w-md rounded-2xl p-6 dv-scale-in flex flex-col max-h-[88vh]"
         style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between mb-4 shrink-0">
           <h3 className="text-[14px] font-semibold" style={{ color: "white" }}>
             {props.mode === "edit" ? "Edit parameter" : "New parameter"}
           </h3>
@@ -185,14 +185,18 @@ export function EditVariableModal(props: Props) {
           </button>
         </div>
 
+        <div className="overflow-y-auto flex-1 pr-1 space-y-4">
+
         {error && <p className="text-[12px]" style={{ color: "var(--error)" }}>{error}</p>}
 
         <div className="flex items-end gap-2.5">
           <Input label="Name" value={name} onChange={setName} placeholder="birth_rate" grow required maxLength={30} />
+          {!operation.trim() && (
           <div className="flex flex-col">
             <div className="flex items-center mb-1.5"><span className="text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "white", opacity: 0.7 }}>Value</span><HoverInfo text="A fixed numeric value for this parameter. Used directly in the simulation if no operation is defined. E.g. 0.03 for a 3% birth rate." /></div>
             <input type="number" step="any" value={value} onChange={(e) => setValue(e.target.value)} placeholder="0.03" className="w-20 h-10 rounded-lg px-3 text-[12px] font-mono bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-white/85 outline-none focus:border-[rgba(212,168,67,0.35)]" />
           </div>
+          )}
           {!operation.trim() && (
             <div className="flex flex-col">
               <div className="flex items-center mb-1.5"><span className="text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "white", opacity: 0.7 }}>Deviation</span><HoverInfo text="Monte Carlo uncertainty range. A 35% deviation means this parameter is sampled from ±35% of its value across simulation runs, revealing how sensitive outcomes are to changes in this parameter." /></div>
@@ -252,7 +256,9 @@ export function EditVariableModal(props: Props) {
           </p>
         </div>
 
-        <div className="flex justify-end gap-2.5 pt-2">
+        </div>{/* end scrollable area */}
+
+        <div className="flex justify-end gap-2.5 pt-3 shrink-0 border-t border-white/[0.06] mt-1">
           <button
             type="button"
             onClick={onClose}

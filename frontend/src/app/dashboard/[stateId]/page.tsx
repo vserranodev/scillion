@@ -205,9 +205,11 @@ export default function StateDetailPage() {
                 <Row key={v.id} className="group/row hover:bg-blue-500/[0.04] transition-colors rounded-lg px-2">
                   <span onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/parameters/${v.id}`); }} className="flex-1 min-w-0 cursor-pointer">
                     <span className="block truncate text-sm font-medium text-white/90 hover:text-blue-300 transition-colors">{v.name}</span>
-                    <code className="text-[9px] text-blue-400/70 truncate block max-w-full">{v.operation || "Constant"}</code>
+                    {v.operation && <code className="text-[9px] text-blue-400/70 truncate block max-w-full">{v.operation}</code>}
                   </span>
-                  <span className="w-20 text-right font-mono text-sm text-white/60 shrink-0">{formatNumber(v.value)}</span>
+                  <span className="w-20 text-right font-mono text-sm text-white/60 shrink-0">
+                    {v.operation ? <span className="text-white/20">—</span> : formatNumber(v.value)}
+                  </span>
                   <div className="flex w-12 justify-end opacity-0 group-hover/row:opacity-100 transition-opacity shrink-0">
                     <EditBtn onClick={() => setEditingVar(v)} />
                     <DelBtn onClick={() => deleteAuxiliaryVariable({ path: { variable_id: v.id } }).then(load)} />

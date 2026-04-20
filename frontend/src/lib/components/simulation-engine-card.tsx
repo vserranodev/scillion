@@ -188,42 +188,42 @@ export function SimulationEngineCard({
         </div>
 
         <div className="mb-6">
-          <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-3 block">
-            Value constraints (Optional)
-          </label>
+          <div className="flex items-center gap-1 mb-3">
+            <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest">
+              Value constraints (Optional)
+            </label>
+            <div className="relative group/cinfo inline-flex ml-1">
+              <button type="button" className="flex h-5 w-5 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              </button>
+              <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 w-64 opacity-0 group-hover/cinfo:opacity-100 transition-opacity z-50">
+                <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderTop: "1px solid rgba(255,255,255,0.1)", borderLeft: "1px solid rgba(255,255,255,0.1)" }} />
+                <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+                  Stocks and computed parameters appear here. Fixed parameters are excluded — they never change during the simulation. All variables are pre-filled with min=0 for convenience but you can adjust or clear them. If you train a model on this simulation, these bounds are stored and applied at prediction time.
+                </div>
+              </div>
+            </div>
+          </div>
           <div className="space-y-2 max-h-[200px] overflow-y-auto">
-            {/* Stocks */}
-            {stocks.length > 0 && (
-              <div className="text-[9px] font-bold text-white/30 px-1 pt-2 pb-1">STOCKS</div>
-            )}
+            {stocks.length > 0 && <div className="text-[9px] font-bold text-white/30 px-1 pt-2 pb-1">STOCKS</div>}
             {stocks.map((stock) => (
               <ConstraintInput
                 key={`stock-${stock.id}`}
                 name={stock.name}
                 value={simConstraints[stock.name]}
                 onChange={(min, max) =>
-                  setSimConstraints({
-                    ...simConstraints,
-                    [stock.name]: { min, max },
-                  })
+                  setSimConstraints({ ...simConstraints, [stock.name]: { min, max } })
                 }
               />
             ))}
-
-            {/* Auxiliary Variables */}
-            {auxVars.length > 0 && (
-              <div className="text-[9px] font-bold text-white/30 px-1 pt-2 pb-1">PARAMETERS</div>
-            )}
-            {auxVars.map((auxVar) => (
+            {auxVars.filter(a => a.operation !== null).length > 0 && <div className="text-[9px] font-bold text-white/30 px-1 pt-2 pb-1">PARAMETERS</div>}
+            {auxVars.filter(a => a.operation !== null).map((auxVar) => (
               <ConstraintInput
                 key={`auxvar-${auxVar.id}`}
                 name={auxVar.name}
                 value={simConstraints[auxVar.name]}
                 onChange={(min, max) =>
-                  setSimConstraints({
-                    ...simConstraints,
-                    [auxVar.name]: { min, max },
-                  })
+                  setSimConstraints({ ...simConstraints, [auxVar.name]: { min, max } })
                 }
               />
             ))}
