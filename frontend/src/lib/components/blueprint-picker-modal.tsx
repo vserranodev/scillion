@@ -61,6 +61,7 @@ export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true 
       const res = await applyBlueprint({ path: { blueprint_id: blueprintId } });
       if (res.error) throw new Error("Failed to apply blueprint.");
       const data = res.data as any;
+      window.dispatchEvent(new CustomEvent("ob:blueprint-applied", { detail: { stateId: data.state_id } }));
       onSuccess(data.state_id, data.state_name);
       onClose();
     } catch {
@@ -127,6 +128,7 @@ export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true 
               return (
                 <div
                   key={bp.id}
+                  data-onboarding={bp.id === "gtm_sales_pipeline" ? "ob-gtm-blueprint" : undefined}
                   className="flex items-center justify-between gap-2 rounded-lg p-2.5"
                   style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
                 >

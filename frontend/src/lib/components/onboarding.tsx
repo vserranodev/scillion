@@ -1,0 +1,635 @@
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+  type ReactNode,
+} from "react";
+import { usePathname, useRouter } from "next/navigation";
+
+// ─── Step definitions ─────────────────────────────────────────────────────────
+
+interface Step {
+  id: string;
+  title: string;
+  body: string;
+  /** data-onboarding attribute on the target element, or null for centred modal */
+  target: string | null;
+  /** Which side of the target to place the panel */
+  side: "top" | "bottom" | "left" | "right" | "center";
+  /** Regex: if the current route already matches this, auto-advance once */
+  autoAdvanceRoute?: RegExp;
+  /** Custom window event name that triggers auto-advance */
+  autoAdvanceEvent?: string;
+  /** When false, skip the 4-rect blocking overlay (for steps inside modals) */
+  blocking?: boolean;
+  /** Hide Next/Skip buttons — only the autoAdvanceEvent can advance this step */
+  noManualAdvance?: boolean;
+  /** Skip this step when going backwards (e.g. modal steps whose modal is already closed) */
+  skipOnBack?: boolean;
+  /** Custom label for the primary button */
+  cta?: string;
+}
+
+const STEPS: Step[] = [
+  {
+    id: "welcome",
+    title: "Welcome to Scillion",
+    body: "This 5-minute tour covers what you can do within Scillion: build a model, run simulations, train a predictive model and compare forecasts against the ground truth. You can skip or close at any time.",
+    target: null,
+    side: "center",
+    cta: "Let's go →",
+  },
+  {
+    id: "open-blueprints",
+    title: "Load a Blueprint",
+    body: 'Click the "Blueprints" button in the nav bar to open the blueprint picker. We\'ll load a fully built B2B growth model so you can skip setup and jump straight to exploring.',
+    target: "ob-blueprints-btn",
+    side: "bottom",
+    autoAdvanceEvent: "ob:blueprints-opened",
+  },
+  {
+    id: "select-gtm",
+    title: "Select GTM Sales Pipeline blueprint",
+    body: 'Click "Use" next to the Full GTM Sales Pipeline — a pre-wired end-to-end go-to-market model with three coupled pipeline stages.',
+    target: "ob-gtm-blueprint",
+    side: "right",
+    blocking: false,
+    autoAdvanceEvent: "ob:blueprint-applied",
+    skipOnBack: true,
+  },
+  {
+    id: "stocks",
+    title: "Stocks: the accumulators",
+    body: "Stocks accumulate value over time — pipeline stages, customers, ARR. The simulation runs using each stock's current value. Click any stock to edit it directly and see how a different starting point changes the trajectory in the simulation and predictions.",
+    target: "ob-stocks-card",
+    side: "right",
+  },
+  {
+    id: "parameters",
+    title: "Parameters: the levers",
+    body: "Constant parameters feed into the simulation with the value you set. Computed parameters are re-evaluated from their formula at every step. Click any parameter to edit its value or formula and watch how it ripples through the model.",
+    target: "ob-parameters-card",
+    side: "right",
+  },
+  {
+    id: "flows",
+    title: "Flows: the rates of change",
+    body: "Flows affect only Stocks. Every simulation step they fill or drain a stock's value, driven by the formula they define. Changing a flow's formula is the primary way to test structural hypotheses — e.g. what happens if churn scales non-linearly with pipeline pressure.",
+    target: "ob-flows-card",
+    side: "left",
+  },
+  {
+    id: "go-playground",
+    title: "Open the playground",
+    body: 'The Playground is where simulation, prediction, and forecasting happen. Click the "Playground" button in the top-right corner to open it.',
+    target: "ob-playground-btn",
+    side: "bottom",
+    autoAdvanceRoute: /^\/dashboard\/\d+\/playground$/,
+  },
+  {
+    id: "simulate-50",
+    title: "Run your first simulation",
+    body: "Set Steps to 50 and click Simulate button. The engine runs using each stock's current value and each parameter's set or computed value. Here you can also set lower/upper bounds per variable — stocks and computed parameters default to 0, but you can tighten or widen them to prevent impossible results (e.g. negative customers) and constrain the optimizer's search space.",
+    target: "ob-sim-engine",
+    side: "right",
+    autoAdvanceEvent: "ob:simulation-done",
+  },
+  {
+    id: "simulate-100",
+    title: "Run a second simulation",
+    body: "Now change Steps to 100 and run again. We need at least two simulation runs with different step counts to train the neural network predictor on varied trajectory data.",
+    target: "ob-sim-engine",
+    side: "right",
+    autoAdvanceEvent: "ob:simulation-done",
+  },
+  {
+    id: "train",
+    title: "Train a predictive model",
+    body: 'Click "Train a predictive model" to open the training panel. You\'ll need at least two completed simulation runs — if you skipped them, go back and run them first.',
+    target: "ob-train-btn",
+    side: "left",
+    blocking: false,
+    autoAdvanceEvent: "ob:train-modal-opened",
+  },
+  {
+    id: "train-select",
+    title: "Select simulations and train",
+    body: "Your last simulation runs have been pre-selected. Give the model a name and click Train model. This fits a transition model to your trajectory data so it can forecast future states without re-running the simulation.",
+    target: "ob-train-submit",
+    side: "top",
+    blocking: false,
+    autoAdvanceEvent: "ob:train-done",
+    noManualAdvance: true,
+  },
+  {
+    id: "compare",
+    title: "Compare predictive model forecast vs simulation",
+    body: 'Click "Compare vs simulation" on the trained model. This overlays the neural network forecast against the ground-truth simulation — so you can see how well the predictor generalises beyond its training data.',
+    target: "ob-compare-btn",
+    side: "left",
+    autoAdvanceEvent: "ob:compare-opened",
+  },
+  {
+    id: "done",
+    title: "You're ready to build",
+    body: "That's it. From here, explore the other blueprints, build your own model from scratch or import a dataset and build a model from pure data",
+    target: null,
+    side: "center",
+    cta: "Start building",
+  },
+];
+
+// ─── Context ──────────────────────────────────────────────────────────────────
+
+interface OnboardingCtx {
+  active: boolean;
+  stepIndex: number;
+  step: Step;
+  totalSteps: number;
+  next: () => void;
+  back: () => void;
+  skip: () => void;
+  close: () => void;
+  start: () => void;
+}
+
+const Ctx = createContext<OnboardingCtx | null>(null);
+
+export function useOnboarding() {
+  return useContext(Ctx);
+}
+
+// ─── Persistence ──────────────────────────────────────────────────────────────
+
+const LS_KEY = "dv_onboarding_v1";
+
+function load(): { step: number; active: boolean } {
+  if (typeof window === "undefined") return { step: 0, active: false };
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    return raw ? JSON.parse(raw) : { step: 0, active: false };
+  } catch {
+    return { step: 0, active: false };
+  }
+}
+
+function persist(s: { step: number; active: boolean }) {
+  if (typeof window !== "undefined") localStorage.setItem(LS_KEY, JSON.stringify(s));
+}
+
+// ─── Provider ─────────────────────────────────────────────────────────────────
+
+export function OnboardingProvider({ children }: { children: ReactNode }) {
+  const [stepIndex, setStepIndex] = useState(0);
+  const [active, setActive] = useState(false);
+  const pathname = usePathname();
+  const prevPath = useRef(pathname);
+  const router = useRouter();
+
+  useEffect(() => {
+    const s = load();
+    setStepIndex(s.step);
+    setActive(s.active);
+  }, []);
+
+  useEffect(() => {
+    persist({ step: stepIndex, active });
+  }, [stepIndex, active]);
+
+  // Auto-advance when the user navigates to the expected route
+  useEffect(() => {
+    if (!active) return;
+    if (prevPath.current === pathname) return;
+    prevPath.current = pathname;
+    const current = STEPS[stepIndex];
+    if (current?.autoAdvanceRoute?.test(pathname)) {
+      setTimeout(() => setStepIndex((i) => Math.min(i + 1, STEPS.length - 1)), 400);
+    }
+  }, [pathname, active, stepIndex]);
+
+  // Auto-advance on custom window events — generic handler for any step with autoAdvanceEvent
+  useEffect(() => {
+    if (!active) return;
+    const current = STEPS[stepIndex];
+    if (!current?.autoAdvanceEvent) return;
+
+    function handleEvent(e: Event) {
+      // ob:blueprint-applied carries a stateId for programmatic navigation
+      if (current.autoAdvanceEvent === "ob:blueprint-applied") {
+        const stateId = (e as CustomEvent<{ stateId: number }>).detail?.stateId;
+        if (stateId) router.push(`/dashboard/${stateId}`);
+        setTimeout(() => setStepIndex((i) => Math.min(i + 1, STEPS.length - 1)), 500);
+      } else {
+        setTimeout(() => setStepIndex((i) => Math.min(i + 1, STEPS.length - 1)), 300);
+      }
+    }
+
+    window.addEventListener(current.autoAdvanceEvent, handleEvent);
+    return () => window.removeEventListener(current.autoAdvanceEvent!, handleEvent);
+  }, [active, stepIndex, router]);
+
+  const next = useCallback(() => {
+    setStepIndex((i) => {
+      const n = i + 1;
+      if (n >= STEPS.length) {
+        setActive(false);
+        persist({ step: STEPS.length, active: false });
+        return i;
+      }
+      return n;
+    });
+  }, []);
+
+  const back = useCallback(() =>
+    setStepIndex((i) => {
+      let prev = Math.max(0, i - 1);
+      // Skip steps that can't be re-entered backwards (modal closed, blocking: false would go invisible)
+      while (prev > 0 && (STEPS[prev]?.noManualAdvance || STEPS[prev]?.skipOnBack)) {
+        prev = Math.max(0, prev - 1);
+      }
+      return prev;
+    }), []);
+  const skip = useCallback(() => next(), [next]);
+
+  const close = useCallback(() => {
+    setActive(false);
+    persist({ step: stepIndex, active: false });
+  }, [stepIndex]);
+
+  const start = useCallback(() => {
+    setStepIndex(0);
+    setActive(true);
+    persist({ step: 0, active: true });
+  }, []);
+
+  return (
+    <Ctx.Provider
+      value={{
+        active,
+        stepIndex,
+        step: STEPS[stepIndex] ?? STEPS[0],
+        totalSteps: STEPS.length,
+        next,
+        back,
+        skip,
+        close,
+        start,
+      }}
+    >
+      {children}
+      {active && <OnboardingOverlay />}
+    </Ctx.Provider>
+  );
+}
+
+// ─── Overlay ──────────────────────────────────────────────────────────────────
+
+const PAD = 10;
+
+function OnboardingOverlay() {
+  const ctx = useOnboarding()!;
+  const { step, stepIndex } = ctx;
+  const [rect, setRect] = useState<DOMRect | null>(null);
+
+  useEffect(() => {
+    if (!step.target) { setRect(null); return; }
+
+    let hasScrolled = false;
+    function measure() {
+      const el = document.querySelector(`[data-onboarding="${step.target}"]`);
+      if (el) {
+        if (!hasScrolled) {
+          hasScrolled = true;
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        setRect(el.getBoundingClientRect());
+      } else {
+        setRect(null);
+      }
+    }
+
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(document.documentElement);
+    window.addEventListener("scroll", measure, true);
+
+    // Poll briefly to catch elements that appear after navigation or modal open
+    const poll = setInterval(measure, 150);
+    const stopPoll = setTimeout(() => clearInterval(poll), 2500);
+
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("scroll", measure, true);
+      clearInterval(poll);
+      clearTimeout(stopPoll);
+    };
+  }, [step.target, stepIndex]);
+
+  // No target → centred welcome/done panel
+  if (!step.target) {
+    return (
+      <div
+        className="fixed inset-0 z-[990] flex items-center justify-center p-4"
+        style={{ background: "rgba(0,0,0,0.78)", backdropFilter: "blur(6px)" }}
+      >
+        <CentredPanel ctx={ctx} />
+      </div>
+    );
+  }
+
+  // Target not found yet (e.g. after navigation, waiting for element to mount)
+  if (!rect) {
+    // Non-blocking step: render nothing while waiting — polling will catch it
+    if (step.blocking === false) return null;
+    // Blocking step: show centred panel as fallback
+    return (
+      <div
+        className="fixed inset-0 z-[990] flex items-center justify-center p-4"
+        style={{ background: "rgba(0,0,0,0.78)", backdropFilter: "blur(6px)" }}
+      >
+        <CentredPanel ctx={ctx} />
+      </div>
+    );
+  }
+
+  const t = Math.max(0, rect.top - PAD);
+  const l = Math.max(0, rect.left - PAD);
+  const b = rect.bottom + PAD;
+  const r = rect.right + PAD;
+  const DIM = "rgba(4,5,14,0.80)";
+
+  // Non-blocking step (inside a modal): gold ring + panel only, no dim rects
+  if (step.blocking === false) {
+    return (
+      <>
+        <div
+          className="fixed z-[991] pointer-events-none"
+          style={{
+            top: t, left: l, width: r - l, height: b - t,
+            borderRadius: 10,
+            boxShadow: "0 0 0 2px rgba(212,168,67,0.75), 0 0 28px rgba(212,168,67,0.22)",
+          }}
+        />
+        <SidePanel ctx={ctx} spotlight={{ t, l, b, r }} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      {/* Four blocking rects — nothing outside the spotlight is clickable */}
+      <div className="fixed inset-x-0 top-0 z-[990]" style={{ height: t, background: DIM }} />
+      <div className="fixed inset-x-0 bottom-0 z-[990]" style={{ top: b, background: DIM }} />
+      <div className="fixed left-0 z-[990]" style={{ top: t, height: b - t, width: l, background: DIM }} />
+      <div className="fixed right-0 z-[990]" style={{ top: t, height: b - t, left: r, background: DIM }} />
+
+      {/* Gold ring around the spotlight */}
+      <div
+        className="fixed z-[991] pointer-events-none"
+        style={{
+          top: t, left: l, width: r - l, height: b - t,
+          borderRadius: 10,
+          boxShadow: "0 0 0 2px rgba(212,168,67,0.75), 0 0 28px rgba(212,168,67,0.22)",
+        }}
+      />
+
+      {/* Panel */}
+      <SidePanel ctx={ctx} spotlight={{ t, l, b, r }} />
+    </>
+  );
+}
+
+// ─── Centred modal (welcome / done) ───────────────────────────────────────────
+
+function CentredPanel({ ctx }: { ctx: OnboardingCtx }) {
+  const { step, stepIndex, totalSteps, next, back, close } = ctx;
+  const isFirst = stepIndex === 0;
+  const isLast = stepIndex === totalSteps - 1;
+
+  return (
+    <div
+      className="relative w-full max-w-md rounded-2xl p-6 sm:p-8 dv-scale-in"
+      style={{
+        background: "#0d1121",
+        border: "1px solid rgba(255,255,255,0.1)",
+        boxShadow: "0 32px 80px rgba(0,0,0,0.7)",
+      }}
+    >
+      {/* Close */}
+      <button
+        onClick={close}
+        className="absolute top-4 right-4 w-7 h-7 flex items-center justify-center rounded-full text-white/30 hover:text-white hover:bg-white/10 transition-all text-lg leading-none"
+      >
+        ×
+      </button>
+
+      {/* Progress dots */}
+      <div className="flex gap-1 mb-6">
+        {STEPS.map((_, i) => (
+          <div
+            key={i}
+            className="h-0.5 flex-1 rounded-full transition-all duration-300"
+            style={{ background: i <= stepIndex ? "rgba(212,168,67,0.8)" : "rgba(255,255,255,0.1)" }}
+          />
+        ))}
+      </div>
+
+      {/* Icon */}
+      <div
+        className="w-10 h-10 rounded-xl flex items-center justify-center mb-5 text-base"
+        style={{ background: "rgba(212,168,67,0.1)", border: "1px solid rgba(212,168,67,0.2)" }}
+      >
+        {isLast ? "✓" : "◈"}
+      </div>
+
+      <h2 className="text-xl font-bold text-white mb-3" style={{ letterSpacing: "-0.02em" }}>
+        {step.title}
+      </h2>
+      <p className="text-[13px] leading-relaxed text-white/60 mb-8">{step.body}</p>
+
+      <div className="flex items-center justify-between">
+        <button
+          onClick={close}
+          className="text-[11px] text-white/25 hover:text-white/55 transition-colors"
+        >
+          {isFirst ? "Skip tour" : "Close"}
+        </button>
+        <div className="flex gap-2">
+          {!isFirst && !isLast && (
+            <button
+              onClick={back}
+              className="h-9 px-4 rounded-lg text-[12px] font-medium text-white/40 hover:text-white border border-white/10 hover:border-white/20 transition-all"
+            >
+              Back
+            </button>
+          )}
+          <button
+            onClick={next}
+            className="h-9 px-5 rounded-lg text-[12px] font-semibold transition-all"
+            style={{ background: "var(--accent)", color: "var(--bg-base)" }}
+          >
+            {step.cta ?? "Next →"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Side panel (spotlight steps) ────────────────────────────────────────────
+
+const PANEL_W = 288;
+const PANEL_H_APPROX = 220;
+const GAP = 14;
+
+function SidePanel({
+  ctx,
+  spotlight,
+}: {
+  ctx: OnboardingCtx;
+  spotlight: { t: number; l: number; b: number; r: number };
+}) {
+  const { step, stepIndex, totalSteps, next, back, skip, close } = ctx;
+  const isLast = stepIndex === totalSteps - 1;
+  const progress = Math.round(((stepIndex + 1) / totalSteps) * 100);
+
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1440;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 900;
+  const isMobile = vw < 640;
+  // On mobile fill available width; on desktop use fixed width
+  const panelW = isMobile ? Math.round(vw * 2 / 3) : PANEL_W;
+
+  // Drag-to-reposition
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const draggingRef = useRef<{ startX: number; startY: number; ox: number; oy: number } | null>(null);
+  // Reset drag offset whenever the step changes
+  useEffect(() => { setDragOffset({ x: 0, y: 0 }); }, [stepIndex]);
+
+  function startDrag(clientX: number, clientY: number) {
+    draggingRef.current = { startX: clientX, startY: clientY, ox: dragOffset.x, oy: dragOffset.y };
+    function onMove(ev: MouseEvent | TouchEvent) {
+      if (!draggingRef.current) return;
+      if ("touches" in ev) ev.preventDefault();
+      const cx = "touches" in ev ? (ev as TouchEvent).touches[0].clientX : (ev as MouseEvent).clientX;
+      const cy = "touches" in ev ? (ev as TouchEvent).touches[0].clientY : (ev as MouseEvent).clientY;
+      setDragOffset({ x: draggingRef.current.ox + cx - draggingRef.current.startX, y: draggingRef.current.oy + cy - draggingRef.current.startY });
+    }
+    function onUp() {
+      draggingRef.current = null;
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("touchmove", onMove as EventListener);
+      window.removeEventListener("touchend", onUp);
+    }
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("touchmove", onMove as EventListener, { passive: false });
+    window.addEventListener("touchend", onUp);
+  }
+
+  let top = 0, left = 0;
+  const { t, l, b, r } = spotlight;
+
+  if (isMobile) {
+    // Mobile: centre the panel on screen so it never overflows
+    top  = Math.round((vh - PANEL_H_APPROX) / 2);
+    left = Math.round((vw - panelW) / 2);
+  } else {
+    // Desktop: prefer the step's declared side, fall back gracefully
+    if (step.side === "right" && r + GAP + PANEL_W < vw - 8) {
+      top = t; left = r + GAP;
+    } else if (step.side === "left" && l - GAP - PANEL_W > 8) {
+      top = t; left = l - GAP - PANEL_W;
+    } else if (step.side === "bottom" && b + GAP + PANEL_H_APPROX < vh - 8) {
+      top = b + GAP; left = r - PANEL_W;
+    } else if (step.side === "top" && t - GAP - PANEL_H_APPROX > 8) {
+      top = t - GAP - PANEL_H_APPROX; left = l;
+    } else {
+      // Fallback: try right, then left, then below
+      if (r + GAP + PANEL_W < vw - 8)      { top = t; left = r + GAP; }
+      else if (l - GAP - PANEL_W > 8)       { top = t; left = l - GAP - PANEL_W; }
+      else                                   { top = b + GAP; left = Math.max(8, l); }
+    }
+    // Clamp
+    top  = Math.max(8, Math.min(top,  vh - PANEL_H_APPROX - 8));
+    left = Math.max(8, Math.min(left, vw - PANEL_W - 8));
+  }
+
+  return (
+    <div
+      className="fixed z-[992] rounded-xl p-2 dv-scale-in overflow-y-auto"
+      style={{
+        top: top + dragOffset.y,
+        left: left + dragOffset.x,
+        width: panelW,
+        maxWidth: `calc(100vw - 16px)`,
+        maxHeight: `calc(100vh - 24px)`,
+        background: "#0d1121",
+        border: "1px solid rgba(255,255,255,0.1)",
+        boxShadow: "0 20px 60px rgba(0,0,0,0.65)",
+      }}
+    >
+      {/* Header row — drag handle */}
+      <div
+        className="flex items-center justify-between mb-1.5 cursor-grab active:cursor-grabbing select-none"
+        onMouseDown={(e) => { e.preventDefault(); startDrag(e.clientX, e.clientY); }}
+        onTouchStart={(e) => startDrag(e.touches[0].clientX, e.touches[0].clientY)}
+      >
+        <span className="text-[9px] font-bold uppercase tracking-widest text-white/30">
+          Step {stepIndex + 1} of {totalSteps}
+        </span>
+        <button
+          onClick={close}
+          className="w-5 h-5 flex items-center justify-center rounded text-white/25 hover:text-white hover:bg-white/10 transition-all text-sm leading-none"
+        >
+          ×
+        </button>
+      </div>
+
+      {/* Progress bar */}
+      <div className="h-0.5 w-full rounded-full mb-2" style={{ background: "rgba(255,255,255,0.07)" }}>
+        <div
+          className="h-full rounded-full transition-all duration-300"
+          style={{ width: `${progress}%`, background: "rgba(212,168,67,0.75)" }}
+        />
+      </div>
+
+      <h3 className="text-[13px] font-semibold text-white mb-1" style={{ letterSpacing: "-0.01em" }}>
+        {step.title}
+      </h3>
+      <p className="text-[11px] leading-relaxed text-white/55 mb-3">{step.body}</p>
+
+      <div className="flex items-center justify-between">
+        {step.noManualAdvance ? (
+          <span className="text-[10px] text-white/20 italic">Complete the action to continue</span>
+        ) : (
+          <span />
+        )}
+        <div className="flex gap-1.5">
+          {stepIndex > 1 && (
+            <button
+              onClick={back}
+              className="h-7 px-3 rounded-lg text-[11px] font-medium text-white/40 hover:text-white border border-white/10 hover:border-white/20 transition-all"
+            >
+              Back
+            </button>
+          )}
+          {!step.noManualAdvance && !step.autoAdvanceEvent && !step.autoAdvanceRoute && (
+            <button
+              onClick={next}
+              className="h-7 px-3 rounded-lg text-[11px] font-semibold transition-all"
+              style={{ background: "var(--accent)", color: "var(--bg-base)" }}
+            >
+              {isLast ? "Finish" : step.cta ?? "Next →"}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

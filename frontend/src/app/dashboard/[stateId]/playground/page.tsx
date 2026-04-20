@@ -39,6 +39,7 @@ import {
   SimulationHistoryPanel,
   SimulationResultsModal,
   NoticeToast,
+  useOnboarding,
   type SimRun,
 } from "@/lib/components";
 
@@ -349,7 +350,7 @@ function CompareModal({
           <div>
             <div className="flex items-center gap-1">
               <h2 className="text-[14px] font-semibold text-white/90">
-                {isBenchmark ? "Model benchmark" : "Model vs Simulation"}
+                {isBenchmark ? "Model benchmark" : "Predictive model vs Simulation forecast"}
               </h2>
               <HoverInfo text="The dashed line is the simulation ground truth. Colored lines are model predictions rolled out from the same starting point. Lower loss is better, but a low loss does not guarantee accurate predictions. 'DIVERGED' means the model was more than 50% off the simulation at some point for that variable." />
             </div>
@@ -681,7 +682,7 @@ function PredictCard({
             </svg>
           </div>
           <p className="text-[12px] text-white/30 max-w-[200px]">
-            No predictive model yet. Run a simulation, then use <span className="text-white/50 font-medium">Train Serrana</span> to create one.
+            No predictive model yet. Run a simulation, then use <span className="text-white/50 font-medium">Train a predictive model</span> to create one.
           </p>
         </div>
       ) : (
@@ -867,7 +868,11 @@ function PredictCard({
             <div>
               <button
                 type="button"
-                onClick={() => setShowCompare(true)}
+                data-onboarding="ob-compare-btn"
+                onClick={() => {
+                  setShowCompare(true);
+                  window.dispatchEvent(new CustomEvent("ob:compare-opened"));
+                }}
                 disabled={!selectedModel}
                 className="flex items-center gap-1.5 px-3 h-8 rounded-lg text-[11px] text-white/35 hover:text-white/60 hover:bg-white/5 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
               >
@@ -1008,6 +1013,7 @@ export default function PlaygroundPage() {
   const params = useParams();
   const router = useRouter();
   const stateId = Number(params.stateId);
+  const onboarding = useOnboarding();
 
   const [state, setState] = useState<StateRead | null>(null);
   const [stocks, setStocks] = useState<StockRead[]>([]);
@@ -1072,7 +1078,11 @@ export default function PlaygroundPage() {
     };
     setSimHistory((prev) => [newRun, ...prev].slice(0, 5));
     setPredictModelsVersion((v) => v + 1);
-    setShowSimHistoryModal(true);
+    if (onboarding?.active) {
+      window.dispatchEvent(new CustomEvent("ob:simulation-done"));
+    } else {
+      setShowSimHistoryModal(true);
+    }
   }
 
   async function handleOptimize(e: FormEvent) {
@@ -1120,9 +1130,11 @@ export default function PlaygroundPage() {
               {state.name}
             </Link>
             <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">Playground</h1>
-            <p className="text-sm text-white/40">Simulate, optimize, and predict.</p>
+            <p className="text-sm text-white/40">Simulate, optimize and predict.</p>
           </div>
-          <TrainModelCard stateId={stateId} onTrained={(models) => { setPredictModelsVersion(v => v + 1); setBenchmarkModels(models); }} />
+          <div data-onboarding="ob-labs-section">
+            <TrainModelCard stateId={stateId} onTrained={(models) => { setPredictModelsVersion(v => v + 1); setBenchmarkModels(models); }} />
+          </div>
         </header>
 
         {error && (
@@ -1136,6 +1148,7 @@ export default function PlaygroundPage() {
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
 
           {/* Simulation */}
+          <div data-onboarding="ob-sim-engine">
           <SimulationEngineCard
             stateId={stateId}
             stocks={stocks}
@@ -1146,6 +1159,7 @@ export default function PlaygroundPage() {
             onShowHistory={() => setShowSimHistoryModal(true)}
             simHistory={simHistory}
           />
+          </div>
 
           {/* Predict */}
           <PredictCard stateId={stateId} stocks={stocks} parameters={auxVars} refreshKey={predictModelsVersion} simHistory={simHistory[0]?.history ?? null} />

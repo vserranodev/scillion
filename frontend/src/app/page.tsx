@@ -214,10 +214,8 @@ export default function HomePage() {
         rightSlot={(
           <Link
             href="/auth"
-            className="rounded-full px-5 py-1.5 text-[13px] font-semibold transition-all duration-200"
+            className="rounded-full px-5 py-1.5 text-[13px] font-semibold hover:brightness-110 transition-all duration-200"
             style={{ background: "var(--accent)", color: "var(--bg-base)" }}
-            onMouseEnter={(e) => (e.currentTarget.style.filter = "brightness(1.15)")}
-            onMouseLeave={(e) => (e.currentTarget.style.filter = "none")}
           >
             Sign in
           </Link>
@@ -225,33 +223,57 @@ export default function HomePage() {
       />
 
       {/* ── Hero ── */}
-      <section className="relative overflow-hidden">
+      <section className="relative overflow-hidden min-h-[calc(100vh-52px)] flex items-center">
         <div
           className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-[600px] w-[800px] opacity-[0.07] blur-[120px]"
           style={{ background: "radial-gradient(circle, var(--accent), transparent 70%)" }}
         />
-        <div className="relative mx-auto max-w-3xl px-6 pt-28 pb-24 text-center">
-          <div
-            className="mx-auto mb-8 inline-flex items-center gap-2.5 rounded-full px-4 py-1.5"
-            style={{ background: "var(--bg-raised)", border: "1px solid rgba(212,168,67,0.15)" }}
-          >
-            <span className="h-[5px] w-[5px] rounded-full" style={{ background: "var(--accent)", boxShadow: "0 0 6px var(--accent)" }} />
-            <span className="text-[12px] font-medium tracking-wide" style={{ color: "white" }}>System Dynamics Engine</span>
+        <div className="relative mx-auto w-full max-w-3xl px-6 py-24 text-center">
+
+          {/* Eyebrow — spans full container width */}
+          <div className="flex items-center justify-between w-full mb-10">
+            {(["Model", "Simulate", "Optimize"] as const).map((verb, i) => (
+              <span key={verb} className="flex items-center gap-1.5">
+                <span
+                  className="font-bold uppercase tracking-[0.12em] text-[11px] sm:text-[13px] md:text-[15px] lg:text-[17px]"
+                  style={{ color: "var(--accent)" }}
+                >
+                  {verb}
+                </span>
+                {i < 2 && (
+                  <span className="text-[10px]" style={{ color: "rgba(212,168,67,0.35)" }}>·</span>
+                )}
+              </span>
+            ))}
           </div>
-          <h1 className="text-[clamp(2.4rem,5.5vw,3.75rem)] font-bold leading-[1.08] tracking-[-0.03em]" style={{ color: "white" }}>
-            Model, simulate &<br />
-            <span style={{ color: "var(--accent)" }}>optimize</span> complex dynamic systems
+
+          {/* Headline — naturally narrower, centred below */}
+          <h1
+            className="whitespace-nowrap font-bold leading-[1.04] tracking-[-0.035em] text-center w-full"
+            style={{ fontSize: "clamp(1.6rem, 4vw, 3.25rem)", color: "white" }}
+          >
+            Decision intelligence engine
           </h1>
-          <p className="mx-auto mt-5 max-w-md text-[15px] leading-relaxed" style={{ color: "white", opacity: 0.75 }}>
-            Build complex models. Simulate and optimize parameters with AI.
+
+          {/* Take the lead */}
+          <h2 className="mt-6 mx-auto max-w-[420px] text-[clamp(1.1rem,2.2vw,1.5rem)] font-bold tracking-tight leading-tight text-center" style={{ color: "white" }}>
+            Take the lead on spotting<br />
+            <span style={{ color: "var(--accent)" }}>causal & explainable relations</span>
+          </h2>
+
+          {/* Subtitle */}
+          <p
+            className="mx-auto mt-4 max-w-[240px] text-[13px] font-medium leading-relaxed text-center"
+            style={{ color: "rgba(255,255,255,0.55)" }}
+          >
+            Build causal models, run simulations and optimize with AI.
           </p>
+
           <div className="mt-10 flex items-center justify-center gap-3">
             <Link
               href="/auth"
-              className="rounded-full px-7 py-2.5 text-[13px] font-semibold transition-all duration-200"
+              className="rounded-full px-7 py-2.5 text-[13px] font-semibold hover:brightness-110 transition-all duration-200"
               style={{ background: "var(--accent)", color: "var(--bg-base)" }}
-              onMouseEnter={(e) => (e.currentTarget.style.filter = "brightness(1.15)")}
-              onMouseLeave={(e) => (e.currentTarget.style.filter = "none")}
             >
               Get started
             </Link>
@@ -259,119 +281,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── Capabilities ── */}
-      <section className="mx-auto max-w-4xl px-6 pb-20">
-        <div className="mb-10 text-center">
-          <h2 className="text-[clamp(1.4rem,3vw,2rem)] font-bold tracking-tight leading-tight" style={{ color: "white" }}>
-            Take the lead on spotting<br />
-            <span style={{ color: "var(--accent)" }}>causal relations</span>
-          </h2>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-
-          {/* Model */}
-          <div className="relative rounded-2xl p-7 overflow-hidden flex flex-col gap-5" style={{ background: "rgba(14,17,28,0.95)", border: "1px solid rgba(255,255,255,0.07)", borderTop: "1px solid rgba(251,191,36,0.28)" }}>
-            <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse 90% 70% at 0% 0%, rgba(251,191,36,0.08) 0%, transparent 65%)" }} />
-            <div className="relative flex items-center justify-between">
-              <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(251,191,36,0.7)" }}>Model</span>
-              <svg width="44" height="24" viewBox="0 0 44 24" fill="none" opacity="0.22">
-                <circle cx="5" cy="12" r="3.5" stroke="rgba(251,191,36,1)" strokeWidth="1.3"/>
-                <circle cx="22" cy="12" r="3.5" stroke="rgba(251,191,36,1)" strokeWidth="1.3"/>
-                <circle cx="39" cy="12" r="3.5" stroke="rgba(251,191,36,1)" strokeWidth="1.3"/>
-                <path d="M8.5 12h10M25.5 12h10" stroke="rgba(251,191,36,1)" strokeWidth="1" strokeDasharray="2 1.5"/>
-                <path d="M16.5 10l2 2-2 2M24.5 10l2 2-2 2" stroke="rgba(251,191,36,1)" strokeWidth="1" strokeLinecap="round"/>
-              </svg>
-            </div>
-            <div className="relative flex flex-col gap-3">
-              <p className="text-[15px] font-semibold leading-snug" style={{ color: "rgba(255,255,255,0.92)" }}>Stocks, flows & parameters</p>
-              <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.42)" }}>Every system is built from three primitives. <span style={{ color: "rgba(255,255,255,0.68)" }}>Stocks</span> are quantities that accumulate over time — revenue, headcount, inventory. <span style={{ color: "rgba(255,255,255,0.68)" }}>Flows</span> are the rates that change them — hiring, spend, churn. <span style={{ color: "rgba(255,255,255,0.68)" }}>Parameters</span> are the constants and computed ratios that govern those rates. Scillion resolves all dependencies automatically, so you define the logic and the engine handles the math.</p>
-              <div className="pt-1 border-t" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
-                <div className="flex flex-wrap gap-1.5 pt-2">
-                  {["Accumulation", "Rates of change", "Feedback loops", "Causal structure"].map(t => (
-                    <span key={t} className="text-[9px] font-medium px-2 py-0.5 rounded-full" style={{ background: "rgba(251,191,36,0.07)", color: "rgba(251,191,36,0.55)", border: "1px solid rgba(251,191,36,0.12)" }}>{t}</span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Simulate */}
-          <div className="relative rounded-2xl p-7 overflow-hidden flex flex-col gap-5" style={{ background: "rgba(14,17,28,0.95)", border: "1px solid rgba(255,255,255,0.07)", borderTop: "1px solid rgba(96,165,250,0.28)" }}>
-            <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse 90% 70% at 0% 0%, rgba(96,165,250,0.08) 0%, transparent 65%)" }} />
-            <div className="relative flex items-center justify-between">
-              <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(96,165,250,0.7)" }}>Simulate</span>
-              <svg width="44" height="24" viewBox="0 0 44 24" fill="none" opacity="0.22">
-                <polyline points="2,21 10,21 10,15 18,15 18,10 27,10 27,6 35,6 35,3" stroke="rgba(96,165,250,1)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-                <circle cx="35" cy="3" r="2" fill="rgba(96,165,250,1)"/>
-              </svg>
-            </div>
-            <div className="relative flex flex-col gap-3">
-              <p className="text-[15px] font-semibold leading-snug" style={{ color: "rgba(255,255,255,0.92)" }}>Step-by-step system evolution</p>
-              <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.42)" }}>The engine steps forward in time, resolving every causal relationship at each interval. Flows update stocks, feedback loops close. <span style={{ color: "rgba(255,255,255,0.68)" }}>Every variable's full history is recorded</span> — so you can inspect any point in time, not just the final state. Run Monte Carlo uncertainty analysis by assigning deviation ranges to any parameter and sampling thousands of trajectories at once.</p>
-              <div className="pt-1 border-t" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
-                <div className="flex flex-wrap gap-1.5 pt-2">
-                  {["Time-step integration", "Monte Carlo", "Full history", "Uncertainty bands"].map(t => (
-                    <span key={t} className="text-[9px] font-medium px-2 py-0.5 rounded-full" style={{ background: "rgba(96,165,250,0.07)", color: "rgba(96,165,250,0.55)", border: "1px solid rgba(96,165,250,0.12)" }}>{t}</span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Optimize */}
-          <div className="relative rounded-2xl p-7 overflow-hidden flex flex-col gap-5" style={{ background: "rgba(14,17,28,0.95)", border: "1px solid rgba(255,255,255,0.07)", borderTop: "1px solid rgba(52,211,153,0.28)" }}>
-            <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse 90% 70% at 0% 0%, rgba(52,211,153,0.08) 0%, transparent 65%)" }} />
-            <div className="relative flex items-center justify-between">
-              <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(52,211,153,0.7)" }}>Optimize</span>
-              <svg width="44" height="24" viewBox="0 0 44 24" fill="none" opacity="0.22">
-                <path d="M2 5 C8 5 10 20 17 18 C24 16 26 9 32 7 C36 6 39 9 42 10" stroke="rgba(52,211,153,1)" strokeWidth="1.3" strokeLinecap="round" fill="none"/>
-                <circle cx="42" cy="10" r="2.2" fill="rgba(52,211,153,1)"/>
-                <path d="M2 22h40" stroke="rgba(52,211,153,0.25)" strokeWidth="0.8" strokeDasharray="2 2"/>
-              </svg>
-            </div>
-            <div className="relative flex flex-col gap-3">
-              <p className="text-[15px] font-semibold leading-snug" style={{ color: "rgba(255,255,255,0.92)" }}>Find the levers that matter</p>
-              <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.42)" }}>Pick any stock as your target — profit, retention, throughput — and tell the engine whether to maximize or minimize it. It <span style={{ color: "rgba(255,255,255,0.68)" }}>explores the parameter space across simulation runs</span>, adjusting values iteratively and converging on the combination that moves your outcome furthest in the right direction. No manual trial and error.</p>
-              <div className="pt-1 border-t" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
-                <div className="flex flex-wrap gap-1.5 pt-2">
-                  {["Parameter search", "Gradient convergence", "Any target stock", "Maximize or minimize"].map(t => (
-                    <span key={t} className="text-[9px] font-medium px-2 py-0.5 rounded-full" style={{ background: "rgba(52,211,153,0.07)", color: "rgba(52,211,153,0.55)", border: "1px solid rgba(52,211,153,0.12)" }}>{t}</span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Predict */}
-          <div className="relative rounded-2xl p-7 overflow-hidden flex flex-col gap-5" style={{ background: "rgba(14,17,28,0.95)", border: "1px solid rgba(255,255,255,0.07)", borderTop: "1px solid rgba(167,139,250,0.28)" }}>
-            <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse 90% 70% at 0% 0%, rgba(167,139,250,0.08) 0%, transparent 65%)" }} />
-            <div className="relative flex items-center justify-between">
-              <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(167,139,250,0.7)" }}>Predict</span>
-              <svg width="44" height="24" viewBox="0 0 44 24" fill="none" opacity="0.22">
-                <circle cx="5" cy="7" r="2.2" stroke="rgba(167,139,250,1)" strokeWidth="1.1"/>
-                <circle cx="5" cy="12" r="2.2" stroke="rgba(167,139,250,1)" strokeWidth="1.1"/>
-                <circle cx="5" cy="17" r="2.2" stroke="rgba(167,139,250,1)" strokeWidth="1.1"/>
-                <circle cx="22" cy="9" r="2.2" stroke="rgba(167,139,250,1)" strokeWidth="1.1"/>
-                <circle cx="22" cy="15" r="2.2" stroke="rgba(167,139,250,1)" strokeWidth="1.1"/>
-                <circle cx="39" cy="12" r="2.8" fill="rgba(167,139,250,0.25)" stroke="rgba(167,139,250,1)" strokeWidth="1.1"/>
-                <path d="M7.2 7.8l12.6 1.1M7.2 12h12.6M7.2 16.2l12.6-1.1M24.2 9.5l12.6 2.2M24.2 14.5l12.6-2.2" stroke="rgba(167,139,250,0.45)" strokeWidth="0.9"/>
-              </svg>
-            </div>
-            <div className="relative flex flex-col gap-3">
-              <p className="text-[15px] font-semibold leading-snug" style={{ color: "rgba(255,255,255,0.92)" }}>Patterns learned from simulation</p>
-              <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.42)" }}>Each simulation run is encoded as a <span style={{ color: "rgba(255,255,255,0.68)" }}>structured causal vector</span> — capturing variables, their relationships, and how each changed over time. Serrana, our predictive model trained on those embeddings, learns the underlying dynamics of your specific model and forecasts new scenarios <span style={{ color: "rgba(255,255,255,0.68)" }}>without re-running the full engine</span> each time.</p>
-              <div className="pt-1 border-t" style={{ borderColor: "rgba(255,255,255,0.05)" }}>
-                <div className="flex flex-wrap gap-1.5 pt-2">
-                  {["Causal embeddings", "Serrana", "Instant forecasting", "Structural learning"].map(t => (
-                    <span key={t} className="text-[9px] font-medium px-2 py-0.5 rounded-full" style={{ background: "rgba(167,139,250,0.07)", color: "rgba(167,139,250,0.55)", border: "1px solid rgba(167,139,250,0.12)" }}>{t}</span>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-
-        </div>
-      </section>
 
       {/* ── Blueprints ── */}
       <section className="mx-auto max-w-5xl px-6 py-20">

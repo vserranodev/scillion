@@ -128,6 +128,7 @@ export default function StateDetailPage() {
           {/* Playground CTA */}
           <Link
             href={`/dashboard/${stateId}/playground`}
+            data-onboarding="ob-playground-btn"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-semibold transition-all"
             style={{
               background: "rgba(99,200,180,0.1)",
@@ -158,7 +159,7 @@ export default function StateDetailPage() {
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
 
           {/* STOCKS */}
-          <div className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/stocks`)}>
+          <div data-onboarding="ob-stocks-card" className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/stocks`)}>
           <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-amber-500/20 transition-colors">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <CardHeader label="Stocks" icon={
@@ -192,7 +193,7 @@ export default function StateDetailPage() {
           </div>
 
           {/* PARAMETERS */}
-          <div className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/parameters`)}>
+          <div data-onboarding="ob-parameters-card" className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/parameters`)}>
           <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-blue-500/20 transition-colors">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <CardHeader label="Parameters" icon="ƒ" count={auxVars.length} tooltip="Parameters are the levers you control: values that stay constant or follow a rule, but don't accumulate. They can influence how fast stocks grow or shrink by using them in a Flow formula. Examples: price, conversion rate, monthly churn." />
@@ -224,7 +225,7 @@ export default function StateDetailPage() {
           </div>
 
           {/* FLOWS */}
-          <div className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/flows`)}>
+          <div data-onboarding="ob-flows-card" className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/flows`)}>
           <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-emerald-500/20 transition-colors">
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <CardHeader label="Flows" icon="⇄" count={flows.length} tooltip="Flows are the rates of change that move value into or out of stocks each time step. They define how your system evolves. Examples: new sales adding to revenue, churn reducing your user base, costs draining cash." />

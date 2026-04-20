@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, ConfirmModal, PatternsModal } from "@/lib/components";
+import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, ConfirmModal, PatternsModal, useOnboarding } from "@/lib/components";
 import {
   getStates,
   deleteState,
@@ -90,7 +90,7 @@ function StateCard({
 
         {/* Action buttons — visible on hover */}
         <div
-          className="flex items-center gap-1 flex-shrink-0 transition-opacity duration-150 opacity-0 group-hover:opacity-100"
+          className="flex items-center gap-1 flex-shrink-0 transition-opacity duration-150 opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
           onClick={(e) => e.stopPropagation()}
         >
           <EditBtn onClick={onEdit} />
@@ -135,6 +135,7 @@ function StateCard({
 
 export default function DashboardPage() {
   const router = useRouter();
+  const onboarding = useOnboarding();
   const [states, setStates] = useState<StateRead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -189,6 +190,7 @@ export default function DashboardPage() {
     return () => window.removeEventListener("focus", onFocus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
 
   async function handleDeleteState(stateId: number) {
     const result = await deleteState({ path: { state_id: stateId } });
@@ -330,6 +332,7 @@ export default function DashboardPage() {
             </button>
             <button
               type="button"
+              data-onboarding="ob-new-model-btn"
               onClick={() => setCreatingState(true)}
               className="flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all duration-150"
               style={{
@@ -414,23 +417,42 @@ export default function DashboardPage() {
             <p className="mt-1.5 text-[13px]" style={{ color: "rgba(255,255,255,0.45)" }}>
               Create your first model to start simulating.
             </p>
-            <button
-              type="button"
-              onClick={() => setCreatingState(true)}
-              className="mt-6 flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all duration-150"
-              style={{
-                background: "var(--accent)",
-                color: "var(--bg-base)",
-                boxShadow: "0 6px 16px rgba(212, 168, 67, 0.22)",
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.filter = "brightness(1.08)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.filter = "none"; }}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
-              New model
-            </button>
+            <div className="mt-6 flex items-center gap-3 flex-wrap justify-center">
+              <button
+                type="button"
+                onClick={() => setCreatingState(true)}
+                className="flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all duration-150"
+                style={{
+                  background: "var(--accent)",
+                  color: "var(--bg-base)",
+                  boxShadow: "0 6px 16px rgba(212, 168, 67, 0.22)",
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.filter = "brightness(1.08)"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.filter = "none"; }}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                New model
+              </button>
+              <button
+                type="button"
+                onClick={() => onboarding?.start()}
+                className="flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-medium transition-all duration-150"
+                style={{
+                  background: "rgba(255,255,255,0.05)",
+                  color: "rgba(255,255,255,0.55)",
+                  border: "1px solid rgba(255,255,255,0.1)",
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.09)"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.05)"; }}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>
+                </svg>
+                Take the tour
+              </button>
+            </div>
           </div>
 
         ) : (

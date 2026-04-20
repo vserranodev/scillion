@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { getSimulations, trainPredictiveModel, deleteSimulation, type SimulationSummary, type PlaygroundModelRead } from "@/lib/api";
 import { ConfirmModal } from "@/lib/components/ui";
+import { useOnboarding } from "@/lib/components/onboarding";
 
 interface TrainModelButtonProps {
   stateId: number;
@@ -18,6 +19,7 @@ function fmtDate(sim: SimulationSummary): string {
 }
 
 export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
+  const onboarding = useOnboarding();
   const [open, setOpen]               = useState(false);
   const [sims, setSims]               = useState<SimulationSummary[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -36,7 +38,14 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
       if (res.data && Array.isArray(res.data)) {
         const completed = res.data.filter((s) => s.status === "completed");
         setSims(completed);
-        setSelectedIds(new Set());
+        if (onboarding?.active) {
+          // Pre-select the last two runs and signal the onboarding to advance
+          const lastTwo = new Set(completed.slice(-2).map((s) => s.id));
+          setSelectedIds(lastTwo);
+          window.dispatchEvent(new CustomEvent("ob:train-modal-opened"));
+        } else {
+          setSelectedIds(new Set());
+        }
       }
       setLoadingBusy(false);
     });
@@ -102,6 +111,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
       setBusy(false);
       setOpen(false);
       setName("");
+      window.dispatchEvent(new CustomEvent("ob:train-done"));
       onTrained(Array.isArray(res.data) ? res.data : []);
     }
   }
@@ -111,6 +121,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
       {/* Trigger button */}
       <button
         type="button"
+        data-onboarding="ob-train-btn"
         onClick={openModal}
         className="flex items-center gap-2 px-4 h-9 rounded-xl text-[12px] font-medium transition-all hover:brightness-110"
         style={{
@@ -340,6 +351,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
               </button>
               <button
                 type="button"
+                data-onboarding="ob-train-submit"
                 onClick={handleTrain}
                 disabled={busy || sims.length === 0}
                 className="flex items-center gap-2 px-5 py-2 rounded-lg text-[12px] font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed"

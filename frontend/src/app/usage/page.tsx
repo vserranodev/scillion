@@ -309,7 +309,7 @@ export default function UsagePage() {
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 5: Run a simulation</h3>
               <p className="mb-3">
-                Once your model is set up, run a simulation to see how your system evolves. In the simulation panel, specify the number of steps (how many periods to simulate), the time step duration, the target stock you want to focus on, and any constraints you want to apply. Start with a moderate number of steps—perhaps 12 to 24 months—to see meaningful behavior without overwhelming yourself with data. You can add constraints to keep things realistic (e.g., cash ≥ 0, team size ≥ 1). Click "execute simulation" and wait for results. The first run usually reveals whether your equations make sense and whether your assumptions are reasonable.
+                Once your model is set up, run a simulation to see how your system evolves. In the simulation panel, specify the number of steps (how many periods to simulate), the time step duration, the target stock you want to focus on, and any constraints you want to apply. Start with a moderate number of steps—perhaps 12 to 24 months—to see meaningful behavior without overwhelming yourself with data. You can add constraints to keep things realistic (e.g., cash ≥ 0, team size ≥ 1). Click "Simulate" and wait for results. The first run usually reveals whether your equations make sense and whether your assumptions are reasonable.
               </p>
             </div>
 

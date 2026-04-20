@@ -17,7 +17,6 @@ export type Operand = { kind: "stock" | "aux"; id: number; name: string };
 export function extractOperandNamesFromFormula(formula: string): string[] {
   const matches = formula.match(/[a-zA-Z_][a-zA-Z0-9_ ]*/g);
   const result = matches ? [...new Set(matches)].map(m => m.trim()).filter(m => m.length > 0) : [];
-  console.log("extractOperandNamesFromFormula:", { formula, matches, result });
   return result;
 }
 
@@ -80,30 +79,25 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
         <div className="flex items-center gap-6">
           {rightSlot}
           <button
-            onClick={() => setShowBlueprints(true)}
-            className="text-[11px] font-medium transition-all duration-200"
-            style={{ color: "rgba(255,255,255,0.45)" }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = "white")}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.45)")}
+            data-onboarding="ob-blueprints-btn"
+            onClick={() => {
+              setShowBlueprints(true);
+              window.dispatchEvent(new CustomEvent("ob:blueprints-opened"));
+            }}
+            className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
           >
             Blueprints
           </button>
           <Link
             href="/usage"
-            className="text-[11px] font-medium transition-all duration-200"
-            style={{ color: "rgba(255,255,255,0.45)" }}
-            onMouseEnter={(e) => (e.currentTarget.style.color = "white")}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.45)")}
+            className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
           >
             Guide
           </Link>
           {isAuthenticated && (
             <button
               onClick={handleLogout}
-              className="group flex items-center gap-2.5 text-[11px] font-medium transition-all duration-200"
-              style={{ color: "rgba(255,255,255,0.45)" }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = "white")}
-              onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.45)")}
+              className="group flex items-center gap-2.5 text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
             >              
               <div className="flex h-6 w-6 items-center justify-center rounded-md border border-white/5 bg-white/5 transition-all duration-200 group-hover:bg-white/10 group-hover:border-white/10">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -127,7 +121,7 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
         message={toastMessage}
         onClose={() => setToastMessage(null)}
         tone="success"
-        action={blueprintState ? { label: "Go to dashboard", onClick: handleNavigateToDashboard } : undefined}
+        action={blueprintState ? { label: "Go to model", onClick: handleNavigateToDashboard } : undefined}
       />
     </nav>
   );
@@ -264,10 +258,7 @@ export function EditBtn({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={(e) => { e.stopPropagation(); onClick(); }}
-      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[12px] leading-none transition-all duration-200"
-      style={{ color: "white", background: "transparent", opacity: 0.62 }}
-      onMouseEnter={(e) => { e.currentTarget.style.color = "var(--accent)"; e.currentTarget.style.opacity = "1"; }}
-      onMouseLeave={(e) => { e.currentTarget.style.color = "white"; e.currentTarget.style.opacity = "0.58"; }}
+      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[12px] leading-none text-white/60 hover:text-[var(--accent)] hover:opacity-100 transition-all duration-200"
     >
       <span style={{ display: "inline-block", transform: "scaleX(-1)" }}>✎</span>
     </button>
@@ -280,10 +271,7 @@ export function DelBtn({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={(e) => { e.stopPropagation(); onClick(); }}
-      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[14px] leading-none transition-all duration-200"
-      style={{ color: "white", opacity: 0.62 }}
-      onMouseEnter={(e) => { e.currentTarget.style.color = "var(--error)"; e.currentTarget.style.opacity = "1"; }}
-      onMouseLeave={(e) => { e.currentTarget.style.color = "white"; e.currentTarget.style.opacity = "0.5"; }}
+      className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md text-[14px] leading-none text-white/60 hover:text-[var(--error)] hover:opacity-100 transition-all duration-200"
     >
       🗑
     </button>
@@ -473,28 +461,14 @@ export function ConfirmModal({
           <button
             type="button"
             onClick={onCancel}
-            className="h-8 px-4 rounded-lg text-[12px] font-medium transition-all duration-150"
-            style={{
-              background: "rgba(255,255,255,0.06)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              color: "rgba(255,255,255,0.7)",
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.1)"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.06)"; }}
+            className="h-8 px-4 rounded-lg text-[12px] font-medium bg-white/[0.06] hover:bg-white/10 border border-white/10 text-white/70 transition-all duration-150"
           >
             Cancel
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="h-8 px-4 rounded-lg text-[12px] font-semibold transition-all duration-150"
-            style={{
-              background: "rgba(239,68,68,0.18)",
-              border: "1px solid rgba(239,68,68,0.35)",
-              color: "rgb(252,165,165)",
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(239,68,68,0.28)"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(239,68,68,0.18)"; }}
+            className="h-8 px-4 rounded-lg text-[12px] font-semibold bg-red-500/[0.18] hover:bg-red-500/[0.28] border border-red-500/35 text-red-300 transition-all duration-150"
           >
             {confirmLabel}
           </button>

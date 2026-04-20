@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import "@/lib/utils";
+import { OnboardingProvider } from "@/lib/components/onboarding";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -14,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Scillion - Vectorized and auttodifferentiable System Dynamics Modeling",
+  title: "Vectorized and autodifferentiable System Dynamics Modeling",
   description: "System dynamics modeling & optimization platform for complex system analysis and simulation",
   keywords: ["system dynamics", "modeling", "optimization", "simulation"],
   authors: [{ name: "Scillion Team" }],
@@ -51,7 +52,7 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        {children}
+        <OnboardingProvider>{children}</OnboardingProvider>
       </body>
     </html>
   );

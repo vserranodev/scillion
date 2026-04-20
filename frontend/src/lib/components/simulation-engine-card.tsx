@@ -23,32 +23,50 @@ interface ConstraintInputProps {
   onChange: (min: number | undefined, max: number | undefined) => void;
 }
 
+// Validates: up to 9 integer digits, optional up to 3 decimal places, optional leading minus
+const CONSTRAINT_RE = /^-?\d{0,9}(\.\d{0,3})?$/;
+
+function clampConstraintInput(raw: string): string {
+  if (!raw || CONSTRAINT_RE.test(raw)) return raw;
+  // Strip excess decimal places first, then excess integer digits
+  const [int, dec] = raw.replace(/[^\d.\-]/g, "").split(".");
+  const trimmedInt = (int ?? "").slice(0, 9);
+  return dec !== undefined ? `${trimmedInt}.${dec.slice(0, 3)}` : trimmedInt;
+}
+
 function ConstraintInput({ name, value, onChange }: ConstraintInputProps) {
+  function handleMin(e: React.ChangeEvent<HTMLInputElement>) {
+    const raw = clampConstraintInput(e.target.value);
+    e.target.value = raw;
+    onChange(raw ? parseFloat(raw) : undefined, value?.max);
+  }
+  function handleMax(e: React.ChangeEvent<HTMLInputElement>) {
+    const raw = clampConstraintInput(e.target.value);
+    e.target.value = raw;
+    onChange(value?.min, raw ? parseFloat(raw) : undefined);
+  }
+
   return (
-    <div className="bg-white/5 rounded-lg p-3 border border-white/10">
-      <p className="text-[11px] text-white/70 font-medium mb-2">{name}</p>
-      <div className="flex gap-2">
-        <input
-          type="number"
-          step="any"
-          placeholder="Min"
-          value={value?.min ?? ""}
-          onChange={(e) =>
-            onChange(e.target.value ? parseFloat(e.target.value) : undefined, value?.max)
-          }
-          className="flex-1 bg-white/5 border border-white/10 rounded px-2 h-8 text-xs text-white placeholder-white/30 outline-none focus:border-emerald-500/50"
-        />
-        <input
-          type="number"
-          step="any"
-          placeholder="Max"
-          value={value?.max ?? ""}
-          onChange={(e) =>
-            onChange(value?.min, e.target.value ? parseFloat(e.target.value) : undefined)
-          }
-          className="flex-1 bg-white/5 border border-white/10 rounded px-2 h-8 text-xs text-white placeholder-white/30 outline-none focus:border-emerald-500/50"
-        />
-      </div>
+    <div className="flex items-center gap-2 group">
+      <span className="flex-1 text-[11px] text-white/50 truncate min-w-0 group-hover:text-white/70 transition-colors">
+        {name}
+      </span>
+      <input
+        type="number"
+        step="any"
+        placeholder="—"
+        value={value?.min ?? ""}
+        onChange={handleMin}
+        className="w-[96px] bg-white/[0.04] border border-white/[0.08] rounded-md px-2 h-[26px] text-[11px] text-white/80 placeholder-white/20 outline-none focus:border-emerald-500/40 focus:bg-white/[0.07] transition-all text-center"
+      />
+      <input
+        type="number"
+        step="any"
+        placeholder="—"
+        value={value?.max ?? ""}
+        onChange={handleMax}
+        className="w-[96px] bg-white/[0.04] border border-white/[0.08] rounded-md px-2 h-[26px] text-[11px] text-white/80 placeholder-white/20 outline-none focus:border-emerald-500/40 focus:bg-white/[0.07] transition-all text-center"
+      />
     </div>
   );
 }
@@ -204,8 +222,17 @@ export function SimulationEngineCard({
               </div>
             </div>
           </div>
-          <div className="space-y-2 max-h-[200px] overflow-y-auto">
-            {stocks.length > 0 && <div className="text-[9px] font-bold text-white/30 px-1 pt-2 pb-1">STOCKS</div>}
+          {/* Column headers */}
+          <div className="flex items-center gap-2 mb-2">
+            <span className="flex-1" />
+            <span className="w-[96px] text-center text-[9px] font-bold text-white/25 uppercase tracking-wider">Min</span>
+            <span className="w-[96px] text-center text-[9px] font-bold text-white/25 uppercase tracking-wider">Max</span>
+          </div>
+
+          <div className="space-y-1.5 max-h-[200px] overflow-y-auto">
+            {stocks.length > 0 && (
+              <div className="text-[9px] font-bold text-white/20 uppercase tracking-widest pb-1 pt-0.5">Stocks</div>
+            )}
             {stocks.map((stock) => (
               <ConstraintInput
                 key={`stock-${stock.id}`}
@@ -216,7 +243,9 @@ export function SimulationEngineCard({
                 }
               />
             ))}
-            {auxVars.filter(a => a.operation !== null).length > 0 && <div className="text-[9px] font-bold text-white/30 px-1 pt-2 pb-1">PARAMETERS</div>}
+            {auxVars.filter(a => a.operation !== null).length > 0 && (
+              <div className="text-[9px] font-bold text-white/20 uppercase tracking-widest pb-1 pt-3">Parameters</div>
+            )}
             {auxVars.filter(a => a.operation !== null).map((auxVar) => (
               <ConstraintInput
                 key={`auxvar-${auxVar.id}`}
@@ -227,7 +256,6 @@ export function SimulationEngineCard({
                 }
               />
             ))}
-
           </div>
         </div>
 
@@ -236,7 +264,7 @@ export function SimulationEngineCard({
             <svg className="sm:hidden w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
               <path d="M8 5v14l11-7z" />
             </svg>
-            <span className="hidden sm:inline">Execute simulation</span>
+            <span className="hidden sm:inline">Simulate</span>
           </GoldBtn>
         </div>
       </form>
