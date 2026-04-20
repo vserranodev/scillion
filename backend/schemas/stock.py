@@ -6,7 +6,7 @@ class StockBase(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     initial_value: float = 0.0
     deviation: float = Field(default=0.35, ge=0.0, le=1.0)
-    description: str | None = Field(default=None, max_length=1000)
+    description: str | None = None
 
 
 class StockCreate(StockBase):
@@ -27,6 +27,6 @@ class StockRead(BaseModel):
 
 class StockUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=1000)
+    description: str | None = None
     initial_value: float | None = None
     deviation: float | None = Field(default=None, ge=0.0, le=1.0)

@@ -8,6 +8,7 @@ import {
   getStocks,
   getAuxiliaryVariables,
   getFlows,
+  getSimulations,
   optimizeState,
   getPredictiveModels,
   predictPlayground,
@@ -1025,6 +1026,7 @@ export default function PlaygroundPage() {
   const [predictModelsVersion, setPredictModelsVersion] = useState(0);
   const [benchmarkModels, setBenchmarkModels] = useState<PlaygroundModelRead[] | null>(null);
   const [simHistory, setSimHistory] = useState<SimRun[]>([]);
+  const [hasSavedSims, setHasSavedSims] = useState(false);
   const [showSimHistoryModal, setShowSimHistoryModal] = useState(false);
   const [showSimResultsModal, setShowSimResultsModal] = useState(false);
   const [selectedSimulation, setSelectedSimulation] = useState<SimulationRead | null>(null);
@@ -1047,11 +1049,12 @@ export default function PlaygroundPage() {
 
   const load = useCallback(async () => {
     if (!getAccessToken()) { await handleAuthError(); return; }
-    const [sRes, stRes, avRes, fRes] = await Promise.all([
+    const [sRes, stRes, avRes, fRes, simRes] = await Promise.all([
       getState({ path: { state_id: stateId } }),
       getStocks({ query: { state_id: stateId } }),
       getAuxiliaryVariables({ query: { state_id: stateId } }),
       getFlows({ query: { state_id: stateId } }),
+      getSimulations({ query: { state_id: stateId } }),
     ]);
     if ([sRes, stRes, avRes, fRes].some(r => r.response?.status === 401)) {
       await handleAuthError(); return;
@@ -1061,6 +1064,7 @@ export default function PlaygroundPage() {
     setStocks(stRes.data ?? []);
     setAuxVars(avRes.data ?? []);
     setFlows(fRes.data ?? []);
+    setHasSavedSims((simRes.data ?? []).some(s => s.status === "completed"));
   }, [stateId, handleAuthError]);
 
   useEffect(() => { void load(); }, [load]);
@@ -1158,6 +1162,7 @@ export default function PlaygroundPage() {
             onError={(msg) => setError(msg)}
             onShowHistory={() => setShowSimHistoryModal(true)}
             simHistory={simHistory}
+            hasSavedSims={hasSavedSims}
           />
           </div>
 

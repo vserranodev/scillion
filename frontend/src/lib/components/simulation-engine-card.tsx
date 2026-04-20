@@ -15,6 +15,7 @@ interface SimulationEngineCardProps {
   onError: (message: string) => void;
   onShowHistory: () => void;
   simHistory: SimRun[];
+  hasSavedSims?: boolean;
 }
 
 interface ConstraintInputProps {
@@ -80,6 +81,7 @@ export function SimulationEngineCard({
   onError,
   onShowHistory,
   simHistory,
+  hasSavedSims = false,
 }: SimulationEngineCardProps) {
   const [simSteps, setSimSteps] = useState("10");
   const [simDt, setSimDt] = useState("1");
@@ -162,7 +164,7 @@ export function SimulationEngineCard({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {simHistory.length > 0 && (
+          {(simHistory.length > 0 || hasSavedSims) && (
             <button
               onClick={onShowHistory}
               className="flex items-center justify-center w-8 h-8 rounded-lg transition-colors"

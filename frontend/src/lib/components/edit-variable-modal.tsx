@@ -50,7 +50,7 @@ function OperationHoverInfo() {
             <p className="text-[9px] font-bold uppercase tracking-widest text-blue-400/40 mb-0.5">Example</p>
             <code className="text-[10px] font-mono text-blue-300/70">interest_rate * capital_base</code>
           </div>
-          <p className="text-[10px] text-red-400/55">Raw numbers are not allowed: all values must be named Parameters and/or Stocks.</p>
+          <p className="text-[10px] text-white/30">You can mix named stocks/parameters with inline numbers (e.g. <code className="font-mono">interest_rate / 12</code>).</p>
         </div>
       </div>
     </div>
@@ -113,7 +113,7 @@ export function EditVariableModal(props: Props) {
         path: { variable_id: props.variable.id },
         body: { name: name.trim(), value: parseFloat(value) || 0, deviation: dev, operation: trimmedOp || null, description: description.trim() || null },
       });
-      if (patchRes.error) { setError((patchRes.error as any)?.detail ?? "Couldn't save the parameter. Possible causes: name already in use, raw numbers in the operation (replace with named parameters), or invalid formula syntax."); setBusy(false); return; }
+      if (patchRes.error) { setError((patchRes.error as any)?.detail ?? "Couldn't save the parameter. Possible causes: name already in use, unknown variable names in the formula, or invalid formula syntax."); setBusy(false); return; }
 
       const oldRes = await getAuxiliaryVariableOperands({ path: { auxiliary_variable_id: props.variable.id } });
       if (oldRes.data) {
@@ -139,7 +139,7 @@ export function EditVariableModal(props: Props) {
       const createRes = await createAuxiliaryVariable({
         body: { state_id: props.stateId, name: name.trim(), value: parseFloat(value) || 0, deviation: dev, operation: trimmedOp || null, description: description.trim() || null },
       });
-      if (createRes.error) { setError((createRes.error as any)?.detail ?? "Couldn't create the parameter. Possible causes: name already in use, raw numbers in the operation (replace with named parameters), or invalid formula syntax."); setBusy(false); return; }
+      if (createRes.error) { setError((createRes.error as any)?.detail ?? "Couldn't create the parameter. Possible causes: name already in use, unknown variable names in the formula, or invalid formula syntax."); setBusy(false); return; }
       const newId = createRes.data!.id;
       if (trimmedOp && matchedOperands.length > 0) {
         for (let i = 0; i < matchedOperands.length; i++) {

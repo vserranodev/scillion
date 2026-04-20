@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { getSimulations, trainPredictiveModel, deleteSimulation, type SimulationSummary, type PlaygroundModelRead } from "@/lib/api";
-import { ConfirmModal } from "@/lib/components/ui";
+import { getSimulations, trainPredictiveModel, type SimulationSummary, type PlaygroundModelRead } from "@/lib/api";
 import { useOnboarding } from "@/lib/components/onboarding";
 
 interface TrainModelButtonProps {
@@ -26,8 +25,6 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
   const [name, setName]               = useState("");
   const [busy, setBusy]               = useState(false);
   const [loadingBusy, setLoadingBusy] = useState(false);
-  const [deletingId, setDeletingId]       = useState<number | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [error, setError]             = useState<string | null>(null);
 
   function openModal() {
@@ -70,17 +67,6 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
     setSelectedIds((prev) =>
       prev.size === sims.length ? new Set() : new Set(sims.map((s) => s.id))
     );
-  }
-
-  async function handleDelete(id: number) {
-    setConfirmDeleteId(null);
-    setDeletingId(id);
-    const res = await deleteSimulation({ path: { simulation_id: id } });
-    if (!res.error) {
-      setSims((prev) => prev.filter((s) => s.id !== id));
-      setSelectedIds((prev) => { const next = new Set(prev); next.delete(id); return next; });
-    }
-    setDeletingId(null);
   }
 
   async function handleTrain() {
@@ -271,28 +257,25 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
               ) : (
                 <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-1">
                   {sims.map((sim) => {
-                    const checked    = selectedIds.has(sim.id);
-                    const isDeleting = deletingId === sim.id;
+                    const checked = selectedIds.has(sim.id);
                     return (
                       <div
                         key={sim.id}
-                        className="flex items-center gap-2 px-3 py-2.5 rounded-lg transition-all"
+                        className="flex items-center gap-2 px-3 py-2.5 rounded-lg transition-all cursor-pointer"
                         style={{
                           background: checked ? "rgba(45,212,191,0.07)" : "rgba(255,255,255,0.025)",
                           border: `1px solid ${checked ? "rgba(45,212,191,0.25)" : "rgba(255,255,255,0.06)"}`,
-                          opacity: isDeleting ? 0.4 : 1,
                         }}
+                        onClick={() => toggle(sim.id)}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggle(sim.id)}
                           className="mt-0.5 accent-teal-400 flex-shrink-0 cursor-pointer"
+                          onClick={(e) => e.stopPropagation()}
                         />
-                        <div
-                          className="flex flex-col gap-0.5 min-w-0 flex-1 cursor-pointer"
-                          onClick={() => toggle(sim.id)}
-                        >
+                        <div className="flex flex-col gap-0.5 min-w-0 flex-1">
                           <span className="text-[12px]" style={{ color: checked ? "rgba(220,255,250,0.8)" : "rgba(255,255,255,0.55)" }}>
                             {fmtDate(sim)}
                           </span>
@@ -300,24 +283,6 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
                             {sim.steps} steps · Δt {sim.dt}
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          disabled={isDeleting}
-                          onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(sim.id); }}
-                          className="flex-shrink-0 h-6 w-6 flex items-center justify-center rounded text-white/25 hover:text-red-400 hover:bg-red-500/[0.08] transition-all disabled:opacity-40"
-                          title="Delete simulation"
-                        >
-                          {isDeleting ? (
-                            <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                            </svg>
-                          ) : (
-                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
-                            </svg>
-                          )}
-                        </button>
                       </div>
                     );
                   })}
@@ -377,14 +342,6 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
           </div>
         </div>
       )}
-      <ConfirmModal
-        open={confirmDeleteId !== null}
-        title="Delete this simulation?"
-        description="This run will be permanently removed and can no longer be used for training."
-        confirmLabel="Delete"
-        onConfirm={() => { if (confirmDeleteId !== null) handleDelete(confirmDeleteId); }}
-        onCancel={() => setConfirmDeleteId(null)}
-      />
     </>
   );
 }

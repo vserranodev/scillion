@@ -97,10 +97,6 @@ def _wrap_named_operation(formula: str, operands: list):
 
         logger.debug(f"Evaluating with scope: {list(scope.keys())}")
 
-        if not scope:
-            logger.debug(f"[WRAP] No operands for formula '{formula}', returning 0")
-            return 0
-
         try:
             result = eval(normalized_formula, {"__builtins__": {}}, scope)
             logger.debug(f"Formula result: {result}")
@@ -175,11 +171,6 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
                     db_auxiliary_variable.output_operand_links,
                     key=lambda item: item.position,
                 )
-                if not ordered_operand_links:
-                    raise ValueError(
-                        f"Auxiliary variable {db_auxiliary_variable.id} has operation "
-                        "but no operand links"
-                    )
 
                 simulation_auxiliary_operands = []
                 dependencies_resolved = True

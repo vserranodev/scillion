@@ -56,7 +56,7 @@ function OperationHoverInfo() {
               <code className="text-[10px] font-mono text-red-400/65">-churn_rate * customers</code>
             </div>
           </div>
-          <p className="text-[10px] text-red-400/55">Raw numbers are not allowed: all values must be named Parameters and/or Stocks.</p>
+          <p className="text-[10px] text-white/30">You can mix named stocks/parameters with inline numbers (e.g. <code className="font-mono">population * 0.03</code>).</p>
         </div>
       </div>
     </div>
@@ -129,7 +129,7 @@ export function EditFlowModal(props: Props) {
         path: { flow_id: props.flow.id },
         body: { name: name.trim(), stock_ids: parsedStockIds, operation: trimmedOp, description: description.trim() || null },
       });
-      if (patchRes.error) { setError((patchRes.error as any)?.detail ?? "Couldn't save the flow. Possible causes: numbers in the formula (replace with named existing parameters selected), unknown names or no target stock selected."); setBusy(false); return; }
+      if (patchRes.error) { setError((patchRes.error as any)?.detail ?? "Couldn't save the flow. Possible causes: unknown variable names in the formula, or no target stock selected."); setBusy(false); return; }
 
       const oldRes = await getFlowOperands({ path: { flow_id: props.flow.id } });
       if (oldRes.data) {
@@ -155,7 +155,7 @@ export function EditFlowModal(props: Props) {
       const createRes = await createFlow({
         body: { state_id: props.stateId, stock_ids: parsedStockIds, name: name.trim(), operation: trimmedOp, description: description.trim() || null },
       });
-      if (createRes.error) { setError((createRes.error as any)?.detail ?? "Couldn't create the flow. Possible causes: raw numbers in the formula (replace with named parameters), unknown names, or no target stock selected."); setBusy(false); return; }
+      if (createRes.error) { setError((createRes.error as any)?.detail ?? "Couldn't create the flow. Possible causes: unknown variable names in the formula, or no target stock selected."); setBusy(false); return; }
       const newId = createRes.data!.id;
       for (let i = 0; i < matchedOperands.length; i++) {
         const op = matchedOperands[i];

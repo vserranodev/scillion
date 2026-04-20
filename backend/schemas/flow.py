@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, ConfigDict, model_validator
 class FlowBase(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     operation: str = Field(min_length=1, max_length=1000)
-    description: str | None = Field(default=None, max_length=1000)
+    description: str | None = None
 
 
 class FlowCreate(FlowBase):
@@ -29,7 +29,7 @@ class FlowRead(BaseModel):
 class FlowUpdate(BaseModel):
     stock_ids: list[int] | None = None
     name: str | None = Field(default=None, min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=1000)
+    description: str | None = None
     operation: str | None = Field(default=None, min_length=1, max_length=1000)
 
 

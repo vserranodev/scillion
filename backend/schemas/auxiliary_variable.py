@@ -9,7 +9,7 @@ class AuxiliaryVariableBase(BaseModel):
     value: float = 0.0
     deviation: float = Field(default=0.35, ge=0.0, le=1.0)
     operation: str | None = Field(default=None, min_length=1, max_length=1000)
-    description: str | None = Field(default=None, max_length=1000)
+    description: str | None = None
 
 
 class AuxiliaryVariableCreate(AuxiliaryVariableBase):
@@ -31,7 +31,7 @@ class AuxiliaryVariableRead(BaseModel):
 
 class AuxiliaryVariableUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
-    description: str | None = Field(default=None, max_length=1000)
+    description: str | None = None
     value: float | None = None
     deviation: float | None = Field(default=None, ge=0.0, le=1.0)
     operation: str | None = Field(default=None, min_length=1, max_length=1000)

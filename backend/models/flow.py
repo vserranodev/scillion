@@ -13,7 +13,7 @@ class Flow(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     state_id = Column(Integer, ForeignKey("states.id"), nullable=False)
     stock_id = Column(Integer, ForeignKey("stocks.id"), nullable=True)
-    operation = Column(String(255), nullable=False)
+    operation = Column(String(500), nullable=False)
 
     # Relationships
     stock = relationship("Stock", back_populates="flows")

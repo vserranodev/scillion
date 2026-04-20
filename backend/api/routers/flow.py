@@ -35,16 +35,8 @@ router = APIRouter(prefix="/flows", tags=["flows"])
 
 
 def _validate_formula(operation: str, known_names: set) -> str | None:
-    """Returns an error message if the formula contains raw numbers or unknown identifiers."""
-    raw_numbers = [
-        m.group(1)
-        for m in re.finditer(r'(?<![a-zA-Z0-9_])(\d+(?:\.\d+)?)(?![a-zA-Z0-9_])', operation)
-        if m.group(1) != "0"
-    ]
-    if raw_numbers:
-        unique = list(dict.fromkeys(raw_numbers))
-        return f"Raw numbers not allowed: {', '.join(unique)}. Create a named parameter instead."
-
+    """Returns an error message if the formula contains unknown identifiers.
+    Inline numeric constants (e.g. 0.03, 12) are allowed."""
     identifiers = list(dict.fromkeys(re.findall(r'[a-zA-Z_][a-zA-Z0-9_]*', operation)))
     unknown = [name for name in identifiers if name not in known_names]
     if unknown:
