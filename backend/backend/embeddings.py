@@ -594,7 +594,7 @@ class SerranaAnalyticEDMD(Serrana):
                     if edmd_norm > self.max_train_step_ratio * z_norm:
                         use_dmd = True
                         logger.info(f"[SERRANA-EDMD] DMD fallback (explosion) at step {step + 1}")
-                    elif self.min_train_step_ratio > 0 and edmd_norm < self.min_train_step_ratio * z_norm:
+                    elif self.min_train_step_ratio.item() > 0 and edmd_norm < self.min_train_step_ratio * z_norm:  # type: ignore[union-attr]
                         use_dmd = True
                         logger.info(f"[SERRANA-EDMD] DMD fallback (collapse) at step {step + 1}")
                     else:

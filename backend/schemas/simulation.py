@@ -86,6 +86,7 @@ class SimulationExecutionRequest(BaseModel):
     dt: float = Field(default=1.0, gt=0)
     attach_graph: bool = Field(default=False)
     with_agent: bool = False
+    save: bool = Field(default=True, description="Persist the simulation to the database. Pass false for ephemeral runs (e.g. model comparison).")
     constraints: dict[str, dict[str, float]] | None = Field(
         default=None,
         description="Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}"

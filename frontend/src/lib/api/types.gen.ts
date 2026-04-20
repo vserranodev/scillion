@@ -1127,6 +1127,12 @@ export type SimulationExecutionRequest = {
      */
     with_agent?: boolean;
     /**
+     * Save
+     *
+     * Persist the simulation to the database. Pass false for ephemeral runs (e.g. model comparison).
+     */
+    save?: boolean;
+    /**
      * Constraints
      *
      * Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}

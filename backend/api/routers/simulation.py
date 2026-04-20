@@ -306,14 +306,17 @@ async def simulate_endpoint(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
-    logger.info(f"Simulate endpoint called: state_id={request.state_id}, steps={request.steps}, dt={request.dt}")
-    schema = SimulationCreate(
-        state_id=request.state_id,
-        steps=request.steps,
-        dt=request.dt,
-    )
-    db_simulation = await create_simulation(db_session, schema, user_id=current_user.id)
-    logger.info(f"Created simulation record: id={db_simulation.id}")
+    logger.info(f"Simulate endpoint called: state_id={request.state_id}, steps={request.steps}, dt={request.dt}, save={request.save}")
+
+    db_simulation = None
+    if request.save:
+        schema = SimulationCreate(
+            state_id=request.state_id,
+            steps=request.steps,
+            dt=request.dt,
+        )
+        db_simulation = await create_simulation(db_session, schema, user_id=current_user.id)
+        logger.info(f"Created simulation record: id={db_simulation.id}")
 
     try:
         logger.info("Building state from database...")
@@ -353,27 +356,29 @@ async def simulate_endpoint(
             )
             simulation_response.agent_suggestion = analyze_simulation_context(context).model_dump()
 
-        db_simulation.status = "completed"
-        results_dict = simulation_response.model_dump()
-        db_simulation.results = results_dict
-        db_simulation.finished_at = datetime.now(timezone.utc)
-
-        await db_session.commit()
+        if db_simulation is not None:
+            db_simulation.status = "completed"
+            results_dict = simulation_response.model_dump()
+            db_simulation.results = results_dict
+            db_simulation.finished_at = datetime.now(timezone.utc)
+            await db_session.commit()
 
         return simulation_response
     except HTTPException as exc:
         logger.error(f"HTTP exception during simulation: {exc.detail}")
-        db_simulation.status = "failed"
-        db_simulation.results = {"error": str(exc.detail)}
-        db_simulation.finished_at = datetime.now(timezone.utc)
-        await db_session.commit()
+        if db_simulation is not None:
+            db_simulation.status = "failed"
+            db_simulation.results = {"error": str(exc.detail)}
+            db_simulation.finished_at = datetime.now(timezone.utc)
+            await db_session.commit()
         raise
     except Exception as exc:
         logger.error(f"Unexpected error during simulation: {exc}", exc_info=True)
-        db_simulation.status = "failed"
-        db_simulation.results = {"error": str(exc)}
-        db_simulation.finished_at = datetime.now(timezone.utc)
-        await db_session.commit()
+        if db_simulation is not None:
+            db_simulation.status = "failed"
+            db_simulation.results = {"error": str(exc)}
+            db_simulation.finished_at = datetime.now(timezone.utc)
+            await db_session.commit()
         raise
 
 

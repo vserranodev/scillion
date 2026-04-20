@@ -271,11 +271,12 @@ function CompareModal({
   const [error, setError]     = useState<string | null>(null);
   const [simSeries, setSimSeries]     = useState<Record<string, number[]>>({});
   const [predsByModel, setPredsByModel] = useState<Record<number, Record<string, number[]>>>({});
+  const [hiddenModels, setHiddenModels] = useState<Set<number>>(new Set());
 
   useEffect(() => {
     async function run() {
       try {
-        const simRes = await simulateState({ body: { state_id: stateId, steps: nSteps, dt: 1 } });
+        const simRes = await simulateState({ body: { state_id: stateId, steps: nSteps, dt: 1, save: false } });
         if (simRes.error || !simRes.data) throw new Error("Simulation failed");
         const history = simRes.data.history as Record<string, any>;
 
@@ -340,11 +341,12 @@ function CompareModal({
                 <span className="inline-block w-4 border-t border-dashed border-white/30" /> Simulation
               </span>
               {models.map((m, i) => (
-                <span key={m.id} className="flex items-center gap-1.5 text-[10px] font-mono">
+                <label key={m.id} className="flex items-center gap-1.5 text-[10px] font-mono cursor-pointer select-none" style={{ opacity: hiddenModels.has(m.id) ? 0.35 : 1 }}>
+                  <input type="checkbox" checked={!hiddenModels.has(m.id)} onChange={() => setHiddenModels(prev => { const s = new Set(prev); s.has(m.id) ? s.delete(m.id) : s.add(m.id); return s; })} className="w-2.5 h-2.5 accent-white/60 cursor-pointer" />
                   <span className="inline-block w-3 h-0.5 rounded" style={{ background: PRED_COLORS[i % PRED_COLORS.length] }} />
                   <span style={{ color: PRED_COLORS[i % PRED_COLORS.length] }}>{shortName(m)}</span>
                   <span className="text-white/25">Loss: {m.final_loss.toExponential(2)}</span>
-                </span>
+                </label>
               ))}
             </div>
           </div>
@@ -364,9 +366,9 @@ function CompareModal({
             <div className="flex flex-col gap-5">
               {variableNames.map(name => {
                 const sim = simSeries[name] ?? [];
-                const preds = models.map((m, i) => ({
+                const preds = models.filter(m => !hiddenModels.has(m.id)).map((m) => ({
                   values: predsByModel[m.id]?.[name] ?? [],
-                  color:  PRED_COLORS[i % PRED_COLORS.length],
+                  color:  PRED_COLORS[models.indexOf(m) % PRED_COLORS.length],
                   label:  shortName(m),
                 }));
                 const len = Math.max(sim.length, ...preds.map(p => p.values.length));
@@ -712,7 +714,7 @@ function PredictCard({
                         </span>
                       )}
                       <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.28)" }}>
-                        {m.n_vars} vars · {m.steps_trained_on} steps{date ? ` · ${date}` : ""}
+                        {m.steps_trained_on} steps{date ? ` | ${date}` : ""}
                       </span>
                     </div>
                     {isEditing ? (

@@ -228,23 +228,6 @@ export function SimulationEngineCard({
               />
             ))}
 
-            {/* Flows */}
-            {flows.length > 0 && (
-              <div className="text-[9px] font-bold text-white/30 px-1 pt-2 pb-1">FLOWS</div>
-            )}
-            {flows.map((flow) => (
-              <ConstraintInput
-                key={`flow-${flow.id}`}
-                name={flow.name}
-                value={simConstraints[flow.name]}
-                onChange={(min, max) =>
-                  setSimConstraints({
-                    ...simConstraints,
-                    [flow.name]: { min, max },
-                  })
-                }
-              />
-            ))}
           </div>
         </div>
 
