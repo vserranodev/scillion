@@ -232,7 +232,18 @@ export function BarChart({
   items: { label: string; value: number }[];
   height?: number;
 }) {
+  const [isLight, setIsLight] = useState(false);
+  useEffect(() => {
+    const check = () => setIsLight(document.documentElement.dataset.theme === "light");
+    check();
+    const obs = new MutationObserver(check);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => obs.disconnect();
+  }, []);
+
   if (items.length === 0) return null;
+
+  const BASE_LAYOUT = isLight ? LIGHT_LAYOUT : DARK_LAYOUT;
 
   const traces = [{
     x: items.map((i) => i.value),
