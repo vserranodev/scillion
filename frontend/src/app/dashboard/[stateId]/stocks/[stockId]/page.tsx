@@ -4,10 +4,10 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  getState, getStocks, getFlows, deleteStock, getSimulations,
-  type StateRead, type StockRead, type FlowRead,
+  getState, getStocks, getFlows, deleteStock, getSimulations, getAuxiliaryVariables,
+  type StateRead, type StockRead, type FlowRead, type AuxiliaryVariableRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession, formatNumber } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeFormula } from "@/lib/utils";
 import { Shell, EditStockModal } from "@/lib/components";
 
 function Sparkline({ name, values, color }: { name: string; values: number[]; color: string }) {
@@ -28,8 +28,8 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
     <div className="select-none flex" onMouseLeave={() => setHover(null)}>
       {/* Y-axis labels in HTML to avoid SVG stretch distortion */}
       <div className="flex-none flex flex-col justify-between pr-1.5" style={{ width: 34, height: H, paddingTop: PT, paddingBottom: PB }}>
-        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(255,255,255,0.28)" }}>{formatNumber(mx)}</span>
-        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(255,255,255,0.28)" }}>{formatNumber(mn)}</span>
+        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>{formatNumber(mx)}</span>
+        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>{formatNumber(mn)}</span>
       </div>
       <div className="flex-1 relative">
         <svg
@@ -48,16 +48,16 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
               <stop offset="100%" stopColor={color} stopOpacity="0.01" />
             </linearGradient>
           </defs>
-          <line x1={PL} y1={py((mx + mn) / 2)} x2={PL + iW} y2={py((mx + mn) / 2)} stroke="rgba(255,255,255,0.05)" strokeWidth="0.5" />
-          <line x1={PL} y1={PT} x2={PL} y2={PT + iH} stroke="rgba(255,255,255,0.10)" strokeWidth="0.8" />
-          <line x1={PL} y1={PT + iH} x2={PL + iW} y2={PT + iH} stroke="rgba(255,255,255,0.10)" strokeWidth="0.8" />
-          <text x={PL} y={H - 3} textAnchor="start" fontSize="6" fill="rgba(255,255,255,0.20)">t0</text>
-          <text x={PL + iW} y={H - 3} textAnchor="end" fontSize="6" fill="rgba(255,255,255,0.20)">t{n - 1}</text>
+          <line x1={PL} y1={py((mx + mn) / 2)} x2={PL + iW} y2={py((mx + mn) / 2)} stroke="rgba(var(--fg-rgb),0.05)" strokeWidth="0.5" />
+          <line x1={PL} y1={PT} x2={PL} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.10)" strokeWidth="0.8" />
+          <line x1={PL} y1={PT + iH} x2={PL + iW} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.10)" strokeWidth="0.8" />
+          <text x={PL} y={H - 3} textAnchor="start" fontSize="6" fill="rgba(var(--fg-rgb),0.20)">t0</text>
+          <text x={PL + iW} y={H - 3} textAnchor="end" fontSize="6" fill="rgba(var(--fg-rgb),0.20)">t{n - 1}</text>
           <path d={`M${px(0).toFixed(1)},${PT + iH} ${pts.join(" ")} L${px(n - 1).toFixed(1)},${PT + iH} Z`} fill={`url(#${gradId})`} />
           <path d={`M${pts.join("L")}`} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           {hover !== null && (
             <>
-              <line x1={px(hover)} y1={PT} x2={px(hover)} y2={PT + iH} stroke="rgba(255,255,255,0.18)" strokeWidth="0.8" strokeDasharray="2 2" />
+              <line x1={px(hover)} y1={PT} x2={px(hover)} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.18)" strokeWidth="0.8" strokeDasharray="2 2" />
               <circle cx={px(hover)} cy={py(values[hover])} r="4" fill={color} opacity="0.15" />
               <circle cx={px(hover)} cy={py(values[hover])} r="2.5" fill={color} opacity="0.9" />
             </>
@@ -65,7 +65,7 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
         </svg>
         {hover !== null && (
           <div className="absolute top-0 right-0 pointer-events-none flex items-baseline gap-1">
-            <span className="text-[8px] font-mono text-white/25">t={hover}</span>
+            <span className="text-[8px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>t={hover}</span>
             <span className="text-[9px] font-mono font-semibold tabular-nums" style={{ color }}>{formatNumber(values[hover])}</span>
           </div>
         )}
@@ -82,6 +82,8 @@ export default function StockDetailPage() {
 
   const [state, setState] = useState<StateRead | null>(null);
   const [stock, setStock] = useState<StockRead | null>(null);
+  const [allStocks, setAllStocks] = useState<StockRead[]>([]);
+  const [auxVars, setAuxVars] = useState<AuxiliaryVariableRead[]>([]);
   const [relatedFlows, setRelatedFlows] = useState<FlowRead[]>([]);
   const [simHistory, setSimHistory] = useState<Record<string, unknown[]> | null>(null);
   const [editing, setEditing] = useState(false);
@@ -94,17 +96,21 @@ export default function StockDetailPage() {
 
   const load = useCallback(async () => {
     if (!getAccessToken()) { await handleAuthError(); return; }
-    const [sRes, stRes, fRes, simRes] = await Promise.all([
+    const [sRes, stRes, fRes, avRes, simRes] = await Promise.all([
       getState({ path: { state_id: stateId } }),
       getStocks({ query: { state_id: stateId } }),
       getFlows({ query: { state_id: stateId } }),
+      getAuxiliaryVariables({ query: { state_id: stateId } }),
       getSimulations({ query: { state_id: stateId } }),
     ]);
-    if ([sRes, stRes, fRes].some(r => r.response?.status === 401 || r.response?.status === 403)) {
+    if ([sRes, stRes, fRes, avRes].some(r => r.response?.status === 401 || r.response?.status === 403)) {
       await handleAuthError(); return;
     }
     setState(sRes.data ?? null);
-    setStock((stRes.data ?? []).find(s => s.id === stockId) ?? null);
+    const stocks = stRes.data ?? [];
+    setAllStocks(stocks);
+    setStock(stocks.find(s => s.id === stockId) ?? null);
+    setAuxVars(avRes.data ?? []);
     setRelatedFlows((fRes.data ?? []).filter(f => (f.stock_ids ?? []).includes(stockId)));
     const sims = (simRes.data ?? []) as Array<{ results?: { history?: Record<string, unknown[]> } }>;
     const last = sims.filter(s => s.results?.history).at(-1);
@@ -125,7 +131,7 @@ export default function StockDetailPage() {
           {/* Back */}
           <Link
             href={`/dashboard/${stateId}/stocks`}
-            className="inline-flex items-center gap-1.5 text-[11px] text-white/30 hover:text-white/60 transition-colors mb-8"
+            className="inline-flex items-center gap-1.5 text-[11px] text-white/50 hover:text-white/70 transition-colors mb-8"
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M12 19l-7-7 7-7" />
@@ -136,7 +142,7 @@ export default function StockDetailPage() {
           {/* Header */}
           <div className="flex items-start justify-between mb-6">
             <div>
-              <span className="text-[9px] font-bold uppercase tracking-widest text-amber-500/50 block mb-1.5">Stock</span>
+              <span className="text-[9px] font-bold uppercase tracking-widest text-amber-500/70 block mb-1.5">Stock</span>
               <h1 className="text-2xl font-bold text-white tracking-tight">{stock.name}</h1>
             </div>
             <div className="flex items-center gap-1.5 shrink-0 mt-1">
@@ -151,7 +157,7 @@ export default function StockDetailPage() {
                   await deleteStock({ path: { stock_id: stock.id } });
                   router.push(`/dashboard/${stateId}/stocks`);
                 }}
-                className="h-7 w-7 flex items-center justify-center rounded-lg border border-red-500/[0.12] text-red-400/40 hover:text-red-400 hover:border-red-500/30 transition-all"
+                className="h-7 w-7 flex items-center justify-center rounded-lg border border-red-500/20 text-red-400/55 hover:text-red-400 hover:border-red-500/40 transition-all"
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
               </button>
@@ -161,12 +167,12 @@ export default function StockDetailPage() {
           {/* Stats */}
           <div className="flex items-center gap-6 mb-6 pb-6 border-b border-white/[0.06]">
             <div>
-              <p className="text-[8px] font-bold uppercase tracking-widest text-amber-500/50 mb-0.5">Initial Value</p>
+              <p className="text-[8px] font-bold uppercase tracking-widest text-amber-500/70 mb-0.5">Initial Value</p>
               <p className="text-[18px] font-bold font-mono text-amber-400 tabular-nums">{formatNumber(stock.initial_value)}</p>
             </div>
             <div className="w-px h-7 bg-white/[0.06]" />
             <div>
-              <p className="text-[8px] font-bold uppercase tracking-widest text-white/30 mb-0.5">Deviation</p>
+              <p className="text-[8px] font-bold uppercase tracking-widest text-white/50 mb-0.5">Deviation</p>
               <p className="text-[18px] font-bold font-mono text-white/55 tabular-nums">±{Math.round((stock.deviation ?? 0) * 100)}%</p>
             </div>
           </div>
@@ -174,7 +180,7 @@ export default function StockDetailPage() {
           {/* Description */}
           {stock.description && (
             <div className="mb-6">
-              <p className="text-[9px] font-bold uppercase tracking-widest text-white/25 mb-2">Description</p>
+              <p className="text-[9px] font-bold uppercase tracking-widest text-white/45 mb-2">Description</p>
               <p className="text-[13px] text-white/55 leading-relaxed">{stock.description}</p>
             </div>
           )}
@@ -188,21 +194,21 @@ export default function StockDetailPage() {
             return (
               <div className="mb-6">
                 <div className="flex items-center gap-1.5 mb-3">
-                  <p className="text-[9px] font-bold uppercase tracking-widest text-white/25">Simulation trends</p>
+                  <p className="text-[9px] font-bold uppercase tracking-widest text-white/45">Simulation trends</p>
                   <div className="relative group/hint inline-flex">
                     <button type="button" className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/30 hover:text-white/60 hover:bg-white/10 transition-all">
                       <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                     </button>
                     <div className="pointer-events-none absolute bottom-full left-0 mb-2 w-60 opacity-0 group-hover/hint:opacity-100 transition-opacity z-50">
-                      <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/65" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+                      <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/65" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
                         Shows how this stock evolved across time steps in the last simulation run.
                       </div>
-                      <div className="ml-2 w-2 h-2 -mt-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderRight: "1px solid rgba(255,255,255,0.1)", borderBottom: "1px solid rgba(255,255,255,0.1)" }} />
+                      <div className="ml-2 w-2 h-2 -mt-1 rotate-45" style={{ background: "var(--bg-overlay)", borderRight: "1px solid var(--border-default)", borderBottom: "1px solid var(--border-default)" }} />
                     </div>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-xl px-3 pt-2 pb-2.5" style={{ background: "rgba(251,191,36,0.04)", border: "1px solid rgba(251,191,36,0.10)" }}>
+                  <div className="rounded-xl px-3 pt-2 pb-2.5" style={{ background: "var(--bg-raised)", border: "1px solid rgba(251,191,36,0.14)" }}>
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="text-[9px] font-mono text-white/40 truncate">{stock.name}</span>
                       <span className="text-[9px] font-mono tabular-nums shrink-0 ml-1 text-amber-400/80">{formatNumber(last)}</span>
@@ -217,7 +223,7 @@ export default function StockDetailPage() {
           {/* Related flows */}
           {relatedFlows.length > 0 && (
             <div>
-              <p className="text-[9px] font-bold uppercase tracking-widest text-white/25 mb-2">Flows</p>
+              <p className="text-[9px] font-bold uppercase tracking-widest text-white/45 mb-2">Flows</p>
               <div className="rounded-xl border border-white/[0.06]">
                 {relatedFlows.map((f, i) => {
                   const isInflow = !f.operation.trimStart().startsWith("-");
@@ -235,22 +241,28 @@ export default function StockDetailPage() {
                     >
                       <span
                         className="text-sm leading-none"
-                        style={{ color: isInflow ? "rgba(52,211,153,0.6)" : "rgba(248,113,113,0.6)" }}
+                        style={{ color: isInflow ? "rgba(52,211,153,1)" : "rgba(248,113,113,1)" }}
                       >
                         {isInflow ? "↑" : "↓"}
                       </span>
                       <span className="text-[13px] font-medium text-white/65 group-hover:text-white transition-colors truncate">{f.name}</span>
                       <div className="relative group/formula min-w-0">
-                        <code className={`text-[10px] font-mono truncate block leading-relaxed transition-colors ${isInflow ? "text-emerald-400/50 group-hover/formula:text-emerald-300/70" : "text-red-400/50 group-hover/formula:text-red-300/70"}`}>
-                          {f.operation}
+                        <code className={`text-[10px] font-mono truncate block leading-relaxed transition-colors ${isInflow ? "text-emerald-400/85 group-hover/formula:text-emerald-300/100" : "text-red-400/85 group-hover/formula:text-red-300/100"}`}>
+                          {tokenizeFormula(f.operation, allStocks, auxVars).map((t, i) => (
+                            <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                          ))}
                         </code>
                         <div className="absolute left-0 top-full mt-1.5 z-[100] pointer-events-none opacity-0 group-hover/formula:opacity-100 transition-opacity duration-150">
                           <div
                             className="px-3 py-2 rounded-xl border shadow-2xl shadow-black/60 max-w-xs"
-                            style={{ background: "#0d0d0d", borderColor: isInflow ? "rgba(52,211,153,0.2)" : "rgba(248,113,113,0.2)" }}
+                            style={{ background: "#0d1121", borderColor: isInflow ? "rgba(52,211,153,0.25)" : "rgba(248,113,113,0.25)" }}
                           >
-                            <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(52,211,153,0.5)" : "rgba(248,113,113,0.5)" }}>Full formula</p>
-                            <code className={`text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed ${isInflow ? "text-emerald-200/80" : "text-red-200/80"}`}>{f.operation}</code>
+                            <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(52,211,153,0.7)" : "rgba(248,113,113,0.7)" }}>Full formula</p>
+                            <code className={`text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed ${isInflow ? "text-emerald-200/90" : "text-red-200/90"}`}>
+                              {tokenizeFormula(f.operation, allStocks, auxVars).map((t, i) => (
+                                <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                              ))}
+                            </code>
                           </div>
                         </div>
                       </div>

@@ -55,7 +55,7 @@ export default function AuthPage() {
         <Link
           href="/"
           className="mb-8 inline-flex items-center gap-1.5 text-[13px] font-medium transition-opacity duration-200"
-          style={{ color: "white" }}
+          style={{ color: "var(--fg)" }}
           onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.6")}
           onMouseLeave={(e) => (e.currentTarget.style.opacity = "1")}
         >
@@ -77,11 +77,11 @@ export default function AuthPage() {
           {/* Header */}
           <h1
             className="text-[22px] font-semibold tracking-[-0.02em]"
-            style={{ color: "white" }}
+            style={{ color: "var(--fg)" }}
           >
             {mode === "login" ? "Sign in" : "Create account"}
           </h1>
-          <p className="mt-1 text-[13px] leading-snug" style={{ color: "white", opacity: 0.6 }}>
+          <p className="mt-1 text-[13px] leading-snug" style={{ color: "var(--fg)", opacity: 0.6 }}>
             {mode === "login"
               ? "Access your models and simulations."
               : "Start building complex dynamic system models."}
@@ -100,7 +100,7 @@ export default function AuthPage() {
                 className="rounded-full px-4 py-[5px] text-[12px] font-semibold transition-all duration-200"
                 style={{
                   background: mode === m ? "var(--accent)" : "transparent",
-                  color: mode === m ? "var(--bg-base)" : "white",
+                  color: mode === m ? "var(--bg-base)" : "var(--fg)",
                 }}
               >
                 {m === "login" ? "Login" : "Register"}
@@ -176,7 +176,7 @@ function InputGroup({
     <div>
       <label
         className="mb-2 block text-[12px] font-semibold tracking-wide"
-        style={{ color: "white", opacity: 0.7 }}
+        style={{ color: "var(--fg)", opacity: 0.7 }}
       >
         {label}
       </label>
@@ -190,9 +190,9 @@ function InputGroup({
         style={{
           background: "var(--bg-surface)",
           border: "1px solid var(--border-subtle)",
-          color: "white",
+          color: "var(--fg)",
         }}
-        onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(212, 168, 67, 0.35)")}
+        onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(var(--accent-rgb), 0.35)")}
         onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
       />
     </div>

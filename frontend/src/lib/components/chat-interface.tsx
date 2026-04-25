@@ -24,31 +24,38 @@ export function ChatInterface(props: ChatInterfaceProps) {
   const { initialChatId, onChatChange, ...widgetProps } = props;
   
   return (
-    // bg-[#0f172a] ensures the background matches the dark theme of the widget
-    <div className="flex h-full bg-[#0f172a] text-slate-200 overflow-hidden shadow-2xl border border-white/5">
-      
+    <div
+      className="flex h-full overflow-hidden"
+      style={{ background: "var(--bg-surface)", color: "var(--fg)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}
+    >
       {/* SIDEBAR: Chat List */}
-      <div className="w-[280px] flex-shrink-0 border-r border-white/5 bg-[#0f172a]/50 backdrop-blur-xl">
+      <div
+        className="w-[280px] flex-shrink-0"
+        style={{ borderRight: "1px solid rgba(var(--fg-rgb),0.06)", background: "var(--bg-surface)" }}
+      >
         <ChatManager
           onChatSelect={handleChatSelect}
-          selectedChatId={selectedChat?.id} // Pass ID for the border highlight
+          selectedChatId={selectedChat?.id}
         />
       </div>
 
       {/* MAIN: AI Widget */}
-      <div className="flex-1 bg-slate-900/30 relative">
+      <div className="flex-1 relative" style={{ background: "var(--bg-raised)" }}>
         {selectedChat ? (
           <AIChatWidget
             {...widgetProps}
             chatId={selectedChat.id}
-            chatName={selectedChat.name??""}
+            chatName={selectedChat.name ?? ""}
           />
         ) : (
-          <div className="h-full flex flex-col items-center justify-center text-slate-500 gap-4">
-             <div className="p-4 rounded-full bg-amber-400/5 border border-amber-400/10 text-amber-500/30">
-                <span className="text-5xl">+</span>
-             </div>
-             <p className="text-sm font-medium">Select a conversation or start a new one</p>
+          <div className="h-full flex flex-col items-center justify-center gap-4" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
+            <div
+              className="p-4 rounded-full"
+              style={{ background: "rgba(var(--accent-rgb),0.05)", border: "1px solid rgba(var(--accent-rgb),0.10)", color: "rgba(var(--accent-rgb),0.35)" }}
+            >
+              <span className="text-5xl">+</span>
+            </div>
+            <p className="text-sm font-medium">Select a conversation or start a new one</p>
           </div>
         )}
       </div>

@@ -155,7 +155,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
   const selectedVarType = typeOf(selectedVarName);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={onClose}>
+    <div className="fixed inset-x-0 bottom-0 top-[60px] z-50 flex items-center justify-center dv-overlay-in p-4" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
         className="relative w-full max-w-5xl max-h-[90vh] rounded-2xl overflow-auto dv-scale-in flex flex-col"
@@ -163,18 +163,18 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
         onClick={(e) => e.stopPropagation()}
       >
         {/* ── Header ── */}
-        <div className="flex-shrink-0 sticky top-0 border-b border-white/10 p-4 flex items-center justify-between gap-4" style={{ background: "rgba(0,0,0,0.4)", zIndex: 10, backdropFilter: "blur(10px)" }}>
+        <div className="flex-shrink-0 sticky top-0 border-b border-white/10 p-4 flex items-center justify-between gap-4" style={{ background: "var(--bg-raised)", zIndex: 10, borderColor: "rgba(var(--fg-rgb),0.1)" }}>
           <div className="flex items-center gap-3 min-w-0">
-            <h2 className="text-[14px] font-semibold whitespace-nowrap" style={{ color: "white" }}>Simulation results</h2>
+            <h2 className="text-[14px] font-semibold whitespace-nowrap" style={{ color: "var(--fg)" }}>Simulation results</h2>
 
             {/* Variable picker — vectorized mode */}
             {isVectorized && varNames.length > 1 && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg" style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.1)" }}>
                 <button
                   onClick={() => setSelectedVarIdx(i => Math.max(0, i - 1))}
                   disabled={safeIdx === 0}
                   className="px-1.5 py-0.5 text-[12px] font-bold rounded transition-opacity"
-                  style={{ color: safeIdx === 0 ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.7)", cursor: safeIdx === 0 ? "not-allowed" : "pointer" }}
+                  style={{ color: safeIdx === 0 ? "rgba(var(--fg-rgb),0.2)" : "rgba(var(--fg-rgb),0.7)", cursor: safeIdx === 0 ? "not-allowed" : "pointer" }}
                 >←</button>
                 <span className="text-[11px] font-semibold px-1 max-w-[140px] truncate" style={{ color: typeColor(selectedVarType) }} title={selectedVarName}>
                   {selectedVarName}
@@ -183,23 +183,23 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                   onClick={() => setSelectedVarIdx(i => Math.min(varNames.length - 1, i + 1))}
                   disabled={safeIdx === varNames.length - 1}
                   className="px-1.5 py-0.5 text-[12px] font-bold rounded transition-opacity"
-                  style={{ color: safeIdx === varNames.length - 1 ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.7)", cursor: safeIdx === varNames.length - 1 ? "not-allowed" : "pointer" }}
+                  style={{ color: safeIdx === varNames.length - 1 ? "rgba(var(--fg-rgb),0.2)" : "rgba(var(--fg-rgb),0.7)", cursor: safeIdx === varNames.length - 1 ? "not-allowed" : "pointer" }}
                 >→</button>
-                <span className="text-[9px] font-mono ml-1" style={{ color: "rgba(255,255,255,0.25)" }}>{safeIdx + 1}/{varNames.length}</span>
+                <span className="text-[9px] font-mono ml-1" style={{ color: "rgba(var(--fg-rgb),0.25)" }}>{safeIdx + 1}/{varNames.length}</span>
               </div>
             )}
 
             {/* Page picker — 1D mode (overview + one page per variable) */}
             {!isVectorized && varNames.length > 1 && (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg" style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg" style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.1)" }}>
                 <button
                   onClick={() => setScalar1DPage(p => p <= 0 ? -1 : p - 1)}
                   disabled={scalar1DPage === -1}
                   className="px-1.5 py-0.5 text-[12px] font-bold rounded transition-opacity"
-                  style={{ color: scalar1DPage === -1 ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.7)", cursor: scalar1DPage === -1 ? "not-allowed" : "pointer" }}
+                  style={{ color: scalar1DPage === -1 ? "rgba(var(--fg-rgb),0.2)" : "rgba(var(--fg-rgb),0.7)", cursor: scalar1DPage === -1 ? "not-allowed" : "pointer" }}
                 >←</button>
                 <span className="text-[11px] font-semibold px-1 max-w-[140px] truncate"
-                  style={{ color: scalar1DPage === -1 ? "rgba(255,255,255,0.6)" : typeColor(typeOf(varNames[scalar1DPage])) }}
+                  style={{ color: scalar1DPage === -1 ? "rgba(var(--fg-rgb),0.6)" : typeColor(typeOf(varNames[scalar1DPage])) }}
                   title={scalar1DPage === -1 ? "All variables" : varNames[scalar1DPage]}>
                   {scalar1DPage === -1 ? "All variables" : varNames[scalar1DPage]}
                 </span>
@@ -207,9 +207,9 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                   onClick={() => setScalar1DPage(p => Math.min(varNames.length - 1, p + 1))}
                   disabled={scalar1DPage === varNames.length - 1}
                   className="px-1.5 py-0.5 text-[12px] font-bold rounded transition-opacity"
-                  style={{ color: scalar1DPage === varNames.length - 1 ? "rgba(255,255,255,0.2)" : "rgba(255,255,255,0.7)", cursor: scalar1DPage === varNames.length - 1 ? "not-allowed" : "pointer" }}
+                  style={{ color: scalar1DPage === varNames.length - 1 ? "rgba(var(--fg-rgb),0.2)" : "rgba(var(--fg-rgb),0.7)", cursor: scalar1DPage === varNames.length - 1 ? "not-allowed" : "pointer" }}
                 >→</button>
-                <span className="text-[9px] font-mono ml-1" style={{ color: "rgba(255,255,255,0.25)" }}>
+                <span className="text-[9px] font-mono ml-1" style={{ color: "rgba(var(--fg-rgb),0.25)" }}>
                   {scalar1DPage === -1 ? "ALL" : `${scalar1DPage + 1}/${varNames.length}`}
                 </span>
               </div>
@@ -233,7 +233,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
               <>
                 <button onClick={() => setScalar1DPage(-1)}
                   className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest transition-opacity"
-                  style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.5)", border: "1px solid rgba(255,255,255,0.1)", opacity: scalar1DPage === -1 ? 1 : 0.45 }}>
+                  style={{ background: "rgba(var(--fg-rgb),0.05)", color: "rgba(var(--fg-rgb),0.5)", border: "1px solid rgba(var(--fg-rgb),0.1)", opacity: scalar1DPage === -1 ? 1 : 0.45 }}>
                   all
                 </button>
                 {(['stock', 'flow', 'parameter'] as const).map(t => {
@@ -260,20 +260,20 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
           {chartSeries.length > 0 ? (
             <>
               {/* ── Main chart ── */}
-              <div className="rounded-lg p-4 space-y-3" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.08)" }}>
+              <div className="rounded-lg p-4 space-y-3" style={{ background: "rgba(var(--fg-rgb),0.02)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
                 <div className="flex items-start justify-between gap-4 pb-2 border-b border-white/5">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[12px] font-semibold" style={{ color: "rgba(255,255,255,0.85)" }}>
+                    <p className="text-[12px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
                       {isVectorized ? selectedVarName : scalar1DPage === -1 ? "Variable dynamics over time" : varNames[scalar1DPage]}
                     </p>
                     {/* Description for the currently-focused variable */}
                     {(() => {
                       const focusedName = isVectorized ? selectedVarName : scalar1DPage >= 0 ? varNames[scalar1DPage] : null;
                       const desc = focusedName ? descriptionOf(focusedName) : null;
-                      if (desc) return <p className="text-[10px] mt-1 leading-relaxed max-w-xl" style={{ color: "rgba(255,255,255,0.45)" }}>{desc}</p>;
+                      if (desc) return <p className="text-[10px] mt-1 leading-relaxed max-w-xl" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>{desc}</p>;
                       return null;
                     })()}
-                    <p className="text-[10px] mt-0.5" style={{ color: "rgba(255,255,255,0.25)" }}>
+                    <p className="text-[10px] mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.25)" }}>
                       {isVectorized
                         ? `Each line is one Monte Carlo path (realization/observation). X = step, Y = value.`
                         : scalar1DPage === -1
@@ -290,7 +290,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                         <button
                           onClick={() => setShowLegend(prev => prev === null ? !autoOn : !prev)}
                           className="flex items-center gap-1.5 px-2 py-1 rounded text-[9px] font-bold uppercase tracking-widest transition-all"
-                          style={{ background: isOn ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.03)", color: isOn ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.25)", border: "1px solid rgba(255,255,255,0.08)" }}
+                          style={{ background: isOn ? "rgba(var(--fg-rgb),0.08)" : "rgba(var(--fg-rgb),0.03)", color: isOn ? "rgba(var(--fg-rgb),0.6)" : "rgba(var(--fg-rgb),0.25)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
                         >
                           <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
                           legend
@@ -301,11 +301,11 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                       <button
                         onClick={() => setShowChartInfo(v => !v)}
                         className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold transition-all"
-                        style={{ background: showChartInfo ? "rgba(212,168,67,0.2)" : "rgba(255,255,255,0.06)", color: showChartInfo ? "#d4a843" : "rgba(255,255,255,0.4)", border: `1px solid ${showChartInfo ? "rgba(212,168,67,0.3)" : "rgba(255,255,255,0.1)"}` }}
+                        style={{ background: showChartInfo ? "rgba(var(--accent-rgb),0.2)" : "rgba(var(--fg-rgb),0.06)", color: showChartInfo ? "var(--accent)" : "rgba(var(--fg-rgb),0.4)", border: `1px solid ${showChartInfo ? "rgba(var(--accent-rgb),0.3)" : "rgba(var(--fg-rgb),0.1)"}` }}
                       >i</button>
                       {showChartInfo && (
                         <div className="absolute right-0 top-7 z-20 w-64 rounded-xl p-3 text-[10px] leading-relaxed shadow-xl"
-                          style={{ background: "rgba(15,18,28,0.97)", border: "1px solid rgba(212,168,67,0.2)", color: "rgba(255,255,255,0.65)" }}>
+                          style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--accent-rgb),0.2)", color: "rgba(var(--fg-rgb),0.65)" }}>
                           {isVectorized
                             ? `Showing all ${chartSeries.length} Monte Carlo paths for "${selectedVarName}". Each line = one observation, pathway. Use ← → in the header to switch variable.`
                             : scalar1DPage === -1
@@ -336,18 +336,18 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                       </span>
                       <div className="h-px flex-1 bg-white/10" />
                     </div>
-                    <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.07)" }}>
+                    <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
                       <div className="overflow-x-auto">
                         <table className="text-[10px] border-collapse w-full">
                           <thead>
-                            <tr style={{ background: "rgba(255,255,255,0.03)", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-                              <th className="text-left py-2 px-3 whitespace-nowrap font-bold" style={{ color: "rgba(255,255,255,0.3)" }}>Realization</th>
+                            <tr style={{ background: "rgba(var(--fg-rgb),0.03)", borderBottom: "1px solid rgba(var(--fg-rgb),0.08)" }}>
+                              <th className="text-left py-2 px-3 whitespace-nowrap font-bold" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>Realization</th>
                               {stepIndices.map((si) => {
                                 const isFirst = si === 0;
                                 const isLast = si === numSteps - 1;
                                 return (
                                   <th key={si} className="text-right py-2 px-3 font-mono whitespace-nowrap"
-                                    style={{ color: isLast ? "rgba(255,255,255,0.7)" : isFirst ? "rgba(255,255,255,0.5)" : "rgba(255,255,255,0.25)", fontWeight: isLast ? 700 : 400 }}>
+                                    style={{ color: isLast ? "rgba(var(--fg-rgb),0.7)" : isFirst ? "rgba(var(--fg-rgb),0.5)" : "rgba(var(--fg-rgb),0.25)", fontWeight: isLast ? 700 : 400 }}>
                                     step {si}
                                   </th>
                                 );
@@ -365,7 +365,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                               const final = dimVals[dimVals.length - 1] ?? 0;
                               const delta = final - initial;
                               const pct = initial !== 0 ? (delta / Math.abs(initial)) * 100 : 0;
-                              const dc = delta > 0 ? "rgba(52,211,153,0.9)" : delta < 0 ? "rgba(248,113,113,0.9)" : "rgba(255,255,255,0.4)";
+                              const dc = delta > 0 ? "rgba(52,211,153,0.9)" : delta < 0 ? "rgba(248,113,113,0.9)" : "rgba(var(--fg-rgb),0.4)";
                               const minVal = Math.min(...dimVals);
                               const maxVal = Math.max(...dimVals);
                               return (
@@ -375,7 +375,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                                     const isLast = si === numSteps - 1;
                                     return (
                                       <td key={si} className="text-right py-1.5 px-3 font-mono whitespace-nowrap"
-                                        style={{ color: isLast ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.5)", fontWeight: isLast ? 700 : 400 }}>
+                                        style={{ color: isLast ? "rgba(var(--fg-rgb),0.9)" : "rgba(var(--fg-rgb),0.5)", fontWeight: isLast ? 700 : 400 }}>
                                         {formatNumber(dimVals[si])}
                                       </td>
                                     );
@@ -404,12 +404,12 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                       <span className="text-[10px] font-bold text-white/30 uppercase tracking-widest">Total change overview</span>
                       <div className="h-px flex-1 bg-white/10" />
                     </div>
-                    <div className="rounded-xl p-4 space-y-4" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                    <div className="rounded-xl p-4 space-y-4" style={{ background: "rgba(var(--fg-rgb),0.02)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}>
                       <div className="flex items-center gap-4 pb-2 border-b border-white/5">
                         {(['stock', 'flow', 'parameter'] as const).filter(t => withPct.some(s => s.type === t)).map(t => (
                           <div key={t} className="flex items-center gap-1.5">
                             <div className="w-2 h-2 rounded-full" style={{ background: typeColor(t) }} />
-                            <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>{t}s</span>
+                            <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>{t}s</span>
                           </div>
                         ))}
                         <div className="ml-auto flex items-center gap-3">
@@ -432,14 +432,14 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                                 <span className="text-[10px] font-semibold truncate block cursor-default" style={{ color: typeColor(s.type) }} title={s.name}>{s.name}</span>
                                 {desc && (
                                   <div className="absolute right-full top-1/2 -translate-y-1/2 mr-2 z-30 w-64 rounded-lg p-2.5 text-[10px] leading-relaxed shadow-xl pointer-events-none opacity-0 group-hover/desc:opacity-100 transition-opacity duration-150"
-                                    style={{ background: "rgba(10,13,22,0.97)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.7)" }}>
+                                    style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.7)" }}>
                                     <span className="font-semibold block mb-1" style={{ color: typeColor(s.type) }}>{s.name}</span>
                                     {desc}
                                   </div>
                                 )}
                               </div>
                               <div className="flex-1 relative h-5 flex items-center">
-                                <div className="absolute inset-0 rounded" style={{ background: "rgba(255,255,255,0.02)" }} />
+                                <div className="absolute inset-0 rounded" style={{ background: "rgba(var(--fg-rgb),0.02)" }} />
                                 <div className="relative h-3 rounded transition-all duration-500" style={{ width: `${halfPct * 2}%`, background: barColor, boxShadow: `0 0 10px ${barColor}55`, minWidth: halfPct > 0 ? "2px" : 0 }} />
                               </div>
                               <div className="w-16 flex-shrink-0 text-right">
@@ -464,17 +464,17 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                     <span className="text-[10px] font-bold text-white/30 uppercase tracking-widest">Values over time</span>
                     <div className="h-px flex-1 bg-white/10" />
                   </div>
-                  <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(255,255,255,0.07)" }}>
+                  <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
                     <div className="overflow-x-auto">
                       {(() => {
                         const steps = (history?.[scalarStats[0]?.name] as number[] | undefined)?.length ?? 0;
                         return (
                           <table className="text-[10px] border-collapse" style={{ minWidth: "100%" }}>
                             <thead>
-                              <tr style={{ background: "rgba(255,255,255,0.03)", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+                              <tr style={{ background: "rgba(var(--fg-rgb),0.03)", borderBottom: "1px solid rgba(var(--fg-rgb),0.08)" }}>
                                 <th className="text-left py-2 px-3 whitespace-nowrap" />
                                 {Array.from({ length: steps }, (_, i) => (
-                                  <th key={i} className="text-right py-2 px-3 font-mono font-bold whitespace-nowrap" style={{ color: i === steps - 1 ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.25)" }}>step {i}</th>
+                                  <th key={i} className="text-right py-2 px-3 font-mono font-bold whitespace-nowrap" style={{ color: i === steps - 1 ? "rgba(var(--fg-rgb),0.6)" : "rgba(var(--fg-rgb),0.25)" }}>step {i}</th>
                                 ))}
                                 <th className="text-right py-2 px-3 font-mono font-bold text-white/40 whitespace-nowrap border-l border-white/10">Δ total</th>
                                 <th className="text-right py-2 px-3 font-mono font-bold text-white/40 whitespace-nowrap">% total</th>
@@ -506,7 +506,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                                     const initial = vals[0] ?? 0;
                                     const deltaLast = final - prev;
                                     const pctTotal = initial !== 0 ? ((final - initial) / Math.abs(initial)) * 100 : 0;
-                                    const dc = (v: number) => v > 0 ? "rgba(52,211,153,0.9)" : v < 0 ? "rgba(248,113,113,0.9)" : "rgba(255,255,255,0.4)";
+                                    const dc = (v: number) => v > 0 ? "rgba(52,211,153,0.9)" : v < 0 ? "rgba(248,113,113,0.9)" : "rgba(var(--fg-rgb),0.4)";
                                     const desc = descriptionOf(s.name);
                                     return (
                                       <tr key={s.name} className="border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors">
@@ -514,7 +514,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                                           <span className="cursor-default">{s.name.length > 20 ? s.name.slice(0, 18) + "…" : s.name}</span>
                                           {desc && (
                                             <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 z-30 w-72 rounded-lg p-3 text-[10px] leading-relaxed shadow-xl pointer-events-none opacity-0 group-hover/desc:opacity-100 transition-opacity duration-150"
-                                              style={{ background: "rgba(10,13,22,0.97)", border: "1px solid rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.7)" }}>
+                                              style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.7)" }}>
                                               <span className="font-semibold block mb-1" style={{ color: typeColor(type) }}>{s.name}</span>
                                               {desc}
                                             </div>
@@ -523,7 +523,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                                         {Array.from({ length: steps }, (_, i) => {
                                           const isLast = i === steps - 1;
                                           return (
-                                            <td key={i} className="text-right py-1.5 px-3 font-mono whitespace-nowrap" style={{ color: isLast ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.5)", fontWeight: isLast ? 700 : 400 }}>
+                                            <td key={i} className="text-right py-1.5 px-3 font-mono whitespace-nowrap" style={{ color: isLast ? "rgba(var(--fg-rgb),0.9)" : "rgba(var(--fg-rgb),0.5)", fontWeight: isLast ? 700 : 400 }}>
                                               {vals[i] !== undefined ? formatNumber(vals[i]) : "—"}
                                             </td>
                                           );

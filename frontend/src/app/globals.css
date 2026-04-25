@@ -3,13 +3,19 @@
 :root {
   /* ── surface layers (darkest → lightest) ── */
   --bg-base: #080b16;
+  --bg-base-rgb: 8, 11, 22;
   --bg-raised: #0d1121;
+  --bg-raised-rgb: 13, 17, 33;
   --bg-surface: #121829;
+  --bg-surface-rgb: 18, 24, 41;
   --bg-overlay: #181f35;
+  --bg-overlay-rgb: 24, 31, 53;
+  --bg-deep: #181f35;
   --bg-hover: rgba(255, 255, 255, 0.025);
 
   /* ── foreground ── */
   --fg: #e4e5ea;
+  --fg-rgb: 228, 229, 234;
   --fg-secondary: #8b8fa4;
   --fg-tertiary: #545872;
   --fg-ghost: #363b52;
@@ -21,6 +27,7 @@
 
   /* ── accent ── */
   --accent: #d4a843;
+  --accent-rgb: 212, 168, 67;
   --accent-muted: rgba(212, 168, 67, 0.15);
   --accent-subtle: rgba(212, 168, 67, 0.08);
 
@@ -33,6 +40,153 @@
   --aui-primary: 40 70% 55%;        /* amber accent */
   --aui-muted: 220 20% 12%;         /* dark muted bg */
   --aui-radius: 0.5rem;
+}
+
+/* ── Light theme ───────────────────────────────────── */
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* ── surfaces ── */
+  --bg-base: #f6f2ea;
+  --bg-base-rgb: 246, 242, 234;
+  --bg-raised: #ede7d8;
+  --bg-raised-rgb: 237, 231, 216;
+  --bg-surface: #e3dcc8;
+  --bg-surface-rgb: 227, 220, 200;
+  --bg-overlay: #d8cebc;
+  --bg-overlay-rgb: 216, 206, 188;
+  --bg-deep: #cec4b2;
+  --bg-hover: rgba(0, 0, 0, 0.03);
+
+  /* ── foreground ── */
+  --fg: #1a1610;
+  --fg-rgb: 26, 22, 16;
+  --fg-secondary: #6b5f48;
+  --fg-tertiary: #9e9078;
+  --fg-ghost: #bdb098;
+
+  /* ── borders ── */
+  --border-subtle: rgba(0, 0, 0, 0.07);
+  --border-default: rgba(0, 0, 0, 0.11);
+  --border-strong: rgba(0, 0, 0, 0.18);
+
+  /* ── assistant-ui ── */
+  --aui-muted: 35 30% 88%;
+
+  /* ── Tailwind white text → dark text ── */
+  & .text-white          { color: var(--fg) !important; }
+  & .text-white\/90      { color: rgba(26,22,16,0.90) !important; }
+  & .text-white\/85      { color: rgba(26,22,16,0.85) !important; }
+  & .text-white\/80      { color: rgba(26,22,16,0.80) !important; }
+  & .text-white\/70      { color: rgba(26,22,16,0.70) !important; }
+  & .text-white\/65      { color: rgba(26,22,16,0.65) !important; }
+  & .text-white\/60      { color: rgba(26,22,16,0.60) !important; }
+  & .text-white\/55      { color: rgba(26,22,16,0.55) !important; }
+  & .text-white\/50      { color: rgba(26,22,16,0.50) !important; }
+  & .text-white\/45      { color: rgba(26,22,16,0.45) !important; }
+  & .text-white\/40      { color: rgba(26,22,16,0.40) !important; }
+  & .text-white\/35      { color: rgba(26,22,16,0.35) !important; }
+  & .text-white\/30      { color: rgba(26,22,16,0.30) !important; }
+  & .text-white\/25      { color: rgba(26,22,16,0.25) !important; }
+  & .text-white\/20      { color: rgba(26,22,16,0.20) !important; }
+
+  /* ── hover: white text variants ── */
+  & .hover\:text-white:hover        { color: var(--fg) !important; }
+  & .hover\:text-white\/80:hover    { color: rgba(26,22,16,0.80) !important; }
+  & .hover\:text-white\/70:hover    { color: rgba(26,22,16,0.70) !important; }
+  & .hover\:text-white\/60:hover    { color: rgba(26,22,16,0.60) !important; }
+  & .hover\:text-white\/55:hover    { color: rgba(26,22,16,0.55) !important; }
+  & .hover\:text-white\/50:hover    { color: rgba(26,22,16,0.50) !important; }
+  & .hover\:text-white\/45:hover    { color: rgba(26,22,16,0.45) !important; }
+  & .hover\:text-white\/30:hover    { color: rgba(26,22,16,0.30) !important; }
+  & .group:hover .group-hover\:text-white   { color: var(--fg) !important; }
+  & .group:hover .group-hover\:text-white\/70 { color: rgba(26,22,16,0.70) !important; }
+
+  /* ── white borders → dark borders ── */
+  & .border-white\/5        { border-color: rgba(0,0,0,0.05) !important; }
+  & .border-white\/8        { border-color: rgba(0,0,0,0.08) !important; }
+  & .border-white\/10       { border-color: rgba(0,0,0,0.10) !important; }
+  & .border-white\/20       { border-color: rgba(0,0,0,0.14) !important; }
+  & .border-white\/25       { border-color: rgba(0,0,0,0.18) !important; }
+  & .border-white\/30       { border-color: rgba(0,0,0,0.22) !important; }
+  & .border-white\/\[0\.08\] { border-color: rgba(0,0,0,0.10) !important; }
+  & .border-white\/\[0\.10\] { border-color: rgba(0,0,0,0.10) !important; }
+  & .focus\:border-white\/\[0\.08\]:focus { border-color: rgba(0,0,0,0.10) !important; }
+  & .group:hover .group-hover\:border-white\/10 { border-color: rgba(0,0,0,0.10) !important; }
+
+  /* ── placeholder white → dark ── */
+  & .placeholder-white\/20::placeholder { color: rgba(26,22,16,0.30) !important; }
+
+  /* ── white backgrounds → dark tint backgrounds ── */
+  & .bg-white\/5           { background-color: rgba(0,0,0,0.04) !important; }
+  & .bg-white\/8           { background-color: rgba(0,0,0,0.06) !important; }
+  & .bg-white\/10          { background-color: rgba(0,0,0,0.07) !important; }
+  & .bg-white\/14          { background-color: rgba(0,0,0,0.09) !important; }
+  & .bg-white\/\[0\.04\]   { background-color: rgba(0,0,0,0.04) !important; }
+  & .bg-white\/\[0\.05\]   { background-color: rgba(0,0,0,0.04) !important; }
+  & .bg-white\/\[0\.06\]   { background-color: rgba(0,0,0,0.05) !important; }
+  & .bg-white\/\[0\.07\]   { background-color: rgba(0,0,0,0.06) !important; }
+  & .bg-white\/\[0\.08\]   { background-color: rgba(0,0,0,0.06) !important; }
+  & .hover\:bg-white\/5:hover        { background-color: rgba(0,0,0,0.04) !important; }
+  & .hover\:bg-white\/10:hover       { background-color: rgba(0,0,0,0.07) !important; }
+  & .hover\:bg-white\/\[0\.05\]:hover { background-color: rgba(0,0,0,0.04) !important; }
+  & .hover\:border-white\/10:hover   { border-color: rgba(0,0,0,0.10) !important; }
+  & .focus\:bg-white\/\[0\.07\]:focus { background-color: rgba(0,0,0,0.06) !important; }
+  & .group:hover .group-hover\:bg-white\/10 { background-color: rgba(0,0,0,0.07) !important; }
+
+  /* ── text-white/60 on icon buttons ── */
+  & .text-white\/60       { color: rgba(26,22,16,0.60) !important; }
+  & .text-white\/70       { color: rgba(26,22,16,0.70) !important; }
+
+  /* ── raise floor on very low-opacity Tailwind text classes ── */
+  & .text-emerald-400\/40  { color: rgba(16,185,129,0.80) !important; }
+  & .text-emerald-500\/70  { color: rgba(16,185,129,0.90) !important; }
+  & .text-emerald-300\/65  { color: rgba(16,185,129,0.85) !important; }
+  & .text-red-300\/65      { color: rgba(220,38,38,0.80)  !important; }
+  & .text-blue-400\/70     { color: rgba(37,99,235,0.90)  !important; }
+
+  /* ── raise floor on dashed add-buttons ── */
+  & .border-white\/10 { border-color: rgba(0,0,0,0.15) !important; }
+
+  /* ── table & row borders (bracket-notation classes) ── */
+  & .border-white\/\[0\.02\] { border-color: rgba(0,0,0,0.03) !important; }
+  & .border-white\/\[0\.03\] { border-color: rgba(0,0,0,0.04) !important; }
+  & .border-white\/\[0\.04\] { border-color: rgba(0,0,0,0.06) !important; }
+  & .border-white\/\[0\.06\] { border-color: rgba(0,0,0,0.08) !important; }
+
+  /* ── row hover backgrounds (bracket-notation classes) ── */
+  & .hover\:bg-white\/\[0\.02\]:hover          { background-color: rgba(0,0,0,0.02) !important; }
+  & .hover\:border-white\/20:hover             { border-color: rgba(0,0,0,0.14) !important; }
+  & .focus\:border-white\/20:focus             { border-color: rgba(0,0,0,0.14) !important; }
+  & .hover\:bg-amber-500\/\[0\.04\]:hover    { background-color: rgba(0,0,0,0.04) !important; }
+  & .hover\:bg-amber-500\/\[0\.02\]:hover    { background-color: rgba(0,0,0,0.02) !important; }
+  & .hover\:bg-emerald-500\/\[0\.04\]:hover  { background-color: rgba(0,0,0,0.04) !important; }
+  & .hover\:bg-emerald-500\/\[0\.03\]:hover  { background-color: rgba(0,0,0,0.03) !important; }
+  & .hover\:bg-emerald-500\/\[0\.02\]:hover  { background-color: rgba(0,0,0,0.02) !important; }
+  & .hover\:bg-red-500\/\[0\.04\]:hover      { background-color: rgba(0,0,0,0.04) !important; }
+  & .hover\:bg-red-500\/\[0\.03\]:hover      { background-color: rgba(0,0,0,0.03) !important; }
+  & .hover\:bg-blue-500\/\[0\.04\]:hover     { background-color: rgba(0,0,0,0.04) !important; }
+  & .hover\:bg-blue-500\/\[0\.02\]:hover     { background-color: rgba(0,0,0,0.02) !important; }
+  & .bg-white\/\[0\.03\]                     { background-color: rgba(0,0,0,0.03) !important; }
+  & .bg-white\/\[0\.02\]                     { background-color: rgba(0,0,0,0.02) !important; }
+
+  /* ── hover text colors (too-light in light mode) ── */
+  & .hover\:text-amber-300:hover             { color: rgba(161,86,0,0.90) !important; }
+  & .hover\:text-amber-400\/60:hover         { color: rgba(161,86,0,0.70) !important; }
+  & .hover\:text-blue-300:hover              { color: rgba(29,78,216,0.90) !important; }
+  & .hover\:text-blue-400\/60:hover          { color: rgba(29,78,216,0.70) !important; }
+  & .text-blue-400                           { color: rgba(29,78,216,0.85) !important; }
+  & .text-amber-500\/90                      { color: rgba(180,100,0,0.90) !important; }
+
+  /* ── hover border colors ── */
+  & .hover\:border-amber-500\/25:hover       { border-color: rgba(161,86,0,0.25) !important; }
+  & .hover\:border-blue-500\/25:hover        { border-color: rgba(29,78,216,0.25) !important; }
+  & .hover\:border-emerald-500\/25:hover     { border-color: rgba(16,150,100,0.30) !important; }
+
+  /* ── selection + scrollbar ── */
+  & ::selection { background: rgba(var(--accent-rgb), 0.25); color: #1a1610; }
+  & ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); }
+  & ::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.25); }
 }
 
 @theme inline {
@@ -57,7 +211,7 @@ body {
   background: rgba(212, 168, 67, 0.2);
   color: #fff;
 }
-
+ 
 /* ── scrollbar ── */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -105,6 +259,18 @@ input:focus, select:focus, textarea:focus {
 .dv-slide-right { animation: dv-slide-right 0.30s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .dv-scale-in    { animation: dv-scale-in    0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .dv-overlay-in  { animation: dv-overlay-in  0.18s ease-out both; }
+
+/* ── formula code blocks ── always dark so coloured operands are readable ── */
+.formula-code {
+  background: #0d1121;
+  border: 1px solid rgba(255,255,255,0.08);
+  color: rgba(228,229,234,0.75);
+}
+[data-theme="light"] .formula-code {
+  background: #0d1121;
+  border: 1px solid rgba(255,255,255,0.10);
+  color: rgba(228,229,234,0.80);
+}
 
 /* ── interactive rows ── */
 .row-interactive {

@@ -112,8 +112,8 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
         className="flex items-center gap-2 px-4 h-9 rounded-xl text-[12px] font-medium transition-all hover:brightness-110"
         style={{
           background: "rgba(45,212,191,0.12)",
-          border: "1px solid rgba(45,212,191,0.25)",
-          color: "rgba(45,212,191,0.9)",
+          border: "1px solid rgba(45,212,191,0.45)",
+          color: "rgba(45,212,191,0.95)",
         }}
       >
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -134,7 +134,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
           <div
             className="relative w-full max-w-md rounded-2xl flex flex-col gap-5 p-6 overflow-hidden"
             style={{
-              background: "linear-gradient(145deg, rgba(10,18,30,0.99) 0%, rgba(8,20,24,0.99) 100%)",
+              background: "var(--bg-raised)",
               border: "1px solid rgba(45,212,191,0.18)",
               boxShadow: "0 24px 64px rgba(0,0,0,0.7), 0 0 40px rgba(45,212,191,0.06) inset",
             }}
@@ -149,7 +149,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
             {/* Header */}
             <div className="flex items-center justify-between">
               <div className="flex flex-col gap-0.5">
-                <h2 className="text-[15px] font-semibold" style={{ color: "rgba(220,255,250,0.92)" }}>
+                <h2 className="text-[15px] font-semibold" style={{ color: "var(--fg)" }}>
                   Train Serrana
                 </h2>
                 <div className="flex items-center gap-1.5">
@@ -167,7 +167,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
                     <div
                       className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 w-64 rounded-xl p-3.5 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150"
                       style={{
-                        background: "rgba(6,14,22,0.98)",
+                        background: "var(--bg-overlay)",
                         border: "1px solid rgba(45,212,191,0.2)",
                         boxShadow: "0 8px 32px rgba(0,0,0,0.6)",
                       }}
@@ -175,10 +175,10 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
                       <p className="text-[11px] font-semibold" style={{ color: "rgba(45,212,191,0.9)" }}>
                         How training works
                       </p>
-                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>
+                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
                         Serrana fits a transition model from your simulation history using linear algebra — not gradient descent. There are no epochs, no learning rate, no training time to speak of.
                       </p>
-                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>
+                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
                         Each simulation run you select adds more coverage of how your system behaves under different conditions. Training on more simulation runs = more variety of data points covered, better generalization.
                       </p>
                       <p className="text-[10px]" style={{ color: "rgba(45,212,191,0.4)" }}>
@@ -192,7 +192,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
                 type="button"
                 onClick={closeModal}
                 className="w-7 h-7 flex items-center justify-center rounded-full transition-all text-lg leading-none"
-                style={{ color: "rgba(255,255,255,0.3)", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}
+                style={{ color: "rgba(var(--fg-rgb),0.3)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
               >
                 ×
               </button>
@@ -213,7 +213,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
                 style={{
                   background: "rgba(45,212,191,0.05)",
                   border: "1px solid rgba(45,212,191,0.15)",
-                  color: "rgba(220,255,250,0.9)",
+                  color: "rgba(var(--fg-rgb),0.85)",
                 }}
                 onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(45,212,191,0.45)")}
                 onBlur={(e) => (e.currentTarget.style.borderColor = "rgba(45,212,191,0.15)")}
@@ -250,7 +250,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
                 </div>
               ) : sims.length === 0 ? (
                 <div className="flex flex-col items-center gap-2 py-6 text-center">
-                  <p className="text-[12px] max-w-[220px]" style={{ color: "rgba(255,255,255,0.25)" }}>
+                  <p className="text-[12px] max-w-[220px]" style={{ color: "rgba(var(--fg-rgb),0.25)" }}>
                     No completed simulations yet. Run the simulation engine first.
                   </p>
                 </div>
@@ -263,8 +263,8 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
                         key={sim.id}
                         className="flex items-center gap-2 px-3 py-2.5 rounded-lg transition-all cursor-pointer"
                         style={{
-                          background: checked ? "rgba(45,212,191,0.07)" : "rgba(255,255,255,0.025)",
-                          border: `1px solid ${checked ? "rgba(45,212,191,0.25)" : "rgba(255,255,255,0.06)"}`,
+                          background: checked ? "rgba(45,212,191,0.07)" : "rgba(var(--fg-rgb),0.025)",
+                          border: `1px solid ${checked ? "rgba(45,212,191,0.25)" : "rgba(var(--fg-rgb),0.06)"}`,
                         }}
                         onClick={() => toggle(sim.id)}
                       >
@@ -276,10 +276,10 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
                           onClick={(e) => e.stopPropagation()}
                         />
                         <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-                          <span className="text-[12px]" style={{ color: checked ? "rgba(220,255,250,0.8)" : "rgba(255,255,255,0.55)" }}>
+                          <span className="text-[12px]" style={{ color: checked ? "rgba(var(--fg-rgb),0.85)" : "rgba(var(--fg-rgb),0.55)" }}>
                             {fmtDate(sim)}
                           </span>
-                          <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.28)" }}>
+                          <span className="text-[10px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>
                             {sim.steps} steps · Δt {sim.dt}
                           </span>
                         </div>
@@ -290,7 +290,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
               )}
 
               {sims.length > 0 && (
-                <p className="text-[10px]" style={{ color: "rgba(255,255,255,0.2)" }}>
+                <p className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.2)" }}>
                   {selectedIds.size} / {sims.length} simulation{sims.length !== 1 ? "s" : ""} selected
                 </p>
               )}
@@ -308,9 +308,9 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
                 type="button"
                 onClick={closeModal}
                 className="px-4 py-2 rounded-lg text-[12px] transition-colors"
-                style={{ color: "rgba(255,255,255,0.35)" }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.6)")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.35)")}
+                style={{ color: "rgba(var(--fg-rgb),0.35)" }}
+                onMouseEnter={(e) => (e.currentTarget.style.color = "rgba(var(--fg-rgb),0.6)")}
+                onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(var(--fg-rgb),0.35)")}
               >
                 Cancel
               </button>

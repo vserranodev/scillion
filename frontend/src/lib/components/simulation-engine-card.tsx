@@ -156,10 +156,10 @@ export function SimulationEngineCard({
               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
             </button>
             <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-60 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
-              <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+              <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
                 Run your system dynamics model forward in time. Set the number of steps and time interval (Δt), apply value constraints to keep variables in range, and optionally train a predictive model on the results.
               </div>
-              <div className="mx-auto w-2 h-2 -mt-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderRight: "1px solid rgba(255,255,255,0.1)", borderBottom: "1px solid rgba(255,255,255,0.1)" }} />
+              <div className="mx-auto w-2 h-2 -mt-1 rotate-45" style={{ background: "var(--bg-overlay)", borderRight: "1px solid var(--border-default)", borderBottom: "1px solid var(--border-default)" }} />
             </div>
           </div>
         </div>
@@ -169,8 +169,8 @@ export function SimulationEngineCard({
               onClick={onShowHistory}
               className="flex items-center justify-center w-8 h-8 rounded-lg transition-colors"
               style={{
-                background: "rgba(255,255,255,0.05)",
-                color: "rgba(255,255,255,0.6)",
+                background: "rgba(var(--fg-rgb),0.05)",
+                color: "rgba(var(--fg-rgb),0.6)",
               }}
               title="Browse all simulations"
             >
@@ -217,8 +217,8 @@ export function SimulationEngineCard({
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
               </button>
               <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 w-64 opacity-0 group-hover/cinfo:opacity-100 transition-opacity z-50">
-                <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderTop: "1px solid rgba(255,255,255,0.1)", borderLeft: "1px solid rgba(255,255,255,0.1)" }} />
-                <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+                <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderTop: "1px solid rgba(var(--fg-rgb),0.1)", borderLeft: "1px solid rgba(var(--fg-rgb),0.1)" }} />
+                <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
                   Stocks and computed parameters appear here. Fixed parameters are excluded — they never change during the simulation. All variables are pre-filled with min=0 for convenience but you can adjust or clear them. If you train a model on this simulation, these bounds are stored and applied at prediction time.
                 </div>
               </div>

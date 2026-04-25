@@ -172,8 +172,8 @@ export default function StateDetailPage() {
               </svg>
             } count={stocks.length} tooltip="Stocks are the accumulators of your system: they hold a value that changes over time. Think of them as the things you measure: cash, users, inventory. Each simulation step, flows move value in or out of them." />
             <div className="flex items-center px-2 mb-1">
-              <span className="flex-1 text-[9px] font-bold uppercase tracking-widest text-white/20">Name</span>
-              <span className="w-20 text-right text-[9px] font-bold uppercase tracking-widest text-white/20 mr-12">Value</span>
+              <span className="flex-1 text-[9px] font-bold uppercase tracking-widest text-white/40">Name</span>
+              <span className="w-20 text-right text-[9px] font-bold uppercase tracking-widest text-white/40 mr-12">Value</span>
             </div>
             <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
               {stocks.map((s) => (
@@ -187,7 +187,7 @@ export default function StateDetailPage() {
                 </Row>
               ))}
             </div>
-            <button onClick={(e) => { e.stopPropagation(); setCreatingStock(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-amber-500/25 hover:text-amber-400/60 transition-all flex-shrink-0">
+            <button onClick={(e) => { e.stopPropagation(); setCreatingStock(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/50 hover:border-amber-500/25 hover:text-amber-400/60 transition-all flex-shrink-0">
               + INITIALIZE STOCK
             </button>
           </Card>
@@ -199,18 +199,18 @@ export default function StateDetailPage() {
             <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <CardHeader label="Parameters" icon="ƒ" count={auxVars.length} tooltip="Parameters are the levers you control: values that stay constant or follow a rule, but don't accumulate. They can influence how fast stocks grow or shrink by using them in a Flow formula. Examples: price, conversion rate, monthly churn." />
             <div className="flex items-center px-2 mb-1">
-              <span className="flex-1 text-[9px] font-bold uppercase tracking-widest text-white/20">Name</span>
-              <span className="w-20 text-right text-[9px] font-bold uppercase tracking-widest text-white/20 mr-12">Value</span>
+              <span className="flex-1 text-[9px] font-bold uppercase tracking-widest text-white/40">Name</span>
+              <span className="w-20 text-right text-[9px] font-bold uppercase tracking-widest text-white/40 mr-12">Value</span>
             </div>
             <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
               {auxVars.map((v) => (
                 <Row key={v.id} className="group/row hover:bg-blue-500/[0.04] transition-colors rounded-lg px-2">
                   <span onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/parameters/${v.id}`); }} className="flex-1 min-w-0 cursor-pointer">
                     <span className="block truncate text-sm font-medium text-white/90 hover:text-blue-300 transition-colors">{v.name}</span>
-                    {v.operation && <code className="text-[9px] text-blue-400/70 truncate block max-w-full">{v.operation}</code>}
+                    {v.operation && <code className="formula-code text-[9px] text-blue-400 truncate block max-w-full px-1.5 py-0.5 rounded">{v.operation}</code>}
                   </span>
                   <span className="w-20 text-right font-mono text-sm text-white/60 shrink-0">
-                    {v.operation ? <span className="text-white/20">—</span> : formatNumber(v.value)}
+                    {v.operation ? <span className="text-white/40">—</span> : formatNumber(v.value)}
                   </span>
                   <div className="flex w-12 justify-end opacity-0 group-hover/row:opacity-100 transition-opacity shrink-0">
                     <EditBtn onClick={() => setEditingVar(v)} />
@@ -219,7 +219,7 @@ export default function StateDetailPage() {
                 </Row>
               ))}
             </div>
-            <button onClick={(e) => { e.stopPropagation(); setCreatingVar(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-blue-500/25 hover:text-blue-400/60 transition-all flex-shrink-0">
+            <button onClick={(e) => { e.stopPropagation(); setCreatingVar(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/50 hover:border-blue-500/25 hover:text-blue-400/60 transition-all flex-shrink-0">
               + DEFINE PARAMETER
             </button>
           </Card>
@@ -254,11 +254,11 @@ export default function StateDetailPage() {
                       ))}
                     </div>
                   </div>
-                  <code className="block p-2 bg-black/20 rounded text-[11px] text-emerald-400/40 truncate">{f.operation || ""}</code>
+                  <code className="formula-code block p-2 rounded text-[11px] text-emerald-500/80 truncate">{f.operation || ""}</code>
                 </div>
               ))}
             </div>
-            <button onClick={(e) => { e.stopPropagation(); setCreatingFlow(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/30 hover:border-emerald-500/25 hover:text-emerald-400/60 transition-all flex-shrink-0">
+            <button onClick={(e) => { e.stopPropagation(); setCreatingFlow(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/50 hover:border-emerald-500/25 hover:text-emerald-400/60 transition-all flex-shrink-0">
               + ADD FLOW
             </button>
           </Card>

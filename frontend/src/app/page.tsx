@@ -105,23 +105,23 @@ function BlueprintChart({ metric }: { metric: Metric }) {
         </defs>
 
         {/* Axes */}
-        <line x1={PAD.left} y1={PAD.top} x2={PAD.left} y2={PAD.top + cH} stroke="rgba(255,255,255,0.08)" strokeWidth="0.8" />
-        <line x1={PAD.left} y1={PAD.top + cH} x2={PAD.left + cW} y2={PAD.top + cH} stroke="rgba(255,255,255,0.08)" strokeWidth="0.8" />
+        <line x1={PAD.left} y1={PAD.top} x2={PAD.left} y2={PAD.top + cH} style={{ stroke: "rgba(var(--fg-rgb),0.12)" }} strokeWidth="0.8" />
+        <line x1={PAD.left} y1={PAD.top + cH} x2={PAD.left + cW} y2={PAD.top + cH} style={{ stroke: "rgba(var(--fg-rgb),0.12)" }} strokeWidth="0.8" />
 
         {/* Y gridlines + labels */}
         {(isFlat ? [minV] : [minV, (minV + maxV) / 2, maxV]).map((v, i) => (
           <g key={i}>
-            <line x1={PAD.left} y1={toY(v)} x2={PAD.left + cW} y2={toY(v)} stroke="rgba(255,255,255,0.04)" strokeWidth="0.6" strokeDasharray="3,3" />
-            <text x={PAD.left - 4} y={toY(v) + 3.5} textAnchor="end" fontSize="7" fill="rgba(255,255,255,0.30)" fontFamily="monospace">{fmtVal(v)}</text>
+            <line x1={PAD.left} y1={toY(v)} x2={PAD.left + cW} y2={toY(v)} style={{ stroke: "rgba(var(--fg-rgb),0.07)" }} strokeWidth="0.6" strokeDasharray="3,3" />
+            <text x={PAD.left - 4} y={toY(v) + 3.5} textAnchor="end" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.35)" }} fontFamily="monospace">{fmtVal(v)}</text>
           </g>
         ))}
 
         {/* X labels */}
-        <text x={PAD.left} y={VB_H - 10} textAnchor="middle" fontSize="7" fill="rgba(255,255,255,0.25)" fontFamily="monospace">0</text>
-        <text x={PAD.left + cW / 2} y={VB_H - 10} textAnchor="middle" fontSize="7" fill="rgba(255,255,255,0.18)" fontFamily="monospace">{Math.round((values.length - 1) / 2)}</text>
-        <text x={PAD.left + cW} y={VB_H - 10} textAnchor="middle" fontSize="7" fill="rgba(255,255,255,0.25)" fontFamily="monospace">{values.length - 1}</text>
-        <text x={PAD.left + cW / 2} y={VB_H - 1} textAnchor="middle" fontSize="6" fill="rgba(255,255,255,0.18)" fontFamily="monospace" fontStyle="italic">time step →</text>
-        <text x={6} y={PAD.top + cH / 2} textAnchor="middle" fontSize="6" fill="rgba(255,255,255,0.18)" fontFamily="monospace" fontStyle="italic" transform={`rotate(-90,6,${PAD.top + cH / 2})`}>value</text>
+        <text x={PAD.left} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.28)" }} fontFamily="monospace">0</text>
+        <text x={PAD.left + cW / 2} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.20)" }} fontFamily="monospace">{Math.round((values.length - 1) / 2)}</text>
+        <text x={PAD.left + cW} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.28)" }} fontFamily="monospace">{values.length - 1}</text>
+        <text x={PAD.left + cW / 2} y={VB_H - 1} textAnchor="middle" fontSize="6" style={{ fill: "rgba(var(--fg-rgb),0.20)" }} fontFamily="monospace" fontStyle="italic">time step →</text>
+        <text x={6} y={PAD.top + cH / 2} textAnchor="middle" fontSize="6" style={{ fill: "rgba(var(--fg-rgb),0.20)" }} fontFamily="monospace" fontStyle="italic" transform={`rotate(-90,6,${PAD.top + cH / 2})`}>value</text>
 
         {/* Area + line */}
         <path d={areaPath} fill={`url(#${gradId})`} />
@@ -147,13 +147,13 @@ function BlueprintChart({ metric }: { metric: Metric }) {
             top: 0,
             left: `${(hover.xi / VB_W) * 100}%`,
             transform: hover.xi > VB_W * 0.65 ? "translateX(-110%)" : "translateX(8px)",
-            background: "rgba(10,12,20,0.96)",
+            background: "var(--bg-overlay)",
             border: `1px solid ${color}40`,
             boxShadow: "0 4px 16px rgba(0,0,0,0.5)",
           }}
         >
           <span style={{ color }}>{fmtVal(hover.val)}{metric.unit}</span>
-          <span style={{ color: "rgba(255,255,255,0.35)" }}>Step {hover.step}</span>
+          <span style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Step {hover.step}</span>
         </div>
       )}
     </div>
@@ -192,7 +192,7 @@ function MiniSparkline({ metric }: { metric: Metric }) {
 /* ── Pill ─────────────────────────────────────────────── */
 
 function Pill({ label }: { label: string }) {
-  return <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.28)" }}>{label}</span>;
+  return <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>{label}</span>;
 }
 
 /* ── Page ─────────────────────────────────────────────── */
@@ -241,7 +241,7 @@ export default function HomePage() {
                   {verb}
                 </span>
                 {i < 2 && (
-                  <span className="text-[10px]" style={{ color: "rgba(212,168,67,0.35)" }}>·</span>
+                  <span className="text-[10px]" style={{ color: "rgba(var(--accent-rgb),0.35)" }}>·</span>
                 )}
               </span>
             ))}
@@ -250,13 +250,13 @@ export default function HomePage() {
           {/* Headline — naturally narrower, centred below */}
           <h1
             className="whitespace-nowrap font-bold leading-[1.04] tracking-[-0.035em] text-center w-full"
-            style={{ fontSize: "clamp(1.6rem, 4vw, 3.25rem)", color: "white" }}
+            style={{ fontSize: "clamp(1.6rem, 4vw, 3.25rem)", color: "var(--fg)" }}
           >
             Decision intelligence engine
           </h1>
 
           {/* Take the lead */}
-          <h2 className="mt-6 mx-auto max-w-[420px] text-[clamp(1.1rem,2.2vw,1.5rem)] font-bold tracking-tight leading-tight text-center" style={{ color: "white" }}>
+          <h2 className="mt-6 mx-auto max-w-[420px] text-[clamp(1.1rem,2.2vw,1.5rem)] font-bold tracking-tight leading-tight text-center" style={{ color: "var(--fg)" }}>
             Take the lead on spotting<br />
             <span style={{ color: "var(--accent)" }}>causal & explainable relations</span>
           </h2>
@@ -264,7 +264,7 @@ export default function HomePage() {
           {/* Subtitle */}
           <p
             className="mx-auto mt-4 max-w-[240px] text-[13px] font-medium leading-relaxed text-center"
-            style={{ color: "rgba(255,255,255,0.55)" }}
+            style={{ color: "rgba(var(--fg-rgb),0.55)" }}
           >
             Build causal models, run simulations and optimize with AI.
           </p>
@@ -288,10 +288,10 @@ export default function HomePage() {
           <p className="text-[10px] font-bold uppercase tracking-widest mb-3" style={{ color: "var(--accent)", opacity: 0.7 }}>
             Ready-to-run models
           </p>
-          <h2 className="text-[clamp(1.5rem,3vw,2.25rem)] font-bold tracking-tight" style={{ color: "white" }}>
+          <h2 className="text-[clamp(1.5rem,3vw,2.25rem)] font-bold tracking-tight" style={{ color: "var(--fg)" }}>
             Explore blueprints
           </h2>
-          <p className="mt-3 text-[14px]" style={{ color: "rgba(255,255,255,0.45)" }}>
+          <p className="mt-3 text-[14px]" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
             Pre-built system dynamics models you can load, simulate, and customize instantly.
           </p>
         </div>
@@ -307,7 +307,7 @@ export default function HomePage() {
               <div
                 key={bp.id}
                 className="flex flex-col rounded-2xl p-5"
-                style={{ background: "var(--bg-raised)", border: "1px solid rgba(255,255,255,0.07)" }}
+                style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
               >
                 {/* Header */}
                 <div className="flex items-center justify-between mb-3">
@@ -324,8 +324,8 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <h3 className="text-[13px] font-semibold mb-1.5 leading-snug" style={{ color: "white" }}>{bp.name}</h3>
-                <p className="text-[11px] leading-relaxed mb-4" style={{ color: "rgba(255,255,255,0.40)" }}>
+                <h3 className="text-[13px] font-semibold mb-1.5 leading-snug" style={{ color: "var(--fg)" }}>{bp.name}</h3>
+                <p className="text-[11px] leading-relaxed mb-4" style={{ color: "rgba(var(--fg-rgb),0.40)" }}>
                   {bp.description}
                 </p>
 
@@ -336,9 +336,9 @@ export default function HomePage() {
                     disabled={anyRunning}
                     className="w-full rounded-lg py-2 text-[12px] font-semibold transition-all duration-200 flex items-center justify-center gap-2 mb-3"
                     style={{
-                      background: isRunning ? "rgba(212,168,67,0.06)" : "rgba(212,168,67,0.10)",
-                      color: anyRunning && !isRunning ? "rgba(255,255,255,0.18)" : "var(--accent)",
-                      border: `1px solid ${isRunning ? "rgba(212,168,67,0.25)" : "rgba(212,168,67,0.18)"}`,
+                      background: isRunning ? "rgba(var(--accent-rgb),0.06)" : "rgba(var(--accent-rgb),0.10)",
+                      color: anyRunning && !isRunning ? "rgba(var(--fg-rgb),0.18)" : "var(--accent)",
+                      border: `1px solid ${isRunning ? "rgba(var(--accent-rgb),0.25)" : "rgba(var(--accent-rgb),0.18)"}`,
                       cursor: anyRunning && !isRunning ? "default" : "pointer",
                     }}
                   >
@@ -378,11 +378,11 @@ export default function HomePage() {
                     {/* Secondary metrics */}
                     <div
                       className="rounded-xl mb-3 divide-y divide-white/[0.04]"
-                      style={{ border: "1px solid rgba(255,255,255,0.06)" }}
+                      style={{ border: "1px solid rgba(var(--fg-rgb),0.06)" }}
                     >
                       {bp.secondary.map((m) => (
                         <div key={m.name} className="flex items-center gap-3 px-3 py-2">
-                          <span className="text-[9px] font-mono flex-1 truncate" style={{ color: "rgba(255,255,255,0.38)" }}>{m.name}</span>
+                          <span className="text-[9px] font-mono flex-1 truncate" style={{ color: "rgba(var(--fg-rgb),0.38)" }}>{m.name}</span>
                           <MiniSparkline metric={m} />
                           <span className="text-[9px] font-mono tabular-nums w-12 text-right shrink-0" style={{ color: m.color }}>
                             {fmtVal(m.values[m.values.length - 1])}{m.unit}
@@ -392,7 +392,7 @@ export default function HomePage() {
                     </div>
 
                     {/* Insight */}
-                    <p className="text-[10px] leading-relaxed mb-3" style={{ color: "rgba(255,255,255,0.35)" }}>
+                    <p className="text-[10px] leading-relaxed mb-3" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
                       <span className="font-semibold" style={{ color: "var(--accent)", opacity: 0.75 }}>Insight — </span>
                       {bp.insight}
                     </p>
@@ -402,18 +402,18 @@ export default function HomePage() {
                       <Link
                         href="/auth"
                         className="flex-1 rounded-lg py-1.5 text-center text-[11px] font-semibold transition-all duration-200"
-                        style={{ background: "rgba(212,168,67,0.10)", color: "var(--accent)", border: "1px solid rgba(212,168,67,0.18)" }}
-                        onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "rgba(212,168,67,0.18)"; }}
-                        onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "rgba(212,168,67,0.10)"; }}
+                        style={{ background: "rgba(var(--accent-rgb),0.10)", color: "var(--accent)", border: "1px solid rgba(var(--accent-rgb),0.18)" }}
+                        onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "rgba(var(--accent-rgb),0.18)"; }}
+                        onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "rgba(var(--accent-rgb),0.10)"; }}
                       >
                         Sign in to use
                       </Link>
                       <button
                         onClick={() => setSimDone((prev) => { const n = new Set(prev); n.delete(bp.id); return n; })}
                         className="px-3 rounded-lg text-[13px] transition-all"
-                        style={{ color: "rgba(255,255,255,0.22)", border: "1px solid rgba(255,255,255,0.07)" }}
-                        onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.55)"; }}
-                        onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.22)"; }}
+                        style={{ color: "rgba(var(--fg-rgb),0.22)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
+                        onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.22)"; }}
                       >
                         ↺
                       </button>
@@ -426,9 +426,9 @@ export default function HomePage() {
                   <Link
                     href="/auth"
                     className="w-full rounded-lg py-2 text-center text-[11px] font-medium transition-all duration-200"
-                    style={{ color: "rgba(255,255,255,0.22)", border: "1px solid rgba(255,255,255,0.06)" }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.5)"; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.22)"; }}
+                    style={{ color: "rgba(var(--fg-rgb),0.22)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}
+                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.5)"; }}
+                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.22)"; }}
                   >
                     Sign in to use
                   </Link>
@@ -441,13 +441,13 @@ export default function HomePage() {
 
       {/* ── Divider ── */}
       <div className="mx-auto max-w-6xl px-6">
-        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.06) 30%, rgba(255,255,255,0.06) 70%, transparent)" }} />
+        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(var(--fg-rgb),0.10) 30%, rgba(var(--fg-rgb),0.10) 70%, transparent)" }} />
       </div>
 
       {/* ── Footer ── */}
       <footer className="pb-10">
         <div className="mx-auto max-w-6xl px-6">
-          <p className="pt-6 text-center text-[12px]" style={{ color: "white", opacity: 0.4 }}>
+          <p className="pt-6 text-center text-[12px]" style={{ color: "var(--fg)", opacity: 0.4 }}>
             © {new Date().getFullYear()} Scillion
           </p>
         </div>

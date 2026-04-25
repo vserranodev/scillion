@@ -41,3 +41,4 @@ export { TrainModelCard } from "./train-model-card";
 export { BlueprintSection } from "./blueprint-section";
 export { BlueprintPickerModal } from "./blueprint-picker-modal";
 export { OnboardingProvider, useOnboarding } from "./onboarding";
+export { ThemeToggle } from "./theme-toggle";

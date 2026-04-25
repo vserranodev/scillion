@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { ComponentType, CSSProperties } from "react";
+import { useState, useEffect, type ComponentType, type CSSProperties } from "react";
 import { formatNumber } from "@/lib/utils";
 
 type PlotProps = {
@@ -41,47 +41,62 @@ const COLOR_PALETTE = [
 const DARK_LAYOUT = {
   paper_bgcolor: "transparent",
   plot_bgcolor: "transparent",
-  font: {
-    family: "inherit",
-    size: 11,
-    color: "rgba(255, 255, 255, 0.85)",
-  },
+  font: { family: "inherit", size: 11, color: "rgba(255,255,255,0.85)" },
   margin: { t: 12, r: 12, b: 44, l: 56 },
   xaxis: {
     showgrid: true,
-    gridcolor: "rgba(255, 255, 255, 0.08)",
-    gridwidth: 1,
-    zerolinecolor: "rgba(255, 255, 255, 0.15)",
-    zerolinewidth: 1,
-    tickfont: { size: 10, color: "rgba(255, 255, 255, 0.7)" },
-    showline: true,
-    linewidth: 1,
-    linecolor: "rgba(255, 255, 255, 0.15)",
+    gridcolor: "rgba(255,255,255,0.08)", gridwidth: 1,
+    zerolinecolor: "rgba(255,255,255,0.15)", zerolinewidth: 1,
+    tickfont: { size: 10, color: "rgba(255,255,255,0.7)" },
+    showline: true, linewidth: 1, linecolor: "rgba(255,255,255,0.15)",
   },
   yaxis: {
     showgrid: true,
-    gridcolor: "rgba(255, 255, 255, 0.08)",
-    gridwidth: 1,
-    zerolinecolor: "rgba(255, 255, 255, 0.15)",
-    zerolinewidth: 1,
-    tickfont: { size: 10, color: "rgba(255, 255, 255, 0.7)" },
-    showline: true,
-    linewidth: 1,
-    linecolor: "rgba(255, 255, 255, 0.15)",
+    gridcolor: "rgba(255,255,255,0.08)", gridwidth: 1,
+    zerolinecolor: "rgba(255,255,255,0.15)", zerolinewidth: 1,
+    tickfont: { size: 10, color: "rgba(255,255,255,0.7)" },
+    showline: true, linewidth: 1, linecolor: "rgba(255,255,255,0.15)",
     rangemode: "normal",
   },
   legend: {
-    orientation: "h" as const,
-    y: -0.22,
-    x: 0.5,
-    xanchor: "center" as const,
-    font: { size: 10, color: "rgba(255, 255, 255, 0.8)" },
-    bgcolor: "transparent",
+    orientation: "h" as const, y: -0.22, x: 0.5, xanchor: "center" as const,
+    font: { size: 10, color: "rgba(255,255,255,0.8)" }, bgcolor: "transparent",
   },
   hoverlabel: {
     bgcolor: "#181f35",
-    bordercolor: "rgba(255, 255, 255, 0.12)",
-    font: { size: 11, color: "white", family: "inherit" },
+    bordercolor: "rgba(255,255,255,0.12)",
+    font: { size: 11, color: "rgba(228,229,234,0.9)", family: "inherit" },
+  },
+};
+
+const LIGHT_LAYOUT = {
+  paper_bgcolor: "transparent",
+  plot_bgcolor: "transparent",
+  font: { family: "inherit", size: 11, color: "rgba(26,22,16,0.80)" },
+  margin: { t: 12, r: 12, b: 44, l: 56 },
+  xaxis: {
+    showgrid: true,
+    gridcolor: "rgba(26,22,16,0.08)", gridwidth: 1,
+    zerolinecolor: "rgba(26,22,16,0.15)", zerolinewidth: 1,
+    tickfont: { size: 10, color: "rgba(26,22,16,0.55)" },
+    showline: true, linewidth: 1, linecolor: "rgba(26,22,16,0.15)",
+  },
+  yaxis: {
+    showgrid: true,
+    gridcolor: "rgba(26,22,16,0.08)", gridwidth: 1,
+    zerolinecolor: "rgba(26,22,16,0.15)", zerolinewidth: 1,
+    tickfont: { size: 10, color: "rgba(26,22,16,0.55)" },
+    showline: true, linewidth: 1, linecolor: "rgba(26,22,16,0.15)",
+    rangemode: "normal",
+  },
+  legend: {
+    orientation: "h" as const, y: -0.22, x: 0.5, xanchor: "center" as const,
+    font: { size: 10, color: "rgba(26,22,16,0.65)" }, bgcolor: "transparent",
+  },
+  hoverlabel: {
+    bgcolor: "#d8cebc",
+    bordercolor: "rgba(26,22,16,0.12)",
+    font: { size: 11, color: "rgba(26,22,16,0.88)", family: "inherit" },
   },
 };
 
@@ -123,8 +138,18 @@ export function LineChart({
   minRef?: number;
   maxRef?: number;
 }) {
+  const [isLight, setIsLight] = useState(false);
+  useEffect(() => {
+    const check = () => setIsLight(document.documentElement.dataset.theme === "light");
+    check();
+    const obs = new MutationObserver(check);
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => obs.disconnect();
+  }, []);
+
   if (series.length === 0) return null;
 
+  const BASE_LAYOUT = isLight ? LIGHT_LAYOUT : DARK_LAYOUT;
   const legendVisible = showLegend !== undefined ? showLegend : series.length <= 8;
 
   const traces = series.map((single_series, index) => ({
@@ -143,7 +168,7 @@ export function LineChart({
 
   // Calculate Y-axis bounds with padding if not provided
   let yAxisConfig: Record<string, unknown> = {
-    ...DARK_LAYOUT.yaxis,
+    ...BASE_LAYOUT.yaxis,
   };
 
   if (yMin !== undefined && yMax !== undefined) {
@@ -171,12 +196,12 @@ export function LineChart({
   }
 
   const layout = {
-    ...DARK_LAYOUT,
+    ...BASE_LAYOUT,
     height,
     showlegend: legendVisible,
-    margin: { ...DARK_LAYOUT.margin, b: legendVisible ? 44 : 24, r: minRef !== undefined || maxRef !== undefined ? 36 : 12 },
+    margin: { ...BASE_LAYOUT.margin, b: legendVisible ? 44 : 24, r: minRef !== undefined || maxRef !== undefined ? 36 : 12 },
     xaxis: {
-      ...DARK_LAYOUT.xaxis,
+      ...BASE_LAYOUT.xaxis,
       title: x_label
         ? { text: x_label, standoff: 8, font: { size: 10, color: "rgba(255, 255, 255, 0.65)" } }
         : undefined,
@@ -220,11 +245,11 @@ export function BarChart({
   }];
 
   const layout = {
-    ...DARK_LAYOUT,
+    ...BASE_LAYOUT,
     height,
     margin: { t: 8, r: 16, b: 36, l: 110 },
-    xaxis: { ...DARK_LAYOUT.xaxis },
-    yaxis: { ...DARK_LAYOUT.yaxis, automargin: true },
+    xaxis: { ...BASE_LAYOUT.xaxis },
+    yaxis: { ...BASE_LAYOUT.yaxis, automargin: true },
   };
 
   return (

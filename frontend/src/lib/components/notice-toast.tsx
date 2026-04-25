@@ -37,14 +37,13 @@ export function NoticeToast({
             : { border: "rgba(245,158,11,0.6)", bg: "rgba(245,158,11,0.22)", icon: "⚠", title: "Warning" };
 
   return (
-    <div className="fixed right-5 top-5 z-[140] w-[min(420px,calc(100vw-2rem))] dv-slide-right">
+    <div className="fixed right-5 top-[72px] z-[140] w-[min(420px,calc(100vw-2rem))] dv-slide-right">
       <div
         className="rounded-xl px-3.5 py-3 shadow-xl"
         style={{
           border: `1px solid ${palette.border}`,
-          background: `linear-gradient(135deg, rgba(10,18,32,0.92) 0%, rgba(10,18,32,0.88) 100%), ${palette.bg}`,
-          backdropFilter: "blur(12px)",
-          boxShadow: "0 8px 32px rgba(0,0,0,0.4)",
+          background: `linear-gradient(${palette.bg}, ${palette.bg}), var(--bg-raised)`,
+          boxShadow: "0 8px 32px rgba(0,0,0,0.3)",
         }}
       >
         <div className="flex items-start gap-2.5">
@@ -53,23 +52,23 @@ export function NoticeToast({
               <path d="M12 2a10 10 0 0 1 10 10" />
             </svg>
           ) : (
-            <span className="text-[13px]" style={{ color: "white", opacity: 0.9 }}>{palette.icon}</span>
+            <span className="text-[13px]" style={{ color: "var(--fg)", opacity: 0.9 }}>{palette.icon}</span>
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.1em]" style={{ color: "white", opacity: 0.9 }}>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em]" style={{ color: "var(--fg)", opacity: 0.9 }}>
               {palette.title}
             </p>
-            <p className="mt-0.5 text-[12px] leading-relaxed" style={{ color: "white" }}>
+            <p className="mt-0.5 text-[12px] leading-relaxed" style={{ color: "var(--fg)" }}>
               {message}
             </p>
             {action && !isLoading && (
               <button
                 type="button"
                 onClick={() => { action.onClick(); onClose(); }}
-                className="mt-1.5 text-[11px] font-semibold transition-opacity duration-150"
-                style={{ color: palette.border.replace("0.45", "1"), opacity: 0.9 }}
+                className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold tracking-wide transition-all duration-150"
+                style={{ color: "var(--fg)", opacity: 0.75, textDecoration: "underline", textUnderlineOffset: "3px", textDecorationColor: palette.border.replace(/,[\s\d.]+\)$/, ",0.5)") }}
                 onMouseEnter={(e) => { e.currentTarget.style.opacity = "1"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.opacity = "0.9"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.opacity = "0.75"; }}
               >
                 {action.label} →
               </button>
@@ -80,7 +79,7 @@ export function NoticeToast({
               type="button"
               onClick={onClose}
               className="text-[12px] leading-none"
-              style={{ color: "white", opacity: 0.72 }}
+              style={{ color: "var(--fg)", opacity: 0.72 }}
               aria-label="Dismiss notification"
             >
               ✕

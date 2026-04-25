@@ -34,7 +34,7 @@ export function AuxVarPicker({
     <div>
       <label
         className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest"
-        style={{ color: "white", opacity: 0.5 }}
+        style={{ color: "var(--fg)", opacity: 0.5 }}
       >
         {label}
       </label>
@@ -50,7 +50,7 @@ export function AuxVarPicker({
                 style={{
                   background: "var(--bg-surface)",
                   border: "1px solid var(--border-subtle)",
-                  color: "white",
+                  color: "var(--fg)",
                 }}
               >
                 <span>{av?.name ?? `aux ${id}`}</span>
@@ -58,13 +58,13 @@ export function AuxVarPicker({
                   type="button"
                   onClick={() => handleRemove(id)}
                   className="ml-0.5 text-[12px] leading-none transition-colors duration-150"
-                  style={{ color: "white", opacity: 0.3 }}
+                  style={{ color: "var(--fg)", opacity: 0.3 }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.color = "var(--error)";
                     e.currentTarget.style.opacity = "1";
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.color = "white";
+                    e.currentTarget.style.color = "var(--fg)";
                     e.currentTarget.style.opacity = "0.3";
                   }}
                 >
@@ -84,7 +84,7 @@ export function AuxVarPicker({
           style={{
             background: "var(--bg-surface)",
             border: "1px solid var(--border-subtle)",
-            color: "white",
+            color: "var(--fg)",
           }}
           onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(129, 140, 248, 0.4)")}
           onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
@@ -106,7 +106,7 @@ export function AuxVarPicker({
           style={{
             background: "var(--bg-surface)",
             border: "1px solid var(--border-subtle)",
-            color: "white",
+            color: "var(--fg)",
           }}
           onMouseEnter={(e) => {
             if (selected) e.currentTarget.style.borderColor = "rgba(129, 140, 248, 0.4)";

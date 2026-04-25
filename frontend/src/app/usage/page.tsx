@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Navbar, NoticeToast, BlueprintSection, AIChatWidget } from "@/lib/components";
+import { Navbar, NoticeToast, BlueprintSection } from "@/lib/components";
 import { applyBlueprint } from "@/lib/api";
 import { getAccessToken } from "@/lib/utils";
 
@@ -24,13 +24,6 @@ export default function UsagePage() {
   const [expandedExamples, setExpandedExamples] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeAction, setNoticeAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
-  const [agentContext, setAgentContext] = useState<{ stateId: number; sessionId: string } | null>(null);
-
-  useEffect(() => {
-    const stateId = localStorage.getItem("lastAgentStateId");
-    const sessionId = localStorage.getItem("lastAgentSessionId");
-    if (stateId && sessionId) setAgentContext({ stateId: Number(stateId), sessionId });
-  }, []);
 
   const toggleSection = (section: string) => {
     setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }));
@@ -62,10 +55,10 @@ export default function UsagePage() {
       {/* Header */}
       <div className="border-b" style={{ borderColor: "var(--border-default)" }}>
         <div className="max-w-4xl mx-auto px-6 py-12">
-          <h1 className="text-5xl font-bold mb-4" style={{ color: "white" }}>
+          <h1 className="text-5xl font-bold mb-4" style={{ color: "var(--fg)" }}>
             User's guide
           </h1>
-          <p className="text-sm" style={{ color: "rgba(255,255,255,0.6)" }}>
+          <p className="text-sm" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>
             A comprehensive guide to understanding and modeling complex dynamic systems using Scillion
           </p>
         </div>
@@ -79,9 +72,9 @@ export default function UsagePage() {
           <button
             onClick={() => toggleSection('introduction')}
             className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ background: expandedSections.introduction ? "rgba(255,255,255,0.05)" : "transparent" }}
+            style={{ background: expandedSections.introduction ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
               Introduction
             </h2>
             <svg
@@ -92,7 +85,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(255,255,255,0.5)",
+                color: "rgba(var(--fg-rgb),0.45)",
                 transform: expandedSections.introduction ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -101,7 +94,7 @@ export default function UsagePage() {
             </svg>
           </button>
           {expandedSections.introduction && (
-            <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+            <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
               Scillion is a system dynamics modeling platform designed to help you understand and predict how complex systems evolve over time. Whether you're managing a business, forecasting market behavior, or analyzing organizational dynamics, this tool provides a structured approach to capturing cause-and-effect relationships and simulating their outcomes.
             </p>
@@ -136,9 +129,9 @@ export default function UsagePage() {
           <button
             onClick={() => toggleSection('fundamentals')}
             className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ background: expandedSections.fundamentals ? "rgba(255,255,255,0.05)" : "transparent" }}
+            style={{ background: expandedSections.fundamentals ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
               Fundamental concepts
             </h2>
             <svg
@@ -149,7 +142,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(255,255,255,0.5)",
+                color: "rgba(var(--fg-rgb),0.45)",
                 transform: expandedSections.fundamentals ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -158,7 +151,7 @@ export default function UsagePage() {
             </svg>
           </button>
           {expandedSections.fundamentals && (
-            <div className="space-y-6 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+            <div className="space-y-6 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
 
             <div>
               <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Stocks</h3>
@@ -210,9 +203,9 @@ export default function UsagePage() {
           <button
             onClick={() => toggleSection('elements')}
             className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ background: expandedSections.elements ? "rgba(255,255,255,0.05)" : "transparent" }}
+            style={{ background: expandedSections.elements ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
               Elements: The mathematical core
             </h2>
             <svg
@@ -223,7 +216,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(255,255,255,0.5)",
+                color: "rgba(var(--fg-rgb),0.45)",
                 transform: expandedSections.elements ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -232,7 +225,7 @@ export default function UsagePage() {
             </svg>
           </button>
           {expandedSections.elements && (
-          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
               In scillion, everything you create, whether its Stocks, Parameters and/or Flows, is fundamentally an <strong>Element</strong>. This unified perspective is core to how the system operates mathematically. Each element is a computational unit that can be referenced, composed, and operated on within equations. Understanding this will help you think about your model more powerfully.
             </p>
@@ -254,9 +247,9 @@ export default function UsagePage() {
           <button
             onClick={() => toggleSection('workflow')}
             className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ background: expandedSections.workflow ? "rgba(255,255,255,0.05)" : "transparent" }}
+            style={{ background: expandedSections.workflow ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
               Building a model
             </h2>
             <svg
@@ -267,7 +260,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(255,255,255,0.5)",
+                color: "rgba(var(--fg-rgb),0.45)",
                 transform: expandedSections.workflow ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -276,7 +269,7 @@ export default function UsagePage() {
             </svg>
           </button>
           {expandedSections.workflow && (
-          <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+          <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 1: Create a state (your model)</h3>
@@ -338,21 +331,21 @@ export default function UsagePage() {
           <button
             onClick={() => toggleSection('predictive')}
             className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ background: expandedSections.predictive ? "rgba(255,255,255,0.05)" : "transparent" }}
+            style={{ background: expandedSections.predictive ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <h2 className="text-2xl font-bold" style={{ color: "white" }}>Building a Predictive Model</h2>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>Building a Predictive Model</h2>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-              style={{ color: "rgba(255,255,255,0.5)", transform: expandedSections.predictive ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.3s ease" }}>
+              style={{ color: "rgba(var(--fg-rgb),0.5)", transform: expandedSections.predictive ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.3s ease" }}>
               <polyline points="6 9 12 15 18 9"></polyline>
             </svg>
           </button>
           {expandedSections.predictive && (
-          <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+          <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>Once you have a working simulation model, you can train a predictive model directly on its data. It learns the dynamics of your system and can then forecast future states from any starting point — without re-running the full simulation engine. This is useful for fast what-if exploration and for understanding how sensitive your system is to different initial conditions.</p>
 
             {/* How it works — big picture */}
-            <div style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: "10px", padding: "20px" }}>
-              <h3 className="font-semibold mb-4" style={{ color: "white", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How it works</h3>
+            <div style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "10px", padding: "20px" }}>
+              <h3 className="font-semibold mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How it works</h3>
               <div className="flex items-start gap-0" style={{ flexWrap: "nowrap", overflowX: "auto" }}>
                 {[
                   { step: "01", label: "Build", desc: "Define stocks, flows, and parameters to describe your system." },
@@ -362,12 +355,12 @@ export default function UsagePage() {
                 ].map((item, i, arr) => (
                   <div key={item.step} className="flex items-start" style={{ flex: "1 1 0", minWidth: "140px" }}>
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.3)", marginBottom: "4px", fontVariantNumeric: "tabular-nums" }}>{item.step}</div>
+                      <div style={{ fontSize: "11px", color: "rgba(var(--fg-rgb),0.3)", marginBottom: "4px", fontVariantNumeric: "tabular-nums" }}>{item.step}</div>
                       <div style={{ fontWeight: 600, color: "var(--accent)", marginBottom: "6px" }}>{item.label}</div>
-                      <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.6)", lineHeight: "1.5" }}>{item.desc}</div>
+                      <div style={{ fontSize: "12px", color: "rgba(var(--fg-rgb),0.6)", lineHeight: "1.5" }}>{item.desc}</div>
                     </div>
                     {i < arr.length - 1 && (
-                      <div style={{ padding: "0 12px", paddingTop: "18px", color: "rgba(255,255,255,0.2)", flexShrink: 0 }}>→</div>
+                      <div style={{ padding: "0 12px", paddingTop: "18px", color: "rgba(var(--fg-rgb),0.2)", flexShrink: 0 }}>→</div>
                     )}
                   </div>
                 ))}
@@ -377,18 +370,18 @@ export default function UsagePage() {
             {/* Analytical training callout */}
             <div style={{ background: "var(--accent-subtle)", border: "1px solid var(--accent-muted)", borderRadius: "8px", padding: "16px 20px" }}>
               <p style={{ margin: 0 }}>
-                <strong style={{ color: "white" }}>Training is analytical, not learned.</strong>{" "}
+                <strong style={{ color: "var(--fg)" }}>Training is analytical, not learned.</strong>{" "}
                 The model fits a linear transition matrix directly from your simulation data using linear algebra — no gradient descent, no epochs, no randomness. Training typically completes in under a second regardless of how many variables your model has. The more simulation runs you include as training data, the better the model captures the range of your system's behaviour.
               </p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 1: Train the model</h3>
-              <p>Open the <strong style={{ color: "white" }}>Train Model</strong> panel and select which simulation runs to use as training data. Each run you include gives the model more trajectories to learn from. Click <em>Train</em> — the model fits and saves in under a second, associated with this state.</p>
+              <p>Open the <strong style={{ color: "var(--fg)" }}>Train Model</strong> panel and select which simulation runs to use as training data. Each run you include gives the model more trajectories to learn from. Click <em>Train</em> — the model fits and saves in under a second, associated with this state.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 2: Open the Playground</h3>
-              <p>Navigate to the <strong style={{ color: "white" }}>Playground</strong> panel. The model selector lists all trained predictive models for this state. Select the model you just trained. The <strong style={{ color: "white" }}>Starting point</strong> section pre-fills with your model's initial values — stocks and parameters are grouped separately for clarity.</p>
+              <p>Navigate to the <strong style={{ color: "var(--fg)" }}>Playground</strong> panel. The model selector lists all trained predictive models for this state. Select the model you just trained. The <strong style={{ color: "var(--fg)" }}>Starting point</strong> section pre-fills with your model's initial values — stocks and parameters are grouped separately for clarity.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 3: Set your starting point</h3>
@@ -396,11 +389,11 @@ export default function UsagePage() {
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 4: Run a prediction</h3>
-              <p>Use the <strong style={{ color: "white" }}>How many steps into the future?</strong> slider to set your forecast horizon, then click <em>Run prediction</em>. The model generates one predicted state per step autoregressively — each step's output becomes the next step's input. Results are split into <strong style={{ color: "white" }}>Stocks</strong> and <strong style={{ color: "white" }}>Parameters</strong> sections, each with an interactive chart (X = simulation step, Y = value). Hover over any chart to read the exact value at that step.</p>
+              <p>Use the <strong style={{ color: "var(--fg)" }}>How many steps into the future?</strong> slider to set your forecast horizon, then click <em>Run prediction</em>. The model generates one predicted state per step autoregressively — each step's output becomes the next step's input. Results are split into <strong style={{ color: "var(--fg)" }}>Stocks</strong> and <strong style={{ color: "var(--fg)" }}>Parameters</strong> sections, each with an interactive chart (X = simulation step, Y = value). Hover over any chart to read the exact value at that step.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 5: Compare models against the simulation</h3>
-              <p className="mb-3">The <strong style={{ color: "white" }}>Compare vs Simulation</strong> button runs a fresh simulation from the same starting point and overlays every trained model's predictions on top of the ground truth. The dashed white line is the simulation. Each colored line is a model. A <strong style={{ color: "rgba(248,113,113,0.8)" }}>diverged</strong> badge means that model was more than 50% off the simulation at some point for that variable — a quick signal of where to not trust it.</p>
+              <p className="mb-3">The <strong style={{ color: "var(--fg)" }}>Compare vs Simulation</strong> button runs a fresh simulation from the same starting point and overlays every trained model's predictions on top of the ground truth. The dashed white line is the simulation. Each colored line is a model. A <strong style={{ color: "rgba(248,113,113,0.8)" }}>diverged</strong> badge means that model was more than 50% off the simulation at some point for that variable — a quick signal of where to not trust it.</p>
               <p>Use this view before committing to a prediction: if two models have similar Loss scores but one diverges on your key stocks, pick the other. As always,low loss does not guarantee accurate multi-step prediction.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
@@ -418,9 +411,9 @@ export default function UsagePage() {
           <button
             onClick={() => toggleSection('vectorization')}
             className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ background: expandedSections.vectorization ? "rgba(255,255,255,0.05)" : "transparent" }}
+            style={{ background: expandedSections.vectorization ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
               Vectorization: Monte Carlo simulations and realizations
             </h2>
             <svg
@@ -431,7 +424,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(255,255,255,0.5)",
+                color: "rgba(var(--fg-rgb),0.45)",
                 transform: expandedSections.vectorization ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -483,9 +476,9 @@ export default function UsagePage() {
           <button
             onClick={() => toggleSection('examples')}
             className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ background: expandedSections.examples ? "rgba(255,255,255,0.05)" : "transparent" }}
+            style={{ background: expandedSections.examples ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
               Model blueprints (examples)
             </h2>
             <svg
@@ -496,7 +489,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(255,255,255,0.5)",
+                color: "rgba(var(--fg-rgb),0.45)",
                 transform: expandedSections.examples ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -519,9 +512,9 @@ export default function UsagePage() {
           <button
             onClick={() => toggleSection('practices')}
             className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ background: expandedSections.practices ? "rgba(255,255,255,0.05)" : "transparent" }}
+            style={{ background: expandedSections.practices ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
               Best practices and principles
             </h2>
             <svg
@@ -532,7 +525,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(255,255,255,0.5)",
+                color: "rgba(var(--fg-rgb),0.45)",
                 transform: expandedSections.practices ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -541,7 +534,7 @@ export default function UsagePage() {
             </svg>
           </button>
           {expandedSections.practices && (
-          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Start small and expand</h3>
               <p>Build your model incrementally. Begin with 2-3 key stocks and the flows that directly affect them. Run simulations to validate this core behavior matches reality. Then gradually add complexity: new stocks, refined equations, feedback loops. This approach prevents you from getting lost in a complex model and builds understanding gradually.</p>
@@ -575,9 +568,9 @@ export default function UsagePage() {
           <button
             onClick={() => toggleSection('troubleshooting')}
             className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ background: expandedSections.troubleshooting ? "rgba(255,255,255,0.05)" : "transparent" }}
+            style={{ background: expandedSections.troubleshooting ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
               Common issues and how to fix them
             </h2>
             <svg
@@ -588,7 +581,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(255,255,255,0.5)",
+                color: "rgba(var(--fg-rgb),0.45)",
                 transform: expandedSections.troubleshooting ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -597,7 +590,7 @@ export default function UsagePage() {
             </svg>
           </button>
           {expandedSections.troubleshooting && (
-          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Exponential growth that seems unrealistic</h3>
               <p>If a stock grows 100x in just a few steps, your model is missing growth constraints. Real systems have limits: market saturation, capacity constraints, or feedback effects that slow growth. Add parameters that represent these limits, or use constraints to cap unrealistic values. For example, customer acquisition might slow as the market saturates, so make it depend on "available market" rather than just a fixed percentage.</p>
@@ -627,9 +620,9 @@ export default function UsagePage() {
           <button
             onClick={() => toggleSection('advanced')}
             className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ background: expandedSections.advanced ? "rgba(255,255,255,0.05)" : "transparent" }}
+            style={{ background: expandedSections.advanced ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
               Advanced topics
             </h2>
             <svg
@@ -640,7 +633,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(255,255,255,0.5)",
+                color: "rgba(var(--fg-rgb),0.45)",
                 transform: expandedSections.advanced ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -649,7 +642,7 @@ export default function UsagePage() {
             </svg>
           </button>
           {expandedSections.advanced && (
-          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Time delays and delays</h3>
               <p>Real systems often have delays: it takes time to hire and onboard new employees, customer acquisition efforts take weeks to show results, and inventory takes time to reach customers. If you're modeling a system where these delays matter, you might need to explicitly model them with additional stocks. For example, instead of immediately converting marketing spend to customers, you could have a "pipeline" stock that represents prospects not yet converted.</p>
@@ -684,9 +677,9 @@ export default function UsagePage() {
           <button
             onClick={() => toggleSection('assistant')}
             className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ background: expandedSections.assistant ? "rgba(255,255,255,0.05)" : "transparent" }}
+            style={{ background: expandedSections.assistant ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <h2 className="text-2xl font-bold" style={{ color: "white" }}>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
               AI Assistant
             </h2>
             <svg
@@ -697,7 +690,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(255,255,255,0.5)",
+                color: "rgba(var(--fg-rgb),0.45)",
                 transform: expandedSections.assistant ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -706,7 +699,7 @@ export default function UsagePage() {
             </svg>
           </button>
           {expandedSections.assistant && (
-          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(255,255,255,0.75)", lineHeight: "1.7" }}>
+          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
               Scillion includes an AI-powered chat assistant that can help you build and refine your models more efficiently. The AI widget is integrated into every model workspace and can help you understand system dynamics, suggest stocks and flows, write equations, and debug your models.
             </p>
@@ -775,7 +768,6 @@ export default function UsagePage() {
         </section>
 
       </div>
-      <AIChatWidget stateId={agentContext?.stateId ?? null} sessionId={agentContext?.sessionId ?? ""} />
     </div>
   );
 }

@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, type ReactNode } from "react";
+import React, { useState, useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { clearAccessToken } from "@/lib/utils";
 import { BlueprintPickerModal } from "./blueprint-picker-modal";
 import { NoticeToast } from "./notice-toast";
+import { ThemeToggle } from "./theme-toggle";
 
 /* ═══════════════════════════════════════════════════
    TYPES
@@ -60,70 +62,77 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
   };
 
   return (
-    <nav
-      className="sticky top-0 z-50 backdrop-blur-xl"
-      style={{
-        background: "linear-gradient(180deg, rgba(7, 10, 20, 0.92) 0%, rgba(7, 10, 20, 0.82) 100%)",
-        borderBottom: "1px solid rgba(255,255,255,0.08)",
-      }}
-    >
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-8 h-[52px]">
-        <Link
-          href={isAuthenticated ? "/dashboard" : "/"}
-          className="flex items-center gap-0.5 text-[14px] font-semibold tracking-tight transition-opacity hover:opacity-80"
-          style={{ color: "white" }}
-        >
-          <span style={{ color: "var(--accent)" }}>*</span>scillion
-        </Link>
-        
-        <div className="flex items-center gap-6">
-          {rightSlot}
-          <button
-            data-onboarding="ob-blueprints-btn"
-            onClick={() => {
-              setShowBlueprints(true);
-              window.dispatchEvent(new CustomEvent("ob:blueprints-opened"));
-            }}
-            className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
-          >
-            Blueprints
-          </button>
+    <>
+      <nav
+        className="sticky top-0 z-[300] backdrop-blur-xl"
+        style={{
+          background: "rgba(var(--bg-base-rgb), 0.92)",
+          borderBottom: "1px solid var(--border-subtle)",
+        }}
+      >
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-8 h-[52px]">
           <Link
-            href="/usage"
-            className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+            href={isAuthenticated ? "/dashboard" : "/"}
+            className="flex items-center gap-0.5 text-[14px] font-semibold tracking-tight transition-opacity hover:opacity-80"
+            style={{ color: "var(--fg)" }}
           >
-            Guide
+            <span style={{ color: "var(--accent)" }}>*</span>scillion
           </Link>
-          {isAuthenticated && (
+
+          <div className="flex items-center gap-6">
+            {rightSlot}
             <button
-              onClick={handleLogout}
-              className="group flex items-center gap-2.5 text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
-            >              
-              <div className="flex h-6 w-6 items-center justify-center rounded-md border border-white/5 bg-white/5 transition-all duration-200 group-hover:bg-white/10 group-hover:border-white/10">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                  <polyline points="16 17 21 12 16 7" />
-                  <line x1="21" y1="12" x2="9" y2="12" />
-                </svg>
-              </div>
+              data-onboarding="ob-blueprints-btn"
+              onClick={() => {
+                setShowBlueprints(true);
+                window.dispatchEvent(new CustomEvent("ob:blueprints-opened"));
+              }}
+              className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+            >
+              Blueprints
             </button>
-          )}
+            <Link
+              href="/usage"
+              className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+            >
+              Guide
+            </Link>
+            <ThemeToggle />
+            {isAuthenticated && (
+              <button
+                onClick={handleLogout}
+                className="group flex items-center gap-2.5 text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+              >
+                <div className="flex h-6 w-6 items-center justify-center rounded-md border border-white/5 bg-white/5 transition-all duration-200 group-hover:bg-white/10 group-hover:border-white/10">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <polyline points="16 17 21 12 16 7" />
+                    <line x1="21" y1="12" x2="9" y2="12" />
+                  </svg>
+                </div>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
-      {showBlueprints && (
+      </nav>
+      {typeof window !== "undefined" && showBlueprints && createPortal(
         <BlueprintPickerModal
           onClose={() => setShowBlueprints(false)}
           onSuccess={handleBlueprintApplied}
           showUseButton={isAuthenticated}
-        />
+        />,
+        document.body
       )}
-      <NoticeToast
-        message={toastMessage}
-        onClose={() => setToastMessage(null)}
-        tone="success"
-        action={blueprintState ? { label: "Go to model", onClick: handleNavigateToDashboard } : undefined}
-      />
-    </nav>
+      {typeof window !== "undefined" && createPortal(
+        <NoticeToast
+          message={toastMessage}
+          onClose={() => setToastMessage(null)}
+          tone="success"
+          action={blueprintState ? { label: "Go to model", onClick: handleNavigateToDashboard } : undefined}
+        />,
+        document.body
+      )}
+    </>
   );
 }
 
@@ -170,9 +179,9 @@ export function Card({
     <div
       className={`rounded-2xl p-5 transition-all duration-200 ${className ?? ""}`}
       style={{
-        background: "linear-gradient(180deg, rgba(255,255,255,0.022) 0%, rgba(255,255,255,0.008) 100%), var(--bg-raised)",
+        background: "linear-gradient(180deg, rgba(var(--fg-rgb),0.022) 0%, rgba(var(--fg-rgb),0.008) 100%), var(--bg-raised)",
         border: `1px solid ${borderColor}`,
-        boxShadow: "0 10px 30px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.02)",
+        boxShadow: "0 10px 30px rgba(0,0,0,0.22), inset 0 1px 0 rgba(var(--fg-rgb),0.02)",
       }}
     >
       {children}
@@ -201,22 +210,22 @@ export function CardHeader({
           {icon}
         </span>
       )}
-      <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "white", opacity: 0.82 }}>
+      <h2 className="text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "var(--fg-secondary)" }}>
         {label}
       </h2>
       {count !== undefined && (
-        <span className="rounded-full px-2 py-[1px] text-[10px] font-semibold tabular-nums" style={{ background: "rgba(255,255,255,0.06)", color: "white", opacity: 0.88, border: "1px solid rgba(255,255,255,0.12)" }}>
+        <span className="rounded-full px-2 py-[1px] text-[10px] font-semibold tabular-nums" style={{ background: "rgba(var(--fg-rgb),0.06)", color: "rgba(var(--fg-rgb),1)", opacity: 0.88, border: "1px solid rgba(var(--fg-rgb),0.12)" }}>
           {count}
         </span>
       )}
       {tooltip && (
         <span className="group/cardinfo relative ml-auto flex items-center cursor-default">
-          <span className="flex h-4 w-4 items-center justify-center rounded-full" style={{ color: "rgba(255,255,255,0.25)", background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+          <span className="flex h-4 w-4 items-center justify-center rounded-full" style={{ color: "rgba(var(--fg-rgb),0.25)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
             <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
           </span>
           <div className="pointer-events-none absolute right-0 top-full mt-2 w-64 rounded-xl px-3.5 py-3 opacity-0 group-hover/cardinfo:opacity-100 transition-opacity duration-150 z-50"
-            style={{ background: "rgba(12,14,22,0.98)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
-            <p className="text-[11px] leading-relaxed" style={{ color: "rgba(255,255,255,0.65)" }}>{tooltip}</p>
+            style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
+            <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{tooltip}</p>
           </div>
         </span>
       )}
@@ -237,7 +246,7 @@ export function Row({
   return (
     <div
       className={`flex items-center gap-3 px-1.5 py-2 rounded-md transition-colors duration-150 ${className ?? ""}`}
-      style={{ borderBottom: last ? "none" : "1px solid rgba(255,255,255,0.05)" }}
+      style={{ borderBottom: last ? "none" : "1px solid rgba(var(--fg-rgb),0.05)" }}
     >
       {children}
     </div>
@@ -247,7 +256,7 @@ export function Row({
 /** ID badge */
 export function IdBadge({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-[9px] font-mono font-semibold" style={{ background: "rgba(255,255,255,0.06)", color: "white", opacity: 0.85, border: "1px solid rgba(255,255,255,0.1)" }}>
+    <span className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded text-[9px] font-mono font-semibold" style={{ background: "rgba(var(--fg-rgb),0.06)", color: "rgba(var(--fg-rgb),1)", opacity: 0.85, border: "1px solid rgba(var(--fg-rgb),0.1)" }}>
       {children}
     </span>
   );
@@ -301,7 +310,7 @@ export function Input({
 }) {
   return (
     <div className={grow ? "flex-1 min-w-0" : ""}>
-      <label className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "white", opacity: 0.7 }}>
+      <label className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "var(--fg)", opacity: 0.7 }}>
         <span>{label}</span>
         {maxLength && (
           <span className="font-mono normal-case tracking-normal" style={{ opacity: value.length >= maxLength ? 1 : 0.4, color: value.length >= maxLength ? "rgba(248,113,113,0.9)" : "inherit" }}>
@@ -317,7 +326,7 @@ export function Input({
         required={required}
         maxLength={maxLength}
         className={`${w ?? "w-full"} h-[36px] rounded-lg px-3 text-[12px] transition-all duration-200`}
-        style={{ background: "rgba(255,255,255,0.018)", border: "1px solid rgba(255,255,255,0.12)", color: "white" }}
+        style={{ background: "rgba(var(--fg-rgb),0.018)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),1)" }}
       />
     </div>
   );
@@ -350,7 +359,7 @@ export function GoldBtn({
       onClick={onClick}
       disabled={disabled}
       className={`${sizeClasses[size]} rounded-lg font-semibold transition-all duration-200 disabled:opacity-40 ${className || ""}`}
-      style={{ background: "var(--accent)", color: "var(--bg-base)", boxShadow: "0 6px 16px rgba(212, 168, 67, 0.22)" }}
+      style={{ background: "var(--accent)", color: "var(--bg-base)", boxShadow: "0 6px 16px rgba(var(--accent-rgb), 0.22)" }}
     >
       {children}
     </button>
@@ -370,8 +379,8 @@ export function ResultPanel({
     <div
       className={`mt-4 rounded-xl p-3.5 space-y-2 ${className ?? ""}`}
       style={{
-        background: "rgba(255,255,255,0.02)",
-        border: "1px solid rgba(255,255,255,0.1)",
+        background: "rgba(var(--fg-rgb),0.02)",
+        border: "1px solid rgba(var(--fg-rgb),0.1)",
         boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)",
       }}
     >
@@ -383,8 +392,8 @@ export function ResultPanel({
 export function ResultKV({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <span className="text-[11px] truncate" style={{ color: "white", opacity: accent ? 1 : 0.85 }}>{label}</span>
-      <span className="text-[11px] font-mono tabular-nums text-right flex-shrink-0" style={{ color: accent ? "var(--accent)" : "white" }}>{value}</span>
+      <span className="text-[11px] truncate" style={{ color: "var(--fg)", opacity: accent ? 1 : 0.85 }}>{label}</span>
+      <span className="text-[11px] font-mono tabular-nums text-right flex-shrink-0" style={{ color: accent ? "var(--accent)" : "var(--fg)" }}>{value}</span>
     </div>
   );
 }
@@ -392,20 +401,20 @@ export function ResultKV({ label, value, accent }: { label: string; value: strin
 export function ResultGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ color: "white", opacity: 0.7 }}>{label}</p>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ color: "var(--fg)", opacity: 0.7 }}>{label}</p>
       {children}
     </div>
   );
 }
 
 export function ResultDivider() {
-  return <div style={{ height: "1px", background: "rgba(255,255,255,0.05)" }} />;
+  return <div style={{ height: "1px", background: "rgba(var(--fg-rgb),0.05)" }} />;
 }
 
 /** Hint text */
 export function Hint({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mt-2 text-[11px] leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>
+    <p className="mt-2 text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
       {children}
     </p>
   );
@@ -416,7 +425,7 @@ export function M({ children }: { children: React.ReactNode }) {
   return (
     <code
       className="rounded px-1 py-0.5 text-[10px] font-mono font-bold"
-      style={{ background: "rgba(255,255,255,0.05)", color: "var(--accent)" }}
+      style={{ background: "rgba(var(--fg-rgb),0.05)", color: "var(--accent)" }}
     >
       {children}
     </code>
@@ -446,16 +455,15 @@ export function ConfirmModal({
       <div
         className="relative w-full max-w-sm rounded-2xl p-6 flex flex-col gap-5 animate-fadeIn"
         style={{
-          background: "rgba(15, 23, 42, 0.97)",
-          border: "1px solid rgba(255,255,255,0.08)",
-          backdropFilter: "blur(16px)",
+          background: "var(--bg-raised)",
+          border: "1px solid rgba(var(--fg-rgb),0.08)",
           boxShadow: "0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05)",
         }}
       >
         <div className="flex flex-col gap-1.5">
-          <p className="text-[15px] font-semibold" style={{ color: "rgba(255,255,255,0.95)" }}>{title}</p>
+          <p className="text-[15px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.95)" }}>{title}</p>
           {description && (
-            <p className="text-[12px] leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>{description}</p>
+            <p className="text-[12px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>{description}</p>
           )}
         </div>
         <div className="flex items-center justify-end gap-2">

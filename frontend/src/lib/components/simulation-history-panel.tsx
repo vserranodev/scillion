@@ -71,7 +71,7 @@ export function SimulationHistoryPanel({ stateId, onSelectSimulation }: Simulati
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-5 text-[12px]" style={{ color: "rgba(255,255,255,0.3)" }}>
+      <div className="flex items-center gap-2 py-5 text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
         <svg className="animate-spin h-4 w-4 flex-shrink-0" viewBox="0 0 24 24">
           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
@@ -83,8 +83,8 @@ export function SimulationHistoryPanel({ stateId, onSelectSimulation }: Simulati
 
   if (!simulations.length) {
     return (
-      <div className="rounded-lg p-4" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}>
-        <p className="text-[12px]" style={{ color: "rgba(255,255,255,0.4)" }}>
+      <div className="rounded-lg p-4" style={{ background: "rgba(var(--fg-rgb),0.02)", border: "1px solid rgba(var(--fg-rgb),0.05)" }}>
+        <p className="text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
           No simulation results yet. Run a simulation to see history.
         </p>
       </div>
@@ -102,15 +102,15 @@ export function SimulationHistoryPanel({ stateId, onSelectSimulation }: Simulati
               ? "rgba(74,222,128,0.7)"
               : sim.status === "failed"
               ? "rgba(255,100,100,0.7)"
-              : "rgba(212,168,67,0.7)";
+              : "rgba(var(--accent-rgb),0.7)";
 
           return (
             <div
               key={sim.id}
               className="flex items-center gap-2 rounded-lg px-3 py-2.5 transition-all duration-150"
               style={{
-                background: "rgba(255,255,255,0.03)",
-                border: "1px solid rgba(255,255,255,0.06)",
+                background: "rgba(var(--fg-rgb),0.03)",
+                border: "1px solid rgba(var(--fg-rgb),0.06)",
                 opacity: isDeleting ? 0.4 : 1,
               }}
             >
@@ -122,10 +122,10 @@ export function SimulationHistoryPanel({ stateId, onSelectSimulation }: Simulati
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-                    <span className="text-[11px] font-medium truncate" style={{ color: "rgba(255,255,255,0.85)" }}>
+                    <span className="text-[11px] font-medium truncate" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
                       {fmtDate(sim)}
                     </span>
-                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.28)" }}>
+                    <span className="text-[10px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>
                       {sim.steps} steps · Δt {sim.dt}
                     </span>
                   </div>

@@ -7,7 +7,7 @@ import {
   getState, getAuxiliaryVariables, getStocks, deleteAuxiliaryVariable,
   type StateRead, type AuxiliaryVariableRead, type StockRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession, formatNumber } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeFormula } from "@/lib/utils";
 import { Shell, EditVariableModal, ConfirmModal } from "@/lib/components";
 
 export default function ParametersPage() {
@@ -66,7 +66,7 @@ export default function ParametersPage() {
           {/* Back */}
           <Link
             href={`/dashboard/${stateId}`}
-            className="inline-flex items-center gap-1.5 text-[11px] text-white/30 hover:text-white/60 transition-colors mb-10"
+            className="inline-flex items-center gap-1.5 text-[11px] text-white/50 hover:text-white/70 transition-colors mb-10"
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M12 19l-7-7 7-7" />
@@ -77,7 +77,7 @@ export default function ParametersPage() {
           {/* Header */}
           <div className="flex items-end justify-between mb-8">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-blue-400/50 block mb-1.5">Model</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-blue-400/70 block mb-1.5">Model</span>
               <div className="flex items-center gap-2">
                 <h1 className="text-3xl font-bold text-white tracking-tight">Parameters</h1>
                 <div className="relative group/info inline-flex mb-0.5">
@@ -85,31 +85,31 @@ export default function ParametersPage() {
                     <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                   </button>
                   <div className="pointer-events-none absolute top-full left-0 mt-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
-                    <div className="ml-2 w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderLeft: "1px solid rgba(255,255,255,0.1)", borderTop: "1px solid rgba(255,255,255,0.1)" }} />
-                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Fixed parameters hold a constant value referenced by name in flow formulas. Computed parameters derive their value from other stocks or parameters via a formula. Leaf parameters can be tuned automatically by the optimizer to hit any target stock.</div>
+                    <div className="ml-2 w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderLeft: "1px solid var(--border-default)", borderTop: "1px solid var(--border-default)" }} />
+                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Fixed parameters hold a constant value referenced by name in flow formulas. Computed parameters derive their value from other stocks or parameters via a formula. Leaf parameters can be tuned automatically by the optimizer to hit any target stock.</div>
                   </div>
                 </div>
               </div>
-              <p className="text-[12px] text-white/25 mt-1">Levers and computed rules that drive system flows</p>
+              <p className="text-[12px] text-white/45 mt-1">Levers and computed rules that drive system flows</p>
             </div>
             <div className="flex items-end gap-5 text-right">
               <div>
-                <span className="text-2xl font-bold font-mono text-white/35">{constants}</span>
-                <p className="text-[8px] font-bold uppercase tracking-widest text-white/25 mt-0.5">Constant</p>
+                <span className="text-2xl font-bold font-mono text-white/55">{constants}</span>
+                <p className="text-[8px] font-bold uppercase tracking-widest text-white/45 mt-0.5">Constant</p>
               </div>
               <div>
-                <span className="text-2xl font-bold font-mono text-blue-400/50">{computed}</span>
-                <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/35 mt-0.5">Computed</p>
+                <span className="text-2xl font-bold font-mono text-blue-400/70">{computed}</span>
+                <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/55 mt-0.5">Computed</p>
               </div>
             </div>
           </div>
 
           {/* Column headers */}
           <div className="grid grid-cols-[1fr_1fr_44px] sm:grid-cols-[1fr_80px_1fr_72px_56px] gap-4 px-4 mb-2">
-            <span className="text-[9px] font-bold uppercase tracking-widest text-white/20">Name</span>
-            <span className="hidden sm:block text-[9px] font-bold uppercase tracking-widest text-white/20">Type</span>
-            <span className="text-[9px] font-bold uppercase tracking-widest text-white/20">Value / Formula</span>
-            <span className="hidden sm:block text-[9px] font-bold uppercase tracking-widest text-white/20">Deviation</span>
+            <span className="text-[9px] font-bold uppercase tracking-widest text-white/40">Name</span>
+            <span className="hidden sm:block text-[9px] font-bold uppercase tracking-widest text-white/40">Type</span>
+            <span className="text-[9px] font-bold uppercase tracking-widest text-white/40">Value / Formula</span>
+            <span className="hidden sm:block text-[9px] font-bold uppercase tracking-widest text-white/40">Deviation</span>
             <span />
           </div>
 
@@ -135,18 +135,18 @@ export default function ParametersPage() {
                   <div className="min-w-0">
                     <p className="text-[13px] font-medium text-white/80 group-hover:text-white transition-colors truncate">{v.name}</p>
                     {v.description && (
-                      <p className="text-[10px] text-white/35 truncate mt-0.5">{v.description}</p>
+                      <p className="text-[10px] text-white/50 truncate mt-0.5">{v.description}</p>
                     )}
                   </div>
 
                   {/* Type */}
                   <div className="hidden sm:block">
                     {isComputed ? (
-                      <span className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded" style={{ background: "rgba(96,165,250,0.08)", color: "rgba(96,165,250,0.55)", border: "1px solid rgba(96,165,250,0.12)" }}>
+                      <span className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded" style={{ background: "rgba(96,165,250,0.08)", color: "rgba(96,165,250,0.80)", border: "1px solid rgba(96,165,250,0.22)" }}>
                         Computed
                       </span>
                     ) : (
-                      <span className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded" style={{ background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.3)", border: "1px solid rgba(255,255,255,0.07)" }}>
+                      <span className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded" style={{ background: "rgba(var(--fg-rgb),0.04)", color: "rgba(var(--fg-rgb),0.50)", border: "1px solid rgba(var(--fg-rgb),0.10)" }}>
                         Constant
                       </span>
                     )}
@@ -159,16 +159,20 @@ export default function ParametersPage() {
                         <code className="text-[11px] font-mono text-blue-300/70 group-hover/formula:text-blue-200/85 transition-colors truncate block leading-relaxed">{v.operation}</code>
                         {/* Hover tooltip */}
                         <div className="absolute left-0 top-full mt-2 z-[100] pointer-events-none opacity-0 group-hover/formula:opacity-100 transition-opacity duration-150">
-                          <div className="px-3 py-2.5 rounded-xl border border-blue-500/20 shadow-2xl shadow-black/60 max-w-sm" style={{ background: "#0d0d0d" }}>
-                            <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/50 mb-1.5">Full formula</p>
-                            <code className="text-[11px] font-mono text-blue-200/80 whitespace-pre-wrap break-all leading-relaxed">{v.operation}</code>
+                          <div className="px-3 py-2.5 rounded-xl border border-blue-500/25 shadow-2xl shadow-black/60 max-w-sm" style={{ background: "#0d1121" }}>
+                            <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/70 mb-1.5">Full formula</p>
+                            <code className="text-[11px] font-mono text-blue-200/90 whitespace-pre-wrap break-all leading-relaxed">
+                              {tokenizeFormula(v.operation!, stocks, auxVars).map((t, i) => (
+                                <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                              ))}
+                            </code>
                             {(referencedStocks.length > 0 || referencedVars.length > 0) && (
-                              <div className="flex flex-wrap gap-1 mt-2 pt-2 border-t border-white/[0.06]">
+                              <div className="flex flex-wrap gap-1 mt-2 pt-2 border-t border-white/[0.08]">
                                 {referencedStocks.map(s => (
-                                  <span key={s.id} className="text-[8px] px-1 py-0.5 rounded bg-amber-500/[0.08] text-amber-400/60 border border-amber-500/12">{s.name}</span>
+                                  <span key={s.id} className="text-[8px] px-1 py-0.5 rounded bg-amber-500/[0.12] text-amber-300/90 border border-amber-500/25">{s.name}</span>
                                 ))}
                                 {referencedVars.map(a => (
-                                  <span key={a.id} className="text-[8px] px-1 py-0.5 rounded bg-blue-500/[0.08] text-blue-400/60 border border-blue-500/12">{a.name}</span>
+                                  <span key={a.id} className="text-[8px] px-1 py-0.5 rounded bg-blue-500/[0.12] text-blue-300/90 border border-blue-500/25">{a.name}</span>
                                 ))}
                               </div>
                             )}
@@ -182,7 +186,7 @@ export default function ParametersPage() {
 
                   {/* Deviation */}
                   <span className="hidden sm:block text-[13px] font-mono text-white/50 tabular-nums">
-                    {isComputed ? <span className="text-white/20">—</span> : `±${Math.round((v.deviation ?? 0) * 100)}%`}
+                    {isComputed ? <span className="text-white/40">—</span> : `±${Math.round((v.deviation ?? 0) * 100)}%`}
                   </span>
 
                   {/* Actions */}
@@ -208,7 +212,7 @@ export default function ParametersPage() {
           {/* Add */}
           <button
             onClick={() => setCreatingVar(true)}
-            className="mt-3 w-full py-3.5 rounded-2xl border border-dashed border-white/[0.07] hover:border-blue-500/25 hover:bg-blue-500/[0.02] transition-all flex items-center justify-center gap-2 text-white/20 hover:text-blue-400/50"
+            className="mt-3 w-full py-3.5 rounded-2xl border border-dashed border-white/[0.10] hover:border-blue-500/35 hover:bg-blue-500/[0.02] transition-all flex items-center justify-center gap-2 text-white/40 hover:text-blue-400/70"
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span className="text-[9px] font-bold uppercase tracking-widest">Define Parameter</span>

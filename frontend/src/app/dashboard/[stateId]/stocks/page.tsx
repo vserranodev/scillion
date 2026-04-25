@@ -57,7 +57,7 @@ export default function StocksPage() {
           {/* Back */}
           <Link
             href={`/dashboard/${stateId}`}
-            className="inline-flex items-center gap-1.5 text-[11px] text-white/30 hover:text-white/60 transition-colors mb-10"
+            className="inline-flex items-center gap-1.5 text-[11px] text-white/50 hover:text-white/70 transition-colors mb-10"
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M12 19l-7-7 7-7" />
@@ -68,7 +68,7 @@ export default function StocksPage() {
           {/* Header */}
           <div className="flex items-end justify-between mb-8">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-amber-500/50 block mb-1.5">Model</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-amber-500/70 block mb-1.5">Model</span>
               <div className="flex items-center gap-2">
                 <h1 className="text-3xl font-bold text-white tracking-tight">Stocks</h1>
                 <div className="relative group/info inline-flex mb-0.5">
@@ -76,22 +76,22 @@ export default function StocksPage() {
                     <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                   </button>
                   <div className="pointer-events-none absolute top-full left-0 mt-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
-                    <div className="ml-2 w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderLeft: "1px solid rgba(255,255,255,0.1)", borderTop: "1px solid rgba(255,255,255,0.1)" }} />
-                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Set initial values and uncertainty (deviation %) for each stock. Deviation is used in Monte Carlo runs — the higher it is, the wider the spread of simulated outcomes. Connect stocks to flows to start building causal structure.</div>
+                    <div className="ml-2 w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderLeft: "1px solid var(--border-default)", borderTop: "1px solid var(--border-default)" }} />
+                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Set initial values and uncertainty (deviation %) for each stock. Deviation is used in Monte Carlo runs — the higher it is, the wider the spread of simulated outcomes. Connect stocks to flows to start building causal structure.</div>
                   </div>
                 </div>
               </div>
-              <p className="text-[12px] text-white/25 mt-1">Accumulators, values that grow or decay over time</p>
+              <p className="text-[12px] text-white/45 mt-1">Accumulators, values that grow or decay over time</p>
             </div>
             <span className="text-7xl font-bold font-mono text-amber-500/10 leading-none select-none">{stocks.length}</span>
           </div>
 
           {/* Column headers */}
           <div className="grid grid-cols-[1fr_110px_72px_56px] sm:grid-cols-[1fr_120px_72px_1fr_56px] gap-4 px-4 mb-2">
-            <span className="text-[9px] font-bold uppercase tracking-widest text-white/20">Name</span>
-            <span className="text-[9px] font-bold uppercase tracking-widest text-white/20">Initial Value</span>
-            <span className="text-[9px] font-bold uppercase tracking-widest text-white/20">Deviation</span>
-            <span className="hidden sm:block text-[9px] font-bold uppercase tracking-widest text-white/20">Flows</span>
+            <span className="text-[9px] font-bold uppercase tracking-widest text-white/40">Name</span>
+            <span className="text-[9px] font-bold uppercase tracking-widest text-white/40">Initial Value</span>
+            <span className="text-[9px] font-bold uppercase tracking-widest text-white/40">Deviation</span>
+            <span className="hidden sm:block text-[9px] font-bold uppercase tracking-widest text-white/40">Flows</span>
             <span />
           </div>
 
@@ -116,7 +116,7 @@ export default function StocksPage() {
                   {/* Name */}
                   <div className="min-w-0">
                     <p className="text-[13px] font-medium text-white/80 group-hover:text-white transition-colors truncate">{s.name}</p>
-                    {s.description && <p className="text-[10px] text-white/30 truncate mt-0.5">{s.description}</p>}
+                    {s.description && <p className="text-[10px] text-white/50 truncate mt-0.5">{s.description}</p>}
                   </div>
 
                   {/* Initial Value */}
@@ -131,27 +131,27 @@ export default function StocksPage() {
                       <span
                         key={f.id}
                         onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/flows/${f.id}`); }}
-                        className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/[0.08] text-emerald-400/70 border border-emerald-500/12 hover:border-emerald-500/30 hover:text-emerald-300 cursor-pointer transition-all truncate max-w-[90px]"
+                        className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/[0.10] text-emerald-500 border border-emerald-500/30 hover:border-emerald-500/50 hover:text-emerald-400 cursor-pointer transition-all truncate max-w-[90px]"
                       >↑ {f.name}</span>
                     ))}
                     {outflows.slice(0, 2).map(f => (
                       <span
                         key={f.id}
                         onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/flows/${f.id}`); }}
-                        className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/[0.08] text-red-400/70 border border-red-500/12 hover:border-red-500/30 hover:text-red-300 cursor-pointer transition-all truncate max-w-[90px]"
+                        className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/[0.10] text-red-500 border border-red-500/30 hover:border-red-500/50 hover:text-red-400 cursor-pointer transition-all truncate max-w-[90px]"
                       >↓ {f.name}</span>
                     ))}
                     {relatedFlows.length > 4 && (
-                      <span className="text-[9px] text-white/20 self-center">+{relatedFlows.length - 4}</span>
+                      <span className="text-[9px] text-white/40 self-center">+{relatedFlows.length - 4}</span>
                     )}
                     {relatedFlows.length > 0 && (
                       <div className="pointer-events-none absolute bottom-full left-0 mb-2 z-50 opacity-0 group-hover/flows:opacity-100 transition-opacity">
-                        <div className="rounded-xl px-3 py-2.5 flex flex-col gap-1.5 min-w-[160px]" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+                        <div className="rounded-xl px-3 py-2.5 flex flex-col gap-1.5 min-w-[160px]" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
                           {relatedFlows.map(f => {
                             const isIn = !f.operation.trimStart().startsWith("-");
                             return (
                               <div key={f.id} className="flex items-center gap-1.5">
-                                <span style={{ color: isIn ? "rgba(52,211,153,0.7)" : "rgba(248,113,113,0.7)" }}>{isIn ? "↑" : "↓"}</span>
+                                <span style={{ color: isIn ? "rgba(52,211,153,1)" : "rgba(248,113,113,1)" }}>{isIn ? "↑" : "↓"}</span>
                                 <span className="text-[11px] text-white/70 truncate">{f.name}</span>
                               </div>
                             );
@@ -184,7 +184,7 @@ export default function StocksPage() {
           {/* Add */}
           <button
             onClick={() => setCreatingStock(true)}
-            className="mt-3 w-full py-3.5 rounded-2xl border border-dashed border-white/[0.07] hover:border-amber-500/25 hover:bg-amber-500/[0.02] transition-all flex items-center justify-center gap-2 text-white/20 hover:text-amber-400/50"
+            className="mt-3 w-full py-3.5 rounded-2xl border border-dashed border-white/[0.10] hover:border-amber-500/35 hover:bg-amber-500/[0.02] transition-all flex items-center justify-center gap-2 text-white/40 hover:text-amber-400/70"
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span className="text-[9px] font-bold uppercase tracking-widest">Initialize Stock</span>

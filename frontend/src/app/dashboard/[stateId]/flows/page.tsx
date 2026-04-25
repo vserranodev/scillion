@@ -7,7 +7,7 @@ import {
   getState, getFlows, getStocks, getAuxiliaryVariables, deleteFlow,
   type StateRead, type FlowRead, type StockRead, type AuxiliaryVariableRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, tokenizeFormula } from "@/lib/utils";
 import { Shell, EditFlowModal, ConfirmModal } from "@/lib/components";
 
 export default function FlowsPage() {
@@ -74,7 +74,7 @@ export default function FlowsPage() {
           {/* Header */}
           <div className="flex items-end justify-between mb-8">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-500/50 block mb-1.5">Model</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-500/70 block mb-1.5">Model</span>
               <div className="flex items-center gap-2">
                 <h1 className="text-3xl font-bold text-white tracking-tight">Flows</h1>
                 <div className="relative group/info inline-flex mb-0.5">
@@ -82,21 +82,21 @@ export default function FlowsPage() {
                     <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                   </button>
                   <div className="pointer-events-none absolute top-full left-0 mt-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
-                    <div className="ml-2 w-2 h-2 -mb-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderLeft: "1px solid rgba(255,255,255,0.1)", borderTop: "1px solid rgba(255,255,255,0.1)" }} />
-                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Write formulas using stock and parameter names as operands. A positive result is an inflow — adds to the target stock each step. Prefix with <span style={{ color: "rgba(52,211,153,0.8)", fontFamily: "monospace" }}>-</span> to make it an outflow. One flow can target multiple stocks simultaneously.</div>
+                    <div className="ml-2 w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderLeft: "1px solid var(--border-default)", borderTop: "1px solid var(--border-default)" }} />
+                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Write formulas using stock and parameter names as operands. A positive result is an inflow — adds to the target stock each step. Prefix with <span style={{ color: "rgba(52,211,153,0.8)", fontFamily: "monospace" }}>-</span> to make it an outflow. One flow can target multiple stocks simultaneously.</div>
                   </div>
                 </div>
               </div>
-              <p className="text-[12px] text-white/25 mt-1">Rates of change that move value in and out of stocks</p>
+              <p className="text-[12px] text-white/45 mt-1">Rates of change that move value in and out of stocks</p>
             </div>
             <div className="flex items-end gap-5 text-right">
               <div>
-                <span className="text-2xl font-bold font-mono text-emerald-400/50">{inflows.length}</span>
-                <p className="text-[8px] font-bold uppercase tracking-widest text-emerald-500/35 mt-0.5">Inflow</p>
+                <span className="text-2xl font-bold font-mono text-emerald-400">{inflows.length}</span>
+                <p className="text-[8px] font-bold uppercase tracking-widest text-emerald-500/70 mt-0.5">Inflow</p>
               </div>
               <div>
-                <span className="text-2xl font-bold font-mono text-red-400/50">{outflows.length}</span>
-                <p className="text-[8px] font-bold uppercase tracking-widest text-red-400/35 mt-0.5">Outflow</p>
+                <span className="text-2xl font-bold font-mono text-red-400">{outflows.length}</span>
+                <p className="text-[8px] font-bold uppercase tracking-widest text-red-400/70 mt-0.5">Outflow</p>
               </div>
             </div>
           </div>
@@ -104,9 +104,9 @@ export default function FlowsPage() {
           {/* Column headers */}
           <div className="grid grid-cols-[20px_1fr_44px] sm:grid-cols-[20px_1fr_1fr_52px] lg:grid-cols-[20px_1fr_1fr_180px_60px] gap-4 px-4 mb-2">
             <span />
-            <span className="text-[9px] font-bold uppercase tracking-widest text-white/20">Name</span>
-            <span className="hidden sm:block text-[9px] font-bold uppercase tracking-widest text-white/20">Formula</span>
-            <span className="hidden lg:block text-[9px] font-bold uppercase tracking-widest text-white/20 pl-1">Target stock(s)</span>
+            <span className="text-[9px] font-bold uppercase tracking-widest text-white/40">Name</span>
+            <span className="hidden sm:block text-[9px] font-bold uppercase tracking-widest text-white/40">Formula</span>
+            <span className="hidden lg:block text-[9px] font-bold uppercase tracking-widest text-white/40 pl-1">Target stock(s)</span>
             <span />
           </div>
 
@@ -131,7 +131,7 @@ export default function FlowsPage() {
                   {/* Direction */}
                   <span
                     className="text-sm font-bold leading-none"
-                    style={{ color: isInflow ? "rgba(52,211,153,0.65)" : "rgba(248,113,113,0.65)" }}
+                    style={{ color: isInflow ? "rgba(52,211,153,1)" : "rgba(248,113,113,1)" }}
                   >
                     {isInflow ? "↑" : "↓"}
                   </span>
@@ -139,22 +139,28 @@ export default function FlowsPage() {
                   {/* Name */}
                   <div className="min-w-0">
                     <p className="text-[13px] font-medium text-white/80 group-hover:text-white transition-colors truncate">{f.name}</p>
-                    {f.description && <p className="text-[10px] text-white/30 truncate mt-0.5">{f.description}</p>}
+                    {f.description && <p className="text-[10px] text-white/50 truncate mt-0.5">{f.description}</p>}
                   </div>
 
                   {/* Formula with hover tooltip */}
                   <div className="relative group/formula min-w-0 hidden sm:block">
                     <code
-                      className={`text-[11px] font-mono truncate block leading-relaxed transition-colors ${isInflow ? "text-emerald-300/65 group-hover/formula:text-emerald-200/80" : "text-red-300/65 group-hover/formula:text-red-200/80"}`}
+                      className={`text-[11px] font-mono truncate block leading-relaxed transition-colors ${isInflow ? "text-emerald-400/80 group-hover/formula:text-emerald-300/95" : "text-red-400/80 group-hover/formula:text-red-300/95"}`}
                     >
-                      {f.operation}
+                      {tokenizeFormula(f.operation, stocks, auxVars).map((t, i) => (
+                        <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                      ))}
                     </code>
                     {/* Tooltip */}
                     <div className="absolute left-0 top-full mt-2 z-[100] pointer-events-none opacity-0 group-hover/formula:opacity-100 transition-opacity duration-150">
                       <div className="px-3 py-2.5 rounded-xl border shadow-2xl shadow-black/60 max-w-sm"
-                        style={{ background: "#0d0d0d", borderColor: isInflow ? "rgba(52,211,153,0.2)" : "rgba(248,113,113,0.2)" }}>
-                        <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(52,211,153,0.5)" : "rgba(248,113,113,0.5)" }}>Full formula</p>
-                        <code className={`text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed ${isInflow ? "text-emerald-200/80" : "text-red-200/80"}`}>{f.operation}</code>
+                        style={{ background: "#0d1121", borderColor: isInflow ? "rgba(52,211,153,0.25)" : "rgba(248,113,113,0.25)" }}>
+                        <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(52,211,153,0.7)" : "rgba(248,113,113,0.7)" }}>Full formula</p>
+                        <code className={`text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed ${isInflow ? "text-emerald-200/90" : "text-red-200/90"}`}>
+                          {tokenizeFormula(f.operation, stocks, auxVars).map((t, i) => (
+                            <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                          ))}
+                        </code>
                       </div>
                     </div>
                   </div>
@@ -166,22 +172,22 @@ export default function FlowsPage() {
                         <span
                           key={s.id}
                           onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/stocks/${s.id}`); }}
-                          className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/[0.08] text-amber-400/65 border border-amber-500/[0.12] hover:border-amber-500/30 hover:text-amber-300 cursor-pointer transition-all truncate shrink min-w-0 max-w-[76px]"
+                          className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/[0.08] text-amber-400/80 border border-amber-500/[0.18] hover:border-amber-500/30 hover:text-amber-300 cursor-pointer transition-all truncate shrink min-w-0 max-w-[76px]"
                         >
                           {s.name}
                         </span>
                       ))}
                       {targetStocks.length > 2 && (
-                        <span className="text-[9px] text-white/25 shrink-0">+{targetStocks.length - 2}</span>
+                        <span className="text-[9px] text-white/45 shrink-0">+{targetStocks.length - 2}</span>
                       )}
                       {targetStocks.length > 0 && (
                         <div className="absolute left-0 top-full mt-2 z-[100] pointer-events-none opacity-0 group-hover/targets:opacity-100 transition-opacity duration-150">
-                          <div className="px-3 py-2.5 rounded-xl border border-amber-500/20 shadow-2xl shadow-black/60 min-w-[140px]" style={{ background: "#0d0d0d" }}>
-                            <p className="text-[8px] font-bold uppercase tracking-widest text-amber-500/40 mb-2">Target stocks</p>
+                          <div className="px-3 py-2.5 rounded-xl border border-amber-500/20 shadow-2xl shadow-black/60 min-w-[140px]" style={{ background: "var(--bg-overlay)" }}>
+                            <p className="text-[8px] font-bold uppercase tracking-widest text-amber-500/60 mb-2">Target stocks</p>
                             <div className="flex flex-col gap-1.5">
                               {targetStocks.map((s, idx) => (
                                 <div key={s.id} className="flex items-center gap-1.5">
-                                  <span className="text-[9px] text-white/20 font-mono w-4 shrink-0">{idx + 1}.</span>
+                                  <span className="text-[9px] text-white/40 font-mono w-4 shrink-0">{idx + 1}.</span>
                                   <span className="text-[11px] font-medium text-amber-400/80 whitespace-nowrap">{s.name}</span>
                                 </div>
                               ))}
@@ -215,7 +221,7 @@ export default function FlowsPage() {
           {/* Add */}
           <button
             onClick={() => setCreatingFlow(true)}
-            className="mt-3 w-full py-3.5 rounded-2xl border border-dashed border-white/[0.07] hover:border-emerald-500/25 hover:bg-emerald-500/[0.02] transition-all flex items-center justify-center gap-2 text-white/20 hover:text-emerald-400/50"
+            className="mt-3 w-full py-3.5 rounded-2xl border border-dashed border-white/[0.10] hover:border-emerald-500/35 hover:bg-emerald-500/[0.02] transition-all flex items-center justify-center gap-2 text-white/40 hover:text-emerald-400/70"
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span className="text-[9px] font-bold uppercase tracking-widest">Add Flow</span>

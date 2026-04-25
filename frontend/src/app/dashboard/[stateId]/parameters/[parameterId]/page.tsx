@@ -7,7 +7,7 @@ import {
   getState, getAuxiliaryVariables, deleteAuxiliaryVariable, getStocks, getSimulations,
   type StateRead, type AuxiliaryVariableRead, type StockRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession, formatNumber } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeFormula } from "@/lib/utils";
 import { Shell, EditVariableModal } from "@/lib/components";
 
 function Sparkline({ name, values, color }: { name: string; values: number[]; color: string }) {
@@ -28,8 +28,8 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
     <div className="select-none flex" onMouseLeave={() => setHover(null)}>
       {/* Y-axis labels in HTML to avoid SVG stretch distortion */}
       <div className="flex-none flex flex-col justify-between pr-1.5" style={{ width: 34, height: H, paddingTop: PT, paddingBottom: PB }}>
-        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(255,255,255,0.28)" }}>{formatNumber(mx)}</span>
-        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(255,255,255,0.28)" }}>{formatNumber(mn)}</span>
+        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>{formatNumber(mx)}</span>
+        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>{formatNumber(mn)}</span>
       </div>
       <div className="flex-1 relative">
         <svg
@@ -48,16 +48,16 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
               <stop offset="100%" stopColor={color} stopOpacity="0.01" />
             </linearGradient>
           </defs>
-          <line x1={PL} y1={py((mx + mn) / 2)} x2={PL + iW} y2={py((mx + mn) / 2)} stroke="rgba(255,255,255,0.05)" strokeWidth="0.5" />
-          <line x1={PL} y1={PT} x2={PL} y2={PT + iH} stroke="rgba(255,255,255,0.10)" strokeWidth="0.8" />
-          <line x1={PL} y1={PT + iH} x2={PL + iW} y2={PT + iH} stroke="rgba(255,255,255,0.10)" strokeWidth="0.8" />
-          <text x={PL} y={H - 3} textAnchor="start" fontSize="6" fill="rgba(255,255,255,0.20)">t0</text>
-          <text x={PL + iW} y={H - 3} textAnchor="end" fontSize="6" fill="rgba(255,255,255,0.20)">t{n - 1}</text>
+          <line x1={PL} y1={py((mx + mn) / 2)} x2={PL + iW} y2={py((mx + mn) / 2)} stroke="rgba(var(--fg-rgb),0.05)" strokeWidth="0.5" />
+          <line x1={PL} y1={PT} x2={PL} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.10)" strokeWidth="0.8" />
+          <line x1={PL} y1={PT + iH} x2={PL + iW} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.10)" strokeWidth="0.8" />
+          <text x={PL} y={H - 3} textAnchor="start" fontSize="6" fill="rgba(var(--fg-rgb),0.20)">t0</text>
+          <text x={PL + iW} y={H - 3} textAnchor="end" fontSize="6" fill="rgba(var(--fg-rgb),0.20)">t{n - 1}</text>
           <path d={`M${px(0).toFixed(1)},${PT + iH} ${pts.join(" ")} L${px(n - 1).toFixed(1)},${PT + iH} Z`} fill={`url(#${gradId})`} />
           <path d={`M${pts.join("L")}`} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           {hover !== null && (
             <>
-              <line x1={px(hover)} y1={PT} x2={px(hover)} y2={PT + iH} stroke="rgba(255,255,255,0.18)" strokeWidth="0.8" strokeDasharray="2 2" />
+              <line x1={px(hover)} y1={PT} x2={px(hover)} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.18)" strokeWidth="0.8" strokeDasharray="2 2" />
               <circle cx={px(hover)} cy={py(values[hover])} r="4" fill={color} opacity="0.15" />
               <circle cx={px(hover)} cy={py(values[hover])} r="2.5" fill={color} opacity="0.9" />
             </>
@@ -136,7 +136,7 @@ export default function ParameterDetailPage() {
           {/* Back */}
           <Link
             href={`/dashboard/${stateId}/parameters`}
-            className="inline-flex items-center gap-1.5 text-[11px] text-white/30 hover:text-white/60 transition-colors mb-8"
+            className="inline-flex items-center gap-1.5 text-[11px] text-white/50 hover:text-white/70 transition-colors mb-8"
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M19 12H5M12 19l-7-7 7-7" />
@@ -148,12 +148,12 @@ export default function ParameterDetailPage() {
           <div className="flex items-start justify-between mb-6">
             <div>
               <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-[9px] font-bold uppercase tracking-widest text-blue-400/50">Parameter</span>
+                <span className="text-[9px] font-bold uppercase tracking-widest text-blue-400/70">Parameter</span>
                 <span
                   className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
                   style={isComputed
-                    ? { background: "rgba(96,165,250,0.08)", color: "rgba(96,165,250,0.6)", border: "1px solid rgba(96,165,250,0.15)" }
-                    : { background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.30)", border: "1px solid rgba(255,255,255,0.07)" }
+                    ? { background: "rgba(96,165,250,0.08)", color: "rgba(96,165,250,0.80)", border: "1px solid rgba(96,165,250,0.22)" }
+                    : { background: "rgba(var(--fg-rgb),0.04)", color: "rgba(var(--fg-rgb),0.50)", border: "1px solid rgba(var(--fg-rgb),0.10)" }
                   }
                 >
                   {isComputed ? "Computed" : "Constant"}
@@ -184,12 +184,12 @@ export default function ParameterDetailPage() {
           {!isComputed && (
             <div className="flex items-center gap-6 mb-6 pb-6 border-b border-white/[0.06]">
               <div>
-                <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/50 mb-0.5">Value</p>
+                <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/70 mb-0.5">Value</p>
                 <p className="text-[18px] font-bold font-mono text-blue-400 tabular-nums">{formatNumber(variable.value)}</p>
               </div>
               <div className="w-px h-7 bg-white/[0.06]" />
               <div>
-                <p className="text-[8px] font-bold uppercase tracking-widest text-white/30 mb-0.5">Deviation</p>
+                <p className="text-[8px] font-bold uppercase tracking-widest text-white/50 mb-0.5">Deviation</p>
                 <p className="text-[18px] font-bold font-mono text-white/55 tabular-nums">±{Math.round((variable.deviation ?? 0) * 100)}%</p>
               </div>
             </div>
@@ -197,10 +197,12 @@ export default function ParameterDetailPage() {
 
           {/* Formula — computed only */}
           {isComputed && (
-            <div className="mb-6 rounded-xl border border-blue-500/10 bg-blue-500/[0.03] px-4 py-3">
-              <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/40 mb-2">Formula</p>
-              <code className="text-[12px] font-mono text-blue-300/80 leading-relaxed whitespace-pre-wrap break-all">
-                {variable.operation}
+            <div className="mb-6 rounded-xl border border-blue-500/20 px-4 py-3" style={{ background: "#0d1121" }}>
+              <p className="text-[8px] font-bold uppercase tracking-widest mb-2" style={{ color: "rgba(96,165,250,0.55)" }}>Formula</p>
+              <code className="text-[12px] font-mono leading-relaxed whitespace-pre-wrap break-all" style={{ color: "rgba(147,197,253,0.92)" }}>
+                {tokenizeFormula(variable.operation!, stocks, allVars).map((t, i) => (
+                  <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                ))}
               </code>
             </div>
           )}
@@ -208,7 +210,7 @@ export default function ParameterDetailPage() {
           {/* Description */}
           {variable.description && (
             <div className="mb-6">
-              <p className="text-[9px] font-bold uppercase tracking-widest text-white/25 mb-2">Description</p>
+              <p className="text-[9px] font-bold uppercase tracking-widest text-white/45 mb-2">Description</p>
               <p className="text-[13px] text-white/55 leading-relaxed">{variable.description}</p>
             </div>
           )}
@@ -217,16 +219,16 @@ export default function ParameterDetailPage() {
           {simHistory && (referencedStocks.length > 0 || referencedVars.length > 0) && (
             <div className="mb-6">
               <div className="flex items-center gap-1.5 mb-3">
-                <p className="text-[9px] font-bold uppercase tracking-widest text-white/25">Simulation trends</p>
+                <p className="text-[9px] font-bold uppercase tracking-widest text-white/45">Simulation trends</p>
                 <div className="relative group/hint inline-flex">
                   <button type="button" className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/30 hover:text-white/60 hover:bg-white/10 transition-all">
                     <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                   </button>
                   <div className="pointer-events-none absolute bottom-full left-0 mb-2 w-60 opacity-0 group-hover/hint:opacity-100 transition-opacity z-50">
-                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/65" style={{ background: "rgba(15,18,30,0.97)", border: "1px solid rgba(255,255,255,0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/65" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
                       Each chart shows how a referenced variable evolved across time steps in the last simulation run. Useful for spotting which inputs are actually driving change in this parameter.
                     </div>
-                    <div className="ml-2 w-2 h-2 -mt-1 rotate-45" style={{ background: "rgba(15,18,30,0.97)", borderRight: "1px solid rgba(255,255,255,0.1)", borderBottom: "1px solid rgba(255,255,255,0.1)" }} />
+                    <div className="ml-2 w-2 h-2 -mt-1 rotate-45" style={{ background: "var(--bg-overlay)", borderRight: "1px solid var(--border-default)", borderBottom: "1px solid var(--border-default)" }} />
                   </div>
                 </div>
               </div>
@@ -256,7 +258,7 @@ export default function ParameterDetailPage() {
           {/* References */}
           {(referencedStocks.length > 0 || referencedVars.length > 0) && (
             <div>
-              <p className="text-[9px] font-bold uppercase tracking-widest text-white/25 mb-2">References in formula</p>
+              <p className="text-[9px] font-bold uppercase tracking-widest text-white/45 mb-2">References in formula</p>
               <div className="rounded-xl border border-white/[0.06]">
                 {referencedStocks.map((s, si) => {
                   const isFirst = si === 0;
@@ -271,10 +273,10 @@ export default function ParameterDetailPage() {
                         ${isLast ? "rounded-b-xl" : ""}`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[8px] font-bold uppercase tracking-widest text-amber-500/40 shrink-0">Stock</span>
+                        <span className="text-[8px] font-bold uppercase tracking-widest text-amber-500/60 shrink-0">Stock</span>
                         <span className="text-[13px] font-medium text-white/65 group-hover:text-white transition-colors truncate">{s.name}</span>
                       </div>
-                      <span className="text-[12px] font-mono text-amber-400/55 tabular-nums shrink-0 ml-4">{formatNumber(s.initial_value)}</span>
+                      <span className="text-[12px] font-mono text-amber-400/75 tabular-nums shrink-0 ml-4">{formatNumber(s.initial_value)}</span>
                     </Link>
                   );
                 })}
@@ -291,21 +293,25 @@ export default function ParameterDetailPage() {
                         ${isLast ? "rounded-b-xl" : ""}`}
                     >
                       <div className="flex items-center gap-2 min-w-0 shrink">
-                        <span className="text-[8px] font-bold uppercase tracking-widest text-blue-400/40 shrink-0">Param</span>
+                        <span className="text-[8px] font-bold uppercase tracking-widest text-blue-400/60 shrink-0">Param</span>
                         <span className="text-[13px] font-medium text-white/65 group-hover:text-white transition-colors truncate">{v.name}</span>
                       </div>
                       {v.operation ? (
                         <div className="relative group/formula shrink-0 ml-4 max-w-[45%]">
-                          <code className="text-[10px] font-mono text-blue-400/50 group-hover/formula:text-blue-300/70 transition-colors truncate block">{v.operation}</code>
+                          <code className="text-[10px] font-mono text-blue-400/70 group-hover/formula:text-blue-300/85 transition-colors truncate block">{v.operation}</code>
                           <div className="absolute right-0 top-full mt-1.5 z-[100] pointer-events-none opacity-0 group-hover/formula:opacity-100 transition-opacity duration-150">
-                            <div className="px-3 py-2.5 rounded-xl border border-blue-500/20 shadow-2xl shadow-black/60 max-w-[280px]" style={{ background: "#0d0d0d" }}>
-                              <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/50 mb-1.5">Formula</p>
-                              <code className="text-[11px] font-mono text-blue-200/80 whitespace-pre-wrap break-all leading-relaxed">{v.operation}</code>
+                            <div className="px-3 py-2.5 rounded-xl border border-blue-500/25 shadow-2xl shadow-black/60 max-w-[280px]" style={{ background: "#0d1121" }}>
+                              <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/70 mb-1.5">Formula</p>
+                              <code className="text-[11px] font-mono text-blue-200/90 whitespace-pre-wrap break-all leading-relaxed">
+                                {tokenizeFormula(v.operation!, stocks, allVars).map((t, i) => (
+                                  <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                                ))}
+                              </code>
                             </div>
                           </div>
                         </div>
                       ) : (
-                        <code className="text-[10px] font-mono text-blue-400/45 shrink-0 ml-4">{formatNumber(v.value)}</code>
+                        <code className="text-[10px] font-mono text-blue-400/65 shrink-0 ml-4">{formatNumber(v.value)}</code>
                       )}
                     </Link>
                   );

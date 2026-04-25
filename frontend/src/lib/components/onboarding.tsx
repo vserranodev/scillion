@@ -423,7 +423,10 @@ function CentredPanel({ ctx }: { ctx: OnboardingCtx }) {
       {/* Close */}
       <button
         onClick={close}
-        className="absolute top-4 right-4 w-7 h-7 flex items-center justify-center rounded-full text-white/30 hover:text-white hover:bg-white/10 transition-all text-lg leading-none"
+        className="absolute top-4 right-4 w-7 h-7 flex items-center justify-center rounded-full transition-all text-lg leading-none"
+        style={{ color: "rgba(228,229,234,0.30)", background: "transparent" }}
+        onMouseEnter={e => { e.currentTarget.style.color = "#e4e5ea"; e.currentTarget.style.background = "rgba(255,255,255,0.10)"; }}
+        onMouseLeave={e => { e.currentTarget.style.color = "rgba(228,229,234,0.30)"; e.currentTarget.style.background = "transparent"; }}
       >
         ×
       </button>
@@ -447,15 +450,18 @@ function CentredPanel({ ctx }: { ctx: OnboardingCtx }) {
         {isLast ? "✓" : "◈"}
       </div>
 
-      <h2 className="text-xl font-bold text-white mb-3" style={{ letterSpacing: "-0.02em" }}>
+      <h2 className="text-xl font-bold mb-3" style={{ color: "#e4e5ea", letterSpacing: "-0.02em" }}>
         {step.title}
       </h2>
-      <p className="text-[13px] leading-relaxed text-white/60 mb-8">{step.body}</p>
+      <p className="text-[13px] leading-relaxed mb-8" style={{ color: "rgba(228,229,234,0.60)" }}>{step.body}</p>
 
       <div className="flex items-center justify-between">
         <button
           onClick={close}
-          className="text-[11px] text-white/25 hover:text-white/55 transition-colors"
+          className="text-[11px] transition-colors"
+          style={{ color: "rgba(228,229,234,0.25)" }}
+          onMouseEnter={e => e.currentTarget.style.color = "rgba(228,229,234,0.55)"}
+          onMouseLeave={e => e.currentTarget.style.color = "rgba(228,229,234,0.25)"}
         >
           {isFirst ? "Skip tour" : "Close"}
         </button>
@@ -463,7 +469,10 @@ function CentredPanel({ ctx }: { ctx: OnboardingCtx }) {
           {!isFirst && !isLast && (
             <button
               onClick={back}
-              className="h-9 px-4 rounded-lg text-[12px] font-medium text-white/40 hover:text-white border border-white/10 hover:border-white/20 transition-all"
+              className="h-9 px-4 rounded-lg text-[12px] font-medium transition-all"
+              style={{ color: "rgba(228,229,234,0.40)", border: "1px solid rgba(255,255,255,0.10)" }}
+              onMouseEnter={e => { e.currentTarget.style.color = "#e4e5ea"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.20)"; }}
+              onMouseLeave={e => { e.currentTarget.style.color = "rgba(228,229,234,0.40)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.10)"; }}
             >
               Back
             </button>
@@ -504,34 +513,6 @@ function SidePanel({
   // On mobile fill available width; on desktop use fixed width
   const panelW = isMobile ? Math.round(vw * 2 / 3) : PANEL_W;
 
-  // Drag-to-reposition
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const draggingRef = useRef<{ startX: number; startY: number; ox: number; oy: number } | null>(null);
-  // Reset drag offset whenever the step changes
-  useEffect(() => { setDragOffset({ x: 0, y: 0 }); }, [stepIndex]);
-
-  function startDrag(clientX: number, clientY: number) {
-    draggingRef.current = { startX: clientX, startY: clientY, ox: dragOffset.x, oy: dragOffset.y };
-    function onMove(ev: MouseEvent | TouchEvent) {
-      if (!draggingRef.current) return;
-      if ("touches" in ev) ev.preventDefault();
-      const cx = "touches" in ev ? (ev as TouchEvent).touches[0].clientX : (ev as MouseEvent).clientX;
-      const cy = "touches" in ev ? (ev as TouchEvent).touches[0].clientY : (ev as MouseEvent).clientY;
-      setDragOffset({ x: draggingRef.current.ox + cx - draggingRef.current.startX, y: draggingRef.current.oy + cy - draggingRef.current.startY });
-    }
-    function onUp() {
-      draggingRef.current = null;
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-      window.removeEventListener("touchmove", onMove as EventListener);
-      window.removeEventListener("touchend", onUp);
-    }
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-    window.addEventListener("touchmove", onMove as EventListener, { passive: false });
-    window.addEventListener("touchend", onUp);
-  }
-
   let top = 0, left = 0;
   const { t, l, b, r } = spotlight;
 
@@ -546,7 +527,7 @@ function SidePanel({
     } else if (step.side === "left" && l - GAP - PANEL_W > 8) {
       top = t; left = l - GAP - PANEL_W;
     } else if (step.side === "bottom" && b + GAP + PANEL_H_APPROX < vh - 8) {
-      top = b + GAP; left = r - PANEL_W;
+      top = b + GAP; left = l;
     } else if (step.side === "top" && t - GAP - PANEL_H_APPROX > 8) {
       top = t - GAP - PANEL_H_APPROX; left = l;
     } else {
@@ -564,28 +545,27 @@ function SidePanel({
     <div
       className="fixed z-[992] rounded-xl p-2 dv-scale-in overflow-y-auto"
       style={{
-        top: top + dragOffset.y,
-        left: left + dragOffset.x,
+        top,
+        left,
         width: panelW,
-        maxWidth: `calc(100vw - 16px)`,
+        maxWidth: `calc(100vw - 16 px)`,
         maxHeight: `calc(100vh - 24px)`,
         background: "#0d1121",
         border: "1px solid rgba(255,255,255,0.1)",
         boxShadow: "0 20px 60px rgba(0,0,0,0.65)",
       }}
     >
-      {/* Header row — drag handle */}
-      <div
-        className="flex items-center justify-between mb-1.5 cursor-grab active:cursor-grabbing select-none"
-        onMouseDown={(e) => { e.preventDefault(); startDrag(e.clientX, e.clientY); }}
-        onTouchStart={(e) => startDrag(e.touches[0].clientX, e.touches[0].clientY)}
-      >
-        <span className="text-[9px] font-bold uppercase tracking-widest text-white/30">
+      {/* Header row */}
+      <div className="flex items-center justify-between mb-1.5">
+        <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(228,229,234,0.30)" }}>
           Step {stepIndex + 1} of {totalSteps}
         </span>
         <button
           onClick={close}
-          className="w-5 h-5 flex items-center justify-center rounded text-white/25 hover:text-white hover:bg-white/10 transition-all text-sm leading-none"
+          className="w-5 h-5 flex items-center justify-center rounded transition-all text-sm leading-none"
+          style={{ color: "rgba(228,229,234,0.25)", background: "transparent" }}
+          onMouseEnter={e => { e.currentTarget.style.color = "#e4e5ea"; e.currentTarget.style.background = "rgba(255,255,255,0.10)"; }}
+          onMouseLeave={e => { e.currentTarget.style.color = "rgba(228,229,234,0.25)"; e.currentTarget.style.background = "transparent"; }}
         >
           ×
         </button>
@@ -599,14 +579,14 @@ function SidePanel({
         />
       </div>
 
-      <h3 className="text-[13px] font-semibold text-white mb-1" style={{ letterSpacing: "-0.01em" }}>
+      <h3 className="text-[13px] font-semibold mb-1.5" style={{ color: "#e4e5ea", letterSpacing: "-0.01em" }}>
         {step.title}
       </h3>
-      <p className="text-[11px] leading-relaxed text-white/55 mb-3">{step.body}</p>
+      <p className="text-[11px] leading-relaxed mb-4" style={{ color: "rgba(228,229,234,0.55)" }}>{step.body}</p>
 
       <div className="flex items-center justify-between">
         {step.noManualAdvance ? (
-          <span className="text-[10px] text-white/20 italic">Complete the action to continue</span>
+          <span className="text-[10px] italic" style={{ color: "rgba(228,229,234,0.20)" }}>Complete the action to continue</span>
         ) : (
           <span />
         )}
@@ -614,7 +594,10 @@ function SidePanel({
           {stepIndex > 1 && (
             <button
               onClick={back}
-              className="h-7 px-3 rounded-lg text-[11px] font-medium text-white/40 hover:text-white border border-white/10 hover:border-white/20 transition-all"
+              className="h-7 px-3 rounded-lg text-[11px] font-medium transition-all"
+              style={{ color: "rgba(228,229,234,0.40)", border: "1px solid rgba(255,255,255,0.10)" }}
+              onMouseEnter={e => { e.currentTarget.style.color = "#e4e5ea"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.20)"; }}
+              onMouseLeave={e => { e.currentTarget.style.color = "rgba(228,229,234,0.40)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.10)"; }}
             >
               Back
             </button>

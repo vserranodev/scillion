@@ -170,15 +170,15 @@ function ActionCard({
 
   const statusStripe =
     localStatus === "accepted" ? "rgba(74,222,128,0.65)" :
-    localStatus === "rejected" ? "rgba(255,255,255,0.07)" :
-    "linear-gradient(90deg,rgba(212,168,67,0.7),rgba(212,168,67,0.2))";
+    localStatus === "rejected" ? "rgba(var(--fg-rgb),0.07)" :
+    "linear-gradient(90deg,rgba(var(--accent-rgb),0.7),rgba(var(--accent-rgb),0.2))";
 
   return (
     <div
       className="rounded-2xl overflow-hidden transition-all duration-300"
       style={{
-        background: localStatus === "accepted" ? "rgba(74,222,128,0.04)" : localStatus === "rejected" ? "rgba(0,0,0,0.15)" : "rgba(255,255,255,0.03)",
-        border: `1px solid ${localStatus === "accepted" ? "rgba(74,222,128,0.18)" : localStatus === "rejected" ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.09)"}`,
+        background: localStatus === "accepted" ? "rgba(74,222,128,0.04)" : localStatus === "rejected" ? "rgba(var(--fg-rgb),0.04)" : "rgba(var(--fg-rgb),0.03)",
+        border: `1px solid ${localStatus === "accepted" ? "rgba(74,222,128,0.18)" : localStatus === "rejected" ? "rgba(var(--fg-rgb),0.04)" : "rgba(var(--fg-rgb),0.09)"}`,
         opacity: isRejected ? 0.38 : 1,
       }}
     >
@@ -192,8 +192,8 @@ function ActionCard({
             <span
               className="inline-block text-[8.5px] font-bold uppercase tracking-[0.12em] px-1.5 py-0.5 rounded-md mb-1.5"
               style={{
-                background: isCreate ? "rgba(212,168,67,0.12)" : "rgba(255,255,255,0.06)",
-                color: isCreate ? "rgba(212,168,67,0.85)" : "rgba(255,255,255,0.4)",
+                background: isCreate ? "rgba(var(--accent-rgb),0.12)" : "rgba(var(--fg-rgb),0.06)",
+                color: isCreate ? "rgba(var(--accent-rgb),0.85)" : "rgba(var(--fg-rgb),0.4)",
               }}
             >
               {isCreate ? "＋ New" : "⟳ Update"} {entityLabel}
@@ -201,7 +201,7 @@ function ActionCard({
             <div
               className="text-[14px] font-semibold leading-snug truncate"
               style={{
-                color: isRejected ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.93)",
+                color: isRejected ? "rgba(var(--fg-rgb),0.25)" : "rgba(var(--fg-rgb),0.93)",
                 textDecoration: isRejected ? "line-through" : "none",
               }}
             >
@@ -222,16 +222,16 @@ function ActionCard({
             {params.map((param, i) => (
               <div key={i} className="flex items-start gap-2.5">
                 <span className="text-[8.5px] font-semibold uppercase tracking-[0.1em] flex-shrink-0 pt-0.5 min-w-[56px]"
-                  style={{ color: "rgba(255,255,255,0.22)" }}>
+                  style={{ color: "rgba(var(--fg-rgb),0.22)" }}>
                   {param.label}
                 </span>
                 {param.code ? (
                   <code className="text-[10.5px] font-mono rounded-lg px-2 py-1 leading-snug flex-1 min-w-0 break-all"
-                    style={{ background: "rgba(212,168,67,0.08)", color: "rgba(212,168,67,0.92)", border: "1px solid rgba(212,168,67,0.15)" }}>
+                    style={{ background: "rgba(var(--accent-rgb),0.08)", color: "rgba(var(--accent-rgb),0.92)", border: "1px solid rgba(var(--accent-rgb),0.15)" }}>
                     {param.value}
                   </code>
                 ) : (
-                  <span className="text-[12px] leading-snug flex-1" style={{ color: "rgba(255,255,255,0.78)" }}>
+                  <span className="text-[12px] leading-snug flex-1" style={{ color: "rgba(var(--fg-rgb),0.78)" }}>
                     {param.value}
                   </span>
                 )}
@@ -268,9 +268,9 @@ function ActionCard({
               {canEdit && (
                 <button type="button" onClick={onEdit}
                   className="h-[26px] w-[26px] flex-shrink-0 rounded-lg flex items-center justify-center transition-all duration-150"
-                  style={{ color: "rgba(255,255,255,0.22)", border: "1px solid rgba(255,255,255,0.07)" }}
-                  onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,255,255,0.65)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.14)"; }}
-                  onMouseLeave={e => { e.currentTarget.style.color = "rgba(255,255,255,0.22)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.07)"; }}
+                  style={{ color: "rgba(var(--fg-rgb),0.22)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
+                  onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.14)"; }}
+                  onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.22)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.07)"; }}
                   title="Edit">
                   <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
@@ -282,9 +282,9 @@ function ActionCard({
           ) : (
             <button type="button" onClick={onAccept}
               className="h-[26px] px-3 rounded-lg text-[10px] font-medium transition-all duration-150 flex items-center gap-1"
-              style={{ color: "rgba(255,255,255,0.3)", border: "1px solid rgba(255,255,255,0.07)" }}
-              onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,255,255,0.65)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.14)"; }}
-              onMouseLeave={e => { e.currentTarget.style.color = "rgba(255,255,255,0.3)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.07)"; }}>
+              style={{ color: "rgba(var(--fg-rgb),0.3)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
+              onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.14)"; }}
+              onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.3)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.07)"; }}>
               ↩ Undo
             </button>
           )}
@@ -295,13 +295,13 @@ function ActionCard({
 }
 
 const CMD_ITEMS = [
-  { cmd: "/simulate",         label: "Run a simulation",        color: "rgba(212,168,67,0.85)" },
-  { cmd: "/create_stock",     label: "Add a new Stock (e.g. population)", color: "rgba(74,222,128,0.85)" },
-  { cmd: "/create_flow",      label: "Add a new Flow",      color: "rgba(74,222,128,0.85)" },
-  { cmd: "/create_parameter", label: "Add a new Parameter",  color: "rgba(74,222,128,0.85)" },
-  { cmd: "/update_stock",     label: "Rename or change the initial value",   color: "rgba(255,255,255,0.6)" },
-  { cmd: "/update_flow",      label: "Change its name, formula or target stocks",   color: "rgba(255,255,255,0.6)" },
-  { cmd: "/update_parameter", label: "Change its name, value or formula",          color: "rgba(255,255,255,0.6)" },
+  { cmd: "/simulate",         label: "Run a simulation",        color: "rgba(var(--accent-rgb),0.85)" },
+  { cmd: "/create_stock",     label: "Add a new Stock (e.g. population)", color: "rgba(10,80,38,0.97)" },
+  { cmd: "/create_flow",      label: "Add a new Flow",      color: "rgba(10,80,38,0.97)" },
+  { cmd: "/create_parameter", label: "Add a new Parameter",  color: "rgba(10,80,38,0.97)" },
+  { cmd: "/update_stock",     label: "Rename or change the initial value",   color: "rgba(var(--fg-rgb),0.6)" },
+  { cmd: "/update_flow",      label: "Change its name, formula or target stocks",   color: "rgba(var(--fg-rgb),0.6)" },
+  { cmd: "/update_parameter", label: "Change its name, value or formula",          color: "rgba(var(--fg-rgb),0.6)" },
 ];
 
 function CommandLegendInline() {
@@ -313,9 +313,9 @@ function CommandLegendInline() {
         onClick={() => setShow((s) => !s)}
         className="flex items-center gap-1.5 h-6 px-2 rounded-md text-[10px] transition-all duration-150"
         style={{
-          color: show ? "var(--accent)" : "rgba(255,255,255,0.35)",
-          background: show ? "rgba(212,168,67,0.08)" : "transparent",
-          border: `1px solid ${show ? "rgba(212,168,67,0.18)" : "rgba(255,255,255,0.06)"}`,
+          color: show ? "var(--accent)" : "rgba(var(--fg-rgb),0.35)",
+          background: show ? "rgba(var(--accent-rgb),0.08)" : "transparent",
+          border: `1px solid ${show ? "rgba(var(--accent-rgb),0.18)" : "rgba(var(--fg-rgb),0.06)"}`,
         }}
         title="Available commands"
       >
@@ -329,13 +329,13 @@ function CommandLegendInline() {
           className="absolute right-0 top-full mt-1.5 rounded-xl z-50 overflow-hidden"
           style={{
             width: "280px",
-            background: "rgba(8,12,24,0.98)",
-            border: "1px solid rgba(255,255,255,0.08)",
-            boxShadow: "0 12px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(212,168,67,0.06)",
+            background: "var(--bg-overlay)",
+            border: "1px solid rgba(var(--fg-rgb),0.09)",
+            boxShadow: "0 12px 40px rgba(0,0,0,0.25), 0 0 0 1px rgba(var(--accent-rgb),0.06)",
           }}
         >
           <div className="px-3 pt-2.5 pb-1">
-            <p className="text-[8px] uppercase tracking-[0.18em] font-medium" style={{ color: "rgba(255,255,255,0.2)" }}>
+            <p className="text-[8px] uppercase tracking-[0.18em] font-medium" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>
               slash commands
             </p>
           </div>
@@ -344,10 +344,10 @@ function CommandLegendInline() {
               <div
                 key={c.cmd}
                 className="flex items-center gap-3 px-2.5 py-1.5 rounded-lg"
-                style={{ background: "rgba(255,255,255,0.02)" }}
+                style={{ background: "rgba(var(--fg-rgb),0.08)" }}
               >
                 <span className="text-[10px] font-mono min-w-[110px]" style={{ color: c.color }}>{c.cmd}</span>
-                <span className="text-[9px] leading-tight" style={{ color: "rgba(255,255,255,0.3)" }}>{c.label}</span>
+                <span className="text-[9px] leading-tight" style={{ color: "rgba(var(--fg-rgb),0.42)" }}>{c.label}</span>
               </div>
             ))}
           </div>
@@ -428,7 +428,7 @@ function agentChatApi(body: {
 
 // ── Entity colour tokens injected by the LLM (§stock: §flow: §param:) ────────
 const ENTITY_COLOURS: Record<string, string> = {
-  stock: "rgba(212,168,67,0.95)",
+  stock: "rgba(var(--accent-rgb),0.95)",
   flow:  "rgba(74,222,128,0.95)",
   param: "rgba(96,165,250,0.95)",
 };
@@ -558,10 +558,10 @@ function WelcomeScreen({ onAction }: { onAction: (a: QuickAction) => void }) {
   return (
     <div className="w-full px-6 py-10 select-none text-center">
 
-      <h2 className="text-[14px] font-semibold mb-1" style={{ color: "rgba(255,255,255,0.9)", letterSpacing: "-0.01em" }}>
+      <h2 className="text-[14px] font-semibold mb-1" style={{ color: "rgba(var(--fg-rgb),0.9)", letterSpacing: "-0.01em" }}>
         Scillion AI
       </h2>
-      <p className="text-[10.5px] mb-7" style={{ color: "rgba(255,255,255,0.28)", maxWidth: 220, margin: "0 auto 28px" }}>
+      <p className="text-[10.5px] mb-7" style={{ color: "rgba(var(--fg-rgb),0.28)", maxWidth: 220, margin: "0 auto 28px" }}>
         Design, simulate and understand your system dynamics model
       </p>
 
@@ -574,27 +574,27 @@ function WelcomeScreen({ onAction }: { onAction: (a: QuickAction) => void }) {
             onClick={() => onAction(action)}
             className="text-left rounded-2xl px-3.5 py-3 transition-all duration-200 group"
             style={{
-              background: "rgba(255,255,255,0.025)",
-              border: "1px solid rgba(255,255,255,0.07)",
+              background: "rgba(var(--fg-rgb),0.025)",
+              border: "1px solid rgba(var(--fg-rgb),0.07)",
             }}
             onMouseEnter={e => {
-              e.currentTarget.style.background = "rgba(212,168,67,0.06)";
-              e.currentTarget.style.borderColor = "rgba(212,168,67,0.22)";
-              e.currentTarget.style.boxShadow = "0 0 20px rgba(212,168,67,0.06)";
+              e.currentTarget.style.background = "rgba(var(--accent-rgb),0.06)";
+              e.currentTarget.style.borderColor = "rgba(var(--accent-rgb),0.22)";
+              e.currentTarget.style.boxShadow = "0 0 20px rgba(var(--accent-rgb),0.06)";
             }}
             onMouseLeave={e => {
-              e.currentTarget.style.background = "rgba(255,255,255,0.025)";
-              e.currentTarget.style.borderColor = "rgba(255,255,255,0.07)";
+              e.currentTarget.style.background = "rgba(var(--fg-rgb),0.025)";
+              e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.07)";
               e.currentTarget.style.boxShadow = "none";
             }}
           >
             <span className="text-[18px] leading-none mb-2 block" style={{ color: "var(--accent)", opacity: 0.8 }}>
               {action.icon}
             </span>
-            <div className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(255,255,255,0.85)" }}>
+            <div className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
               {action.label}
             </div>
-            <div className="text-[9.5px] leading-snug" style={{ color: "rgba(255,255,255,0.28)" }}>
+            <div className="text-[9.5px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>
               {action.description}
             </div>
           </button>
@@ -615,9 +615,9 @@ function QuickChips({ onAction }: { onAction: (a: QuickAction) => void }) {
           <div
             className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 rounded-lg text-[10px] whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-10"
             style={{
-              background: "rgba(20,20,20,0.95)",
-              border: "1px solid rgba(255,255,255,0.1)",
-              color: "rgba(255,255,255,0.65)",
+              background: "#0d1121",
+              border: "1px solid rgba(255,255,255,0.10)",
+              color: "rgba(228,229,234,0.70)",
             }}
           >
             {action.description}
@@ -627,19 +627,19 @@ function QuickChips({ onAction }: { onAction: (a: QuickAction) => void }) {
             onClick={() => onAction(action)}
             className="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-full text-[10px] font-medium transition-all duration-150 whitespace-nowrap"
             style={{
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(255,255,255,0.08)",
-              color: "rgba(255,255,255,0.5)",
+              background: "rgba(var(--fg-rgb),0.04)",
+              border: "1px solid rgba(var(--fg-rgb),0.08)",
+              color: "rgba(var(--fg-rgb),0.5)",
             }}
             onMouseEnter={e => {
-              e.currentTarget.style.background = "rgba(212,168,67,0.08)";
-              e.currentTarget.style.borderColor = "rgba(212,168,67,0.25)";
-              e.currentTarget.style.color = "rgba(212,168,67,0.9)";
+              e.currentTarget.style.background = "rgba(var(--accent-rgb),0.08)";
+              e.currentTarget.style.borderColor = "rgba(var(--accent-rgb),0.25)";
+              e.currentTarget.style.color = "rgba(var(--accent-rgb),0.9)";
             }}
             onMouseLeave={e => {
-              e.currentTarget.style.background = "rgba(255,255,255,0.04)";
-              e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)";
-              e.currentTarget.style.color = "rgba(255,255,255,0.5)";
+              e.currentTarget.style.background = "rgba(var(--fg-rgb),0.04)";
+              e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.08)";
+              e.currentTarget.style.color = "rgba(var(--fg-rgb),0.5)";
             }}
           >
             <span style={{ fontSize: "11px", opacity: 0.75 }}>{action.icon}</span>
@@ -662,7 +662,7 @@ function MessageTimestamp({ iso }: { iso: string }) {
       }).format(date);
   if (!label) return null;
   return (
-    <span className="text-[10px]" style={{ color: "white", opacity: 0.45 }}>
+    <span className="text-[10px]" style={{ color: "var(--fg)", opacity: 0.45 }}>
       {label}
     </span>
   );
@@ -674,8 +674,12 @@ const MSG_STYLES = `
   @keyframes dvThinkIn { from{opacity:0;transform:translateX(-4px)} to{opacity:1;transform:translateX(0)} }
   @keyframes dvMsgIn { from{opacity:0;transform:translateY(7px)} to{opacity:1;transform:translateY(0)} }
   @keyframes dvScan { 0%{transform:translateX(-100%)} 100%{transform:translateX(350%)} }
+  @keyframes dvUserIn { from{opacity:0;transform:translateY(6px) scale(0.98)} to{opacity:1;transform:translateY(0) scale(1)} }
+  @keyframes dvAssistIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
   .dv-think-line { animation: dvThinkIn 0.15s ease-out forwards; }
   .dv-msg-in { animation: dvMsgIn 0.28s cubic-bezier(0.16,1,0.3,1) both; }
+  .dv-user-in { animation: dvUserIn 0.22s cubic-bezier(0.16,1,0.3,1) both; }
+  .dv-assist-in { animation: dvAssistIn 0.28s cubic-bezier(0.16,1,0.3,1) both; }
 `;
 
 function ThinkingSteps({ thinking, isStreaming }: { thinking: string[]; isStreaming: boolean }) {
@@ -686,12 +690,12 @@ function ThinkingSteps({ thinking, isStreaming }: { thinking: string[]; isStream
     return (
       <div className="mb-3 flex items-center gap-2.5">
         <div className="relative flex-shrink-0 h-3.5 w-3.5">
-          <div className="absolute inset-0 rounded-full" style={{ border: "1.5px solid rgba(212,168,67,0.2)" }} />
+          <div className="absolute inset-0 rounded-full" style={{ border: "1.5px solid rgba(var(--accent-rgb),0.2)" }} />
           <div className="absolute inset-[3px] rounded-full" style={{ background: "var(--accent)", animation: "dvThinkPulse 0.85s ease-in-out infinite" }} />
         </div>
         <div className="flex-1 min-w-0">
-          <span className="text-[11px]" style={{ color: "rgba(255,255,255,0.5)" }}>{lastStep}</span>
-          <div className="mt-1 h-[2px] w-24 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.05)" }}>
+          <span className="text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{lastStep}</span>
+          <div className="mt-1 h-[2px] w-24 rounded-full overflow-hidden" style={{ background: "rgba(var(--fg-rgb),0.05)" }}>
             <div className="h-full w-10 rounded-full" style={{ background: "linear-gradient(90deg,transparent,var(--accent),transparent)", animation: "dvScan 1.5s ease-in-out infinite" }} />
           </div>
         </div>
@@ -703,20 +707,20 @@ function ThinkingSteps({ thinking, isStreaming }: { thinking: string[]; isStream
     <div className="mb-2.5">
       <button type="button" onClick={() => setExpanded(v => !v)}
         className="flex items-center gap-1.5 transition-opacity hover:opacity-70">
-        <span className="text-[9px] uppercase tracking-[0.1em]" style={{ color: "rgba(255,255,255,0.2)" }}>
+        <span className="text-[9px] uppercase tracking-[0.1em]" style={{ color: "rgba(var(--fg-rgb),0.2)" }}>
           {thinking.length} {thinking.length === 1 ? "step" : "steps"}
         </span>
         <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-          style={{ color: "rgba(255,255,255,0.15)", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
+          style={{ color: "rgba(var(--fg-rgb),0.15)", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
           <polyline points="9 18 15 12 9 6" />
         </svg>
       </button>
       {expanded && (
-        <div className="mt-1.5 pl-3 space-y-0.5" style={{ borderLeft: "1px solid rgba(255,255,255,0.05)" }}>
+        <div className="mt-1.5 pl-3 space-y-0.5" style={{ borderLeft: "1px solid rgba(var(--fg-rgb),0.05)" }}>
           {thinking.map((line, i) => (
             <div key={i} className="dv-think-line flex items-center gap-1.5">
-              <span className="flex-shrink-0 h-0.5 w-0.5 rounded-full" style={{ background: "rgba(255,255,255,0.1)" }} />
-              <span className="text-[9px] font-mono" style={{ color: "rgba(255,255,255,0.18)" }}>{line}</span>
+              <span className="flex-shrink-0 h-0.5 w-0.5 rounded-full" style={{ background: "rgba(var(--fg-rgb),0.1)" }} />
+              <span className="text-[9px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.18)" }}>{line}</span>
             </div>
           ))}
         </div>
@@ -776,22 +780,22 @@ function UserMessageInner() {
     .filter((p): p is { type: "text"; text: string } => p.type === "text")
     .map((p) => p.text).join("");
   return (
-    <MessagePrimitive.Root className="flex justify-end mb-4 group">
+    <MessagePrimitive.Root className="flex justify-end mb-4 group dv-user-in">
       <div style={{ maxWidth: "78%" }}>
         <div
-          className="rounded-2xl rounded-tr-none px-4 py-2.5 text-[12.5px] leading-relaxed whitespace-pre-wrap break-words"
+          className="rounded-[18px] rounded-tr-[4px] px-4 py-2.5 text-[12.5px] leading-relaxed whitespace-pre-wrap break-words"
           style={{
-            background: "linear-gradient(135deg, rgba(212,168,67,0.18) 0%, rgba(212,168,67,0.10) 100%)",
-            border: "1px solid rgba(212,168,67,0.28)",
-            color: "rgba(255,255,255,0.92)",
+            background: "linear-gradient(135deg, rgba(var(--accent-rgb),0.22) 0%, rgba(var(--accent-rgb),0.11) 100%)",
+            border: "1px solid rgba(var(--accent-rgb),0.30)",
+            color: "rgba(var(--fg-rgb),0.93)",
             overflowWrap: "anywhere",
-            boxShadow: "0 2px 12px rgba(212,168,67,0.08)",
+            boxShadow: "0 2px 16px rgba(var(--accent-rgb),0.10), inset 0 1px 0 rgba(var(--fg-rgb),0.06)",
           }}
         >
           {text}
         </div>
         <div className="mt-1 flex justify-end pr-0.5">
-          <span className="text-[9px] opacity-0 group-hover:opacity-40 transition-opacity duration-200" style={{ color: "rgba(255,255,255,0.6)" }}>
+          <span className="text-[9px] opacity-0 group-hover:opacity-40 transition-opacity duration-200" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>
             {MSG_TIMESTAMP_FMT.format(new Date(message.createdAt))}
           </span>
         </div>
@@ -810,17 +814,26 @@ function AssistantMessageInner() {
     .map((p) => p.text).join("");
   const isThinkingOnly = isRunning && !text;
 
+  const [copied, setCopied] = useState(false);
+  function copyText() {
+    if (!text) return;
+    navigator.clipboard.writeText(text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
+  }
+
   return (
-    <MessagePrimitive.Root className="flex items-start gap-2.5 mb-5 group">
+    <MessagePrimitive.Root className="flex items-start gap-2.5 mb-5 group dv-assist-in">
       {/* Small ✱ avatar */}
       <div
         className="flex-shrink-0 mt-0.5 flex items-center justify-center text-[10px] font-bold"
         style={{
           height: "22px", width: "22px", borderRadius: "50%",
-          background: isRunning ? "rgba(212,168,67,0.18)" : "rgba(212,168,67,0.09)",
-          border: `1px solid ${isRunning ? "rgba(212,168,67,0.35)" : "rgba(212,168,67,0.2)"}`,
+          background: isRunning ? "rgba(var(--accent-rgb),0.18)" : "rgba(var(--accent-rgb),0.09)",
+          border: `1px solid ${isRunning ? "rgba(var(--accent-rgb),0.35)" : "rgba(var(--accent-rgb),0.2)"}`,
           color: "var(--accent)",
-          boxShadow: isRunning ? "0 0 10px rgba(212,168,67,0.18)" : "none",
+          boxShadow: isRunning ? "0 0 12px rgba(var(--accent-rgb),0.22)" : "none",
           transition: "all 0.3s ease",
           flexShrink: 0,
         }}
@@ -836,11 +849,11 @@ function AssistantMessageInner() {
         {/* Answer bubble */}
         {text ? (
           <div
-            className="rounded-2xl rounded-tl-none px-4 py-3"
+            className="rounded-[18px] rounded-tl-[4px] px-4 py-3"
             style={{
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(255,255,255,0.08)",
-              boxShadow: "0 1px 8px rgba(0,0,0,0.18)",
+              background: "var(--bg-deep)",
+              border: "1px solid rgba(var(--fg-rgb),0.09)",
+              boxShadow: "0 2px 16px rgba(0,0,0,0.14)",
             }}
           >
             <TextMessagePartProvider text={text} isRunning={isRunning}>
@@ -850,23 +863,36 @@ function AssistantMessageInner() {
         ) : isThinkingOnly ? null : (
           /* Empty state loading dots */
           <div
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl rounded-tl-none"
-            style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[18px] rounded-tl-[4px]"
+            style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
           >
             {[0, 1, 2].map((i) => (
               <span key={i} className="inline-block h-1.5 w-1.5 rounded-full"
-                style={{ background: "rgba(212,168,67,0.5)", animation: `dvThinkPulse 1.2s ease-in-out ${i * 0.2}s infinite` }} />
+                style={{ background: "rgba(var(--accent-rgb),0.5)", animation: `dvThinkPulse 1.2s ease-in-out ${i * 0.2}s infinite` }} />
             ))}
           </div>
         )}
 
-        {/* Timestamp on hover */}
+        {/* Bottom row: timestamp + copy */}
         {text && (
-          <div className="mt-1 pl-0.5">
-            <span className="text-[9px] opacity-0 group-hover:opacity-35 transition-opacity duration-200"
-              style={{ color: "rgba(255,255,255,0.55)" }}>
+          <div className="mt-1.5 pl-0.5 flex items-center justify-between">
+            <span className="text-[9px] opacity-0 group-hover:opacity-30 transition-opacity duration-200"
+              style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
               {MSG_TIMESTAMP_FMT.format(new Date(message.createdAt))}
             </span>
+            <button
+              type="button"
+              onClick={copyText}
+              title="Copy"
+              className="opacity-0 group-hover:opacity-40 hover:!opacity-80 transition-opacity duration-200 flex items-center gap-1"
+              style={{ color: "rgba(var(--fg-rgb),0.7)" }}
+            >
+              {copied ? (
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+              ) : (
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              )}
+            </button>
           </div>
         )}
       </div>
@@ -914,25 +940,25 @@ function ProposalPanel({
     <div
       className="flex-shrink-0 mx-3 mb-2 rounded-2xl overflow-hidden"
       style={{
-        background: "rgba(8,11,22,0.95)",
-        border: "1px solid rgba(212,168,67,0.16)",
-        boxShadow: "0 -2px 24px rgba(0,0,0,0.3), inset 0 1px 0 rgba(212,168,67,0.06)",
+        background: "var(--bg-overlay)",
+        border: "1px solid rgba(var(--accent-rgb),0.18)",
+        boxShadow: "0 -2px 24px rgba(0,0,0,0.18), inset 0 1px 0 rgba(var(--accent-rgb),0.06)",
       }}
     >
       {/* Top accent bar */}
-      <div className="h-[2px]" style={{ background: "linear-gradient(90deg,rgba(212,168,67,0.7),rgba(212,168,67,0.15),transparent)" }} />
+      <div className="h-[2px]" style={{ background: "linear-gradient(90deg,rgba(var(--accent-rgb),0.7),rgba(var(--accent-rgb),0.15),transparent)" }} />
 
       {/* Header row */}
       <div className="flex items-center gap-2.5 px-3.5 py-2.5">
         {/* Pulse dot + count */}
         <div className="flex items-center gap-1.5 flex-1 min-w-0">
           <span className="h-1.5 w-1.5 rounded-full flex-shrink-0"
-            style={{ background: "rgba(212,168,67,0.8)", boxShadow: "0 0 5px rgba(212,168,67,0.4)", animation: "dvThinkPulse 2s ease-in-out infinite" }} />
-          <span className="text-[11px] font-semibold flex-shrink-0" style={{ color: "rgba(212,168,67,0.85)" }}>
+            style={{ background: "rgba(var(--accent-rgb),0.8)", boxShadow: "0 0 5px rgba(var(--accent-rgb),0.4)", animation: "dvThinkPulse 2s ease-in-out infinite" }} />
+          <span className="text-[11px] font-semibold flex-shrink-0" style={{ color: "rgba(var(--accent-rgb),0.85)" }}>
             {visibleActions.length} proposed change{visibleActions.length !== 1 ? "s" : ""}
           </span>
           {!collapsed && (
-            <span className="text-[9px] truncate" style={{ color: "rgba(255,255,255,0.22)" }}>
+            <span className="text-[9px] truncate" style={{ color: "rgba(var(--fg-rgb),0.22)" }}>
               · review &amp; apply
             </span>
           )}
@@ -958,9 +984,9 @@ function ProposalPanel({
           type="button"
           onClick={() => setCollapsed(v => !v)}
           className="flex-shrink-0 h-[22px] w-[22px] rounded-lg flex items-center justify-center transition-all duration-200"
-          style={{ color: "rgba(255,255,255,0.25)", border: "1px solid rgba(255,255,255,0.07)" }}
-          onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,255,255,0.6)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.14)"; }}
-          onMouseLeave={e => { e.currentTarget.style.color = "rgba(255,255,255,0.25)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.07)"; }}
+          style={{ color: "rgba(var(--fg-rgb),0.25)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
+          onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.6)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.14)"; }}
+          onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.25)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.07)"; }}
           title={collapsed ? "Expand" : "Collapse"}
         >
           <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
@@ -975,7 +1001,7 @@ function ProposalPanel({
         <>
           {/* Cards */}
           <div className="px-3 space-y-2 max-h-52 overflow-y-auto custom-scrollbar pb-2.5"
-            style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>
+            style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.04)" }}>
             <div className="pt-2.5">
               {visibleActions.map(action => (
                 <div key={action.action_id} className="mb-2 last:mb-0">
@@ -999,7 +1025,7 @@ function ProposalPanel({
           {hasNonRejected && (
             <div
               className="flex items-center gap-2 px-3.5 py-2.5"
-              style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}
+              style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.04)" }}
             >
               {/* Discard */}
               <button
@@ -1066,11 +1092,11 @@ function ComposerBox({
     <div
       className="relative flex items-end rounded-2xl transition-all duration-200"
       style={{
-        background: focused ? "rgba(255,255,255,0.055)" : "rgba(255,255,255,0.04)",
-        border: `1px solid ${focused ? "rgba(212,168,67,0.38)" : "rgba(255,255,255,0.09)"}`,
+        background: focused ? "rgba(var(--fg-rgb),0.055)" : "rgba(var(--fg-rgb),0.04)",
+        border: `1px solid ${focused ? "rgba(var(--accent-rgb),0.38)" : "rgba(var(--fg-rgb),0.09)"}`,
         boxShadow: focused
-          ? "0 0 0 3px rgba(212,168,67,0.07), inset 0 1px 0 rgba(255,255,255,0.04)"
-          : "inset 0 1px 0 rgba(255,255,255,0.02)",
+          ? "0 0 0 3px rgba(var(--accent-rgb),0.07)"
+          : "none",
       }}
     >
       {/* Command autocomplete — absolutely positioned above */}
@@ -1097,7 +1123,7 @@ function ComposerBox({
         rows={1}
         className="flex-1 resize-none bg-transparent outline-none text-[12px] leading-5 py-2.5 pl-3.5 pr-12"
         style={{
-          color: "rgba(255,255,255,0.9)",
+          color: "rgba(var(--fg-rgb),0.9)",
           minHeight: "38px",
           maxHeight: "160px",
           overflowY: "auto",
@@ -1143,25 +1169,25 @@ function ComposerBox({
           style={{
             height: "30px",
             width: "30px",
-            background: input.trim() ? "var(--accent)" : "rgba(212,168,67,0.18)",
-            color: input.trim() ? "rgba(0,0,0,0.8)" : "rgba(212,168,67,0.4)",
-            boxShadow: input.trim() ? "0 2px 10px rgba(212,168,67,0.3)" : "none",
+            background: input.trim() ? "var(--accent)" : "rgba(var(--accent-rgb),0.18)",
+            color: input.trim() ? "rgba(0,0,0,0.8)" : "rgba(var(--accent-rgb),0.4)",
+            boxShadow: input.trim() ? "0 2px 10px rgba(var(--accent-rgb),0.3)" : "none",
             transition: "all 0.15s ease",
           }}
           onMouseEnter={(e) => {
             if (input.trim()) {
               e.currentTarget.style.transform = "scale(1.08)";
-              e.currentTarget.style.boxShadow = "0 4px 16px rgba(212,168,67,0.45)";
+              e.currentTarget.style.boxShadow = "0 4px 16px rgba(var(--accent-rgb),0.45)";
             }
           }}
           onMouseLeave={(e) => {
             e.currentTarget.style.transform = "scale(1)";
-            e.currentTarget.style.boxShadow = input.trim() ? "0 2px 10px rgba(212,168,67,0.3)" : "none";
+            e.currentTarget.style.boxShadow = input.trim() ? "0 2px 10px rgba(var(--accent-rgb),0.3)" : "none";
           }}
           onMouseDown={(e) => {
             if (input.trim()) {
               e.currentTarget.style.transform = "scale(0.88)";
-              e.currentTarget.style.boxShadow = "0 1px 5px rgba(212,168,67,0.15)";
+              e.currentTarget.style.boxShadow = "0 1px 5px rgba(var(--accent-rgb),0.15)";
             }
           }}
           onMouseUp={(e) => { e.currentTarget.style.transform = "scale(1)"; }}
@@ -1862,7 +1888,7 @@ return (
       </button>
 
       {open && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ padding: "16px" }}>
+        <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ padding: "76px 16px 16px" }}>
           <div className="absolute inset-0 bg-black/55" onClick={() => setOpen(false)} />
 
           <div
@@ -1871,16 +1897,16 @@ return (
               width: "100%",
               maxWidth: "min(640px, calc(100vw - 32px))",
               height: "min(700px, 88vh)",
-              background: "rgba(9,13,27,0.97)",
-              border: "1px solid rgba(255,255,255,0.07)",
-              boxShadow: "0 24px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.03), inset 0 1px 0 rgba(255,255,255,0.05)",
+              background: "var(--bg-raised)",
+              border: "1px solid rgba(var(--fg-rgb),0.09)",
+              boxShadow: "0 24px 80px rgba(0,0,0,0.45)",
               animation: "widgetFadeIn 0.25s cubic-bezier(0.16,1,0.3,1) both",
             }}
           >
             <style>{`
               @keyframes widgetFadeIn { from{opacity:0} to{opacity:1} }
               .custom-scrollbar::-webkit-scrollbar { width: 3px; }
-              .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.07); border-radius: 10px; }
+              .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(var(--fg-rgb),0.10); border-radius: 10px; }
               @keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
             `}</style>
 
@@ -1889,7 +1915,7 @@ return (
               {showChatManagerPanel && (
                 <div
                   className="w-[28%] min-w-[200px] max-w-[280px] flex-shrink-0 overflow-y-auto"
-                  style={{ borderRight: "1px solid rgba(255,255,255,0.05)", background: "rgba(0,0,0,0.18)" }}
+                  style={{ borderRight: "1px solid rgba(var(--fg-rgb),0.06)", background: "var(--bg-surface)" }}
                 >
                   <ChatManager
                     onChatSelect={(chat: ChatRead | null) => { setSelectedChatId(chat?.id); setSelectedChatName(chat?.name); }}
@@ -1904,16 +1930,16 @@ return (
                 {/* Header bar */}
                 <div
                   className="relative flex items-center px-3 h-11 flex-shrink-0"
-                  style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}
+                  style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.05)" }}
                 >
                   {/* Left — hamburger */}
                   <button
                     type="button"
                     onClick={() => setShowChatManagerPanel((prev) => !prev)}
                     className="h-7 w-7 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors duration-150"
-                    style={{ color: "rgba(255,255,255,0.3)", border: "1px solid rgba(255,255,255,0.06)" }}
-                    onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.65)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)"; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.3)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)"; }}
+                    style={{ color: "rgba(var(--fg-rgb),0.3)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}
+                    onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.12)"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.3)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.06)"; }}
                     aria-label="Toggle chat list"
                   >
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1925,7 +1951,7 @@ return (
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="inline-block h-1.5 w-1.5 rounded-full flex-shrink-0" style={{ background: statusColor }} />
-                      <span className="text-[12px] font-light truncate" style={{ color: "rgba(255,255,255,0.8)", maxWidth: "220px" }}>
+                      <span className="text-[12px] font-light truncate" style={{ color: "rgba(var(--fg-rgb),0.8)", maxWidth: "220px" }}>
                         {selectedChatName ?? "Scillion AI"}
                       </span>
                     </div>
@@ -1938,9 +1964,9 @@ return (
                       type="button"
                       onClick={() => setOpen(false)}
                       className="h-7 w-7 flex-shrink-0 flex items-center justify-center rounded-lg text-[11px] transition-colors duration-150"
-                      style={{ color: "rgba(255,255,255,0.55)", border: "1px solid rgba(255,255,255,0.12)" }}
-                      onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.9)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.22)"; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.55)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)"; }}
+                      style={{ color: "rgba(var(--fg-rgb),0.55)", border: "1px solid rgba(var(--fg-rgb),0.12)" }}
+                      onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.9)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.22)"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.12)"; }}
                     >
                       ✕
                     </button>
@@ -1969,11 +1995,10 @@ return (
                   <ThreadPrimitive.ScrollToBottom
                     className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 h-7 rounded-full text-[10px] font-medium transition-all duration-200 disabled:opacity-0 disabled:pointer-events-none"
                     style={{
-                      background: "rgba(9,13,27,0.92)",
-                      border: "1px solid rgba(212,168,67,0.28)",
-                      color: "rgba(212,168,67,0.9)",
+                      background: "var(--bg-raised)",
+                      border: "1px solid rgba(var(--accent-rgb),0.28)",
+                      color: "rgba(var(--accent-rgb),0.9)",
                       boxShadow: "0 4px 16px rgba(0,0,0,0.4)",
-                      backdropFilter: "blur(8px)",
                     }}
                   >
                     <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -2007,10 +2032,10 @@ return (
 
                 {/* Context parsing overlay */}
                 {parsingContext && (
-                  <div className="absolute inset-0 z-[88] flex items-center justify-center" style={{ pointerEvents: "none", background: "rgba(0,0,0,0.22)" }}>
+                  <div className="absolute inset-0 z-[88] flex items-center justify-center" style={{ pointerEvents: "none", background: "rgba(var(--fg-rgb),0.06)" }}>
                     <div className="flex flex-col items-center gap-2.5">
-                      <div style={{ width: "36px", height: "36px", border: "2px solid rgba(212,168,67,0.15)", borderTop: "2px solid var(--accent)", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
-                      <p className="text-[11px]" style={{ color: "rgba(255,255,255,0.55)" }}>Processing…</p>
+                      <div style={{ width: "36px", height: "36px", border: "2px solid rgba(var(--accent-rgb),0.15)", borderTop: "2px solid var(--accent)", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
+                      <p className="text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>Processing…</p>
                     </div>
                   </div>
                 )}
@@ -2066,7 +2091,7 @@ return (
                 )}
 
                 {/* Input composer */}
-                <form onSubmit={onSend} className="px-3 pb-3 pt-1.5 flex-shrink-0" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+                <form onSubmit={onSend} className="px-3 pb-3 pt-1.5 flex-shrink-0" style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.05)" }}>
                   {/* Quick chips — always visible above the input */}
                   {!busy && <QuickChips onAction={handleQuickAction} />}
                   <ComposerBox

@@ -98,6 +98,27 @@ export async function logoutSession(): Promise<void> {
   clearAccessToken();
 }
 
+/** Tokenizes a formula string for syntax highlighting.
+ *  Returns an array of {text, color?} — render each as a <span> inside a <code> element.
+ *  Stocks → amber · aux-vars / parameters → blue · operators/numbers → no color (inherit). */
+export function tokenizeFormula(
+  formula: string,
+  stocks: Array<{ name: string }>,
+  auxVars: Array<{ name: string }>
+): Array<{ text: string; color?: string }> {
+  const tokens = [
+    ...stocks.map(s => ({ name: s.name, color: "rgba(251,191,36,0.95)" })),
+    ...auxVars.map(v => ({ name: v.name, color: "rgba(96,165,250,0.95)" })),
+  ].sort((a, b) => b.name.length - a.name.length);
+  if (!tokens.length) return [{ text: formula }];
+  const colorMap: Record<string, string> = Object.fromEntries(tokens.map(t => [t.name, t.color]));
+  const esc = tokens.map(t => t.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return formula.split(new RegExp(`(${esc.join("|")})`, "g")).map(part => ({
+    text: part,
+    color: colorMap[part],
+  }));
+}
+
 client.setConfig({
   baseUrl: getApiBaseUrl(),
   auth: () => getAccessToken() ?? undefined,

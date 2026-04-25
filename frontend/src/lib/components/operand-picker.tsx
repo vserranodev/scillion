@@ -32,7 +32,7 @@ export function OperandPicker({
   const chipBase: React.CSSProperties = {
     background: "var(--bg-surface)",
     border: "1px solid var(--border-subtle)",
-    color: "rgba(255,255,255,0.75)",
+    color: "rgba(var(--fg-rgb),0.75)",
     cursor: "pointer",
     transition: "border-color 150ms, color 150ms",
   };
@@ -49,7 +49,7 @@ export function OperandPicker({
               style={{
                 background: "var(--bg-surface)",
                 border: "1px solid var(--border-subtle)",
-                color: "white",
+                color: "var(--fg)",
               }}
             >
               <span
@@ -75,9 +75,9 @@ export function OperandPicker({
                 type="button"
                 onClick={() => handleRemove(i)}
                 className="ml-0.5 leading-none transition-colors duration-150"
-                style={{ fontSize: 13, color: "white", opacity: 0.3 }}
+                style={{ fontSize: 13, color: "var(--fg)", opacity: 0.3 }}
                 onMouseEnter={(e) => { e.currentTarget.style.color = "var(--error)"; e.currentTarget.style.opacity = "1"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.color = "white"; e.currentTarget.style.opacity = "0.3"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.color = "var(--fg)"; e.currentTarget.style.opacity = "0.3"; }}
               >
                 ×
               </button>
@@ -88,8 +88,8 @@ export function OperandPicker({
 
       {/* Available chips — scrollable, grouped by type */}
       {(stocks.length > 0 || auxVars.length > 0) && (
-        <div className="rounded-lg" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)" }}>
-          <p className="px-2 pt-2 pb-1 text-[9px] font-semibold uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.3)" }}>
+        <div className="rounded-lg" style={{ background: "rgba(var(--fg-rgb),0.02)", border: "1px solid var(--border-subtle)" }}>
+          <p className="px-2 pt-2 pb-1 text-[9px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
             Click to add to formula
           </p>
           <div className="overflow-y-auto px-2 pb-2 space-y-2" style={{ maxHeight: 96 }}>
@@ -105,7 +105,7 @@ export function OperandPicker({
                       className="rounded px-2 py-0.5 text-[11px] font-medium"
                       style={chipBase}
                       onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(52,211,153,0.4)"; e.currentTarget.style.color = "var(--success)"; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border-subtle)"; e.currentTarget.style.color = "rgba(255,255,255,0.75)"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border-subtle)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.75)"; }}
                     >
                       {s.name}
                     </button>
@@ -125,7 +125,7 @@ export function OperandPicker({
                       className="rounded px-2 py-0.5 text-[11px] font-medium"
                       style={chipBase}
                       onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(129,140,248,0.4)"; e.currentTarget.style.color = "var(--info)"; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border-subtle)"; e.currentTarget.style.color = "rgba(255,255,255,0.75)"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border-subtle)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.75)"; }}
                     >
                       {a.name}
                     </button>

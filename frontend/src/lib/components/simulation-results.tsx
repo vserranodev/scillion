@@ -64,9 +64,9 @@ function RunStrip({ runs, activeAt, onSelect, onDelete }: { runs: SimRun[]; acti
             key={r.runAt}
             className="flex items-center gap-1 px-3 py-2 rounded-lg text-[11px] transition-all group"
             style={{
-              background: active ? "rgba(212,168,67,0.1)" : "rgba(255,255,255,0.03)",
-              border: `1px solid ${active ? "rgba(212,168,67,0.28)" : "rgba(255,255,255,0.07)"}`,
-              color: active ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.4)",
+              background: active ? "rgba(var(--accent-rgb),0.1)" : "rgba(var(--fg-rgb),0.03)",
+              border: `1px solid ${active ? "rgba(var(--accent-rgb),0.28)" : "rgba(var(--fg-rgb),0.07)"}`,
+              color: active ? "rgba(var(--fg-rgb),0.9)" : "rgba(var(--fg-rgb),0.4)",
             }}
           >
             <button
@@ -91,9 +91,9 @@ function RunStrip({ runs, activeAt, onSelect, onDelete }: { runs: SimRun[]; acti
               <button
                 onClick={() => onDelete(r)}
                 className="flex-shrink-0 w-5 h-5 flex items-center justify-center rounded text-[13px] leading-none transition-all opacity-0 group-hover:opacity-100"
-                style={{ color: "white" }}
+                style={{ color: "var(--fg)" }}
                 onMouseEnter={(e) => { e.currentTarget.style.color = "var(--error)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.color = "white"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.color = "var(--fg)"; }}
                 title="Eliminar simulación"
               >
                 🗑
@@ -116,10 +116,10 @@ function MetricsTable({ values, height = 280 }: { values: number[]; height?: num
   return (
     <div
       className="rounded-lg overflow-hidden flex flex-col border border-white/5"
-      style={{ background: "rgba(255,255,255,0.01)", height }}
+      style={{ background: "rgba(var(--fg-rgb),0.01)", height }}
     >
       {/* Header */}
-      <div className="grid grid-cols-4 gap-2 px-3 py-2 border-b border-white/5 flex-shrink-0" style={{ background: "rgba(255,255,255,0.02)" }}>
+      <div className="grid grid-cols-4 gap-2 px-3 py-2 border-b border-white/5 flex-shrink-0" style={{ background: "rgba(var(--fg-rgb),0.02)" }}>
         <div className="text-[10px] font-bold uppercase text-white/40 tracking-wider">Step</div>
         <div className="text-[10px] font-bold uppercase text-white/40 tracking-wider">Value</div>
         <div className="text-[10px] font-bold uppercase text-white/40 tracking-wider">Δ</div>
@@ -265,8 +265,8 @@ export function OptimizationResultsPanel({ result }: { result: OptimizationExecu
                 onClick={() => setSelectedParamIdx(i)}
                 className="w-full text-left p-3 rounded-lg transition-all"
                 style={{
-                  background: selectedParamIdx === i ? "rgba(212,168,67,0.08)" : "rgba(255,255,255,0.02)",
-                  border: `1px solid ${selectedParamIdx === i ? "rgba(212,168,67,0.25)" : "rgba(255,255,255,0.07)"}`,
+                  background: selectedParamIdx === i ? "rgba(var(--accent-rgb),0.08)" : "rgba(var(--fg-rgb),0.02)",
+                  border: `1px solid ${selectedParamIdx === i ? "rgba(var(--accent-rgb),0.25)" : "rgba(var(--fg-rgb),0.07)"}`,
                 }}
               >
                 <p className="text-[10px] text-white/40 mb-1 truncate">{name}</p>
