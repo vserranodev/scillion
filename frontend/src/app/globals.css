@@ -28,6 +28,11 @@
   --success: #34d399;
   --error: #f87171;
   --info: #818cf8;
+
+  /* ── @assistant-ui CSS variables ── */
+  --aui-primary: 40 70% 55%;        /* amber accent */
+  --aui-muted: 220 20% 12%;         /* dark muted bg */
+  --aui-radius: 0.5rem;
 }
 
 @theme inline {

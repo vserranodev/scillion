@@ -26,16 +26,19 @@ def extract_fields(model):
 
 COMMANDS = {
 
+    # ACTIONS
+    "simulate": (None, "Simulate", "Run the model forward in time and analyse the results"),
+
     # CREATE
     "create_state": (StateCreate, "Create Model", "Create a new system dynamics model"),
     "create_stock": (StockCreate, "Create Stock", "Add a stock (level) to your model"),
-    "create_auxiliary_variable": (AuxiliaryVariableCreate, "Create Variable", "Add a helper variable (operands added as part of creation)"),
+    "create_parameter": (AuxiliaryVariableCreate, "Create Parameter", "Add a parameter (operands added as part of creation)"),
     "create_flow": (FlowCreate, "Create Flow", "Add a flow between stocks (operands added as part of creation)"),
 
     # UPDATE
     "update_state": (StateUpdate, "Update Model", "Modify model properties"),
     "update_stock": (StockUpdate, "Update Stock", "Modify stock properties"),
-    "update_auxiliary_variable": (AuxiliaryVariableUpdate, "Update Variable", "Modify variable properties"),
+    "update_parameter": (AuxiliaryVariableUpdate, "Update Parameter", "Modify parameter properties"),
     "update_flow": (FlowUpdate, "Update Flow", "Modify flow properties"),
 
     # DELETE

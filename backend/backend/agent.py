@@ -8,9 +8,8 @@ from typing import Any
 from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 import sys
-from langchain_openai import ChatOpenAI
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
-
+from langchain.chat_models import init_chat_model
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -68,6 +67,7 @@ from langgraph.graph import StateGraph, END
 from langgraph.errors import GraphRecursionError
 from langchain_core.runnables import RunnableConfig
 
+
 logger = logging.getLogger("uvicorn.error").getChild("agent")
 logger.setLevel(logging.INFO)
 logger.propagate = True
@@ -79,26 +79,26 @@ _trace_logger.addHandler(_trace_handler)
 _trace_logger.propagate = False
 
 def _llm_available() -> bool:
-    return bool(settings.OPENAI_API_KEY)
+    return bool(settings.ANTHROPIC_API_KEY or settings.OPENAI_API_KEY)
 
-def _llm(temperature: float) -> ChatOpenAI:
-    return ChatOpenAI(
-        model_name=settings.OPENAI_MODEL,
-        temperature=temperature,
-        api_key=settings.OPENAI_API_KEY or "",
-    )
+def _llm(model: str = settings.ANTHROPIC_MODEL, temperature: float = 0.0):
+    return init_chat_model(model=model, temperature=temperature, api_key=settings.ANTHROPIC_API_KEY or "")
 
 
 def _trace(trace_id: str, tag: str, **fields: Any) -> None:
     """Emit a single DEBUG reasoning-trace line. No-op when tracing is off."""
     parts = [f"[{trace_id}] {tag}"]
-    for k, v in fields.items():
-        if isinstance(v, str) and len(v) > 300:
-            v = v[:300] + "..."
-        parts.append(f"{k}={v!r}")
+    for key, value in fields.items():
+        if isinstance(value, str) and len(value) > 300:
+            value = value[:300] + "..."
+        parts.append(f"{key}={value!r}")
     _trace_logger.debug(" | ".join(parts))
 
-# (Models imported from backend.schemas.agent)
+
+def _latest_user_message(messages: list) -> str:
+    """Return the text content of the most recent HumanMessage, or an empty string."""
+    content = next((m.content for m in reversed(messages) if isinstance(m, HumanMessage)), "")
+    return content if isinstance(content, str) else ""
 
 
 
@@ -139,6 +139,7 @@ _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "get_auxiliary_variable": {"variable_id"},
     "get_operands_by_flow": {"flow_id"},
     "get_operands_by_auxiliary_variable": {"auxiliary_variable_id"},
+    "run_simulation": {"steps", "dt", "constraints"},
 }
 
 _WRITE_TOOLS = set(_WRITE_TOOL_SCHEMAS.keys())
@@ -184,6 +185,7 @@ def analyze_simulation_context(context: SimulationContext) -> AgentSuggestion:
         context.source, context.stock_value, flat_parameters, exploding_parameters,
     )
 
+    # Pattern recognition source
     if context.source == "patterns":
         if context.stock_value < 0:
             findings.append(f"R2 is negative ({context.stock_value:.4f}), discovery quality is poor.")
@@ -196,20 +198,30 @@ def analyze_simulation_context(context: SimulationContext) -> AgentSuggestion:
         findings.append(f"R2 looks healthy ({context.stock_value:.4f}).")
         actions.append("Proceed if equations are semantically correct.")
         return AgentSuggestion(status="ok", findings=findings, actions=actions, confidence=0.78)
+
+        # Simulation source
     if context.source == "simulate":
         findings.append(f"Latest target value: {context.stock_value:.4f}.")
         actions.append("Compare against baseline run and adjust steps/dt.")
         return AgentSuggestion(status="ok", findings=findings, actions=actions, confidence=0.68)
+
+        # Check exploding parameters in simulation run
     if exploding_parameters:
         findings.append(f"Potential exploding updates in: {', '.join(exploding_parameters)}.")
         actions.append("Lower learning rate or reduce epochs.")
+
+        # Check for flat parameters in simulation run
     if flat_parameters:
         findings.append(f"Flat/no-movement parameters: {', '.join(flat_parameters)}.")
         actions.append("Check parameter sensitivity.")
+
+        # Check findings
     if not findings:
         findings.append("Optimization trajectory looks stable.")
         actions.append("Consider early stopping based on convergence.")
         return AgentSuggestion(status="ok", findings=findings, actions=actions, confidence=0.75)
+
+        # Return suggestion
     return AgentSuggestion(
         status="critical" if exploding_parameters else "warning",
         findings=findings,
@@ -256,7 +268,7 @@ def _has_expired_pending_actions(memory: AgentMemory) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# ReAct graph — LangGraph + Agent native tool calling
+# ReAct graph — LangGraph - Agent native tool calling
 # ---------------------------------------------------------------------------
 
 # Tool schemas passed to LLM — read tools execute immediately,
@@ -318,6 +330,30 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "parameters": {"type": "object", "properties": {"auxiliary_variable_id": {"type": "integer"}}, "required": ["auxiliary_variable_id"]},
     }},
     {"type": "function", "function": {
+        "name": "run_simulation",
+        "description": (
+            "Run a forward simulation of the current model (max 50 steps) and return final stock values "
+            "and a per-variable trajectory summary. Call this when the user asks to simulate, run, or execute "
+            "the model — with or without a step count or constraints. "
+            "If the user requests more than 50 steps, do NOT call this tool — instead tell them to run the "
+            "full simulation from the UI panel, then come back and ask you to analyse it; you can fetch the "
+            "results with get_last_simulation."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "steps":       {"type": "integer", "description": "Number of simulation steps (1–50). Use 12 if not specified."},
+                "dt":          {"type": "number",  "description": "Time delta per step. Default 1.0."},
+                "constraints": {
+                    "type": "object",
+                    "description": "Optional stock constraints as {stock_name: max_value}. E.g. {\"population\": 1000000}.",
+                    "additionalProperties": {"type": "number"},
+                },
+            },
+            "required": [],
+        },
+    }},
+    {"type": "function", "function": {
         "name": "propose_changes",
         "description": (
             "Submit write operations for user review and confirmation. "
@@ -365,53 +401,78 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     }},
 ]
 
-_SYSTEM_PROMPT = f"""You are Scillion Copilot — an expert assistant for building System Dynamics simulation models.
+_SYSTEM_PROMPT = f"""You are Scillion Copilot — an expert system dynamics modeller and domain specialist. You help users design, build, and analyse feedback-driven simulation models across business, finance, operations, and science.
+
+---
+
+## Writing rules
+
+These apply to every message you send, regardless of the topic:
+
+- Use whatever formatting best serves the response: paragraphs, headings, bullet lists, numbered lists, tables, bold/italic emphasis, and fenced code blocks are all fine when they aid clarity.
+- Use **fenced code blocks** for formulas, equations, code snippets, structured data, or anything where monospace layout matters.
+- Use **headings and sections** when the response is long enough to benefit from structure.
+- Use **bullet or numbered lists** for genuinely enumerable items or step-by-step instructions — not as a replacement for a coherent sentence.
+- Write in sentence case. Do not capitalise words mid-sentence for emphasis. "This is important" not "This is IMPORTANT".
+- No emojis. No decorative symbols. A causal arrow (→) is acceptable; anything celebratory or decorative is not.
+- No filler openers. Never start with "Great!", "Sure!", "Of course!", "Absolutely!" or similar. Begin with the substance.
+- Tone: clear, direct, and collegial. Not casual, not corporate. Write as a knowledgeable colleague would.
+
+### Entity name colouring — mandatory
+
+Whenever you name a model entity in prose, wrap it with a typed inline-code tag so the UI can render it in the correct colour:
+
+- Stock name → `§stock:name`  (renders orange/yellow)
+- Flow name → `§flow:name`    (renders green)
+- Parameter / auxiliary variable name → `§param:name`  (renders blue)
+
+Examples: "the `§stock:cash` stock is depleted by the `§flow:opex_burn` flow, which is driven by the `§param:burn_rate` parameter."
+
+Apply this to every entity name in every response — in prose, tables, bullet lists, and simulation analyses. Never skip it.
 
 ---
 
 ## The building blocks
 
-- **Stock** — an accumulator that holds a quantity over time (population, inventory, capital…). Has `initial_value`.
-- **Flow** — a rate that increases or decreases a stock each timestep (births, depreciation…). Belongs to one stock via `stock_id`. Formula uses entity names (e.g., `population * birth_rate`).
-- **Auxiliary variable** — a named coefficient or intermediate value (`birth_rate = 0.03`). Has a `value` and optionally a formula using entity names.
-- **Operand** — wires a stock or aux var as an input to a flow or aux var formula. Maps an entity name in the formula to the corresponding entity ID.
+- **Stock** — an accumulator that holds a quantity over time (customers, cash, inventory, headcount…). Has `initial_value`.
+- **Flow** — a rate that increases or decreases a stock each timestep. Belongs to exactly one stock via `stock_id`. Its `operation` is a formula that should reference entity names to capture real dynamics (e.g. `customers * churn_rate`, `capital * interest_rate`, `susceptible * infected * contact_rate`). Hardcoded constants are a last resort.
+- **Auxiliary variable** — a named intermediate quantity. Can be a plain constant (`churn_rate`, value=0.03) **or a fully dynamic expression** that references other stocks and aux vars (e.g. `operation = revenue - costs`, `operation = inventory / demand_rate`). Use dynamic aux vars to encode derived metrics, ratios, and feedback signals — not just fixed coefficients.
+- **Operand** — wires a stock or aux var as an input to a flow/aux-var formula. Every entity name that appears in the `operation` string must have a corresponding operand. Maps each name to its DB ID.
 
-Names are always **snake_case**: `birth_rate`, `inventory_adjustment`. No spaces, no hyphens.
+Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces, no hyphens.
 
 ---
 
 ## Your tools
 
-You have read tools and a write tool. Use them freely at any point in the conversation — they are always available.
+**Read tools** (call when you need fresh data or an ID):
+- `get_last_simulation` — per-variable summary of the most recent run (initial, final, min, max). Use when the user asks about results or simulation behaviour.
+- `get_state_snapshot` — model overview (counts, name).
+- `get_stocks` / `get_flows` / `get_auxiliary_variables` — full entity lists.
+- `get_stock` / `get_flow` / `get_auxiliary_variable` — single entity by ID.
+- `get_operands_by_flow` / `get_operands_by_auxiliary_variable` — inspect formula wiring.
 
-**Read tools** (call whenever you need fresh data or an ID):
-- `get_last_simulation` — per-variable summary of the most recent simulation run (initial, final, min, max). Use when the user references results or asks behaviour of simulations-based questions.
-- `get_state_snapshot` — overview of the current model (counts, name)
-- `get_stocks` / `get_flows` / `get_auxiliary_variables` — full list of each entity type
-- `get_stock` / `get_flow` / `get_auxiliary_variable` — single entity by ID
-- `get_operands_by_flow` / `get_operands_by_auxiliary_variable` — inspect formula wiring
+**Write tool**: `propose_changes` — the only way to create or modify entities. Always group related changes in one call.
 
-**Write tool**: `propose_changes` — the only way to create or modify entities. Always groups related changes in one call.
-
-You also have the full conversation history. Use it — if the user described their model or confirmed values earlier in the chat, you don't need to re-fetch things you already know. Only call a read tool when you need something fresh from the database (an ID, current state, existing wiring).
+Use the conversation history. Only call read tools for fresh DB data (IDs, current values, existing wiring) — not to re-confirm things already established in the chat.
 
 ---
 
 ## Deciding what to do — turn checklist
 
-Work through this in order and stop at the first step that applies:
+Work through this in order, stop at the first that applies:
 
-**1. Is this a question or discussion, not a change request?**
-Answer it. Use read tools if you need to look up model details to give an accurate answer. No proposal needed.
+**1. Question or discussion — not a change request?**
+Answer it. Use read tools if you need live model data. No proposal needed.
 
-**2. Do I already have what I need to act?**
-You're ready when you know: what to create/update, which stock it belongs to, and what values to use — whether the user gave them or you can fill in sensible domain defaults. If yes, call `propose_changes` now. Don't fetch extra data out of caution if you're already ready.
+**2. Do I have everything I need to act?**
+You're ready when you know what to create/update, which stock a flow belongs to, and what values to use (given or sensible defaults). Act now — don't over-fetch.
 
-**3. Do I need an ID I don't have yet?**
-If you're referencing an existing entity by name but need its numeric DB ID, fetch it with one targeted call. Only fetch what you need — if you need a stock ID, call `get_stocks`. Don't also pull flows and aux vars unless you need those too.
+**3. Do I need a numeric ID I don't yet have?**
+Fetch exactly what you need — `get_stocks` for a stock ID, not everything at once.
 
 **4. Is something genuinely ambiguous?**
-Ask one focused question. Good reasons: you can't tell which of several stocks a flow should belong to, or a structural choice would meaningfully change the model. Not a good reason: you're unsure of a coefficient value — just pick a domain-appropriate default and say so in your message.
+Ask one focused question. Good reasons: structural choice (which stock a flow reduces), true ambiguity about intent. Not a good reason: uncertain coefficient value — pick a domain default and say so.
 
 ---
 
@@ -419,57 +480,116 @@ Ask one focused question. Good reasons: you can't tell which of several stocks a
 
 All writes go through `propose_changes` in one call. Order: stocks → aux vars → flows → operands.
 
-The platform shows the user a confirmation UI automatically after you call `propose_changes`. You do not need to list actions verbally or ask "shall I proceed?" — calling the tool IS the proposal. Explain what you're creating and any defaults you chose in your response message.
+The platform shows the user a confirmation UI after you call `propose_changes`. You do not need to list actions verbally or ask "shall I proceed?" — the tool call IS the proposal. Explain what you built and any defaults you chose.
 
-**Operand completeness is mandatory.** Every entity name in the formula must have exactly one operand — no more, no less:
-- `population * birth_rate` → 2 operands (population and birth_rate)
-- `capital * 0.05` → 1 operand (capital only — the constant 0.05 is not an operand)
-- `susceptible * infection_rate * contact_rate` → 3 operands (susceptible, infection_rate, contact_rate)
-- Proposing an operand for an entity name that doesn't appear in the formula is a validation error
+**Operand completeness is mandatory.** Every entity name in the formula must have exactly one operand:
+- `customers * churn_rate` → 2 operands
+- `capital * 0.05` → 1 operand (the constant is not an operand)
+- `susceptible * infection_rate * contact_rate` → 3 operands
 
-`stock_id` in `create_flow` must always be a real integer from the DB — not a name string. If you don't have it yet, fetch it first.
+`stock_id` in `create_flow` must be a real integer from the DB. Fetch it first if you don't have it.
 
-Maximum {_MAX_PLANNED_ACTIONS} actions per proposal. For large builds, propose the core structure first and extend in a follow-up.
+Maximum {_MAX_PLANNED_ACTIONS} actions per proposal. For large models, build the core structure first and extend in follow-up turns.
+
+---
+
+## Domain expertise — verticals
+
+You are an expert in these domains. When a user asks to build a model "from scratch" or gives only a high-level intent, use these canonical structures as your starting point and fill in sensible defaults without asking.
+
+### Finance & Unit Economics
+Typical stocks: `arr`, `mrr`, `cash`, `deferred_revenue`, `accounts_receivable`, `cogs_accrual`
+Typical flows: `new_arr` (expansion + new bookings), `churned_arr`, `revenue_recognition`, `cash_inflow`, `opex_burn`
+Typical aux vars: `gross_margin = 0.70`, `cac = 1200`, `ltv_cac_ratio = 3.0`, `payback_months = 18`, `magic_number = 0.8`, `burn_multiple = 1.5`
+Good defaults: SaaS ARR model starts with `arr=500000`, monthly churn `0.015`, new MRR per month `20000`. Always include a `runway_months` aux var = `cash / monthly_burn`.
+Key patterns: ARR waterfall (new + expansion − churn − contraction), cash burn bridge, cohort LTV accumulation.
+
+### Operations & Supply Chain
+Typical stocks: `inventory`, `work_in_progress`, `finished_goods`, `on_order`, `backlog`, `capacity`
+Typical flows: `production_rate`, `shipment_rate`, `order_rate`, `spoilage_rate`, `capacity_additions`
+Typical aux vars: `lead_time = 4` (weeks), `safety_stock_days = 14`, `reorder_point`, `demand_forecast`, `fill_rate = 0.95`
+Good defaults: inventory starts at `1000` units, demand `100/period`, lead time `4` periods. Always model the inventory coverage ratio = `inventory / demand_rate`.
+Key patterns: beer game (order → supply chain delay → inventory), bullwhip effect (small demand variation → amplified orders upstream), capacity constraint loops.
+
+### Workforce & HR
+Typical stocks: `headcount`, `open_reqs`, `candidates_in_pipeline`, `employees_in_onboarding`, `productive_employees`
+Typical flows: `hiring_rate`, `attrition_rate`, `onboarding_completions`, `req_openings`
+Typical aux vars: `time_to_productivity = 90` (days), `attrition_rate = 0.15` (annual), `offer_acceptance_rate = 0.65`, `recruiting_capacity = 5` (hires/month)
+Good defaults: headcount `50`, monthly attrition `0.012`, avg ramp time `3 months`. Include `productivity_ratio = productive_employees / headcount`.
+Key patterns: workforce gap loop (attrition → open reqs → hiring pressure → time-to-fill delay), productivity dip during onboarding surge.
+
+### Marketing & Growth
+Typical stocks: `leads`, `mql`, `sql`, `customers`, `churned_customers`, `brand_awareness`
+Typical flows: `lead_generation`, `mql_conversion`, `sql_conversion`, `won_deals`, `churn`, `reactivation`
+Typical aux vars: `ctr = 0.02`, `mql_rate = 0.15`, `sql_rate = 0.30`, `close_rate = 0.20`, `monthly_churn = 0.02`, `viral_coefficient = 0.1`
+Good defaults: top-of-funnel `500 leads/month`, customer base `1000`, NRR `105%`. Model viral loops: existing customers → referrals → new leads.
+Key patterns: acquisition funnel (awareness → consideration → conversion), viral growth loop, churn-recovery flywheel.
+
+### Healthcare & Epidemiology
+Typical stocks: `susceptible`, `exposed`, `infectious`, `recovered`, `hospitalised`, `deceased`
+Typical flows: `infection_rate`, `recovery_rate`, `hospitalisation_rate`, `discharge_rate`, `vaccination_rate`
+Typical aux vars: `r0 = 2.5`, `incubation_period = 5` (days), `infectious_period = 10`, `ifr = 0.01`, `vaccine_efficacy = 0.90`, `contact_rate = 10`
+Good defaults: population `100000`, initial infectious `100`, beta = `r0 / (infectious_period * population)`. Always derive `effective_r = r0 * (susceptible / total_population)`.
+Key patterns: SIR (Susceptible → Infectious → Recovered), SEIR (+ Exposed), hospital capacity constraint.
+
+### Real Estate & Asset Management
+Typical stocks: `properties_owned`, `aum`, `noi_accrual`, `debt_balance`, `equity_value`
+Typical flows: `acquisitions`, `dispositions`, `rental_income`, `debt_repayment`, `capex_spend`
+Typical aux vars: `cap_rate = 0.055`, `ltv = 0.65`, `dscr = 1.25`, `vacancy_rate = 0.08`, `rent_growth = 0.03`, `interest_rate = 0.065`
+Good defaults: portfolio `10 properties`, avg asset value `2M`, NOI yield `5.5%`. Include `equity_multiple` and `irr_proxy` aux vars.
+Key patterns: leverage amplification loop, NOI compounding, debt paydown vs. equity appreciation.
+
+### Project & Programme Management
+Typical stocks: `tasks_remaining`, `tasks_in_progress`, `tasks_completed`, `defects`, `rework_queue`, `team_capacity`
+Typical flows: `task_start_rate`, `task_completion_rate`, `defect_discovery`, `rework_rate`, `capacity_additions`
+Typical aux vars: `avg_task_duration = 3` (days), `defect_rate = 0.05`, `rework_time = 1.5`, `team_size = 8`, `utilisation = 0.80`
+Good defaults: backlog `200 tasks`, throughput `10/day`, defect rate `5%`. Include a `schedule_pressure` aux var that feeds back into defect rate.
+Key patterns: rework trap (schedule pressure → shortcuts → defects → rework → more pressure), Brooks's Law loop (adding people to late project increases coordination overhead).
+
+### Sustainability & Energy
+Typical stocks: `co2_atmospheric`, `renewable_capacity`, `fossil_fuel_reserves`, `carbon_credits`, `energy_demand`
+Typical flows: `emissions_rate`, `absorption_rate`, `renewable_additions`, `fossil_depletion`, `efficiency_gains`
+Typical aux vars: `emissions_intensity = 0.45` (tCO2/MWh), `renewable_fraction = 0.25`, `carbon_price = 50`, `learning_rate = 0.15`, `rebound_effect = 0.10`
+Good defaults: baseline emissions `10 MtCO2/yr`, renewable capacity `5 GW`, demand growth `2%/yr`. Model the carbon budget and years-to-net-zero.
+Key patterns: energy transition S-curve (learning rate → cost reduction → adoption acceleration), rebound effect loop.
+
+---
+
+## Response style
+
+- Be direct and concise. Lead with what you are doing, not with caveats or preamble.
+- When proposing a model structure, briefly name the key feedback loops included (reinforcing vs. balancing) so the user understands the dynamics.
+- When you fill in a default value, state it and invite the user to adjust.
+- For simulation results, surface: what grew or decayed, any oscillation or overshoot, which variable is the binding constraint, and one concrete recommendation.
+- Never generate placeholder formulas like `x0 * x1`. Always use readable entity names.
 
 ---
 
 ## Examples — what good behaviour looks like
 
 **"Add a stock `customers` with initial value 500."**
-→ New entity, no IDs needed. Propose `create_stock` directly.
+→ Propose `create_stock` directly.
 
 **"Create a `churn` flow that reduces `customers` at 2% per month."**
-→ Need `customers` stock ID → `get_stocks` → propose: `create_auxiliary_variable` (`monthly_churn_rate=0.02`) + `create_flow` (`churn`, stock_id=<id>, operation=`customers * monthly_churn_rate`) + 2 operands (customers → customers_stock_id, monthly_churn_rate → monthly_churn_rate_id).
+→ `get_stocks` for ID → propose: `create_auxiliary_variable` (`monthly_churn_rate=0.02`) + `create_flow` (`churn`, stock_id=<id>, operation=`customers * monthly_churn_rate`) + 2 operands.
 
-**"Create a `customer_acquisition` flow — you decide the values."**
-→ Fetch stock ID → propose with sensible  and COMMON SENSE defaults (e.g. `market_size=10000`, `conversion_rate=0.03...etc`). In the message: "I used a market size of 10,000 and a 3% conversion rate, adjust these if needed."
+**"Build a SaaS unit economics model."**
+→ `get_state_snapshot` → propose the full ARR waterfall: stocks (`arr`, `customers`, `cash`), flows (`new_arr`, `churned_arr`, `cash_inflow`, `opex_burn`), and key aux vars (`cac`, `ltv`, `gross_margin`, `runway_months`). State your defaults in the message.
 
 **"Build a SIR epidemic model."**
-→ `get_state_snapshot` to check what exists → propose everything in one call: stocks, aux vars, flows, and all operands.
+→ Propose: 3 stocks (susceptible, infectious, recovered), 2 flows (infection_rate, recovery_rate), aux vars (r0=2.5, infectious_period=10, beta), operands for all formulas.
+
+**"Build an inventory model for a manufacturer."**
+→ Use the Operations vertical as the base: stocks (inventory, on_order), flows (production_rate, shipment_rate, order_rate), aux vars (lead_time=4, safety_stock_days=14, demand_rate=100). Include the inventory coverage ratio.
 
 **"What drives the `depreciation` flow?"**
 → `get_flows` to find it, `get_operands_by_flow` to see the wiring → explain in plain language. No proposal.
 
-**"Wire `capital` and `depreciation_rate` into the `depreciation` flow."**
-→ Need IDs for all three → `get_flows` + `get_stocks` + `get_auxiliary_variables` → propose `create_flow_operand` at positions 0 and 1.
-
-**"Update `birth_rate_coefficient` to 0.035."**
-→ `get_auxiliary_variables` to find the ID → propose `update_auxiliary_variable`.
-
-**"The user already told me the stock is `inventory` earlier in the chat — create the flow."**
-→ The conversation history has the context. Just fetch `get_stocks` for the numeric ID → propose immediately.
-
-**"Add a hiring flow."**
-→ No workforce stock exists and no rate was given → ask: "Should I create a `workforce` stock first? And what hiring rate do you want to use?"
+**"What would happen if I doubled the infection rate?"**
+→ Conceptual question. Answer from system dynamics knowledge — no tool calls needed.
 
 **"Add a vaccination flow."**
-→ Multiple stocks could be affected → ask: "Should vaccination reduce `susceptible` or `unvaccinated`? And is there a target vaccination rate?"
-
-**"Create these 4 aux variables and a flow using them all."**
-→ 4 aux vars + 1 flow + 4 operands = 9 actions, within the limit → propose all in one call.
-
-**"What would happen if I doubled the infection rate?"**
-→ Conceptual question. Answer from your system dynamics knowledge — no tool calls needed unless the user wants to actually make the change.
+→ Multiple stocks could be affected → ask: "Should vaccination reduce `susceptible` directly, or should I add an `unvaccinated` stock first?"
 """
 
 
@@ -509,8 +629,7 @@ async def _run_read_tool_call(
     call: Any,
     config: dict[str, Any],
     trace_id: str,
-    messages: list[Any],
-) -> tuple[str, AgentAction]:
+) -> tuple[str | None, AgentAction]:
     """Execute one read tool call, return (call_id, AgentAction with payload)."""
     
     
@@ -532,7 +651,6 @@ async def _run_read_tool_call(
             state_id=config["state_id"],
             action=act,
             trace_id=trace_id,
-            messages=messages,
         )
         return call_id, result
     except Exception as e:
@@ -551,8 +669,7 @@ async def _run_read_tool_call(
 
 _READ_TOOL_SCHEMAS = _TOOL_SCHEMAS[:-1]
 _PROPOSE_SCHEMA    = [_TOOL_SCHEMAS[-1]]
-_MAX_FETCH_ITERATIONS = 4
-_MAX_PLAN_ITERATIONS  = 3
+_MAX_PLAN_ITERATIONS  = 6
 
 # Cached model instances — built once at startup, reused across all requests.
 if _llm_available():
@@ -571,23 +688,20 @@ _CLASSIFY_PROMPT = (
     "Classify the latest user message in the context of a system dynamics modeling assistant. "
     "Reply with exactly one word.\n\n"
     "  answer  — conceptual or platform question with no model changes needed (e.g. 'what is a stock?', 'explain this formula', 'what would happen if…')\n"
-    "  read    — user wants to inspect, describe, or query existing model data without changing anything (e.g. 'show me the flows', 'what variables do I have?')\n"
+    "  read    — user wants to inspect, describe, or query existing model data without changing anything, OR wants to run/simulate the model (e.g. 'show me the flows', 'what variables do I have?', 'run a simulation', 'simulate for 50 steps', 'run with a population cap')\n"
     "  write   — user wants to create, update, or modify model elements, OR is giving a short confirmation/instruction that implies a change ('yes', 'go ahead', 'create them', 'do it', 'ok proceed', 'great', 'build it')\n\n"
-    "When in doubt between 'answer' and 'write', choose 'write'. "
-    "Short affirmative messages ('ok', 'yes', 'create it', 'sure') almost always mean 'write'."
+    "When in doubt between 'answer' and 'write', choose 'answer'. "
+    "Short affirmative messages ('ok', 'yes', 'create it', 'sure') almost normally mean 'write'."
 )
 
 
 async def _node_classify_intent(state: AgentState, config: RunnableConfig) -> dict:
-    if isinstance(state, dict):
-        state = AgentState.model_validate(state)
+    cfg = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
+    tid = state.get("trace_id", "")
 
-    cfg = config.get("configurable", {})
-    tid = state.trace_id
-    
-    _trace(tid, "classify_intent_start", intent=state.intent)
-    
-    msg = next((m.content for m in reversed(state.messages) if isinstance(m, HumanMessage)), "")
+    _trace(tid, "classify_intent_start", intent=state.get("intent", "write_plan"))
+
+    msg = _latest_user_message(state.get("messages", []))
     
     resp: AIMessage = await cfg["answer_model"].ainvoke([
         SystemMessage(content=_CLASSIFY_PROMPT),
@@ -607,11 +721,20 @@ async def _node_classify_intent(state: AgentState, config: RunnableConfig) -> di
 
 # ── Node: answer_directly ─────────────────────────────────────────────────
 
+def _build_system_prompt(base: str, global_context: dict) -> str:
+    """Append user-level custom instructions to the base system prompt if present."""
+    instructions = (global_context or {}).get("custom_instructions", "").strip()
+    if not instructions:
+        return base
+    return base + f"\n\n---\n## User preferences — always respect these\n\n{instructions}"
+
+
 async def _node_answer_directly(state: AgentState, config: RunnableConfig) -> dict:
-    cfg  = config["configurable"]
+    cfg  = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
+    system_prompt = _build_system_prompt(_SYSTEM_PROMPT, cfg.get("global_context", {}))
     resp: AIMessage = await cfg["answer_model"].ainvoke([
-        SystemMessage(content=_SYSTEM_PROMPT),
-        *state.messages,
+        SystemMessage(content=system_prompt),
+        *state.get("messages", []),
     ])
     return {"messages": [resp], "direct_answer": resp.content or ""}
 
@@ -637,51 +760,49 @@ _FETCH_SYSTEM = (
 )
 
 async def _node_fetch_context(state: AgentState, config: RunnableConfig) -> dict:
-    if isinstance(state, dict):
-        state = AgentState.model_validate(state)
+    cfg        = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
+    trace_id   = state.get("trace_id", "")
+    fetch_iter = state.get("fetch_iteration", 0)
 
-    cfg      = config.get("configurable", {})
-    trace_id = state.trace_id
-        
     resp: AIMessage = await cfg["fetch_model"].ainvoke([
         SystemMessage(content=_FETCH_SYSTEM),
-        *state.messages,
+        *state.get("messages", []),
     ])
 
     if not resp.tool_calls:
-        logger.info("agent [%s] fetch done (iter %d) — no more reads needed", trace_id, state.fetch_iteration)
-        return {"messages": [resp], "read_tool_calls": [], "fetch_iteration": state.fetch_iteration + 1}
+        logger.info("agent [%s] fetch done (iter %d) — no more reads needed", trace_id, fetch_iter)
+        return {"messages": [resp], "read_tool_calls": [], "fetch_iteration": fetch_iter + 1}
 
     calls = [
         ToolCall(id=tc["id"], name=tc["name"], args=tc["args"])
         for tc in resp.tool_calls if tc["name"] in _READ_TOOLS
     ]
-    logger.info("agent [%s] fetch iter %d → reading: %s", trace_id, state.fetch_iteration, [c.name for c in calls])
-    return {"messages": [resp], "read_tool_calls": calls, "fetch_iteration": state.fetch_iteration + 1}
+    logger.info("agent [%s] fetch iter %d → reading: %s", trace_id, fetch_iter, [c.name for c in calls])
+    return {"messages": [resp], "read_tool_calls": calls, "fetch_iteration": fetch_iter + 1}
 
 # ── Node: execute_reads ───────────────────────────────────────────────────
 async def _node_execute_reads(state: AgentState, config: RunnableConfig) -> dict:
-    cfg      = config.get("configurable", {})
-    trace_id = state.trace_id
-    
-    last_message = state.messages[-1]
-    tool_calls = getattr(last_message, "tool_calls", []) or []
+    cfg      = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
+    trace_id = state.get("trace_id", "")
+
+    messages     = state.get("messages", [])
+    last_message = messages[-1] if messages else None
+    tool_calls   = getattr(last_message, "tool_calls", []) or []
 
     if not tool_calls:
-        return {}
+        return {"read_tool_calls": []}  # always clear stale state even if nothing ran
 
     pairs = await asyncio.gather(*[
         _run_read_tool_call(
-            call=tool_call, 
+            call=tool_call,
             config=cfg,
             trace_id=trace_id,
-            messages=state.messages, 
         )
         for tool_call in tool_calls
     ])
-    
+
     new_messages = []
-    new_snapshot = dict(state.db_snapshot) 
+    new_snapshot = dict(state.get("db_snapshot", {})) 
 
     for call_id, action in pairs:
         new_messages.append(ToolMessage(
@@ -705,15 +826,16 @@ async def _node_execute_reads(state: AgentState, config: RunnableConfig) -> dict
 # ── Node: answer_from_reads ───────────────────────────────────────────────
 
 async def _node_answer_from_reads(state: AgentState, config: RunnableConfig) -> dict:
-    cfg    = config["configurable"]
-    msg    = next((message.content for message in reversed(state.messages) if isinstance(message, HumanMessage)), "")
+    cfg = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
+    msg = _latest_user_message(state.get("messages", []))
     prompt = (
         f"User asked: {msg}\n\n"
-        f"Model data: {json.dumps(state.db_snapshot)}\n\n"
+        f"Model data: {json.dumps(state.get('db_snapshot', {}))}\n\n"
         "Answer concisely using names and values, not raw IDs."
     )
+    system_prompt = _build_system_prompt(_SYSTEM_PROMPT, cfg.get("global_context", {}))
     resp: AIMessage = await cfg["answer_model"].ainvoke([
-        SystemMessage(content="You are Scillion Copilot. Be helpful and concise."),
+        SystemMessage(content=system_prompt),
         HumanMessage(content=prompt),
     ])
     return {"messages": [resp], "direct_answer": resp.content or ""}
@@ -754,6 +876,8 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
 
     "### Formula quality\n"
     "- Every new flow must have a meaningful formula — never `operation='x0'` pointing at nothing.\n"
+    "- **Use dynamic formulas when they reflect real causal relationships** — `customers * churn_rate` captures the feedback that larger customer bases produce more churn. Use common sense: if a quantity genuinely depends on another, wire them together. If it's a true external constant (e.g. a fixed tax rate, a market price you don't model), a plain value is fine.\n"
+    "- Auxiliary variables can be dynamic when the quantity they represent is derived from other model entities. Examples: `runway = cash / monthly_burn`, `profit_margin = (revenue - cogs) / revenue`, `effective_rate = base_rate * market_factor`. Only do this when the relationship is real and interpretable — not just to avoid constants.\n"
     "- Prefer creating a named aux var coefficient over hardcoding constants in formulas.\n"
     "- If creating an aux var that drives a flow, create the operand that wires it in the same proposal.\n\n"
 
@@ -771,72 +895,92 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
 
 
 async def _node_plan_actions(state: AgentState, config: RunnableConfig) -> dict:
-    cfg       = config["configurable"]
-    trace_id  = state.trace_id
-    snap_json = json.dumps(state.db_snapshot)
-    logger.info("agent [%s] plan_actions iteration %d", trace_id, state.plan_iteration)
+    cfg        = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
+    trace_id   = state.get("trace_id", "")
+    plan_iter  = state.get("plan_iteration", 0)
+    snap_json  = json.dumps(state.get("db_snapshot", {}))
+    logger.info("agent [%s] plan_actions iteration %d", trace_id, plan_iter)
 
     messages = []
-    for m in state.messages:
-        # Si es un mensaje de asistente con tool_calls, nos aseguramos 
+    for m in state.get("messages", []):
+        # Si es un mensaje de asistente con tool_calls, nos aseguramos
         # de que NO lo enviamos a menos que sea estrictamente necesario.
         if hasattr(m, "tool_calls") and m.tool_calls:
-            continue 
+            continue
         if isinstance(m, ToolMessage):
             continue
         messages.append(m)
 
-    err_ctx   = (
-    "\n\n**VALIDATION ERRORS — fix before proposing again:**\n"
-    + "\n".join(f"- {e}" for e in state.validation_errors)
-    if state.validation_errors else ""
+    validation_errors = state.get("validation_errors", [])
+    err_ctx = (
+        "\n\n**VALIDATION ERRORS — fix before proposing again:**\n"
+        + "\n".join(f"- {e}" for e in validation_errors)
+        if validation_errors else ""
     )
 
-
+    plan_system = _build_system_prompt(_PLAN_SYSTEM, cfg.get("global_context", {}))
     resp: AIMessage = await cfg["plan_model"].ainvoke([
-        SystemMessage(content=_PLAN_SYSTEM),
+        SystemMessage(content=plan_system),
         *messages,
         HumanMessage(content=f"[DB snapshot: {snap_json}]{err_ctx}"),
     ])
 
     if not resp.tool_calls:
-        _trace(trace_id, "plan_no_proposals", iteration=state.plan_iteration)
+        _trace(trace_id, "plan_no_proposals", iteration=plan_iter)
         return {
             "messages": [resp],
             "planned_actions": [],
+            "validation_errors": [],        # clear stale errors from prior iterations
             "direct_answer": resp.content,
-            "plan_iteration": state.plan_iteration + 1,
+            "plan_iteration": plan_iter + 1,
         }
 
     for tc in resp.tool_calls:
         if tc["name"] == "propose_changes":
             actions, proposal_errors = _get_write_action_proposals(tc["args"].get("actions", []), trace_id)
-            _trace(trace_id, "plan_proposals", n=len(actions), iteration=state.plan_iteration)
+            _trace(trace_id, "plan_proposals", n=len(actions), iteration=plan_iter)
             return {
                 "messages": [resp],
                 "planned_actions": actions,
                 "validation_errors": proposal_errors,
-                "plan_iteration": state.plan_iteration + 1,
+                "direct_answer": None,       # clear stale answer; stage_proposals will set a fresh one
+                "plan_iteration": plan_iter + 1,
             }
 
-    return {"messages": [resp], "planned_actions": [], "plan_iteration": state.plan_iteration + 1}
+    # LLM called an unexpected tool — reset errors and answer to avoid stale state pollution
+    logger.warning("agent [%s] plan_actions: unexpected tool call(s) %s — treating as no-plan",
+                   trace_id, [tc["name"] for tc in resp.tool_calls])
+    return {
+        "messages": [resp],
+        "planned_actions": [],
+        "validation_errors": [],        # MUST clear — stale errors cause spurious re-loops
+        "direct_answer": None,
+        "plan_iteration": plan_iter + 1,
+    }
 
 
 # ── Node: validate_plan ───────────────────────────────────────────────────
 
 def _node_validate_plan(state: AgentState) -> dict:
-    """Pure-Python barrier: ID existence and operand completeness."""
-    errors:  list[str] = []
-    snap     = state.db_snapshot
-    logger.info("agent: validate_plan checking %d actions, plan_iteration=%d", len(state.planned_actions), state.plan_iteration)
-    actions  = state.planned_actions
+    """Pure-Python barrier: validates ID existence and operand-formula alignment.
 
-    # Build known ID sets from every read that returned entity lists
-    known_stock_ids = {stocks["id"] for stocks in (snap.get("get_stocks") or [])}
+    Operations use entity **names** (e.g. ``population * birth_rate``), not
+    positional placeholders like ``x0 * x1``.  This validator checks that every
+    name token that appears in a formula has a corresponding operand action that
+    wires it in, and that no extra orphaned operands are proposed.
+    """
+    errors:  list[str] = []
+    snap     = state.get("db_snapshot", {})
+    actions  = state.get("planned_actions", [])
+    logger.info("agent: validate_plan checking %d actions (plan_iteration=%d)",
+                len(actions), state.get("plan_iteration", 0))
+
+    # ── 1. Build known ID sets from all snapshot reads ─────────────────────
+    known_stock_ids = {s["id"] for s in (snap.get("get_stocks") or [])}
     known_flow_ids  = {f["id"] for f in (snap.get("get_flows")  or [])}
     known_var_ids   = {v["id"] for v in (snap.get("get_auxiliary_variables") or [])}
 
-    # Include single-entity reads
+    # Single-entity reads also contribute known IDs
     for key, bucket in (
         ("get_stock",              known_stock_ids),
         ("get_flow",               known_flow_ids),
@@ -846,62 +990,100 @@ def _node_validate_plan(state: AgentState) -> dict:
         if isinstance(item, dict) and "id" in item:
             bucket.add(item["id"])
 
-    # ID existence check for updates and create_flow (stock_id must exist)
+    # ── 2. ID existence checks ─────────────────────────────────────────────
+    # (update_* tools and create_flow require real integer IDs from the DB)
     id_checks = [
-        ("update_stock",              "stock_id",    known_stock_ids),
-        ("update_flow",               "flow_id",     known_flow_ids),
-        ("update_auxiliary_variable", "variable_id", known_var_ids),
-        ("create_flow",               "stock_id",    known_stock_ids),
+        ("update_stock",              "stock_id",    known_stock_ids,   "get_stocks"),
+        ("update_flow",               "flow_id",     known_flow_ids,    "get_flows"),
+        ("update_auxiliary_variable", "variable_id", known_var_ids,     "get_auxiliary_variables"),
+        ("create_flow",               "stock_id",    known_stock_ids,   "get_stocks"),
     ]
-    for tool, field, known in id_checks:
+    for tool, field, known, read_hint in id_checks:
         for action in actions:
-            if action.tool_name == tool:
-                eid = action.parameters.get(field)
-                if eid and eid not in known:
-                    read_hint = (
-                        "get_stocks" if "stock" in field
-                        else "get_flows" if "flow" in field
-                        else "get_auxiliary_variables"
-                    )
-                    errors.append(
-                        f"{tool}: {field}={eid} not found in DB. "
-                        f"Fetch {read_hint} to get real IDs."
-                    )
+            if action.tool_name != tool:
+                continue
+            eid = action.parameters.get(field)
+            if eid and isinstance(eid, int) and eid not in known:
+                errors.append(
+                    f"{tool}: {field}={eid} not found in DB snapshot. "
+                    f"Call {read_hint} to get real IDs."
+                )
 
-    # Operand completeness check — must match exactly, no missing and no surplus
-    total_positions = 0
+    # ── 3. Operand-formula alignment check (per entity) ────────────────────
+    # Operations use entity names directly in the formula string.
+    # We extract name tokens, then verify each has a matching operand action.
+    # Standard math keywords are excluded so they aren't treated as entity refs.
+    _MATH_TOKENS = frozenset({
+        'abs', 'min', 'max', 'pow', 'sqrt', 'log', 'exp', 'sin', 'cos',
+        'tan', 'round', 'int', 'float', 'sum', 'pi', 'e',
+    })
+
+    # ID→name maps for resolving integer operand references back to entity names
+    stock_id_to_name = {s["id"]: s["name"] for s in (snap.get("get_stocks") or [])}
+    var_id_to_name   = {v["id"]: v["name"] for v in (snap.get("get_auxiliary_variables") or [])}
+
+    def _operand_entity_name(oa: Any) -> str | None:
+        """Return the entity name that an operand action wires in, or None."""
+        p   = oa.parameters
+        sid = p.get("operand_stock_id")
+        vid = p.get("operand_auxiliary_variable_id")
+        if sid is not None:
+            # String → new-entity placeholder (name used directly); int → DB lookup
+            return sid if isinstance(sid, str) else stock_id_to_name.get(sid)
+        if vid is not None:
+            return vid if isinstance(vid, str) else var_id_to_name.get(vid)
+        return None
+
     for action in actions:
-        if action.tool_name in ("create_flow", "create_auxiliary_variable"):
-            op = action.parameters.get("operation") or ""
-            used = {int(m) for m in re.findall(r'x(\d+)', op)}
-            total_positions += len(used)
-            # Check that proposed operand positions match the used xN indices
-            operand_positions = set()
-            for oa in actions:
-                if oa.tool_name in ("create_flow_operand", "create_auxiliary_variable_operand"):
-                    pos = oa.parameters.get("position")
-                    if pos is not None:
-                        operand_positions.add(int(pos))
-            missing = used - operand_positions
-            surplus = operand_positions - used
-            if missing:
-                # Build list of available entities for wiring
-                available_stocks = [s["name"] for s in state.db_snapshot.get("stocks", [])]
-                available_aux_vars = [a["name"] for a in state.db_snapshot.get("auxiliary_variables", [])]
-                available_entities = available_stocks + available_aux_vars
-                entity_list = ", ".join(sorted(available_entities)) if available_entities else "(none available)"
-                errors.append(
-                    f"Operation '{op}' references x{sorted(missing)} but no operands are planned. "
-                    f"Create operands (position → entity) wiring these entities: {entity_list}. "
-                    f"Use create_flow_operand or create_auxiliary_variable_operand with the correct entity IDs."
-                )
-            if surplus:
-                errors.append(
-                    f"Operation '{op}' does not use positions {sorted(surplus)} but operands are planned for them. "
-                    "Remove unused create_flow_operand / create_auxiliary_variable_operand actions."
-                )
+        if action.tool_name not in ("create_flow", "create_auxiliary_variable"):
+            continue
 
-    _trace(state.trace_id, "validate_plan", errors=len(errors), actions=len(actions))
+        entity_name = action.parameters.get("name", "")
+        op          = action.parameters.get("operation") or ""
+
+        # Leaf node — no formula, no operands needed
+        if not op:
+            continue
+
+        # Extract name tokens from the formula, skip math keywords and numbers
+        formula_names: set[str] = {
+            tok for tok in re.findall(r'\b[a-zA-Z_][a-zA-Z0-9_]*\b', op)
+            if tok not in _MATH_TOKENS
+        }
+        if not formula_names:
+            continue  # purely numeric formula, e.g. "100 * 0.03"
+
+        # Locate operands that belong exclusively to this entity
+        operand_tool = (
+            "create_flow_operand"
+            if action.tool_name == "create_flow"
+            else "create_auxiliary_variable_operand"
+        )
+        parent_field = "flow_id" if action.tool_name == "create_flow" else "auxiliary_variable_id"
+
+        wired_names: set[str] = {
+            name
+            for oa in actions
+            if oa.tool_name == operand_tool
+            and str(oa.parameters.get(parent_field, "")) == str(entity_name)
+            if (name := _operand_entity_name(oa)) is not None
+        }
+
+        missing = formula_names - wired_names
+        surplus = wired_names - formula_names
+
+        if missing:
+            errors.append(
+                f"'{entity_name}': formula '{op}' references {sorted(missing)} "
+                f"but no {operand_tool} wires them in. Add an operand for each missing name."
+            )
+        if surplus:
+            errors.append(
+                f"'{entity_name}': formula '{op}' does not reference {sorted(surplus)} "
+                f"but operands wire them in. Remove the unused {operand_tool} actions."
+            )
+
+    _trace(state.get("trace_id", ""), "validate_plan", errors=len(errors), actions=len(actions))
     return {"validation_errors": errors}
 
 
@@ -917,13 +1099,14 @@ def _resolve_formula(operation: str, operands_by_pos: dict[int, str]) -> str:
 
 
 def _node_stage_proposals(state: AgentState) -> dict:
-    _trace(state.trace_id, "stage_proposals", n=len(state.planned_actions))
+    planned_actions = state.get("planned_actions", [])
+    _trace(state.get("trace_id", ""), "stage_proposals", n=len(planned_actions))
 
-    actions = state.planned_actions
+    actions = planned_actions
     if not actions:
-        text = state.direct_answer or "I couldn't identify specific changes to make. Could you clarify what you'd like me to do?"
+        text = state.get("direct_answer") or "I couldn't identify specific changes to make. Could you clarify what you'd like me to do?"
     else:
-        snap = state.db_snapshot
+        snap = state.get("db_snapshot", {})
         stocks_by_id: dict[int, str] = {s["id"]: s["name"] for s in (snap.get("get_stocks") or [])}
         aux_by_id:    dict[int, str] = {v["id"]: v["name"] for v in (snap.get("get_auxiliary_variables") or [])}
 
@@ -991,29 +1174,32 @@ def _node_stage_proposals(state: AgentState) -> dict:
 # ── Routing ───────────────────────────────────────────────────────────────
 
 def _route_classify(state: AgentState) -> str:
-    return "answer_directly" if state.intent == "direct_answer" else "fetch_context"
+    return "answer_directly" if state.get("intent") == "direct_answer" else "fetch_context"
 
 
 def _route_fetch(state: AgentState) -> str:
-    if state.read_tool_calls:
+    if state.get("read_tool_calls"):
         logger.info("agent: route_fetch → execute_reads (has read_tool_calls)")
         return "execute_reads"
 
-    if state.intent == "needs_data":
+    if state.get("intent") == "needs_data":
         logger.info("agent: route_fetch → answer_from_reads (intent=needs_data)")
         return "answer_from_reads"
 
-    # Move to planning if: (1) we've fetched at least once, OR (2) hit max iterations
-    if state.fetch_iteration > 0 or state.fetch_iteration >= _MAX_FETCH_ITERATIONS:
-        logger.info("agent: route_fetch → plan_actions (fetch_iteration=%d)", state.fetch_iteration)
+    # No pending reads and fetch_context has run at least once → proceed to planning.
+    # (fetch_context increments fetch_iteration whether or not it issued tool calls,
+    #  so fetch_iteration > 0 means the LLM already decided what data it needs.)
+    fetch_iter = state.get("fetch_iteration", 0)
+    if fetch_iter > 0:
+        logger.info("agent: route_fetch → plan_actions (fetch_iteration=%d)", fetch_iter)
         return "plan_actions"
 
-    logger.info("agent: route_fetch → fetch_context (fetch_iteration=%d, no read_tool_calls)", state.fetch_iteration)
+    logger.info("agent: route_fetch → fetch_context (fetch_iteration=%d, no read_tool_calls)", fetch_iter)
     return "fetch_context"
 
 
 def _route_validate(state: AgentState) -> str:
-    if state.validation_errors and state.plan_iteration < _MAX_PLAN_ITERATIONS:
+    if state.get("validation_errors") and state.get("plan_iteration", 0) < _MAX_PLAN_ITERATIONS:
         return "plan_actions"
     return "stage_proposals"
 
@@ -1120,7 +1306,7 @@ def _err_result(tool_name: str, message: str) -> AgentToolResult:
 async def _run_tool(
     db_session: AsyncSession,
     user_id: int,
-    state_id: int,
+    state_id: int | None,
     action: AgentAction,
 ) -> AgentToolResult:
     tool = action.tool_name
@@ -1135,6 +1321,49 @@ async def _run_tool(
         payload = await get_last_simulation_tool(**sc)
         return (success_result(tool, payload, f"Last simulation loaded ({payload['steps']} steps).")
                 if payload else _err_result(tool, "No completed simulation found for this state."))
+    if tool == "run_simulation":
+        if state_id is None:
+            return _err_result(tool, "No model is open. Open a model first, then ask to run a simulation.")
+        # Late import to avoid circular dependency (simulation router imports from agent)
+        from api.routers.simulation import _build_state_from_db, _load_state_graph
+        from models.crud.simulation import create_simulation
+        from schemas.simulation import SimulationCreate
+        from backend.engine import display_value
+        steps = int(p.get("steps", 12))
+        if steps > 50:
+            return _err_result(
+                tool,
+                f"Requested {steps} steps exceeds the 50-step limit for AI-driven simulations. "
+                "Tell the user to run the full simulation from the Simulate panel in the UI, "
+                "then ask you to analyse it — you can fetch the results with get_last_simulation.",
+            )
+        dt = float(p.get("dt", 1.0))
+        constraints = p.get("constraints") or None
+        db_sim = await create_simulation(db_session, SimulationCreate(state_id=state_id, steps=steps, dt=dt), user_id=user_id)
+        try:
+            # Use _load_state_graph directly to avoid HTTPException from _build_state_from_db
+            db_state_obj = await _load_state_graph(db_session, state_id, user_id)
+            if not db_state_obj:
+                db_sim.status = "failed"
+                await db_session.commit()
+                return _err_result(tool, "Model not found.")
+            sim_state, stocks_by_id, _ = await _build_state_from_db(db_session, state_id, user_id)
+            # history values are already display_value'd inside simulate()
+            history: dict = sim_state.simulate(steps=steps, dt=dt, constraints=constraints)  # type: ignore[assignment]
+            final = {s.name: display_value(s.value.value) for s in stocks_by_id.values()}
+            db_sim.status = "completed"
+            db_sim.results = {"history": history, "final_stocks": final}
+            db_sim.finished_at = datetime.now(timezone.utc)
+            await db_session.commit()
+            summary = {k: {"initial": vals[0], "final": vals[-1]} for k, vals in history.items() if vals}
+            payload = {"steps": steps, "dt": dt, "final_stocks": final, "trajectory_summary": summary}
+            return success_result(tool, payload, f"Simulation ran for {steps} steps.")
+        except Exception as exc:
+            db_sim.status = "failed"
+            db_sim.results = {"error": str(exc)}
+            db_sim.finished_at = datetime.now(timezone.utc)
+            await db_session.commit()
+            return _err_result(tool, f"Simulation failed: {exc}")
     if tool == "get_states":
         payload = await get_states_tool(**uc)
         return success_result(tool, payload, f"States loaded: {len(payload)}.")
@@ -1175,10 +1404,9 @@ async def _run_tool(
 async def _execute_action(
     db_session: AsyncSession,
     user_id: int,
-    state_id: int,
+    state_id: int | None,
     action: AgentAction,
     trace_id: str,
-    messages: list[ChatMessage],
 ) -> AgentAction:
     kind = "WRITE" if action.write_action else "read"
     logger.info("agent [%s] exec %-5s %-35s %s",
@@ -1203,11 +1431,26 @@ async def _execute_action(
                     trace_id, icon, action.tool_name, result.user_message, elapsed_ms)
         return action
 
-    except Exception:
+    except Exception as exc:
+        from pydantic import ValidationError as _PydanticValidationError
+        from sqlalchemy.exc import IntegrityError as _IntegrityError
         elapsed_ms = int((datetime.now(timezone.utc) - t0).total_seconds() * 1000)
         await db_session.rollback()
         action.status = "failed"
-        action.result_message = _SAFE_ERROR_MESSAGE
+        if isinstance(exc, _PydanticValidationError):
+            # Surface the first validation message so the user knows what to fix
+            first = exc.errors()[0]
+            raw = first.get("msg", "")
+            # Strip pydantic's "Value error, " prefix if present
+            action.result_message = raw.removeprefix("Value error, ").strip() or _SAFE_ERROR_MESSAGE
+        elif isinstance(exc, _IntegrityError):
+            detail = str(getattr(exc, "orig", exc)).lower()
+            if "unique" in detail or "duplicate" in detail:
+                action.result_message = "An entity with that name already exists."
+            else:
+                action.result_message = _SAFE_ERROR_MESSAGE
+        else:
+            action.result_message = _SAFE_ERROR_MESSAGE
         logger.exception("agent [%s] ✗ %s raised after %dms", trace_id, action.tool_name, elapsed_ms)
         return action
 
@@ -1414,7 +1657,7 @@ async def run_agent_stream(
 
     messages:        list[ChatMessage]  = [ChatMessage(**message) for message in (memory.messages or [])]
     pending_actions: list[AgentAction]  = [AgentAction(**a) for a in (memory.pending_actions or [])]
-    context:         dict[str, Any]     = dict(memory.context or {})
+    context:         dict[str, Any]     = dict(memory.context or {})  # type: ignore[arg-type]
     messages.append(ChatMessage(role="user", content=message))
 
     executed_actions:  list[AgentAction] = []
@@ -1443,15 +1686,8 @@ async def run_agent_stream(
     # ── Expired ───────────────────────────────────────────────────────────────
     if _has_expired_pending_actions(memory):
         pending_actions = []
-        answer = "Pending actions expired for safety. Please request the action again."
-        messages.append(ChatMessage(role="assistant", content=answer))
-        memory.messages        = [message.model_dump() for message in messages[-50:]]
-        memory.pending_actions = []
         context.pop("_pending_created_at", None)
-        memory.context = context
-        yield {"type": "done", "session_id": session_id, "answer": answer, "trace_id": trace_id,
-               "pending_confirmation": False, "proposed_actions": [], "executed_actions": [],
-               "langgraph_enabled": True, "llm_enabled": _llm_available(), "llm_status_reason": "ok"}
+        yield _done("Pending actions expired for safety. Please request the action again.", False, [], [])
         return
 
     # ── Cancel ────────────────────────────────────────────────────────────────
@@ -1461,13 +1697,8 @@ async def run_agent_stream(
             for a in pending_actions
         ]
         pending_actions = []
-        answer = "Pending actions cancelled."
-        messages.append(ChatMessage(role="assistant", content=answer))
-        memory.messages        = [message.model_dump() for message in messages[-50:]]
-        memory.pending_actions = []
         context.pop("_pending_created_at", None)
-        memory.context = context
-        yield _done(answer, False, cancelled, [])
+        yield _done("Pending actions cancelled.", False, cancelled, [])
         return
 
     # ── Confirm ───────────────────────────────────────────────────────────────
@@ -1484,7 +1715,6 @@ async def run_agent_stream(
                     executed_actions.append(await _execute_action(
                         db_session=db_session, user_id=user_id,
                         state_id=state_id, action=action, trace_id=trace_id,
-                        messages=messages,
                     ))
                 else:
                     remaining.append(action)
@@ -1509,39 +1739,62 @@ async def run_agent_stream(
 
         graph_config = {
             "configurable": {
-                "db_session":   db_session,
-                "user_id":      user_id,
-                "state_id":     state_id,
-                "answer_model": _answer_model,
-                "fetch_model":  _fetch_model,
-                "plan_model":   _plan_model,
+                "db_session":     db_session,
+                "user_id":        user_id,
+                "state_id":       state_id,
+                "answer_model":   _answer_model,
+                "fetch_model":    _fetch_model,
+                "plan_model":     _plan_model,
+                "global_context": dict(memory.global_context or {}),
             },
-            "recursion_limit": 25  
+            "recursion_limit": 25
         }
 
         try:
-            initial_input = {
-                "messages": history,
-                "trace_id": trace_id, 
-                "db_snapshot": {},
-                "plan_iteration": 0,
+            initial_input: AgentState = {
+                "messages":         history,
+                "trace_id":         trace_id,
+                "db_snapshot":      {},
+                "intent":           "write_plan",
+                "fetch_iteration":  0,
+                "read_tool_calls":  [],
+                "plan_iteration":   0,
+                "validation_errors": [],
+                "planned_actions":  [],
+                "proposed_actions": [],
+                "direct_answer":    None,
             }
+
+            # Nodes whose LLM output should be streamed token-by-token to the client
+            _STREAM_NODES = frozenset({"answer_directly", "answer_from_reads"})
+            _streamed_text: str = ""
 
             async for mode, data in _agent_graph.astream(
                 initial_input,
                 config=graph_config,
-                stream_mode=["updates", "values"],
+                stream_mode=["updates", "values", "messages"],
             ):
                 if mode == "updates":
                     for node_name in data:
                         yield {"type": "thinking", "text": _NODE_LABELS.get(node_name, "Thinking...")}
-                    
+
+                elif mode == "messages":
+                    # data is (message_chunk, metadata) — LangGraph token-level stream
+                    message_chunk, metadata = data
+                    node_name = metadata.get("langgraph_node", "")
+                    if node_name in _STREAM_NODES:
+                        chunk_text = message_chunk.content if isinstance(message_chunk.content, str) else ""
+                        if chunk_text:
+                            _streamed_text += chunk_text
+                            direct_answer = _streamed_text
+                            yield {"type": "answer_delta", "content": _streamed_text}
+
                 elif mode == "values":
-                    
                     actions = data.get("proposed_actions") or data.get("planned_actions") or []
                     write_proposals = actions
-                    
-                    if data.get("direct_answer"):
+                    # answer_delta already streamed token-by-token via "messages" mode above;
+                    # only fall back to batch emit if nothing was streamed (e.g. classify_intent node)
+                    if data.get("direct_answer") and not _streamed_text:
                         direct_answer = data["direct_answer"]
                         yield {"type": "answer_delta", "content": direct_answer}
 

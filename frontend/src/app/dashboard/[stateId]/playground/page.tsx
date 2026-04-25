@@ -34,6 +34,8 @@ import {
   Input,
   GoldBtn,
   AuxVarPicker,
+  AIChatWidget,
+  UserSettingsWidget,
   ConfirmModal,
   SimulationEngineCard,
   TrainModelCard,
@@ -1023,6 +1025,7 @@ export default function PlaygroundPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [agentSessionId] = useState<string>("");
   const [predictModelsVersion, setPredictModelsVersion] = useState(0);
   const [benchmarkModels, setBenchmarkModels] = useState<PlaygroundModelRead[] | null>(null);
   const [simHistory, setSimHistory] = useState<SimRun[]>([]);
@@ -1178,7 +1181,7 @@ export default function PlaygroundPage() {
                   <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
-                <p className="text-[12px] font-semibold" style={{ color: "rgba(255,255,255,0.7)" }}>Upgrade to unlock</p>
+                <p className="text-[12px] font-semibold" style={{ color: "rgba(255,255,255,0.7)" }}></p>
                 <p className="text-[10px] text-center max-w-[160px]" style={{ color: "rgba(255,255,255,0.35)" }}>Optimization engine is only available on personalized plans.</p>
               </div>
             )}
@@ -1276,6 +1279,13 @@ export default function PlaygroundPage() {
           onClose={() => setBenchmarkModels(null)}
         />
       )}
+
+      <AIChatWidget
+        stateId={stateId}
+        sessionId={agentSessionId}
+        onDataChanged={load}
+      />
+      <UserSettingsWidget />
     </Shell>
   );
 }

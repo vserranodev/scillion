@@ -3,15 +3,13 @@
 import React, { useState } from "react";
 
 const COMMANDS = [
-  { cmd: "/simulate",                  desc: "Run simulation",     group: "action" },
-  { cmd: "/optimize",                  desc: "Optimize model",     group: "action" },
-  { cmd: "/create_state",              desc: "New model",          group: "create" },
-  { cmd: "/create_stock",              desc: "New stock",          group: "create" },
-  { cmd: "/create_flow",               desc: "New flow",           group: "create" },
-  { cmd: "/create_auxiliary_variable", desc: "New variable",       group: "create" },
-  { cmd: "/update_stock",              desc: "Edit stock",         group: "update" },
-  { cmd: "/update_flow",               desc: "Edit flow",          group: "update" },
-  { cmd: "/update_variable",           desc: "Edit variable",      group: "update" },
+  { cmd: "/simulate",        desc: "run the model forward in time",          group: "action" },
+  { cmd: "/create_stock",    desc: "add an accumulator (e.g. population)",   group: "create" },
+  { cmd: "/create_flow",     desc: "add a rate that changes a stock",        group: "create" },
+  { cmd: "/create_parameter",desc: "add a named constant or coefficient",    group: "create" },
+  { cmd: "/update_stock",    desc: "rename or change the initial value",     group: "update" },
+  { cmd: "/update_flow",     desc: "change the formula or target stock",     group: "update" },
+  { cmd: "/update_parameter",desc: "change the value or formula",            group: "update" },
 ];
 
 const GROUP_COLORS = {

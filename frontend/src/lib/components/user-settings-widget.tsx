@@ -1,0 +1,249 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { getApiBaseUrl } from "@/lib/utils";
+
+function getAuthHeaders(): Record<string, string> {
+  const token = typeof window !== "undefined" ? localStorage.getItem("scillion_access_token") : null;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+type UserSettings = {
+  custom_instructions: string;
+  preferred_domain: string;
+};
+
+type UserProfile = {
+  email: string;
+  name?: string | null;
+};
+
+const DOMAIN_OPTIONS = [
+  "",
+  "Finance & Unit Economics",
+  "Operations & Supply Chain",
+  "Workforce & HR",
+  "Marketing & Growth",
+  "Healthcare & Epidemiology",
+  "Real Estate & Asset Management",
+  "Project & Programme Management",
+  "Sustainability & Energy",
+];
+
+function SettingsModal({ onClose }: { onClose: () => void }) {
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [settings, setSettings] = useState<UserSettings>({ custom_instructions: "", preferred_domain: "" });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    const base = getApiBaseUrl();
+    const headers = getAuthHeaders();
+    Promise.all([
+      fetch(`${base}/api/v1/users/me`, { headers }).then((r) => r.json()),
+      fetch(`${base}/api/v1/users/settings`, { headers }).then((r) => r.json()),
+    ])
+      .then(([me, s]) => {
+        setProfile({ email: me.email, name: me.name });
+        setSettings({
+          custom_instructions: s.custom_instructions ?? "",
+          preferred_domain: s.preferred_domain ?? "",
+        });
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function handleSave() {
+    setSaving(true);
+    setSaved(false);
+    try {
+      await fetch(`${getApiBaseUrl()}/api/v1/users/settings`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+        body: JSON.stringify(settings),
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[9999] flex items-end justify-start p-6"
+      style={{ pointerEvents: "none" }}
+    >
+      <div
+        className="relative rounded-2xl flex flex-col gap-5 p-6"
+        style={{
+          width: "400px",
+          maxWidth: "calc(100vw - 32px)",
+          pointerEvents: "auto",
+          background: "rgba(10,14,28,0.98)",
+          border: "1px solid rgba(255,255,255,0.09)",
+          boxShadow: "0 24px 64px rgba(0,0,0,0.7), 0 0 0 1px rgba(212,168,67,0.04)",
+          backdropFilter: "blur(24px)",
+        }}
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-[13px] font-medium" style={{ color: "rgba(255,255,255,0.9)" }}>
+              AI preferences
+            </h2>
+            {profile && (
+              <p className="text-[11px] mt-0.5 truncate" style={{ color: "rgba(255,255,255,0.3)" }}>
+                {profile.name ? `${profile.name} · ` : ""}{profile.email}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-shrink-0 h-7 w-7 flex items-center justify-center rounded-lg text-[11px] transition-colors duration-150"
+            style={{ color: "rgba(255,255,255,0.4)", border: "1px solid rgba(255,255,255,0.09)" }}
+            onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.8)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.4)"; }}
+          >
+            ✕
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="text-[11px] text-center py-4" style={{ color: "rgba(255,255,255,0.3)" }}>Loading…</div>
+        ) : (
+          <>
+            {/* Custom instructions */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[10px] uppercase tracking-[0.14em] font-medium" style={{ color: "rgba(255,255,255,0.3)" }}>
+                Custom instructions
+              </label>
+              <textarea
+                rows={5}
+                placeholder="e.g. Always use SI units. Prefer conservative parameter estimates. Keep explanations concise."
+                value={settings.custom_instructions}
+                onChange={(e) => setSettings((s) => ({ ...s, custom_instructions: e.target.value }))}
+                className="resize-none rounded-xl px-3 py-2.5 text-[11px] leading-relaxed outline-none custom-scrollbar"
+                style={{
+                  background: "rgba(255,255,255,0.04)",
+                  border: "1px solid rgba(255,255,255,0.08)",
+                  color: "rgba(255,255,255,0.8)",
+                }}
+                maxLength={2000}
+              />
+              <span className="text-right text-[9px]" style={{ color: "rgba(255,255,255,0.2)" }}>
+                {settings.custom_instructions.length} / 2000
+              </span>
+            </div>
+
+            {/* Preferred domain */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[10px] uppercase tracking-[0.14em] font-medium" style={{ color: "rgba(255,255,255,0.3)" }}>
+                Primary domain
+              </label>
+              <div className="relative">
+                <select
+                  value={settings.preferred_domain}
+                  onChange={(e) => setSettings((s) => ({ ...s, preferred_domain: e.target.value }))}
+                  className="w-full rounded-xl px-3 py-2.5 text-[11px] outline-none appearance-none pr-8"
+                  style={{
+                    background: "rgba(255,255,255,0.04)",
+                    border: "1px solid rgba(255,255,255,0.08)",
+                    color: settings.preferred_domain ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.3)",
+                  }}
+                >
+                  {DOMAIN_OPTIONS.map((d) => (
+                    <option key={d} value={d} style={{ background: "#0a0e1c" }}>
+                      {d || "No preference"}
+                    </option>
+                  ))}
+                </select>
+                {/* Chevron */}
+                <svg
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  width="10" height="10" viewBox="0 0 24 24" fill="none"
+                  stroke="rgba(255,255,255,0.3)" strokeWidth="2.5"
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </div>
+            </div>
+
+            {/* Save */}
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving}
+                className="h-8 px-5 rounded-xl text-[11px] font-medium transition-all duration-150"
+                style={{
+                  background: saved ? "rgba(80,200,120,0.12)" : "rgba(212,168,67,0.12)",
+                  border: `1px solid ${saved ? "rgba(80,200,120,0.3)" : "rgba(212,168,67,0.25)"}`,
+                  color: saved ? "rgba(100,220,140,0.9)" : "rgba(212,168,67,0.9)",
+                  opacity: saving ? 0.6 : 1,
+                }}
+              >
+                {saving ? "Saving…" : saved ? "Saved" : "Save"}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function UserSettingsWidget() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      {/* Fixed trigger — bottom-left, symmetric to the chat widget */}
+      <div className="fixed bottom-6 left-6 z-[9990]">
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className="flex items-center justify-center rounded-2xl transition-all duration-200"
+          style={{
+            width: "48px",
+            height: "48px",
+            background: open
+              ? "rgba(212,168,67,0.15)"
+              : "rgba(10,14,28,0.85)",
+            border: `1px solid ${open ? "rgba(212,168,67,0.3)" : "rgba(255,255,255,0.09)"}`,
+            boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
+            backdropFilter: "blur(12px)",
+            color: open ? "rgba(212,168,67,0.9)" : "rgba(255,255,255,0.45)",
+          }}
+          onMouseEnter={(e) => {
+            if (!open) {
+              e.currentTarget.style.color = "rgba(255,255,255,0.75)";
+              e.currentTarget.style.borderColor = "rgba(255,255,255,0.18)";
+            }
+          }}
+          onMouseLeave={(e) => {
+            if (!open) {
+              e.currentTarget.style.color = "rgba(255,255,255,0.45)";
+              e.currentTarget.style.borderColor = "rgba(255,255,255,0.09)";
+            }
+          }}
+          title="AI preferences"
+          aria-label="Open AI preferences"
+        >
+          {/* Gear icon */}
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+      </div>
+
+      {open && <SettingsModal onClose={() => setOpen(false)} />}
+    </>
+  );
+}

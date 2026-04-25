@@ -365,7 +365,7 @@ export type ChatRead = {
     /**
      * User Id
      */
-    user_id: number;
+    user_id?: number | null;
     /**
      * Name
      */
@@ -1497,6 +1497,20 @@ export type UserRead = {
 };
 
 /**
+ * UserSettings
+ */
+export type UserSettings = {
+    /**
+     * Custom Instructions
+     */
+    custom_instructions?: string;
+    /**
+     * Preferred Domain
+     */
+    preferred_domain?: string;
+};
+
+/**
  * UserUpdate
  */
 export type UserUpdate = {
@@ -1807,6 +1821,47 @@ export type RegisterUserResponses = {
 };
 
 export type RegisterUserResponse = RegisterUserResponses[keyof RegisterUserResponses];
+
+export type GetUserSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/settings';
+};
+
+export type GetUserSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserSettings;
+};
+
+export type GetUserSettingsResponse = GetUserSettingsResponses[keyof GetUserSettingsResponses];
+
+export type UpdateUserSettingsData = {
+    body: UserSettings;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/settings';
+};
+
+export type UpdateUserSettingsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateUserSettingsError = UpdateUserSettingsErrors[keyof UpdateUserSettingsErrors];
+
+export type UpdateUserSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserSettings;
+};
+
+export type UpdateUserSettingsResponse = UpdateUserSettingsResponses[keyof UpdateUserSettingsResponses];
 
 export type AgentChatData = {
     body: AgentChatRequest;

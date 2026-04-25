@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import re
 import logging
+import numpy as np
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select

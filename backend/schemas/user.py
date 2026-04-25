@@ -1,6 +1,7 @@
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from fastapi_users.schemas import BaseUser, BaseUserCreate, BaseUserUpdate
+
 
 class UserRead(BaseUser[int]):
     name: str | None
@@ -29,3 +30,8 @@ class LoginRequest(BaseModel):
 class LoginTokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+class UserSettings(BaseModel):
+    custom_instructions: str = Field(default="", max_length=2000)
+    preferred_domain: str = Field(default="", max_length=100)

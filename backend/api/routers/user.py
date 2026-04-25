@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, status
 from fastapi.routing import APIRoute
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+from sqlalchemy.ext.asyncio import AsyncSession
 
 _limiter = Limiter(key_func=get_remote_address)
 from fastapi_users.exceptions import UserAlreadyExists
@@ -11,8 +12,9 @@ from backend.authentication import (
     get_jwt_strategy,
     get_user_manager,
 )
+from backend.database import get_db
 from models.user import User
-from schemas.user import LoginRequest, LoginTokenResponse, UserCreate, UserRead, UserUpdate
+from schemas.user import LoginRequest, LoginTokenResponse, UserCreate, UserRead, UserSettings, UserUpdate
 
 router = APIRouter()
 
@@ -78,6 +80,40 @@ async def register_user_endpoint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="User already exists",
         ) from exc
+
+
+@router.get(
+    "/users/settings",
+    response_model=UserSettings,
+    tags=["users"],
+    operation_id="getUserSettings",
+)
+async def get_user_settings(
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    s = current_user.settings or {}
+    return UserSettings(
+        custom_instructions=s.get("custom_instructions", ""),
+        preferred_domain=s.get("preferred_domain", ""),
+    )
+
+
+@router.patch(
+    "/users/settings",
+    response_model=UserSettings,
+    tags=["users"],
+    operation_id="updateUserSettings",
+)
+async def update_user_settings(
+    payload: UserSettings,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    current_user.settings = payload.model_dump()
+    await db_session.commit()
+    await db_session.refresh(current_user)
+    return payload
 
 
 def rename_user_routes(app: FastAPI, api_prefix: str = "/api/v1") -> None:

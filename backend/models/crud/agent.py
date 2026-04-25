@@ -65,6 +65,13 @@ async def get_state_snapshot_tool(db_session: AsyncSession, state_id: int, user_
     }
 
 
+def _flat(v: object) -> float:
+    """Unwrap a potentially nested list/array down to a scalar float."""
+    while isinstance(v, (list, tuple)):
+        v = v[0]
+    return float(v)  # type: ignore[arg-type]
+
+
 async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user_id: int) -> dict | None:
     result = await db_session.execute(
         select(Simulation)
@@ -83,7 +90,12 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
         "dt": sim.dt,
         "ran_at": sim.created_at.isoformat() if sim.created_at else None,
         "variables": {
-            name: {"initial": vals[0], "final": vals[-1], "min": min(vals), "max": max(vals)}
+            name: {
+                "initial": _flat(vals[0]),
+                "final":   _flat(vals[-1]),
+                "min":     min(_flat(v) for v in vals),
+                "max":     max(_flat(v) for v in vals),
+            }
             for name, vals in history.items()
             if isinstance(vals, list) and vals
         },
@@ -105,39 +117,39 @@ async def get_flows_tool(db_session: AsyncSession, state_id: int, user_id: int) 
     return [{"id": f.id, "name": f.name, "stock_id": f.stock_id, "operation": f.operation, "description": f.description} for f in flows]
 
 
-async def create_stock_tool(db_session: AsyncSession, state_id: int, user_id: int, name: str, initial_value: float, description: str | None = None) -> dict:
-    obj = await create_stock(db_session=db_session, stock_schema=StockCreate(state_id=state_id, name=name, initial_value=initial_value, description=description), user_id=user_id)
+async def create_stock_tool(db_session: AsyncSession, state_id: int, user_id: int, name: str, initial_value: float, deviation: float = 0.35, description: str | None = None) -> dict | None:
+    obj = await create_stock(db_session=db_session, stock_schema=StockCreate(state_id=state_id, name=name, initial_value=initial_value, deviation=deviation, description=description), user_id=user_id)
     return await _commit_execution(db_session, obj, stock_keys)
 
 
 async def update_stock_tool(
     db_session: AsyncSession, stock_id: int, user_id: int,
-    name: str | None = None, initial_value: float | None = None, description: str | None = None,
+    name: str | None = None, initial_value: float | None = None, deviation: float | None = None, description: str | None = None,
 ) -> dict | None:
-    obj = await update_stock(db_session=db_session, stock_id=stock_id, stock_schema=StockUpdate(name=name, initial_value=initial_value, description=description), user_id=user_id)
+    obj = await update_stock(db_session=db_session, stock_id=stock_id, stock_schema=StockUpdate(name=name, initial_value=initial_value, deviation=deviation, description=description), user_id=user_id)
     return await _commit_execution(db_session, obj, stock_keys)
 
 
 async def create_auxiliary_variable_tool(
     db_session: AsyncSession, state_id: int, user_id: int,
-    name: str, value: float, operation: str | None = None, description: str | None = None,
-) -> dict:
-    obj = await create_auxiliary_variable(db_session=db_session, variable_schema=AuxiliaryVariableCreate(state_id=state_id, name=name, value=value, operation=operation, description=description), user_id=user_id)
+    name: str, value: float, deviation: float = 0.35, operation: str | None = None, description: str | None = None,
+) -> dict | None:
+    obj = await create_auxiliary_variable(db_session=db_session, variable_schema=AuxiliaryVariableCreate(state_id=state_id, name=name, value=value, deviation=deviation, operation=operation, description=description), user_id=user_id)
     return await _commit_execution(db_session, obj, aux_variables_keys)
 
 
 async def update_auxiliary_variable_tool(
     db_session: AsyncSession, variable_id: int, user_id: int,
-    name: str | None = None, value: float | None = None, operation: str | None = None, description: str | None = None,
+    name: str | None = None, value: float | None = None, deviation: float | None = None, operation: str | None = None, description: str | None = None,
 ) -> dict | None:
-    obj = await update_auxiliary_variable(db_session=db_session, variable_id=variable_id, variable_schema=AuxiliaryVariableUpdate(name=name, value=value, operation=operation, description=description), user_id=user_id)
+    obj = await update_auxiliary_variable(db_session=db_session, variable_id=variable_id, variable_schema=AuxiliaryVariableUpdate(name=name, value=value, deviation=deviation, operation=operation, description=description), user_id=user_id)
     return await _commit_execution(db_session, obj, aux_variables_keys)
 
 
 async def create_flow_tool(
     db_session: AsyncSession, state_id: int, user_id: int,
     stock_id: int, name: str, operation: str, description: str | None = None,
-) -> dict:
+) -> dict | None:
     obj = await create_flow(db_session=db_session, flow_schema=FlowCreate(state_id=state_id, stock_id=stock_id, name=name, operation=operation, description=description), user_id=user_id)
     return await _commit_execution(db_session, obj, flow_keys)
 
@@ -153,7 +165,7 @@ async def update_flow_tool(
 async def create_auxiliary_variable_operand_tool(
     db_session: AsyncSession, auxiliary_variable_id: int, user_id: int,
     position: int, operand_stock_id: int | None = None, operand_auxiliary_variable_id: int | None = None,
-) -> dict:
+) -> dict | None:
     obj = await create_auxiliary_variable_operand(db_session=db_session, operand_schema=AuxiliaryVariableOperandCreate(auxiliary_variable_id=auxiliary_variable_id, position=position, operand_stock_id=operand_stock_id, operand_auxiliary_variable_id=operand_auxiliary_variable_id), user_id=user_id)
     return await _commit_execution(db_session, obj, aux_variables_operand_keys)
 
@@ -169,7 +181,7 @@ async def update_auxiliary_variable_operand_tool(
 async def create_flow_operand_tool(
     db_session: AsyncSession, flow_id: int, user_id: int,
     position: int, operand_stock_id: int | None = None, operand_auxiliary_variable_id: int | None = None,
-) -> dict:
+) -> dict | None:
     obj = await create_flow_operand(db_session=db_session, operand_schema=FlowOperandCreate(flow_id=flow_id, position=position, operand_stock_id=operand_stock_id, operand_auxiliary_variable_id=operand_auxiliary_variable_id), user_id=user_id)
     return await _commit_execution(db_session, obj, flow_operand_keys)
 
@@ -231,12 +243,17 @@ async def get_memory_by_chat_id(
     user_id: int,
 ):
     """Fetch memory by chat_id only — session_id-agnostic, survives page reloads."""
-    query = select(AgentMemory).where(
-        AgentMemory.chat_id == chat_id,
-        AgentMemory.user_id == user_id,
+    query = (
+        select(AgentMemory)
+        .where(
+            AgentMemory.chat_id == chat_id,
+            AgentMemory.user_id == user_id,
+        )
+        .order_by(AgentMemory.id.desc())
+        .limit(1)
     )
     result = await db_session.execute(query)
-    return result.scalar_one_or_none()
+    return result.scalars().first()
 
 
 async def _get_memory_tool(
@@ -256,8 +273,9 @@ async def _get_memory_tool(
     elif state_id is not None:
         query = query.where(AgentMemory.state_id == state_id)
 
+    query = query.order_by(AgentMemory.id.desc()).limit(1)
     result = await db_session.execute(query)
-    return result.scalar_one_or_none()
+    return result.scalars().first()
 
 
 async def get_memory_tool(
@@ -270,6 +288,7 @@ async def get_memory_tool(
     """
     Fetches/initializes memory. If chat_id is provided, fetches by chat_id
     (session-agnostic so memory survives page reloads).
+    Also overlays the user's settings into memory.global_context.
     """
     if chat_id is not None:
         memory = await get_memory_by_chat_id(db_session, chat_id=chat_id, user_id=user_id)
@@ -277,6 +296,11 @@ async def get_memory_tool(
         memory = await _get_memory_tool(db_session, session_id, user_id, chat_id, state_id)
 
     if not memory:
+        # Guard against a stale state_id referencing a deleted state
+        if state_id is not None:
+            state_check = await db_session.execute(select(State).where(State.id == state_id).limit(1))
+            if state_check.scalars().first() is None:
+                state_id = None
         memory = AgentMemory(
             session_id=session_id,
             user_id=user_id,
@@ -290,6 +314,15 @@ async def get_memory_tool(
         )
         db_session.add(memory)
         await db_session.flush()
+
+    # Overlay the user's saved settings so every chat inherits them
+    from models.user import User as UserModel  # local import to avoid circular deps
+    user_result = await db_session.execute(
+        select(UserModel).where(UserModel.id == user_id).limit(1)
+    )
+    user = user_result.scalars().first()
+    if user and user.settings:
+        memory.global_context = dict(user.settings)
 
     return memory
 

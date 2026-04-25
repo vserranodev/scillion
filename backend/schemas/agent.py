@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Literal, Annotated
+from typing import Any, Literal, Annotated, TypedDict
 
 from pydantic import BaseModel, Field, model_validator
 from langchain_core.messages import BaseMessage
@@ -12,27 +12,22 @@ from schemas.flow import FlowBase, FlowUpdate, FlowOperandCreate, OperandUpdate
 from schemas.auxiliary_variable import AuxiliaryVariableBase, AuxiliaryVariableUpdate, AuxiliaryVariableOperandCreate
 import operator
 
-class AgentState(BaseModel):
-    model_config = {"arbitrary_types_allowed": True}
-    trace_id: str = Field(default="") 
-    messages: Annotated[list[BaseMessage], add_messages] = Field(default_factory=list)
-    db_snapshot: Annotated[dict[str, Any], operator.ior] = Field(default_factory=dict)
+class AgentState(TypedDict, total=False):
+    # Always provided at graph invocation
+    trace_id:  str
+    messages:  Annotated[list[BaseMessage], add_messages]
 
-    intent:            str = "write_plan"   
+    # Accumulated via dict-union reducer across nodes
+    db_snapshot: Annotated[dict[str, Any], operator.ior]
 
-    # gather context
-    fetch_iteration:  int = 0
-    read_tool_calls:   list[ToolCall] = Field(default_factory=list)
-    
-
-    # plan & validate
-    plan_iteration:    int = 0
-    validation_errors: list[str] = Field(default_factory=list)
-    planned_actions:   list[AgentAction] = Field(default_factory=list)
-
-    # Outputs
-    proposed_actions:  list[AgentAction] = Field(default_factory=list)
-    direct_answer:     str | None = None
+    intent:            str           # default "write_plan"
+    fetch_iteration:   int           # default 0
+    read_tool_calls:   list[ToolCall]
+    plan_iteration:    int           # default 0
+    validation_errors: list[str]
+    planned_actions:   list[AgentAction]
+    proposed_actions:  list[AgentAction]
+    direct_answer:     str | None
 
 
 class ChatMessage(BaseModel):
@@ -153,14 +148,14 @@ class AgentChatRequest(BaseModel):
 
 
 class ChatBase(BaseModel):
-    user_id: int
+    user_id: int | None = None
     name: str = "Untitled chat"
     description: str | None = None
     status: str = "active"
 
 
 class ChatCreate(ChatBase):
-    user_id: int | None = None
+    pass
 
 
 class ChatRead(ChatBase):

@@ -1,15 +1,41 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
-import { agentChat, getCommandSchemas, getStocks, getAuxiliaryVariables, getFlows, getState, getAgentChat, type AgentAction, type StockRead, type AuxiliaryVariableRead, type FlowRead, type StateRead, type ChatRead } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import {
+  AssistantRuntimeProvider,
+  ThreadPrimitive,
+  MessagePrimitive,
+  TextMessagePartProvider,
+  useExternalStoreRuntime,
+  useMessage,
+  type ExternalStoreAdapter,
+  type ThreadMessageLike,
+} from "@assistant-ui/react";
+import { makeMarkdownText, CodeHeader } from "@assistant-ui/react-ui";
+import type { CodeHeaderProps } from "@assistant-ui/react-markdown";
+import {
+  agentChat,
+  agentChatStream,
+  getCommandSchemas,
+  getStocks,
+  getAuxiliaryVariables,
+  getFlows, getState,
+  getAgentChat,
+  type AgentAction,
+  type StockRead,
+  type AuxiliaryVariableRead,
+  type FlowRead,
+  type StateRead,
+  type ChatRead,
+} from "@/lib/api";
 import { GoldBtn } from "./ui";
 import { NoticeToast } from "./notice-toast";
 import { CommandList } from "./command-list";
 import { ChatManager } from "./chat-manager";
 import { EditStateModal } from "./edit-state-modal";
 import { EditStockModal } from "./edit-stock-modal";
-import { EditVariableModal } from "./edit-variable-modal";
+import { EditVariableModal } from "./edit-parameter-modal";
 import { EditFlowModal } from "./edit-flow-modal";
 import { getApiBaseUrl } from "@/lib/utils";
 
@@ -140,152 +166,142 @@ function ActionCard({
   const params = getActionParams(action, stocks, auxVars, flows, allPendingActions);
   const canEdit = EDITABLE_TOOLS.has(action.tool_name);
 
-  const statusColors = {
-    pending:  { border: "rgba(255,255,255,0.1)",  bg: "rgba(255,255,255,0.04)" },
-    accepted: { border: "rgba(74,222,128,0.35)",  bg: "rgba(74,222,128,0.07)" },
-    rejected: { border: "rgba(255,255,255,0.05)", bg: "rgba(255,255,255,0.01)" },
-  };
+  const isRejected = localStatus === "rejected";
 
-  const sc = statusColors[localStatus];
+  const statusStripe =
+    localStatus === "accepted" ? "rgba(74,222,128,0.65)" :
+    localStatus === "rejected" ? "rgba(255,255,255,0.07)" :
+    "linear-gradient(90deg,rgba(212,168,67,0.7),rgba(212,168,67,0.2))";
 
   return (
     <div
-      className="rounded-xl p-3 transition-all duration-200"
-      style={{ border: `1px solid ${sc.border}`, background: sc.bg }}
+      className="rounded-2xl overflow-hidden transition-all duration-300"
+      style={{
+        background: localStatus === "accepted" ? "rgba(74,222,128,0.04)" : localStatus === "rejected" ? "rgba(0,0,0,0.15)" : "rgba(255,255,255,0.03)",
+        border: `1px solid ${localStatus === "accepted" ? "rgba(74,222,128,0.18)" : localStatus === "rejected" ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.09)"}`,
+        opacity: isRejected ? 0.38 : 1,
+      }}
     >
-      {/* 1. Entity Type Badge */}
-      <div className="flex items-center gap-2 mb-1.5">
-        <span 
-          className="text-[8px] uppercase tracking-[0.05em] px-1.5 py-0.5 rounded-md font-bold"
-          style={{ 
-            background: isCreate ? "rgba(212,168,67,0.15)" : "rgba(255,255,255,0.05)",
-            color: isCreate ? "var(--accent)" : "rgba(255,255,255,0.7)",
-            border: `1px solid ${isCreate ? "rgba(212,168,67,0.2)" : "rgba(255,255,255,0.1)"}`
-          }}
-        >
-          {isCreate ? "+" : "Δ"} {entityLabel}
-        </span>
-      </div>
+      {/* Status stripe */}
+      <div className="h-[2.5px]" style={{ background: statusStripe }} />
 
-      {/* 2. Entity Name */}
-      {name && (
-        <p
-          className="text-[13px] font-semibold mb-2 leading-snug"
-          style={{
-            color: localStatus === "rejected" ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.95)",
-            textDecoration: localStatus === "rejected" ? "line-through" : "none",
-          }}
-        >
-          {name}
-        </p>
-      )}
-
-      {/* 3. Parameters / Values */}
-      {params.length > 0 && (
-        <div className="flex flex-wrap gap-x-3 gap-y-1 mb-2.5">
-          {params.map((param, i) => (
-            <div key={i} className="flex items-baseline gap-1">
-              <span className="text-[9px] uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.5)" }}>
-                {param.label}
-              </span>
-              {param.code ? (
-                <code className="text-[10px] font-mono" style={{ color: "var(--accent)" }}>
-                  {param.value}
-                </code>
-              ) : (
-                <span className="text-[11px]" style={{ color: "rgba(255,255,255,0.88)" }}>
-                  {param.value}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* 4. Action buttons */}
-      {localStatus !== "rejected" ? (
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onAccept}
-            className="h-6 rounded px-2 text-[10px] font-medium transition-all"
-            style={{
-              background: localStatus === "accepted" ? "rgba(74,222,128,0.2)" : "rgba(74,222,128,0.08)",
-              color: localStatus === "accepted" ? "rgba(74,222,128,1)" : "rgba(74,222,128,0.7)",
-              border: `1px solid ${localStatus === "accepted" ? "rgba(74,222,128,0.35)" : "rgba(74,222,128,0.15)"}`,
-            }}
-          >
-            {localStatus === "accepted" ? "✓ Accepted" : "✓ Accept"}
-          </button>
-          
-          <button
-            type="button"
-            onClick={onReject}
-            className="h-6 rounded px-2 text-[10px] font-medium transition-all hover:bg-white/5"
-            style={{ 
-              background: "rgba(255,255,255,0.03)", 
-              color: "rgba(255,100,100,0.6)", 
-              border: "1px solid rgba(255,100,100,0.12)" 
-            }}
-          >
-            ✗ Reject
-          </button>
-
-          {canEdit && (
-            <button
-              type="button"
-              onClick={onEdit}
-              className="ml-auto h-6 rounded px-2 text-[10px] font-medium transition-all flex items-center gap-1"
-              style={{ 
-                background: "rgba(255,255,255,0.03)", 
-                color: "rgba(255,255,255,0.45)", 
-                border: "1px solid rgba(255,255,255,0.08)" 
-              }}
-              onMouseEnter={(e) => { 
-                e.currentTarget.style.color = "rgba(255,255,255,0.75)"; 
-                e.currentTarget.style.background = "rgba(255,255,255,0.06)"; 
-              }}
-              onMouseLeave={(e) => { 
-                e.currentTarget.style.color = "rgba(255,255,255,0.45)"; 
-                e.currentTarget.style.background = "rgba(255,255,255,0.03)"; 
+      <div className="px-4 pt-3 pb-3.5">
+        {/* Type + name */}
+        <div className="flex items-start justify-between gap-3 mb-2.5">
+          <div className="min-w-0">
+            <span
+              className="inline-block text-[8.5px] font-bold uppercase tracking-[0.12em] px-1.5 py-0.5 rounded-md mb-1.5"
+              style={{
+                background: isCreate ? "rgba(212,168,67,0.12)" : "rgba(255,255,255,0.06)",
+                color: isCreate ? "rgba(212,168,67,0.85)" : "rgba(255,255,255,0.4)",
               }}
             >
-              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-              </svg>
-              Edit
+              {isCreate ? "＋ New" : "⟳ Update"} {entityLabel}
+            </span>
+            <div
+              className="text-[14px] font-semibold leading-snug truncate"
+              style={{
+                color: isRejected ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.93)",
+                textDecoration: isRejected ? "line-through" : "none",
+              }}
+            >
+              {name ?? action.tool_name.replace(/_/g, " ")}
+            </div>
+          </div>
+          {localStatus === "accepted" && (
+            <div className="flex-shrink-0 h-6 w-6 rounded-full flex items-center justify-center text-[11px]"
+              style={{ background: "rgba(74,222,128,0.15)", color: "rgba(74,222,128,0.95)" }}>
+              ✓
+            </div>
+          )}
+        </div>
+
+        {/* Parameters */}
+        {params.length > 0 && !isRejected && (
+          <div className="space-y-2 mb-3.5 pl-0.5">
+            {params.map((param, i) => (
+              <div key={i} className="flex items-start gap-2.5">
+                <span className="text-[8.5px] font-semibold uppercase tracking-[0.1em] flex-shrink-0 pt-0.5 min-w-[56px]"
+                  style={{ color: "rgba(255,255,255,0.22)" }}>
+                  {param.label}
+                </span>
+                {param.code ? (
+                  <code className="text-[10.5px] font-mono rounded-lg px-2 py-1 leading-snug flex-1 min-w-0 break-all"
+                    style={{ background: "rgba(212,168,67,0.08)", color: "rgba(212,168,67,0.92)", border: "1px solid rgba(212,168,67,0.15)" }}>
+                    {param.value}
+                  </code>
+                ) : (
+                  <span className="text-[12px] leading-snug flex-1" style={{ color: "rgba(255,255,255,0.78)" }}>
+                    {param.value}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Action buttons */}
+        <div className="flex items-center gap-1.5 mt-0.5">
+          {localStatus !== "rejected" ? (
+            <>
+              {/* Accept — equal flex with Reject */}
+              <button type="button" onClick={onAccept}
+                className="flex-1 h-[26px] rounded-lg text-[10px] font-medium transition-all duration-150"
+                style={{
+                  background: localStatus === "accepted" ? "rgba(74,222,128,0.15)" : "rgba(74,222,128,0.05)",
+                  color: localStatus === "accepted" ? "rgba(74,222,128,1)" : "rgba(74,222,128,0.55)",
+                  border: `1px solid ${localStatus === "accepted" ? "rgba(74,222,128,0.32)" : "rgba(74,222,128,0.13)"}`,
+                }}
+                onMouseEnter={e => { if (localStatus !== "accepted") { e.currentTarget.style.background = "rgba(74,222,128,0.1)"; e.currentTarget.style.color = "rgba(74,222,128,0.85)"; } }}
+                onMouseLeave={e => { if (localStatus !== "accepted") { e.currentTarget.style.background = "rgba(74,222,128,0.05)"; e.currentTarget.style.color = "rgba(74,222,128,0.55)"; } }}>
+                {localStatus === "accepted" ? "✓ Accepted" : "Accept"}
+              </button>
+              {/* Reject — same flex-1 as Accept */}
+              <button type="button" onClick={onReject}
+                className="flex-1 h-[26px] rounded-lg text-[10px] font-medium transition-all duration-150"
+                style={{ color: "rgba(255,80,80,0.4)", border: "1px solid rgba(255,80,80,0.1)", background: "transparent" }}
+                onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,80,80,0.85)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.28)"; e.currentTarget.style.background = "rgba(255,80,80,0.04)"; }}
+                onMouseLeave={e => { e.currentTarget.style.color = "rgba(255,80,80,0.4)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.1)"; e.currentTarget.style.background = "transparent"; }}>
+                Reject
+              </button>
+              {/* Edit — compact icon-only button */}
+              {canEdit && (
+                <button type="button" onClick={onEdit}
+                  className="h-[26px] w-[26px] flex-shrink-0 rounded-lg flex items-center justify-center transition-all duration-150"
+                  style={{ color: "rgba(255,255,255,0.22)", border: "1px solid rgba(255,255,255,0.07)" }}
+                  onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,255,255,0.65)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.14)"; }}
+                  onMouseLeave={e => { e.currentTarget.style.color = "rgba(255,255,255,0.22)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.07)"; }}
+                  title="Edit">
+                  <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                  </svg>
+                </button>
+              )}
+            </>
+          ) : (
+            <button type="button" onClick={onAccept}
+              className="h-[26px] px-3 rounded-lg text-[10px] font-medium transition-all duration-150 flex items-center gap-1"
+              style={{ color: "rgba(255,255,255,0.3)", border: "1px solid rgba(255,255,255,0.07)" }}
+              onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,255,255,0.65)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.14)"; }}
+              onMouseLeave={e => { e.currentTarget.style.color = "rgba(255,255,255,0.3)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.07)"; }}>
+              ↩ Undo
             </button>
           )}
         </div>
-      ) : (
-        <button
-          type="button"
-          onClick={onAccept}
-          className="h-6 rounded px-2.5 text-[10px] font-medium transition-all"
-          style={{
-            background: "rgba(255,255,255,0.06)",
-            color: "rgba(255,255,255,0.55)",
-            border: "1px solid rgba(255,255,255,0.12)",
-          }}
-          onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.85)"; e.currentTarget.style.background = "rgba(255,255,255,0.1)"; }}
-          onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.55)"; e.currentTarget.style.background = "rgba(255,255,255,0.06)"; }}
-        >
-          ↩ Undo
-        </button>
-      )}
+      </div>
     </div>
   );
 }
 
 const CMD_ITEMS = [
-  { cmd: "/simulate",  label: "run",      color: "rgba(212,168,67,0.85)" },
-  { cmd: "/create_stock",              label: "stock",    color: "rgba(74,222,128,0.85)" },
-  { cmd: "/create_flow",               label: "flow",     color: "rgba(74,222,128,0.85)" },
-  { cmd: "/create_auxiliary_variable", label: "parameter", color: "rgba(74,222,128,0.85)" },
-  { cmd: "/update_stock",    label: "edit stock",    color: "rgba(255,255,255,0.6)" },
-  { cmd: "/update_flow",     label: "edit flow",     color: "rgba(255,255,255,0.6)" },
-  { cmd: "/update_variable", label: "edit variable", color: "rgba(255,255,255,0.6)" },
+  { cmd: "/simulate",         label: "Run a simulation",        color: "rgba(212,168,67,0.85)" },
+  { cmd: "/create_stock",     label: "Add a new Stock (e.g. population)", color: "rgba(74,222,128,0.85)" },
+  { cmd: "/create_flow",      label: "Add a new Flow",      color: "rgba(74,222,128,0.85)" },
+  { cmd: "/create_parameter", label: "Add a new Parameter",  color: "rgba(74,222,128,0.85)" },
+  { cmd: "/update_stock",     label: "Rename or change the initial value",   color: "rgba(255,255,255,0.6)" },
+  { cmd: "/update_flow",      label: "Change its name, formula or target stocks",   color: "rgba(255,255,255,0.6)" },
+  { cmd: "/update_parameter", label: "Change its name, value or formula",          color: "rgba(255,255,255,0.6)" },
 ];
 
 function CommandLegendInline() {
@@ -295,38 +311,43 @@ function CommandLegendInline() {
       <button
         type="button"
         onClick={() => setShow((s) => !s)}
-        className="flex items-center gap-1 h-7 px-2 rounded text-[10px] transition-all"
+        className="flex items-center gap-1.5 h-6 px-2 rounded-md text-[10px] transition-all duration-150"
         style={{
-          color: show ? "var(--accent)" : "rgba(255,255,255,0.4)",
-          background: show ? "rgba(212,168,67,0.1)" : "transparent",
-          border: `1px solid ${show ? "rgba(212,168,67,0.2)" : "transparent"}`,
+          color: show ? "var(--accent)" : "rgba(255,255,255,0.35)",
+          background: show ? "rgba(212,168,67,0.08)" : "transparent",
+          border: `1px solid ${show ? "rgba(212,168,67,0.18)" : "rgba(255,255,255,0.06)"}`,
         }}
-        title="Commands"
+        title="Available commands"
       >
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M8 6l4-4 4 4"/><path d="M8 18l4 4 4-4"/><line x1="12" y1="2" x2="12" y2="22"/>
+        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+          <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
         </svg>
-        <span className="text-[9px] tracking-wide">Commands</span>
+        <span className="text-[9px] font-medium tracking-[0.04em]">commands</span>
       </button>
       {show && (
         <div
-          className="absolute right-0 top-full mt-2 rounded-xl p-2.5 z-50 w-75 animate-in fade-in duration-150"
+          className="absolute right-0 top-full mt-1.5 rounded-xl z-50 overflow-hidden"
           style={{
-            background: "rgba(10,16,30,0.97)",
-            border: "1px solid rgba(212,168,67,0.2)",
-            boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+            width: "280px",
+            background: "rgba(8,12,24,0.98)",
+            border: "1px solid rgba(255,255,255,0.08)",
+            boxShadow: "0 12px 40px rgba(0,0,0,0.6), 0 0 0 1px rgba(212,168,67,0.06)",
           }}
         >
-          <p className="text-[8px] uppercase tracking-[0.15em] mb-2 px-0.5" style={{ color: "rgba(255,255,255,0.3)" }}>Available commands</p>
-          <div className="flex flex-col gap-0.5">
+          <div className="px-3 pt-2.5 pb-1">
+            <p className="text-[8px] uppercase tracking-[0.18em] font-medium" style={{ color: "rgba(255,255,255,0.2)" }}>
+              slash commands
+            </p>
+          </div>
+          <div className="p-1.5 space-y-0.5">
             {CMD_ITEMS.map((c) => (
               <div
                 key={c.cmd}
-                className="flex items-center justify-between px-2 py-1 rounded-lg"
-                style={{ background: "rgba(255,255,255,0.03)" }}
+                className="flex items-center gap-3 px-2.5 py-1.5 rounded-lg"
+                style={{ background: "rgba(255,255,255,0.02)" }}
               >
-                <span className="text-[10px] font-mono" style={{ color: c.color }}>{c.cmd}</span>
-                <span className="text-[9px]" style={{ color: "rgba(255,255,255,0.35)" }}>{c.label}</span>
+                <span className="text-[10px] font-mono min-w-[110px]" style={{ color: c.color }}>{c.cmd}</span>
+                <span className="text-[9px] leading-tight" style={{ color: "rgba(255,255,255,0.3)" }}>{c.label}</span>
               </div>
             ))}
           </div>
@@ -405,107 +426,50 @@ function agentChatApi(body: {
   return agentChat({ body: { ...body, state_id: body.state_id as number }, headers: getAuthHeaders() });
 }
 
-function renderInline(text: string): ReactNode {
-  const codeSplit = text.split(/(`[^`]+`)/g);
-  return codeSplit.map((chunk, i) => {
-    if (chunk.startsWith("`") && chunk.endsWith("`")) {
-      return (
-        <code
-          key={`code-${i}`}
-          className="rounded px-1 py-0.5 text-[11px]"
-          style={{ background: "rgba(255,255,255,0.08)", color: "white", border: "1px solid rgba(255,255,255,0.14)" }}
-        >
-          {chunk.slice(1, -1)}
-        </code>
-      );
-    }
+// ── Entity colour tokens injected by the LLM (§stock: §flow: §param:) ────────
+const ENTITY_COLOURS: Record<string, string> = {
+  stock: "rgba(212,168,67,0.95)",
+  flow:  "rgba(74,222,128,0.95)",
+  param: "rgba(96,165,250,0.95)",
+};
 
-    const boldSplit = chunk.split(/(\*\*[^*]+\*\*)/g);
+function EntityCode({ children, node: _node, ...rest }: React.ComponentPropsWithoutRef<"code"> & { node?: unknown }) {
+  const raw = typeof children === "string" ? children : "";
+  const match = raw.match(/^§(stock|flow|param):(.+)$/);
+  if (match) {
+    const color = ENTITY_COLOURS[match[1]];
     return (
-      <Fragment key={`txt-${i}`}>
-        {boldSplit.map((part, j) =>
-          part.startsWith("**") && part.endsWith("**") ? (
-            <strong key={`b-${i}-${j}`} className="font-semibold" style={{ color: "white" }}>
-              {part.slice(2, -2)}
-            </strong>
-          ) : (
-            <Fragment key={`p-${i}-${j}`}>{part}</Fragment>
-          ),
-        )}
-      </Fragment>
+      <span
+        style={{
+          color,
+          fontFamily: "inherit",
+          fontWeight: 500,
+          background: color.replace("0.95", "0.08"),
+          borderRadius: "3px",
+          padding: "0 3px",
+        }}
+      >
+        {match[2]}
+      </span>
     );
-  });
+  }
+  // Fall through — preserve all props so fenced code blocks render correctly
+  return <code {...rest}>{children}</code>;
 }
 
-function renderAssistantMessage(content: string): ReactNode {
-  const blocks = content.split(/(```[\s\S]*?```)/);
+// ── Markdown renderer via @assistant-ui/react-ui ──────────────────────────────
+const MarkdownText = makeMarkdownText({
+  className: "text-[12.5px] leading-relaxed",
+  components: {
+    // Hide the language label on unlabelled fences — assistant-ui defaults to "unknown"
+    CodeHeader: (props: CodeHeaderProps) => (
+      <CodeHeader {...props} language={props.language === "unknown" ? "" : props.language} />
+    ),
+    code: EntityCode,
+  },
+});
 
-  return (
-    <div className="space-y-2">
-      {blocks.map((block, i) => {
-        if (block.startsWith("```") && block.endsWith("```")) {
-          return (
-            <pre key={i} className="rounded px-3 py-2 text-[10px] font-mono overflow-x-auto" style={{ background: "rgba(0,0,0,0.4)", border: "1px solid rgba(255,255,255,0.08)" }}>
-              <code style={{ color: "rgba(255,255,255,0.9)" }}>{block.slice(3, -3).trim()}</code>
-            </pre>
-          );
-        }
-
-        if (!block.trim()) return null;
-
-        const lines = block.split(/\r?\n/).map((l) => l.trimEnd());
-        const hasNumberedLines = lines.some((line) => /^\d+\.\s/.test(line.trim()));
-        if (!hasNumberedLines) {
-          return <p key={i} className="whitespace-pre-wrap">{renderInline(block)}</p>;
-        }
-
-        const intro: string[] = [];
-        const items: string[] = [];
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-          if (/^\d+\.\s/.test(trimmed)) {
-            items.push(trimmed.replace(/^\d+\.\s/, ""));
-          } else if (items.length === 0) {
-            intro.push(trimmed);
-          } else {
-            items[items.length - 1] = `${items[items.length - 1]} ${trimmed}`;
-          }
-        }
-
-        return (
-          <div key={i} className="space-y-2">
-            {intro.length > 0 && (
-              <p className="whitespace-pre-wrap text-[11px] leading-relaxed">{renderInline(intro.join("\n"))}</p>
-            )}
-            {items.length > 0 && (
-              <ol className="space-y-1 pl-4 list-decimal marker:text-white/40 text-[11px] leading-relaxed">
-                {items.map((item, idx) => (
-                  <li key={`${idx}-${item.slice(0, 24)}`}>
-                    {renderInline(item)}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function StatusPill({ text }: { text: string }) {
-  return (
-    <span
-      className="inline-flex items-center text-[10px] font-medium tracking-[0.06em]"
-      style={{ color: "rgba(255,255,255,0.55)" }}
-    >
-      {text}
-    </span>
-  );
-}
-
-
+const MSG_TIMESTAMP_FMT = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 
 const COMMANDS_MAP = {
   "Strategy": [
@@ -514,18 +478,178 @@ const COMMANDS_MAP = {
   "Structure": [
     { cmd: "/create_stock",            desc: "add stock"       },
     { cmd: "/create_flow",             desc: "add flow"        },
-    { cmd: "/create_auxiliary_variable",desc: "add variable"  }
+    { cmd: "/create_parameter",         desc: "add parameter" }
   ],
   "Editing": [
     { cmd: "/update_stock",            desc: "edit stock"      },
     { cmd: "/update_flow",             desc: "edit flow"       },
-    { cmd: "/update_variable",         desc: "edit variable"   }
+    { cmd: "/update_parameter",        desc: "edit parameter"  }
   ],
   "Analysis": [
     { cmd: "/simulate",                desc: "run simulation"  },
     { cmd: "/optimize",                desc: "optimize values" }
   ]
 };
+
+// ── Quick actions: shown in the welcome state and as chips below the composer ─
+
+type QuickAction = {
+  id: string;
+  icon: string;
+  label: string;
+  description: string;
+  prompt?: string;
+  cmd?: string;
+  immediate?: boolean;
+};
+
+const QUICK_ACTIONS: QuickAction[] = [
+  {
+    id: "build",
+    icon: "✦",
+    label: "Build a model",
+    description: "Design a system from scratch with AI guidance",
+    prompt: "I want to build a new system dynamics model from scratch. Start by asking me what kind of system I want to model — give me 4–5 concrete domain examples to choose from.",
+    immediate: true,
+  },
+  {
+    id: "simulate",
+    icon: "◈",
+    label: "Run simulation",
+    description: "Execute and analyse your current model",
+    prompt: "Run a simulation of my model and give me a concise analysis of the results.",
+    immediate: true,
+  },
+  {
+    id: "explain",
+    icon: "◎",
+    label: "Explain my model",
+    description: "Get a plain-language summary of your structure",
+    prompt: "Explain my current model: what each stock represents, how the flows connect them, and what the key parameters drive. Keep it concise and accessible.",
+    immediate: true,
+  },
+  {
+    id: "stock",
+    icon: "▣",
+    label: "Add stock",
+    description: "New accumulator variable",
+    cmd: "create_stock",
+  },
+  {
+    id: "flow",
+    icon: "⇢",
+    label: "Add flow",
+    description: "New rate of change",
+    cmd: "create_flow",
+  },
+  {
+    id: "param",
+    icon: "⊛",
+    label: "Add parameter",
+    description: "Constant or formula",
+    cmd: "create_parameter",
+  },
+];
+
+// ── Welcome screen (shown when chat has no real conversation yet) ─────────────
+
+function WelcomeScreen({ onAction }: { onAction: (a: QuickAction) => void }) {
+  const featured = QUICK_ACTIONS.slice(0, 4);
+  return (
+    <div className="w-full px-6 py-10 select-none text-center">
+
+      <h2 className="text-[14px] font-semibold mb-1" style={{ color: "rgba(255,255,255,0.9)", letterSpacing: "-0.01em" }}>
+        Scillion AI
+      </h2>
+      <p className="text-[10.5px] mb-7" style={{ color: "rgba(255,255,255,0.28)", maxWidth: 220, margin: "0 auto 28px" }}>
+        Design, simulate and understand your system dynamics model
+      </p>
+
+      {/* Action cards grid — mx-auto in block context is the reliable center */}
+      <div className="grid grid-cols-2 gap-2" style={{ maxWidth: 320, margin: "0 auto" }}>
+        {featured.map((action) => (
+          <button
+            key={action.id}
+            type="button"
+            onClick={() => onAction(action)}
+            className="text-left rounded-2xl px-3.5 py-3 transition-all duration-200 group"
+            style={{
+              background: "rgba(255,255,255,0.025)",
+              border: "1px solid rgba(255,255,255,0.07)",
+            }}
+            onMouseEnter={e => {
+              e.currentTarget.style.background = "rgba(212,168,67,0.06)";
+              e.currentTarget.style.borderColor = "rgba(212,168,67,0.22)";
+              e.currentTarget.style.boxShadow = "0 0 20px rgba(212,168,67,0.06)";
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.background = "rgba(255,255,255,0.025)";
+              e.currentTarget.style.borderColor = "rgba(255,255,255,0.07)";
+              e.currentTarget.style.boxShadow = "none";
+            }}
+          >
+            <span className="text-[18px] leading-none mb-2 block" style={{ color: "var(--accent)", opacity: 0.8 }}>
+              {action.icon}
+            </span>
+            <div className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(255,255,255,0.85)" }}>
+              {action.label}
+            </div>
+            <div className="text-[9.5px] leading-snug" style={{ color: "rgba(255,255,255,0.28)" }}>
+              {action.description}
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Quick-chip strip (shown below composer when conversation is short) ─────────
+
+function QuickChips({ onAction }: { onAction: (a: QuickAction) => void }) {
+  return (
+    <div className="flex items-center gap-1.5 pb-2 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+      {QUICK_ACTIONS.map((action) => (
+        <div key={action.id} className="relative flex-shrink-0 group">
+          {/* Tooltip */}
+          <div
+            className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 rounded-lg text-[10px] whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-10"
+            style={{
+              background: "rgba(20,20,20,0.95)",
+              border: "1px solid rgba(255,255,255,0.1)",
+              color: "rgba(255,255,255,0.65)",
+            }}
+          >
+            {action.description}
+          </div>
+          <button
+            type="button"
+            onClick={() => onAction(action)}
+            className="inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-full text-[10px] font-medium transition-all duration-150 whitespace-nowrap"
+            style={{
+              background: "rgba(255,255,255,0.04)",
+              border: "1px solid rgba(255,255,255,0.08)",
+              color: "rgba(255,255,255,0.5)",
+            }}
+            onMouseEnter={e => {
+              e.currentTarget.style.background = "rgba(212,168,67,0.08)";
+              e.currentTarget.style.borderColor = "rgba(212,168,67,0.25)";
+              e.currentTarget.style.color = "rgba(212,168,67,0.9)";
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.background = "rgba(255,255,255,0.04)";
+              e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)";
+              e.currentTarget.style.color = "rgba(255,255,255,0.5)";
+            }}
+          >
+            <span style={{ fontSize: "11px", opacity: 0.75 }}>{action.icon}</span>
+            {action.label}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function MessageTimestamp({ iso }: { iso: string }) {
   const date = new Date(iso);
@@ -544,66 +668,63 @@ function MessageTimestamp({ iso }: { iso: string }) {
   );
 }
 
-function AssistantBubble({ content, createdAt, thinking }: { content: string; createdAt: string; thinking?: string[] }) {
-  const isTask = content.toLowerCase().startsWith("task executed:");
-  const isStreaming = !content && thinking && thinking.length > 0;
-  return (
-    <div
-      className="max-w-[92%] rounded-xl px-3.5 py-2.5 text-[11px] leading-relaxed transition-all"
-      style={{
-        background: "rgba(255,255,255,0.03)",
-        border: "1px solid rgba(255,255,255,0.06)",
-        color: "rgba(255,255,255,0.92)",
-      }}
-    >
-      <div className="flex items-baseline justify-between gap-2 mb-1.5 opacity-75">
-        <StatusPill text={isTask ? "task" : "assistant"} />
-        {!isStreaming && <MessageTimestamp iso={createdAt} />}
-      </div>
+/** Shared animation styles used across message components */
+const MSG_STYLES = `
+  @keyframes dvThinkPulse { 0%,100%{opacity:.2} 50%{opacity:1} }
+  @keyframes dvThinkIn { from{opacity:0;transform:translateX(-4px)} to{opacity:1;transform:translateX(0)} }
+  @keyframes dvMsgIn { from{opacity:0;transform:translateY(7px)} to{opacity:1;transform:translateY(0)} }
+  @keyframes dvScan { 0%{transform:translateX(-100%)} 100%{transform:translateX(350%)} }
+  .dv-think-line { animation: dvThinkIn 0.15s ease-out forwards; }
+  .dv-msg-in { animation: dvMsgIn 0.28s cubic-bezier(0.16,1,0.3,1) both; }
+`;
 
-      {thinking && thinking.length > 0 && (
-        <div className="mb-2 pl-2 space-y-0.5" style={{ borderLeft: "1px solid rgba(255,255,255,0.07)" }}>
-          {thinking.map((line, i) => {
-            const isLast = i === thinking.length - 1;
-            return (
-              <div key={i} className="dv-think-line flex items-center gap-1.5">
-                {isStreaming && isLast ? (
-                  <span className="inline-block h-1 w-1 rounded-full flex-shrink-0" style={{ background: "var(--accent)", animation: "dvThinkPulse 1.2s ease-in-out infinite" }} />
-                ) : (
-                  <span className="inline-block h-1 w-1 rounded-full flex-shrink-0" style={{ background: "rgba(255,255,255,0.12)" }} />
-                )}
-                <span
-                  className="text-[9px] font-mono"
-                  style={{ color: isStreaming && isLast ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.22)" }}
-                >
-                  {line}
-                </span>
-              </div>
-            );
-          })}
+function ThinkingSteps({ thinking, isStreaming }: { thinking: string[]; isStreaming: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const lastStep = thinking[thinking.length - 1] ?? "Thinking…";
+
+  if (isStreaming) {
+    return (
+      <div className="mb-3 flex items-center gap-2.5">
+        <div className="relative flex-shrink-0 h-3.5 w-3.5">
+          <div className="absolute inset-0 rounded-full" style={{ border: "1.5px solid rgba(212,168,67,0.2)" }} />
+          <div className="absolute inset-[3px] rounded-full" style={{ background: "var(--accent)", animation: "dvThinkPulse 0.85s ease-in-out infinite" }} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <span className="text-[11px]" style={{ color: "rgba(255,255,255,0.5)" }}>{lastStep}</span>
+          <div className="mt-1 h-[2px] w-24 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.05)" }}>
+            <div className="h-full w-10 rounded-full" style={{ background: "linear-gradient(90deg,transparent,var(--accent),transparent)", animation: "dvScan 1.5s ease-in-out infinite" }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mb-2.5">
+      <button type="button" onClick={() => setExpanded(v => !v)}
+        className="flex items-center gap-1.5 transition-opacity hover:opacity-70">
+        <span className="text-[9px] uppercase tracking-[0.1em]" style={{ color: "rgba(255,255,255,0.2)" }}>
+          {thinking.length} {thinking.length === 1 ? "step" : "steps"}
+        </span>
+        <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+          style={{ color: "rgba(255,255,255,0.15)", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      </button>
+      {expanded && (
+        <div className="mt-1.5 pl-3 space-y-0.5" style={{ borderLeft: "1px solid rgba(255,255,255,0.05)" }}>
+          {thinking.map((line, i) => (
+            <div key={i} className="dv-think-line flex items-center gap-1.5">
+              <span className="flex-shrink-0 h-0.5 w-0.5 rounded-full" style={{ background: "rgba(255,255,255,0.1)" }} />
+              <span className="text-[9px] font-mono" style={{ color: "rgba(255,255,255,0.18)" }}>{line}</span>
+            </div>
+          ))}
         </div>
       )}
-
-      {content ? renderAssistantMessage(content) : (
-        <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: "rgba(255,255,255,0.15)", animation: "dvThinkPulse 1.2s ease-in-out infinite" }} />
-      )}
-
-      <style>{`
-        @keyframes dvThinkPulse {
-          0%, 100% { opacity: 0.3; }
-          50% { opacity: 1; }
-        }
-        .dv-think-line {
-          animation: dvThinkIn 0.18s ease-out forwards;
-        }
-        @keyframes dvThinkIn {
-          from { opacity: 0; transform: translateX(-4px); }
-          to   { opacity: 1; transform: translateX(0); }
-        }
-      `}</style>
     </div>
   );
 }
+
 
 function buildAssistantReply(
   input: string,
@@ -647,8 +768,417 @@ function buildAssistantReply(
   return "I can help modeling your system.";
 }
 
+// ── Module-level message components (must be outside AIChatWidget for hooks) ──
+
+function UserMessageInner() {
+  const message = useMessage();
+  const text = message.content
+    .filter((p): p is { type: "text"; text: string } => p.type === "text")
+    .map((p) => p.text).join("");
+  return (
+    <MessagePrimitive.Root className="flex justify-end mb-4 group">
+      <div style={{ maxWidth: "78%" }}>
+        <div
+          className="rounded-2xl rounded-tr-none px-4 py-2.5 text-[12.5px] leading-relaxed whitespace-pre-wrap break-words"
+          style={{
+            background: "linear-gradient(135deg, rgba(212,168,67,0.18) 0%, rgba(212,168,67,0.10) 100%)",
+            border: "1px solid rgba(212,168,67,0.28)",
+            color: "rgba(255,255,255,0.92)",
+            overflowWrap: "anywhere",
+            boxShadow: "0 2px 12px rgba(212,168,67,0.08)",
+          }}
+        >
+          {text}
+        </div>
+        <div className="mt-1 flex justify-end pr-0.5">
+          <span className="text-[9px] opacity-0 group-hover:opacity-40 transition-opacity duration-200" style={{ color: "rgba(255,255,255,0.6)" }}>
+            {MSG_TIMESTAMP_FMT.format(new Date(message.createdAt))}
+          </span>
+        </div>
+      </div>
+    </MessagePrimitive.Root>
+  );
+}
+
+function AssistantMessageInner() {
+  const message = useMessage();
+  const thinking = message.metadata?.custom?.thinking as string[] | undefined;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const isRunning = (message as any).status?.type === "running";
+  const text = message.content
+    .filter((p): p is { type: "text"; text: string } => p.type === "text")
+    .map((p) => p.text).join("");
+  const isThinkingOnly = isRunning && !text;
+
+  return (
+    <MessagePrimitive.Root className="flex items-start gap-2.5 mb-5 group">
+      {/* Small ✱ avatar */}
+      <div
+        className="flex-shrink-0 mt-0.5 flex items-center justify-center text-[10px] font-bold"
+        style={{
+          height: "22px", width: "22px", borderRadius: "50%",
+          background: isRunning ? "rgba(212,168,67,0.18)" : "rgba(212,168,67,0.09)",
+          border: `1px solid ${isRunning ? "rgba(212,168,67,0.35)" : "rgba(212,168,67,0.2)"}`,
+          color: "var(--accent)",
+          boxShadow: isRunning ? "0 0 10px rgba(212,168,67,0.18)" : "none",
+          transition: "all 0.3s ease",
+          flexShrink: 0,
+        }}
+      >
+        ✱
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 min-w-0">
+        {/* Thinking steps */}
+        {!!thinking?.length && <ThinkingSteps thinking={thinking} isStreaming={isThinkingOnly} />}
+
+        {/* Answer bubble */}
+        {text ? (
+          <div
+            className="rounded-2xl rounded-tl-none px-4 py-3"
+            style={{
+              background: "rgba(255,255,255,0.04)",
+              border: "1px solid rgba(255,255,255,0.08)",
+              boxShadow: "0 1px 8px rgba(0,0,0,0.18)",
+            }}
+          >
+            <TextMessagePartProvider text={text} isRunning={isRunning}>
+              <MarkdownText />
+            </TextMessagePartProvider>
+          </div>
+        ) : isThinkingOnly ? null : (
+          /* Empty state loading dots */
+          <div
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl rounded-tl-none"
+            style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
+          >
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="inline-block h-1.5 w-1.5 rounded-full"
+                style={{ background: "rgba(212,168,67,0.5)", animation: `dvThinkPulse 1.2s ease-in-out ${i * 0.2}s infinite` }} />
+            ))}
+          </div>
+        )}
+
+        {/* Timestamp on hover */}
+        {text && (
+          <div className="mt-1 pl-0.5">
+            <span className="text-[9px] opacity-0 group-hover:opacity-35 transition-opacity duration-200"
+              style={{ color: "rgba(255,255,255,0.55)" }}>
+              {MSG_TIMESTAMP_FMT.format(new Date(message.createdAt))}
+            </span>
+          </div>
+        )}
+      </div>
+      <style>{MSG_STYLES}</style>
+    </MessagePrimitive.Root>
+  );
+}
+
+// ── Proposal panel — collapsible widget showing AI-proposed actions ──────────
+
+function ProposalPanel({
+  pendingActions,
+  actionStatuses,
+  stocks,
+  auxVars,
+  flows,
+  busy,
+  onAcceptAll,
+  onToggleAccept,
+  onReject,
+  onEdit,
+  onExecute,
+  onCancel,
+}: {
+  pendingActions: AgentAction[];
+  actionStatuses: Record<string, ActionLocalStatus>;
+  stocks: Array<{ id: number; name: string }>;
+  auxVars: Array<{ id: number; name: string }>;
+  flows: Array<{ id: number; name: string }>;
+  busy: boolean;
+  onAcceptAll: () => void;
+  onToggleAccept: (id: string) => void;
+  onReject: (id: string) => void;
+  onEdit: (a: AgentAction) => void;
+  onExecute: () => void;
+  onCancel: () => void;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  const visibleActions = pendingActions.filter(a => !a.tool_name.endsWith("_operand"));
+  const acceptedCount = pendingActions.filter(a => actionStatuses[a.action_id] === "accepted").length;
+  const allAccepted = visibleActions.every(a => actionStatuses[a.action_id] === "accepted");
+  const hasNonRejected = pendingActions.some(a => actionStatuses[a.action_id] !== "rejected");
+
+  return (
+    <div
+      className="flex-shrink-0 mx-3 mb-2 rounded-2xl overflow-hidden"
+      style={{
+        background: "rgba(8,11,22,0.95)",
+        border: "1px solid rgba(212,168,67,0.16)",
+        boxShadow: "0 -2px 24px rgba(0,0,0,0.3), inset 0 1px 0 rgba(212,168,67,0.06)",
+      }}
+    >
+      {/* Top accent bar */}
+      <div className="h-[2px]" style={{ background: "linear-gradient(90deg,rgba(212,168,67,0.7),rgba(212,168,67,0.15),transparent)" }} />
+
+      {/* Header row */}
+      <div className="flex items-center gap-2.5 px-3.5 py-2.5">
+        {/* Pulse dot + count */}
+        <div className="flex items-center gap-1.5 flex-1 min-w-0">
+          <span className="h-1.5 w-1.5 rounded-full flex-shrink-0"
+            style={{ background: "rgba(212,168,67,0.8)", boxShadow: "0 0 5px rgba(212,168,67,0.4)", animation: "dvThinkPulse 2s ease-in-out infinite" }} />
+          <span className="text-[11px] font-semibold flex-shrink-0" style={{ color: "rgba(212,168,67,0.85)" }}>
+            {visibleActions.length} proposed change{visibleActions.length !== 1 ? "s" : ""}
+          </span>
+          {!collapsed && (
+            <span className="text-[9px] truncate" style={{ color: "rgba(255,255,255,0.22)" }}>
+              · review &amp; apply
+            </span>
+          )}
+        </div>
+
+        {/* Accept all — compact pill */}
+        {!collapsed && !allAccepted && (
+          <button
+            type="button"
+            onClick={onAcceptAll}
+            className="flex-shrink-0 flex items-center gap-1 h-[22px] px-2.5 rounded-full text-[9px] font-medium transition-all duration-150"
+            style={{ color: "rgba(74,222,128,0.65)", border: "1px solid rgba(74,222,128,0.16)", background: "rgba(74,222,128,0.04)" }}
+            onMouseEnter={e => { e.currentTarget.style.color = "rgba(74,222,128,1)"; e.currentTarget.style.borderColor = "rgba(74,222,128,0.38)"; e.currentTarget.style.background = "rgba(74,222,128,0.08)"; }}
+            onMouseLeave={e => { e.currentTarget.style.color = "rgba(74,222,128,0.65)"; e.currentTarget.style.borderColor = "rgba(74,222,128,0.16)"; e.currentTarget.style.background = "rgba(74,222,128,0.04)"; }}
+          >
+            <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>
+            Accept all
+          </button>
+        )}
+
+        {/* Collapse / expand chevron */}
+        <button
+          type="button"
+          onClick={() => setCollapsed(v => !v)}
+          className="flex-shrink-0 h-[22px] w-[22px] rounded-lg flex items-center justify-center transition-all duration-200"
+          style={{ color: "rgba(255,255,255,0.25)", border: "1px solid rgba(255,255,255,0.07)" }}
+          onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,255,255,0.6)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.14)"; }}
+          onMouseLeave={e => { e.currentTarget.style.color = "rgba(255,255,255,0.25)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.07)"; }}
+          title={collapsed ? "Expand" : "Collapse"}
+        >
+          <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+            style={{ transform: collapsed ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>
+            <polyline points="18 15 12 9 6 15" />
+          </svg>
+        </button>
+      </div>
+
+      {/* Expandable body */}
+      {!collapsed && (
+        <>
+          {/* Cards */}
+          <div className="px-3 space-y-2 max-h-52 overflow-y-auto custom-scrollbar pb-2.5"
+            style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}>
+            <div className="pt-2.5">
+              {visibleActions.map(action => (
+                <div key={action.action_id} className="mb-2 last:mb-0">
+                  <ActionCard
+                    action={action}
+                    localStatus={actionStatuses[action.action_id] ?? "pending"}
+                    stocks={stocks}
+                    auxVars={auxVars}
+                    flows={flows}
+                    allPendingActions={pendingActions}
+                    onAccept={() => onToggleAccept(action.action_id)}
+                    onReject={() => onReject(action.action_id)}
+                    onEdit={() => onEdit(action)}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Footer */}
+          {hasNonRejected && (
+            <div
+              className="flex items-center gap-2 px-3.5 py-2.5"
+              style={{ borderTop: "1px solid rgba(255,255,255,0.04)" }}
+            >
+              {/* Discard */}
+              <button
+                type="button"
+                onClick={onCancel}
+                className="h-7 px-3 rounded-xl text-[10px] font-medium transition-all duration-150 flex-shrink-0"
+                style={{ color: "rgba(255,80,80,0.38)", border: "1px solid rgba(255,80,80,0.1)" }}
+                onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,80,80,0.8)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.26)"; }}
+                onMouseLeave={e => { e.currentTarget.style.color = "rgba(255,80,80,0.38)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.1)"; }}
+              >
+                Discard
+              </button>
+
+              {/* Apply CTA */}
+              <GoldBtn
+                type="button"
+                onClick={onExecute}
+                disabled={busy || acceptedCount === 0}
+                className="flex-1 h-7 text-[10.5px]"
+              >
+                {busy
+                  ? "Applying…"
+                  : acceptedCount === 0
+                    ? "Accept changes to apply"
+                    : `Apply ${acceptedCount === visibleActions.length ? "all" : acceptedCount} change${acceptedCount !== 1 ? "s" : ""}`}
+              </GoldBtn>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ── Composer input box (textarea + send button unified) ──────────────────────
+
+function ComposerBox({
+  input,
+  busy,
+  commandSchemas,
+  onChange,
+  onSelectCommand,
+  onStop,
+}: {
+  input: string;
+  busy: boolean;
+  commandSchemas: Record<string, unknown> | null;
+  onChange: (v: string) => void;
+  onSelectCommand: (cmd: string) => void;
+  onStop: () => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Resize whenever input changes (including external clear after send)
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 160) + "px";
+  }, [input]);
+
+  return (
+    <div
+      className="relative flex items-end rounded-2xl transition-all duration-200"
+      style={{
+        background: focused ? "rgba(255,255,255,0.055)" : "rgba(255,255,255,0.04)",
+        border: `1px solid ${focused ? "rgba(212,168,67,0.38)" : "rgba(255,255,255,0.09)"}`,
+        boxShadow: focused
+          ? "0 0 0 3px rgba(212,168,67,0.07), inset 0 1px 0 rgba(255,255,255,0.04)"
+          : "inset 0 1px 0 rgba(255,255,255,0.02)",
+      }}
+    >
+      {/* Command autocomplete — absolutely positioned above */}
+      <CommandList
+        input={input}
+        schemas={commandSchemas}
+        onSelect={onSelectCommand}
+      />
+
+      {/* Textarea */}
+      <textarea
+        ref={textareaRef}
+        value={input}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            (e.currentTarget.form as HTMLFormElement | null)?.requestSubmit();
+          }
+        }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        placeholder="Ask about your models…"
+        rows={1}
+        className="flex-1 resize-none bg-transparent outline-none text-[12px] leading-5 py-2.5 pl-3.5 pr-12"
+        style={{
+          color: "rgba(255,255,255,0.9)",
+          minHeight: "38px",
+          maxHeight: "160px",
+          overflowY: "auto",
+          fontFamily: "inherit",
+          caretColor: "var(--accent)",
+        }}
+      />
+
+      {/* Send / Stop button — floats inside bottom-right of container */}
+      {busy ? (
+        <button
+          type="button"
+          onClick={onStop}
+          className="absolute right-1.5 bottom-1.5 flex items-center justify-center rounded-xl select-none transition-all duration-150"
+          style={{
+            height: "30px",
+            width: "30px",
+            background: "rgba(255,80,80,0.15)",
+            border: "1px solid rgba(255,80,80,0.35)",
+            color: "rgba(255,110,110,0.95)",
+          }}
+          onMouseEnter={(e) => {
+            e.currentTarget.style.background = "rgba(255,80,80,0.28)";
+            e.currentTarget.style.borderColor = "rgba(255,80,80,0.6)";
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.background = "rgba(255,80,80,0.15)";
+            e.currentTarget.style.borderColor = "rgba(255,80,80,0.35)";
+          }}
+          onMouseDown={(e) => { e.currentTarget.style.transform = "scale(0.88)"; }}
+          onMouseUp={(e) => { e.currentTarget.style.transform = "scale(1)"; }}
+          title="Stop"
+        >
+          {/* Filled stop square */}
+          <svg width="10" height="10" viewBox="0 0 10 10">
+            <rect x="1" y="1" width="8" height="8" rx="1.5" fill="currentColor" />
+          </svg>
+        </button>
+      ) : (
+        <button
+          type="submit"
+          className="absolute right-1.5 bottom-1.5 flex items-center justify-center rounded-xl select-none transition-all duration-150"
+          style={{
+            height: "30px",
+            width: "30px",
+            background: input.trim() ? "var(--accent)" : "rgba(212,168,67,0.18)",
+            color: input.trim() ? "rgba(0,0,0,0.8)" : "rgba(212,168,67,0.4)",
+            boxShadow: input.trim() ? "0 2px 10px rgba(212,168,67,0.3)" : "none",
+            transition: "all 0.15s ease",
+          }}
+          onMouseEnter={(e) => {
+            if (input.trim()) {
+              e.currentTarget.style.transform = "scale(1.08)";
+              e.currentTarget.style.boxShadow = "0 4px 16px rgba(212,168,67,0.45)";
+            }
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.transform = "scale(1)";
+            e.currentTarget.style.boxShadow = input.trim() ? "0 2px 10px rgba(212,168,67,0.3)" : "none";
+          }}
+          onMouseDown={(e) => {
+            if (input.trim()) {
+              e.currentTarget.style.transform = "scale(0.88)";
+              e.currentTarget.style.boxShadow = "0 1px 5px rgba(212,168,67,0.15)";
+            }
+          }}
+          onMouseUp={(e) => { e.currentTarget.style.transform = "scale(1)"; }}
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 export function AIChatWidget(props: AIChatWidgetProps) {
-  const router = useRouter();
+
   const [open, setOpen] = useState(false);
   const { chatId, chatName, stateId, sessionId } = props;
   const [input, setInput] = useState("");
@@ -660,15 +1190,9 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const [editingFromActionId, setEditingFromActionId] = useState<string | null>(null);
   const [selectedChatId, setSelectedChatId] = useState<number | undefined>(props.chatId);
   const [selectedChatName, setSelectedChatName] = useState<string | undefined>(props.chatName);
-  const [showChatManagerPanel, setShowChatManagerPanel] = useState<boolean>(props.showChatManager ?? false);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      role: "assistant",
-      content:
-        "Hey there!",
-      createdAt: new Date().toISOString(),
-    },
-  ]);
+  const [showChatManagerPanel, setShowChatManagerPanel] = useState<boolean>(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const streamAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (props.showChatManager !== undefined) {
@@ -681,7 +1205,6 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const [flows, setFlows] = useState<FlowRead[]>([]);
 
   // Modal states for slash commands
-  const [blueprintPickerOpen, setBlueprintPickerOpen] = useState(false);
   const [creatingState, setCreatingState] = useState(false);
   const [creatingStock, setCreatingStock] = useState(false);
   const [creatingVar, setCreatingVar] = useState(false);
@@ -699,13 +1222,38 @@ export function AIChatWidget(props: AIChatWidgetProps) {
     return "var(--success)";
   }, [props.latestSuggestion?.status]);
 
+  // ── assistant-ui ExternalStoreRuntime ────────────────────────────────────
+  const runtime = useExternalStoreRuntime<ChatMessage>({
+    messages,
+    isRunning: busy,
+    convertMessage: (msg, idx): ThreadMessageLike => ({
+      role: msg.role,
+      content: msg.content ?? "",
+      id: `msg-${idx}`,
+      createdAt: new Date(msg.createdAt),
+      ...(msg.role === "assistant" && {
+        status: busy && idx === messages.length - 1
+          ? { type: "running" as const }
+          : { type: "complete" as const, reason: "stop" as const },
+      }),
+      metadata: { custom: { thinking: msg.thinking } },
+    }),
+    onNew: async () => { /* managed by our own SSE handler */ },
+  });
+  // ────────────────────────────────────────────────────────────────────────
+
   useEffect(() => {
     getCommandSchemas().then((res) => setCommandSchemas(res.data as Record<string, any>)).catch(console.error);
   }, []);
 
   useEffect(() => {
+    // Abort any in-flight stream from the previous chat
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
+    setBusy(false);
+
     if (!selectedChatId) {
-      setMessages([{ role: "assistant", content: "Hey there!", createdAt: new Date().toISOString() }]);
+      setMessages([]);
       return;
     }
     const chatId = selectedChatId;
@@ -713,13 +1261,16 @@ export function AIChatWidget(props: AIChatWidgetProps) {
       .then((res) => {
         if (chatId !== selectedChatId) return; // switched chat before fetch completed
         if (res.data?.messages && res.data.messages.length > 0) {
-          setMessages(res.data.messages.map((m: any) => ({
+          const filtered = res.data.messages.filter(
+            (m: any) => !(m.role === "assistant" && m.content?.trim() === "Hey there!")
+          );
+          setMessages(filtered.map((m: any) => ({
             role: m.role,
             content: m.content,
             createdAt: new Date().toISOString(),
           })));
         } else {
-          setMessages([{ role: "assistant", content: "Hey there!", createdAt: new Date().toISOString() }]);
+          setMessages([]);
         }
       })
       .catch(console.error);
@@ -835,11 +1386,13 @@ Respond with ONLY valid JSON, no other text.`;
 
   async function onSend(e: { preventDefault(): void }) {
     e.preventDefault();
+    if (busy) return;
     const trimmed = input.trim();
     if (!trimmed) return;
 
     // Check for slash commands
     const cmdMatch = trimmed.match(/^\/(\w+)(?:\s+(.*))?$/);
+
     if (cmdMatch && commandSchemas?.[cmdMatch[1]]) {
       const cmd = cmdMatch[1];
       const context = cmdMatch[2] || "";
@@ -849,7 +1402,9 @@ Respond with ONLY valid JSON, no other text.`;
       await loadEntityData();
 
       // Parse context BEFORE opening modal if there is context
-      if (context.trim()) {
+      // Skip for action commands that handle their own context (e.g. simulate just needs a step count)
+      const SKIP_PARSE = new Set(["simulate"]);
+      if (context.trim() && !SKIP_PARSE.has(cmd)) {
         setParsingContext(true);
         try {
           const parsed = await parseCommandContext(context, { stocks, auxVars, flows });
@@ -864,10 +1419,66 @@ Respond with ONLY valid JSON, no other text.`;
       // Open appropriate modal
       switch (cmd) {
 
+        // ACTIONS
+        case "simulate": {
+          // Route through the agent — it handles steps, constraints, and context naturally
+          const agentMsg = context.trim()
+            ? `Run a simulation of my model — ${context.trim()}.`
+            : "Run a simulation of my model and give me a concise analysis of the results.";
+          const simUserMsg: ChatMessage = { role: "user", content: agentMsg, createdAt: new Date().toISOString() };
+          setMessages((prev) => [...prev, simUserMsg]);
+          setInput("");
+          setBusy(true);
+          setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), thinking: [] }]);
+          const simAbortCtrl = new AbortController();
+          streamAbortRef.current = simAbortCtrl;
+          const simChatIdAtSend = selectedChatId;
+          void (async () => {
+            try {
+              const res = await agentChatStream({
+                body: { chat_id: selectedChatId ?? undefined, state_id: props.stateId as number, session_id: props.sessionId, message: agentMsg },
+                parseAs: "stream",
+                signal: simAbortCtrl.signal,
+              });
+              if (!res.data) throw new Error("No stream");
+              const reader = (res.data as ReadableStream<Uint8Array>).getReader();
+              const decoder = new TextDecoder();
+              let buf = "";
+              while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buf += decoder.decode(value, { stream: true });
+                const lines = buf.split("\n");
+                buf = lines.pop() ?? "";
+                for (const line of lines) {
+                  if (!line.startsWith("data: ")) continue;
+                  let data: Record<string, unknown>;
+                  try { data = JSON.parse(line.slice(6)); } catch { continue; }
+                  if (data.type === "thinking") {
+                    setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, thinking: [...(last.thinking ?? []), data.text as string] }; return msgs; });
+                  } else if (data.type === "answer_delta") {
+                    setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, content: (data.content as string) ?? "" }; return msgs; });
+                  } else if (data.type === "done") {
+                    setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; msgs[msgs.length - 1] = { role: "assistant", content: (data.answer as string) ?? "", createdAt: new Date().toISOString(), thinking: last.thinking }; return msgs; });
+                    if (data.chat_id && !simChatIdAtSend) { setSelectedChatId(data.chat_id as number); setSelectedChatName("New chat"); }
+                  } else if (data.type === "error") {
+                    setMessages((prev) => { const msgs = [...prev]; msgs[msgs.length - 1] = { role: "assistant", content: "Something went wrong. Please try again.", createdAt: new Date().toISOString() }; return msgs; });
+                  }
+                }
+              }
+            } catch (err) {
+              if (err instanceof Error && err.name === "AbortError") return;
+              setMessages((prev) => { const msgs = [...prev]; msgs[msgs.length - 1] = { role: "assistant", content: "Something went wrong. Please try again.", createdAt: new Date().toISOString() }; return msgs; });
+            } finally { setBusy(false); }
+          })();
+          return;
+        }
+
         // CREATE
         case "create_stock":
           setCreatingStock(true);
           return;
+        case "create_parameter":
         case "create_auxiliary_variable":
           setCreatingVar(true);
           return;
@@ -899,6 +1510,7 @@ Respond with ONLY valid JSON, no other text.`;
           }
           setNotice("Could not identify which stock to update. Please try again.");
           return;
+        case "update_parameter":
         case "update_auxiliary_variable":
           if (parsedContext?.targetEntityType === "variable" && parsedContext?.targetEntityName) {
             const variable = auxVars.find((v) => v.name.toLowerCase() === parsedContext.targetEntityName.toLowerCase());
@@ -930,11 +1542,17 @@ Respond with ONLY valid JSON, no other text.`;
     // Insert empty assistant bubble; we'll fill it as SSE events arrive
     setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), thinking: [] }]);
 
+    const abortCtrl = new AbortController();
+    streamAbortRef.current = abortCtrl;
+    // Capture at request time — used to guard stale done events after chat switch
+    const chatIdAtSend = selectedChatId;
+
     try {
       const resp = await fetch(`${getApiBaseUrl()}/api/v1/agent/chat/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...getAuthHeaders() },
         body: JSON.stringify({ chat_id: selectedChatId, state_id: props.stateId, session_id: props.sessionId, message: trimmed }),
+        signal: abortCtrl.signal,
       });
 
       if (!resp.ok || !resp.body) throw new Error(String(resp.status));
@@ -952,7 +1570,8 @@ Respond with ONLY valid JSON, no other text.`;
 
         for (const line of lines) {
           if (!line.startsWith("data: ")) continue;
-          const data = JSON.parse(line.slice(6)) as Record<string, unknown>;
+          let data: Record<string, unknown>;
+          try { data = JSON.parse(line.slice(6)); } catch { continue; }
 
           if (data.type === "thinking") {
             setMessages((prev) => {
@@ -960,6 +1579,14 @@ Respond with ONLY valid JSON, no other text.`;
               const last = msgs[msgs.length - 1];
               if (last.role === "assistant")
                 msgs[msgs.length - 1] = { ...last, thinking: [...(last.thinking ?? []), data.text as string] };
+              return msgs;
+            });
+          } else if (data.type === "answer_delta") {
+            setMessages((prev) => {
+              const msgs = [...prev];
+              const last = msgs[msgs.length - 1];
+              if (last.role === "assistant")
+                msgs[msgs.length - 1] = { ...last, content: (data.content as string) ?? "" };
               return msgs;
             });
           } else if (data.type === "done") {
@@ -974,15 +1601,29 @@ Respond with ONLY valid JSON, no other text.`;
               };
               return msgs;
             });
+            // Only update chat ID if we're still in the same chat context that started this request
+            if (data.chat_id && !chatIdAtSend) {
+              setSelectedChatId(data.chat_id as number);
+              setSelectedChatName("New chat");
+            }
             const newActions = Array.isArray(data.proposed_actions) ? (data.proposed_actions as AgentAction[]) : [];
             setPendingActions(newActions);
             const initStatuses: Record<string, ActionLocalStatus> = {};
             newActions.forEach((a) => { initStatuses[a.action_id] = "pending"; });
             setActionStatuses(initStatuses);
+          } else if (data.type === "error") {
+            setMessages((prev) => {
+              const msgs = [...prev];
+              const last = msgs[msgs.length - 1];
+              if (last.role === "assistant")
+                msgs[msgs.length - 1] = { ...last, content: "Something went wrong. Please try again." };
+              return msgs;
+            });
           }
         }
       }
     } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") return;
       const friendlyError = UserFriendlyChatError(err);
       setNotice(friendlyError);
       setMessages((prev) => {
@@ -1030,9 +1671,11 @@ Respond with ONLY valid JSON, no other text.`;
           .map((a) => {
             const label = ENTITY_LABELS[a.tool_name] ?? a.tool_name.replace(/_/g, " ");
             const name = typeof a.parameters?.name === "string" ? ` **${a.parameters.name}**` : "";
-            const verb = a.tool_name.startsWith("create_") ? "Created" : "Updated";
             const failed = a.status === "failed";
-            return `${failed ? "✗" : "✓"} ${verb} ${label}${name}${failed ? ` — ${a.result_message ?? "failed"}` : ""}`;
+            const verb = failed
+              ? (a.tool_name.startsWith("create_") ? "Failed to create" : "Failed to update")
+              : (a.tool_name.startsWith("create_") ? "Created" : "Updated");
+            return `${failed ? "✗" : "✓"} ${verb} ${label}${name}${failed ? ` — ${a.result_message ?? "check values and retry"}` : ""}`;
           });
         content = `Changes applied:\n\n${lines.join("\n")}`;
       } else {
@@ -1133,7 +1776,74 @@ Respond with ONLY valid JSON, no other text.`;
     props.onDataChanged?.();
   }
 
+  function handleQuickAction(action: QuickAction) {
+    if (action.cmd && !action.immediate) {
+      // Slash command — fill input so user can optionally add context before sending
+      setInput(`/${action.cmd} `);
+      return;
+    }
+    if (action.prompt && action.immediate) {
+      if (busy) return;
+      // Send directly without putting in the textarea
+      const userMsg: ChatMessage = { role: "user", content: action.prompt, createdAt: new Date().toISOString() };
+      setMessages((prev) => [...prev, userMsg]);
+      setBusy(true);
+      setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), thinking: [] }]);
+      const qaAbortCtrl = new AbortController();
+      streamAbortRef.current = qaAbortCtrl;
+      const qaChatIdAtSend = selectedChatId;
+      void (async () => {
+        try {
+          const resp = await fetch(`${getApiBaseUrl()}/api/v1/agent/chat/stream`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...getAuthHeaders() },
+            body: JSON.stringify({ chat_id: selectedChatId, state_id: props.stateId, session_id: props.sessionId, message: action.prompt }),
+            signal: qaAbortCtrl.signal,
+          });
+          if (!resp.ok || !resp.body) throw new Error(String(resp.status));
+          const reader = resp.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+            for (const line of lines) {
+              if (!line.startsWith("data: ")) continue;
+              let data: Record<string, unknown>;
+              try { data = JSON.parse(line.slice(6)); } catch { continue; }
+              if (data.type === "thinking") {
+                setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, thinking: [...(last.thinking ?? []), data.text as string] }; return msgs; });
+              } else if (data.type === "answer_delta") {
+                setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, content: (data.content as string) ?? "" }; return msgs; });
+              } else if (data.type === "done") {
+                setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; msgs[msgs.length - 1] = { role: "assistant", content: (data.answer as string) ?? "", createdAt: new Date().toISOString(), thinking: last.thinking }; return msgs; });
+                if (data.chat_id && !qaChatIdAtSend) { setSelectedChatId(data.chat_id as number); setSelectedChatName("New chat"); }
+              } else if (data.type === "error") {
+                setMessages((prev) => { const msgs = [...prev]; msgs[msgs.length - 1] = { role: "assistant", content: "Something went wrong. Please try again.", createdAt: new Date().toISOString() }; return msgs; });
+              }
+            }
+          }
+        } catch (err) {
+          if (err instanceof Error && err.name === "AbortError") return;
+          setMessages((prev) => {
+            const msgs = [...prev];
+            msgs[msgs.length - 1] = { role: "assistant", content: "Something went wrong. Please try again.", createdAt: new Date().toISOString() };
+            return msgs;
+          });
+        } finally { setBusy(false); }
+      })();
+      return;
+    }
+    if (action.prompt) {
+      setInput(action.prompt);
+    }
+  }
+
 return (
+    <AssistantRuntimeProvider runtime={runtime}>
     <>
       <NoticeToast
         message={notice}
@@ -1145,397 +1855,237 @@ return (
         type="button"
         onClick={() => setOpen(true)}
         className="fixed bottom-6 right-6 z-[70] h-12 w-12 rounded-full text-[16px] shadow-lg transition-all duration-300 hover:scale-110 active:scale-95"
-        style={{
-          background: "var(--accent)",
-          color: "var(--bg-base)",
-          boxShadow: "0 8px 24px rgba(2, 2, 1, 0.25)"
-        }}
+        style={{ background: "var(--accent)", color: "var(--bg-base)", boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}
         title="Chat with AI"
       >
-      ✱
+        ✱
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-[90] flex items-end justify-end p-4 sm:p-6">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
+      {open && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ padding: "16px" }}>
+          <div className="absolute inset-0 bg-black/55" onClick={() => setOpen(false)} />
+
           <div
-            className="relative w-full max-w-[95vw] sm:max-w-[560px] h-[min(640px,85vh)] flex flex-col rounded-2xl overflow-hidden animate-slideUp"
+            className="relative flex flex-col rounded-2xl overflow-hidden"
             style={{
-              background: "rgba(15, 23, 42, 0.92)",
-              border: "1px solid rgba(255,255,255,0.08)",
-              backdropFilter: "blur(16px)",
-              boxShadow: "0 20px 60px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.05)",
+              width: "100%",
+              maxWidth: "min(640px, calc(100vw - 32px))",
+              height: "min(700px, 88vh)",
+              background: "rgba(9,13,27,0.97)",
+              border: "1px solid rgba(255,255,255,0.07)",
+              boxShadow: "0 24px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.03), inset 0 1px 0 rgba(255,255,255,0.05)",
+              animation: "widgetFadeIn 0.25s cubic-bezier(0.16,1,0.3,1) both",
             }}
           >
             <style>{`
-              @keyframes slideUp {
-                from { opacity: 0; transform: translateY(20px); }
-                to { opacity: 1; transform: translateY(0); }
-              }
-              .animate-slideUp {
-                animation: slideUp 0.4s cubic-bezier(0.23, 1, 0.320, 1);
-              }
-              .custom-scrollbar::-webkit-scrollbar { width: 4px; }
-              .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+              @keyframes widgetFadeIn { from{opacity:0} to{opacity:1} }
+              .custom-scrollbar::-webkit-scrollbar { width: 3px; }
+              .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.07); border-radius: 10px; }
+              @keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
             `}</style>
-            
-            <div className="flex h-full">
+
+            <div className="flex h-full min-h-0 w-full" style={{ minWidth: 0 }}>
+              {/* Chat history side panel */}
               {showChatManagerPanel && (
-                <div className="w-[30%] min-w-[220px] max-w-[320px] border-r border-white/10 bg-slate-900/60 p-2 overflow-y-auto">
+                <div
+                  className="w-[28%] min-w-[200px] max-w-[280px] flex-shrink-0 overflow-y-auto"
+                  style={{ borderRight: "1px solid rgba(255,255,255,0.05)", background: "rgba(0,0,0,0.18)" }}
+                >
                   <ChatManager
                     onChatSelect={(chat: ChatRead | null) => { setSelectedChatId(chat?.id); setSelectedChatName(chat?.name); }}
                     selectedChatId={selectedChatId}
                   />
                 </div>
               )}
-              <div className="flex-1 flex flex-col min-h-0">
-                <div style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-              <div className="mt-1 p-1 flex items-center justify-between border-b border-white/10 h-10">
-                <div className="flex items-center gap-2.5">
+
+              {/* Main thread panel — flex col, fills remaining width */}
+              <div className="flex-1 flex flex-col min-h-0 min-w-0">
+
+                {/* Header bar */}
+                <div
+                  className="relative flex items-center px-3 h-11 flex-shrink-0"
+                  style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}
+                >
+                  {/* Left — hamburger */}
                   <button
                     type="button"
                     onClick={() => setShowChatManagerPanel((prev) => !prev)}
-                    className="h-8 w-8 rounded-lg text-[12px] flex items-center justify-center border border-white/15 hover:bg-white/10"
-                    style={{ color: "rgba(255,255,255,0.9)" }}
+                    className="h-7 w-7 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors duration-150"
+                    style={{ color: "rgba(255,255,255,0.3)", border: "1px solid rgba(255,255,255,0.06)" }}
+                    onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.65)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)"; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.3)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)"; }}
                     aria-label="Toggle chat list"
                   >
-                    ☰
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+                    </svg>
                   </button>
-                  <span className="inline-block h-2 w-2 rounded-full" style={{ background: statusColor }} />
-                  <p className="text-[13px] font-light tracking-[0.02em]" style={{ color: "white", opacity: 0.88 }}>{selectedChatName ?? "AI Assistant"}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <CommandLegendInline />
-                  <div className="flex-1" />
-                  <button
-                    type="button"
-                    onClick={() => setOpen(false)}
-                    className="flex h-7 w-7 items-center justify-center rounded text-[12px] transition-all duration-150"
-                    style={{ color: "rgba(255,255,255,0.45)", border: "1px solid transparent" }}
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-            </div>
 
-            {/* AREA DE MENSAJES CORREGIDA */}
-            <div 
-              className="flex-1 overflow-y-auto px-3.5 py-3 space-y-3 min-h-0 custom-scrollbar"
-              ref={(el) => { 
-                if (el) el.scrollTop = el.scrollHeight; 
-              }}
-            >
-              {messages.map((message, idx) => (
-                message.role === "assistant" ? (
-                  <AssistantBubble
-                    key={`asst-${idx}`}
-                    content={message.content}
-                    createdAt={message.createdAt}
-                    thinking={message.thinking}
-                  />
-                ) : (
-                  <div
-                    key={`user-${idx}`}
-                    className="ml-auto max-w-[88%] rounded-xl px-3.5 py-2.5 text-[11px] leading-relaxed"
-                    style={{
-                      background: "rgba(212,168,67,0.14)",
-                      border: "1px solid rgba(212,168,67,0.25)",
-                      color: "rgba(255,255,255,0.94)",
-                    }}
-                  >
-                    <div className="flex items-baseline justify-between gap-2 mb-1.5 opacity-70">
-                      <StatusPill text="you" />
-                      <MessageTimestamp iso={message.createdAt} />
+                  {/* Center — chat name, absolutely positioned so it's always truly centred */}
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="inline-block h-1.5 w-1.5 rounded-full flex-shrink-0" style={{ background: statusColor }} />
+                      <span className="text-[12px] font-light truncate" style={{ color: "rgba(255,255,255,0.8)", maxWidth: "220px" }}>
+                        {selectedChatName ?? "Scillion AI"}
+                      </span>
                     </div>
-                    <p className="whitespace-pre-wrap">{message.content}</p>
                   </div>
-                )
-              ))}
-            </div>
 
-            {pendingActions.length > 0 && (
-              <div
-                className="px-3.5 pb-3"
-                style={{
-                  borderTop: "1px solid rgba(212,168,67,0.18)",
-                  background: "rgba(212,168,67,0.04)",
-                }}
-              >
-                {/* Header */}
-                <div className="flex items-center py-2.5">
-                  <span className="text-[9px] uppercase tracking-[0.12em] font-bold flex items-center gap-1.5" style={{ color: "rgba(245,158,11,0.9)" }}>
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
-                    Agent proposal · {pendingActions.length} {pendingActions.length === 1 ? "action" : "actions"}
-                  </span>
+                  {/* Right — legend + close */}
+                  <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
+                    <CommandLegendInline />
+                    <button
+                      type="button"
+                      onClick={() => setOpen(false)}
+                      className="h-7 w-7 flex-shrink-0 flex items-center justify-center rounded-lg text-[11px] transition-colors duration-150"
+                      style={{ color: "rgba(255,255,255,0.55)", border: "1px solid rgba(255,255,255,0.12)" }}
+                      onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.9)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.22)"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(255,255,255,0.55)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)"; }}
+                    >
+                      ✕
+                    </button>
+                  </div>
                 </div>
-                {/* Cards */}
-                <div className="space-y-1.5 max-h-56 overflow-y-auto pr-0.5">
-                  {pendingActions.filter((a) => !a.tool_name.endsWith("_operand")).map((action) => (
-                    <ActionCard
-                      key={action.action_id}
-                      action={action}
-                      localStatus={actionStatuses[action.action_id] ?? "pending"}
-                      stocks={stocks}
-                      auxVars={auxVars}
-                      flows={flows}
-                      allPendingActions={pendingActions}
-                      onAccept={() => setActionStatuses((prev) => ({ ...prev, [action.action_id]: prev[action.action_id] === "accepted" ? "pending" : "accepted" }))}
-                      onReject={() => setActionStatuses((prev) => ({ ...prev, [action.action_id]: "rejected" }))}
-                      onEdit={() => handleEditAction(action)}
-                    />
-                  ))}
-                </div>
-                {/* Footer */}
-              {pendingActions.some((a) => actionStatuses[a.action_id] !== "rejected") && (
-              <div className="flex items-center justify-between gap-2 pt-3 mt-1" style={{ borderTop: "1px solid rgba(255,255,255,0.03)" }}>
-                <button
-                  type="button"
-                  onClick={() => { void submitControlAction("cancel"); }}
-                  className="text-[10px] px-2 py-1 rounded transition-all duration-200"
-                  style={{ 
-                    color: "rgba(255,100,100,0.5)",
-                    background: "rgba(255,100,100,0.05)" 
-                  }}
-                  onMouseEnter={(e) => { 
-                    e.currentTarget.style.color = "rgba(255,100,100,0.9)";
-                    e.currentTarget.style.background = "rgba(255,100,100,0.1)";
-                  }}
-                  onMouseLeave={(e) => { 
-                    e.currentTarget.style.color = "rgba(255,100,100,0.5)";
-                    e.currentTarget.style.background = "rgba(255,100,100,0.05)";
-                  }}
-                >
-                  Discard Proposal
-                </button>
-                
-                <GoldBtn
-                  type="button"
-                  onClick={() => { void submitControlAction("execute"); }}
-                  disabled={busy || !pendingActions.some((a) => actionStatuses[a.action_id] === "accepted")}
-                >
-                  {(() => {
-                    const selectedCount = pendingActions.filter((a) => actionStatuses[a.action_id] === "accepted").length;
-                    if (busy) return "Applying...";
-                    if (selectedCount === 0) return "Select Actions";
-                    return selectedCount === pendingActions.length
-                      ? `Apply all (${selectedCount})`
-                      : `Apply ${selectedCount} ${selectedCount === 1 ? 'Change' : 'Changes'}`;
-                  })()}
-                </GoldBtn>
-              </div>
-              )}
-              </div>
-            )}
 
-            {/* Loading indicator while parsing context */}
-            {parsingContext && (
-              <div className="fixed inset-0 z-[88] flex items-center justify-center" style={{ pointerEvents: "none", background: "rgba(0,0,0,0.3)" }}>
-                <div className="flex flex-col items-center gap-3">
-                  <div
+                {/* Thread context + scrolling viewport */}
+                <ThreadPrimitive.Root className="flex-1 min-h-0 min-w-0 relative">
+                  <ThreadPrimitive.Viewport
+                    className="h-full overflow-y-auto overflow-x-hidden custom-scrollbar"
+                    style={{ scrollBehavior: "smooth" }}
+                  >
+                    {messages.length === 0 && !busy && (
+                      <WelcomeScreen onAction={handleQuickAction} />
+                    )}
+                    <div className="px-4 pt-2 pb-4">
+                      <ThreadPrimitive.Messages
+                        components={{
+                          UserMessage: UserMessageInner,
+                          AssistantMessage: AssistantMessageInner,
+                        }}
+                      />
+                    </div>
+                  </ThreadPrimitive.Viewport>
+                  {/* Scroll-to-bottom pill */}
+                  <ThreadPrimitive.ScrollToBottom
+                    className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 h-7 rounded-full text-[10px] font-medium transition-all duration-200 disabled:opacity-0 disabled:pointer-events-none"
                     style={{
-                      width: "40px",
-                      height: "40px",
-                      border: "2px solid rgba(212,168,67,0.2)",
-                      borderTop: "2px solid var(--accent)",
-                      borderRadius: "50%",
-                      animation: "spin 0.8s linear infinite",
+                      background: "rgba(9,13,27,0.92)",
+                      border: "1px solid rgba(212,168,67,0.28)",
+                      color: "rgba(212,168,67,0.9)",
+                      boxShadow: "0 4px 16px rgba(0,0,0,0.4)",
+                      backdropFilter: "blur(8px)",
                     }}
+                  >
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                    scroll down
+                  </ThreadPrimitive.ScrollToBottom>
+                </ThreadPrimitive.Root>
+
+                {/* Agent proposal panel */}
+                {pendingActions.length > 0 && (
+                  <ProposalPanel
+                    pendingActions={pendingActions}
+                    actionStatuses={actionStatuses}
+                    stocks={stocks}
+                    auxVars={auxVars}
+                    flows={flows}
+                    busy={busy}
+                    onAcceptAll={() => {
+                      const all: Record<string, ActionLocalStatus> = {};
+                      pendingActions.forEach(a => { all[a.action_id] = "accepted"; });
+                      setActionStatuses(all);
+                    }}
+                    onToggleAccept={(id) => setActionStatuses(prev => ({ ...prev, [id]: prev[id] === "accepted" ? "pending" : "accepted" }))}
+                    onReject={(id) => setActionStatuses(prev => ({ ...prev, [id]: "rejected" }))}
+                    onEdit={handleEditAction}
+                    onExecute={() => { void submitControlAction("execute"); }}
+                    onCancel={() => { void submitControlAction("cancel"); }}
                   />
-                  <p className="text-[12px]" style={{ color: "rgba(255,255,255,0.7)" }}>
-                    Processing command…
-                  </p>
-                </div>
-                <style>{`
-                  @keyframes spin {
-                    from { transform: rotate(0deg); }
-                    to { transform: rotate(360deg); }
-                  }
-                `}</style>
-              </div>
-            )}
-
-            {creatingState && (
-              <EditStateModal
-                mode="create"
-                onClose={() => { setCreatingState(false); setParsedContext(null); }}
-                onSaved={() => { setCreatingState(false); setParsedContext(null); setNotice("✓ State created"); props.onDataChanged?.(); }}
-                suggestedName={parsedContext?.suggestedName}
-                suggestedDescription={parsedContext?.suggestedDescription}
-              />
-            )}
-
-            {editingState && (
-              <EditStateModal
-                mode="edit"
-                state={editingState}
-                onClose={() => setEditingState(null)}
-                onSaved={() => { setEditingState(null); setNotice("✓ State updated"); loadEntityData(); props.onDataChanged?.(); }}
-                suggestedName={parsedContext?.suggestedName}
-                suggestedDescription={parsedContext?.suggestedDescription}
-              />
-            )}
-
-            {creatingStock && props.stateId !== null && (
-              <EditStockModal
-                mode="create"
-                stateId={props.stateId}
-                onClose={() => { setCreatingStock(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                onSaved={() => { setCreatingStock(false); editingFromActionId ? onEditActionSaved("✓ Stock created") : (setParsedContext(null), setNotice("✓ Stock created"), void loadEntityData(), props.onDataChanged?.()); }}
-                suggestedName={parsedContext?.suggestedName}
-                suggestedValue={parsedContext?.suggestedValue}
-                suggestedDescription={parsedContext?.suggestedDescription}
-              />
-            )}
-            {creatingVar && props.stateId !== null && (
-              <EditVariableModal
-                mode="create"
-                stateId={props.stateId}
-                stocks={stocks}
-                auxVars={auxVars}
-                onClose={() => { setCreatingVar(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                onSaved={() => { setCreatingVar(false); editingFromActionId ? onEditActionSaved("✓ Variable created") : (setParsedContext(null), setNotice("✓ Variable created"), void loadEntityData(), props.onDataChanged?.()); }}
-                suggestedOperation={parsedContext?.suggestedOperation}
-                suggestedName={parsedContext?.suggestedName}
-                suggestedValue={parsedContext?.suggestedValue}
-                suggestedOperands={parsedContext?.suggestedOperands}
-                suggestedDescription={parsedContext?.suggestedDescription}
-              />
-            )}
-            {creatingFlow && props.stateId !== null && (
-              <EditFlowModal
-                mode="create"
-                stateId={props.stateId}
-                stocks={stocks}
-                auxVars={auxVars}
-                onClose={() => { setCreatingFlow(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                onSaved={() => { setCreatingFlow(false); editingFromActionId ? onEditActionSaved("✓ Flow created") : (setParsedContext(null), setNotice("✓ Flow created"), void loadEntityData(), props.onDataChanged?.()); }}
-                suggestedName={parsedContext?.suggestedName}
-                suggestedOperation={parsedContext?.suggestedOperation}
-                suggestedStockIds={parsedContext?.suggestedStockIds}
-                suggestedOperands={parsedContext?.suggestedOperands}
-                suggestedDescription={parsedContext?.suggestedDescription}
-              />
-            )}
-
-            {editingStock && (
-              <EditStockModal
-                mode="edit"
-                stock={editingStock}
-                onClose={() => { setEditingStock(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                onSaved={() => { setEditingStock(null); editingFromActionId ? onEditActionSaved("✓ Stock updated") : (setParsedContext(null), setNotice("✓ Stock updated"), void loadEntityData(), props.onDataChanged?.()); }}
-                suggestedName={parsedContext?.suggestedName}
-                suggestedValue={parsedContext?.suggestedValue}
-              />
-            )}
-
-            {editingVar && (
-              <EditVariableModal
-                mode="edit"
-                variable={editingVar}
-                stocks={stocks}
-                auxVars={auxVars}
-                onClose={() => { setEditingVar(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                onSaved={() => { setEditingVar(null); editingFromActionId ? onEditActionSaved("✓ Variable updated") : (setParsedContext(null), setNotice("✓ Variable updated"), void loadEntityData(), props.onDataChanged?.()); }}
-                suggestedOperation={parsedContext?.suggestedOperation}
-                suggestedName={parsedContext?.suggestedName}
-                suggestedOperands={parsedContext?.suggestedOperands}
-              />
-            )}
-
-            {editingFlow && (
-              <EditFlowModal
-                mode="edit"
-                flow={editingFlow}
-                stocks={stocks}
-                auxVars={auxVars}
-                onClose={() => { setEditingFlow(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                onSaved={() => { setEditingFlow(null); editingFromActionId ? onEditActionSaved("✓ Flow updated") : (setParsedContext(null), setNotice("✓ Flow updated"), void loadEntityData(), props.onDataChanged?.()); }}
-                suggestedName={parsedContext?.suggestedName}
-                suggestedOperation={parsedContext?.suggestedOperation}
-                suggestedStockIds={parsedContext?.suggestedStockIds}
-                suggestedOperands={parsedContext?.suggestedOperands}
-              />
-            )}
-
-            <form onSubmit={onSend} className="px-3.5 pb-3 pt-2.5 flex items-end gap-2" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
-              <div style={{ position: "relative", flex: "1 1 auto", minWidth: 0, display: "flex", alignItems: "flex-end" }}>
-                <CommandList
-                  input={input}
-                  schemas={commandSchemas}
-                  onSelect={(cmd) => {
-                    if (cmd === "blueprint") {
-                      setInput("");
-                      setBlueprintPickerOpen(true);
-                    } else {
-                      setInput(`/${cmd} `);
-                    }
-                  }}
-                />
-                <textarea
-                ref={(el) => {
-                  if (el && input !== undefined) {
-                    el.style.height = "auto";
-                    const scrollHeight = el.scrollHeight;
-                    el.style.height = Math.max(32, Math.min(scrollHeight, 120)) + "px";
-                  }
-                }}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    e.currentTarget.form?.requestSubmit();
-                  }
-                }}
-                placeholder="Ask about your models…"
-                rows={1}
-                className="flex-1 rounded-lg px-3 py-2.5 text-[11px] transition-all resize-none placeholder:font-light leading-5"
-                style={{
-                  background: "rgba(255,255,255,0.02)",
-                  border: "1px solid rgba(255,255,255,0.08)",
-                  color: "white",
-                  outline: "none",
-                  minHeight: "32px",
-                  maxHeight: "120px",
-                  overflow: "auto",
-                  fontFamily: "inherit",
-                }}
-                onFocus={(e) => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.15)"; e.currentTarget.style.background = "rgba(255,255,255,0.03)"; }}
-                onBlur={(e) => { e.currentTarget.style.borderColor = "rgba(255,255,255,0.08)"; e.currentTarget.style.background = "rgba(255,255,255,0.02)"; }}
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={busy}
-                className="h-8 w-8 flex-shrink-0 flex items-center justify-center rounded-lg transition-all duration-200 disabled:opacity-40"
-                style={{ background: "var(--accent)", color: "var(--bg-base)" }}
-                onMouseEnter={(e) => { if (!busy) e.currentTarget.style.transform = "scale(1.05)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.transform = "scale(1)"; }}
-              >
-                {busy ? (
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.7, animation: "spin 1s linear infinite" }}>
-                    <circle cx="12" cy="12" r="10" />
-                  </svg>
-                ) : (
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="22" y1="2" x2="11" y2="13" />
-                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                  </svg>
                 )}
-              </button>
-              <style>{`
-                @keyframes spin {
-                  from { transform: rotate(0deg); }
-                  to { transform: rotate(360deg); }
-                }
-              `}</style>
-            </form>
+
+                {/* Context parsing overlay */}
+                {parsingContext && (
+                  <div className="absolute inset-0 z-[88] flex items-center justify-center" style={{ pointerEvents: "none", background: "rgba(0,0,0,0.22)" }}>
+                    <div className="flex flex-col items-center gap-2.5">
+                      <div style={{ width: "36px", height: "36px", border: "2px solid rgba(212,168,67,0.15)", borderTop: "2px solid var(--accent)", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
+                      <p className="text-[11px]" style={{ color: "rgba(255,255,255,0.55)" }}>Processing…</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Modals */}
+                {creatingState && (
+                  <EditStateModal mode="create"
+                    onClose={() => { setCreatingState(false); setParsedContext(null); }}
+                    onSaved={() => { setCreatingState(false); setParsedContext(null); setNotice("✓ State created"); props.onDataChanged?.(); }}
+                    suggestedName={parsedContext?.suggestedName} suggestedDescription={parsedContext?.suggestedDescription} />
+                )}
+                {editingState && (
+                  <EditStateModal mode="edit" state={editingState}
+                    onClose={() => setEditingState(null)}
+                    onSaved={() => { setEditingState(null); setNotice("✓ State updated"); loadEntityData(); props.onDataChanged?.(); }}
+                    suggestedName={parsedContext?.suggestedName} suggestedDescription={parsedContext?.suggestedDescription} />
+                )}
+                {creatingStock && props.stateId !== null && (
+                  <EditStockModal mode="create" stateId={props.stateId}
+                    onClose={() => { setCreatingStock(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                    onSaved={() => { setCreatingStock(false); editingFromActionId ? onEditActionSaved("✓ Stock created") : (setParsedContext(null), setNotice("✓ Stock created"), void loadEntityData(), props.onDataChanged?.()); }}
+                    suggestedName={parsedContext?.suggestedName} suggestedValue={parsedContext?.suggestedValue} suggestedDescription={parsedContext?.suggestedDescription} />
+                )}
+                {creatingVar && props.stateId !== null && (
+                  <EditVariableModal mode="create" stateId={props.stateId} stocks={stocks} auxVars={auxVars}
+                    onClose={() => { setCreatingVar(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                    onSaved={() => { setCreatingVar(false); editingFromActionId ? onEditActionSaved("✓ Variable created") : (setParsedContext(null), setNotice("✓ Variable created"), void loadEntityData(), props.onDataChanged?.()); }}
+                    suggestedOperation={parsedContext?.suggestedOperation} suggestedName={parsedContext?.suggestedName} suggestedValue={parsedContext?.suggestedValue} suggestedOperands={parsedContext?.suggestedOperands} suggestedDescription={parsedContext?.suggestedDescription} />
+                )}
+                {creatingFlow && props.stateId !== null && (
+                  <EditFlowModal mode="create" stateId={props.stateId} stocks={stocks} auxVars={auxVars}
+                    onClose={() => { setCreatingFlow(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                    onSaved={() => { setCreatingFlow(false); editingFromActionId ? onEditActionSaved("✓ Flow created") : (setParsedContext(null), setNotice("✓ Flow created"), void loadEntityData(), props.onDataChanged?.()); }}
+                    suggestedName={parsedContext?.suggestedName} suggestedOperation={parsedContext?.suggestedOperation} suggestedStockIds={parsedContext?.suggestedStockIds} suggestedOperands={parsedContext?.suggestedOperands} suggestedDescription={parsedContext?.suggestedDescription} />
+                )}
+                {editingStock && (
+                  <EditStockModal mode="edit" stock={editingStock}
+                    onClose={() => { setEditingStock(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                    onSaved={() => { setEditingStock(null); editingFromActionId ? onEditActionSaved("✓ Stock updated") : (setParsedContext(null), setNotice("✓ Stock updated"), void loadEntityData(), props.onDataChanged?.()); }}
+                    suggestedName={parsedContext?.suggestedName} suggestedValue={parsedContext?.suggestedValue} />
+                )}
+                {editingVar && (
+                  <EditVariableModal mode="edit" variable={editingVar} stocks={stocks} auxVars={auxVars}
+                    onClose={() => { setEditingVar(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                    onSaved={() => { setEditingVar(null); editingFromActionId ? onEditActionSaved("✓ Variable updated") : (setParsedContext(null), setNotice("✓ Variable updated"), void loadEntityData(), props.onDataChanged?.()); }}
+                    suggestedOperation={parsedContext?.suggestedOperation} suggestedName={parsedContext?.suggestedName} suggestedOperands={parsedContext?.suggestedOperands} />
+                )}
+                {editingFlow && (
+                  <EditFlowModal mode="edit" flow={editingFlow} stocks={stocks} auxVars={auxVars}
+                    onClose={() => { setEditingFlow(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                    onSaved={() => { setEditingFlow(null); editingFromActionId ? onEditActionSaved("✓ Flow updated") : (setParsedContext(null), setNotice("✓ Flow updated"), void loadEntityData(), props.onDataChanged?.()); }}
+                    suggestedName={parsedContext?.suggestedName} suggestedOperation={parsedContext?.suggestedOperation} suggestedStockIds={parsedContext?.suggestedStockIds} suggestedOperands={parsedContext?.suggestedOperands} />
+                )}
+
+                {/* Input composer */}
+                <form onSubmit={onSend} className="px-3 pb-3 pt-1.5 flex-shrink-0" style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}>
+                  {/* Quick chips — always visible above the input */}
+                  {!busy && <QuickChips onAction={handleQuickAction} />}
+                  <ComposerBox
+                    input={input}
+                    busy={busy}
+                    commandSchemas={commandSchemas}
+                    onChange={(v) => setInput(v)}
+                    onSelectCommand={(cmd) => { setInput(`/${cmd} `); }}
+                    onStop={() => { streamAbortRef.current?.abort(); }}
+                  />
+                </form>
+
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-    </div>
+        </div>,
+        document.body
       )}
     </>
+    </AssistantRuntimeProvider>
   );
 }

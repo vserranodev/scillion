@@ -92,9 +92,10 @@ class BlueprintMapper:
                         state_id=db_state.id,
                         name=stock.name,
                         initial_value=stock.initial_value,
+                        deviation=stock.deviation,
                         description=stock.description,
                     ),
-                    user_id=user_id,
+                    user_id=user_id,   
                 )
                 stock_name_map[stock.name] = db_stock.id
 
@@ -107,6 +108,7 @@ class BlueprintMapper:
                         state_id=db_state.id,
                         name=parameter.name,
                         value=parameter.value,
+                        deviation=parameter.deviation,
                         description=parameter.description,
                         operation=parameter.operation,
                     ),

@@ -30,6 +30,7 @@ import {
   EditStockModal,
   EditFlowModal,
   AIChatWidget,
+  UserSettingsWidget,
 } from "@/lib/components";
 
 /* ═══════════════════════════════════════════════════
@@ -287,6 +288,7 @@ export default function StateDetailPage() {
         sessionId={agentSessionId}
         onDataChanged={load}
       />
+      <UserSettingsWidget />
     </Shell>
   );
 }

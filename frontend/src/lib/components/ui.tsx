@@ -130,16 +130,17 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
 /** Page shell */
 export function Shell({ children }: { children: ReactNode }) {
   return (
-    <main 
-      className="h-screen flex flex-col overflow-hidden" 
+    <main
+      className="h-screen flex flex-col overflow-hidden"
       style={{ background: "var(--bg-base)" }}
     >
+      <style>{`@keyframes shellFadeIn { from { opacity: 0 } to { opacity: 1 } }`}</style>
       <Navbar />
-      {/* Using flex-1 and overflow-hidden here is key. 
-         It ensures the ChatInterface takes up the rest of the screen 
+      {/* Using flex-1 and overflow-hidden here is key.
+         It ensures the ChatInterface takes up the rest of the screen
          without pushing the Navbar off the top.
       */}
-      <div className="flex-1 overflow-y-auto animate-in fade-in duration-700">
+      <div className="flex-1 overflow-y-auto" style={{ animation: "shellFadeIn 0.7s ease both" }}>
         {children}
       </div>
     </main>

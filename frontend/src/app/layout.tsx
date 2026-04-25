@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "@assistant-ui/react-ui/styles/markdown.css";
 import "@/lib/utils";
 import { OnboardingProvider } from "@/lib/components/onboarding";
 

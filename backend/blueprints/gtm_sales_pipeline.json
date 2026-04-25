@@ -1,7 +1,7 @@
 {
   "id": "gtm_sales_pipeline",
   "name": "Full GTM Sales Pipeline",
-  "description": "End-to-end go-to-market model with three coupled pipeline stages: marketing funnel (brand → nurture → MQL), sales pipeline (SDR qualification → demo → opportunity → proposal), and customer lifecycle (onboarding → health score → expansion / churn). SDR and AE headcount act as capacity ceilings. Customer health score is a dynamic stock that multiplies referrals and expansion — the hidden flywheel.",
+  "description": "End-to-end go-to-market model with three coupled pipeline stages.",
   "category": "sales",
   "stocks": [
     {

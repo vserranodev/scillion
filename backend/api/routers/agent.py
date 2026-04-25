@@ -1,6 +1,8 @@
 import json
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from slowapi import Limiter
+from slowapi.util import get_remote_address
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.agent import run_agent, run_agent_stream
@@ -12,68 +14,91 @@ from models.user import User
 from schemas.agent import AgentChatRequest, AgentChatResponse, ChatCreate, ChatRead
 
 router = APIRouter(prefix="/agent", tags=["agent"])
+_limiter = Limiter(key_func=get_remote_address)
 
 
 @router.post("/chat", response_model=AgentChatResponse, operation_id="agentChat")
+@_limiter.limit("30/minute")
 async def agent_chat(
-    request: AgentChatRequest,
+    request: Request,  # noqa: F841 — required by slowapi
+    body: AgentChatRequest,
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
-    # 1. Get the atomic memory by chat_id if provided, otherwise by state_id fallback
     memory_record = await get_memory_tool(
         db_session=db_session,
         user_id=current_user.id,
-        session_id=request.session_id,
-        chat_id=request.chat_id,
-        state_id=request.state_id,
+        session_id=body.session_id,
+        chat_id=body.chat_id,
+        state_id=body.state_id,
     )
 
     response = await run_agent(
         db_session=db_session,
         user_id=current_user.id,
-        state_id=request.state_id,
-        session_id=request.session_id,
-        message=request.message,
+        state_id=body.state_id,
+        session_id=body.session_id,
+        message=body.message,
         memory=memory_record,
-        confirm_action_ids=request.confirm_action_ids,
-        cancel_pending=request.cancel_pending,
+        confirm_action_ids=body.confirm_action_ids,
+        cancel_pending=body.cancel_pending,
     )
 
-    # 2. Final Commit (persist chat history and tool writes)
     await db_session.commit()
-
-    response.chat_id = request.chat_id
+    response.chat_id = body.chat_id
     return response
 
 
 @router.post("/chat/stream", operation_id="agentChatStream")
+@_limiter.limit("20/minute")
 async def agent_chat_stream(
-    request: AgentChatRequest,
+    request: Request,  # noqa: F841 — required by slowapi
+    body: AgentChatRequest,
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
+    chat_id = body.chat_id
+    if chat_id is None:
+        chat = await create_chat(
+            db_session=db_session,
+            user_id=current_user.id,
+            name="New chat",
+        )
+        await db_session.flush()
+        chat_id = chat.id
+
     memory_record = await get_memory_tool(
         db_session=db_session,
         user_id=current_user.id,
-        session_id=request.session_id,
-        chat_id=request.chat_id,
-        state_id=request.state_id,
+        session_id=body.session_id,
+        chat_id=chat_id,
+        state_id=body.state_id,
     )
+    memory_record.chat_id = chat_id
 
     async def generate():
-        async for event in run_agent_stream(
-            db_session=db_session,
-            user_id=current_user.id,
-            state_id=request.state_id,
-            session_id=request.session_id,
-            message=request.message,
-            memory=memory_record,
-            confirm_action_ids=request.confirm_action_ids,
-            cancel_pending=request.cancel_pending,
-        ):
-            yield f"data: {json.dumps(event)}\n\n"
-        await db_session.commit()
+        try:
+            async for event in run_agent_stream(
+                db_session=db_session,
+                user_id=current_user.id,
+                state_id=body.state_id,
+                session_id=body.session_id,
+                message=body.message,
+                memory=memory_record,
+                confirm_action_ids=body.confirm_action_ids,
+                cancel_pending=body.cancel_pending,
+            ):
+                # Inject chat_id into the done event so the frontend can track it
+                if event.get("type") == "done":
+                    event["chat_id"] = chat_id
+                yield f"data: {json.dumps(event)}\n\n"
+            await db_session.commit()
+        except GeneratorExit:
+            # Client disconnected — roll back any uncommitted work and exit cleanly
+            await db_session.rollback()
+        except Exception as exc:
+            await db_session.rollback()
+            yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
 
     return StreamingResponse(generate(), media_type="text/event-stream")
 

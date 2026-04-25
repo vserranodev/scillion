@@ -36,7 +36,7 @@ export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) 
   async function handleCreate() {
     setCreating(true);
     try {
-      const payload: ChatCreate = { name: "New conversation", description: null, status: "active" };
+      const payload: ChatCreate = { name: "New chat", description: null, status: "active" };
       // 3. Corregido el nombre de la función aquí (createAgentChat)
       const res = await createAgentChat({ body: payload });
       if (res.data) {
@@ -92,20 +92,28 @@ export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) 
         onCancel={() => setDeletingId(null)}
       />
       {/* Header */}
-      <div className="p-2 flex flex-col gap-4">
-        <GoldBtn 
-          onClick={handleCreate} 
-          disabled={creating} 
-          className="w-12 flex items-center justify-center gap-2 shadow-lg shadow-amber-900/10"
+      <div className="px-3 pt-3 pb-1 flex items-center justify-between">
+        <span className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.25)" }}>History</span>
+        <button
+          onClick={handleCreate}
+          disabled={creating}
+          title="New chat"
+          className="flex items-center justify-center rounded-lg transition-all duration-150 disabled:opacity-40"
+          style={{
+            width: "22px", height: "22px",
+            background: "rgba(212,168,67,0.1)",
+            border: "1px solid rgba(212,168,67,0.22)",
+            color: "var(--accent)",
+          }}
+          onMouseEnter={e => { e.currentTarget.style.background = "rgba(212,168,67,0.2)"; e.currentTarget.style.borderColor = "rgba(212,168,67,0.4)"; }}
+          onMouseLeave={e => { e.currentTarget.style.background = "rgba(212,168,67,0.1)"; e.currentTarget.style.borderColor = "rgba(212,168,67,0.22)"; }}
         >
-          <Plus size={20} />
-          {creating ? "Creating..." : ""}
-        </GoldBtn>
+          <Plus size={12} strokeWidth={2.5} />
+        </button>
       </div>
 
       {/* Chat List */}
-      <div className="flex-1 overflow-y-auto px-3 space-y-1 custom-scrollbar">
-        <p className="px-2 pb-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">History</p>
+      <div className="flex-1 overflow-y-auto px-3 pt-2 space-y-0.5 custom-scrollbar">
         {chats.map((chat) => (
           <div
             key={chat.id}

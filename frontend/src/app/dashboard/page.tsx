@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, ConfirmModal, PatternsModal, useOnboarding } from "@/lib/components";
+import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, UserSettingsWidget, ConfirmModal, PatternsModal, useOnboarding } from "@/lib/components";
 import {
   getStates,
   deleteState,
@@ -175,7 +175,7 @@ export default function DashboardPage() {
       return;
     }
     if (result.error) {
-      setError("Unable to load states. Please check your session.");
+      setError("Unable to load states. Please log out and retry signing in again.");
       setStates([]);
     } else {
       setStates(result.data ?? []);
@@ -508,6 +508,7 @@ export default function DashboardPage() {
       {agentContext && (
         <AIChatWidget showChatManager stateId={agentContext.stateId} sessionId={agentContext.sessionId} />
       )}
+      <UserSettingsWidget />
     </main>
   );
 }
