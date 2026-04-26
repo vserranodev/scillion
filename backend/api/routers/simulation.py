@@ -334,12 +334,26 @@ async def simulate_endpoint(
         # without keeping the full N-step computational graph in memory.
         simulation_state.step(dt=request.dt, attach_graph=True)
         gradient_matrix: dict = {}
+        all_vars = list(simulation_variables_by_id.values())
+        all_nodes = all_vars + list(simulation_stocks_by_id.values())
+        # Backprop from each stock target
         for stock in simulation_stocks_by_id.values():
             stock.value.backprop()
             gradient_matrix[stock.name] = {
-                var.name: _scalar_grad(var.gradient)
-                for var in simulation_variables_by_id.values()
+                node.name: _scalar_grad(node.gradient)
+                for node in all_nodes
             }
+        # Backprop from each derived parameter target (captures param→param and stock→param edges)
+        for var in all_vars:
+            if var.operation is not None and var.name not in gradient_matrix:
+                try:
+                    var.value.backprop()
+                    gradient_matrix[var.name] = {
+                        node.name: _scalar_grad(node.gradient)
+                        for node in all_nodes
+                    }
+                except Exception:
+                    pass
 
         simulation_response = SimulationExecutionResponse(
             state_id=request.state_id,

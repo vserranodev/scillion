@@ -436,7 +436,8 @@ export default function UsagePage() {
                   ["Node colour", "Emerald = stock · Amber = flow · Violet = parameter. Each type has a distinct colour so you can immediately see where the structural elements are."],
                   ["Arrow direction", "An arrow from A → B means A appears in B's formula. Either A is referenced by a flow that fills a stock, or A is part of a computed parameter's equation."],
                   ["Arrow colour", "Blue = positive influence (as A grows, B tends to grow). Red = negative influence (as A grows, B tends to fall). Grey = neutral or no measurable effect."],
-                  ["Arrow thickness", "Thicker edges represent higher Pearson correlation between the two variables over the simulation window. Thick blue arrows are the strongest positive drivers."],
+                  ["Arrow thickness", "Proportional to |r| — the absolute Pearson correlation between the two variables' time-series. Thick blue arrows are the strongest positive drivers."],
+                  ["r (in labels)", "When you click a node, each connected variable shows an r value — the Pearson correlation coefficient. 100% = perfectly correlated, 0% = no linear relationship."],
                 ] as [string, string][]).map(([label, desc]) => (
                   <div key={label} className="flex gap-3">
                     <span className="font-semibold shrink-0" style={{ color: "var(--accent)", minWidth: 120 }}>{label}</span>

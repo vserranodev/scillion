@@ -535,7 +535,8 @@ export function ModelInfluenceGraph({
         <span class="info-label">Node shape</span><span class="info-desc">Each box is a model variable. Amber = stock (accumulates over time), blue = parameter (drives flows).</span>
         <span class="info-label">Arrow direction</span><span class="info-desc">A → B means A appears in B's formula — either a flow equation (reaching a stock) or a derived parameter formula.</span>
         <span class="info-label">Arrow colour</span><span class="info-desc">Green = positive influence (A growing makes B grow). Red = negative (A growing slows B).</span>
-        <span class="info-label">Arrow thickness</span><span class="info-desc">Proportional to influence strength — thicker means a larger share of total influence on the target stock.</span>
+        <span class="info-label">Arrow thickness</span><span class="info-desc">Proportional to |r| — the absolute Pearson correlation between the two variables over the simulation.</span>
+        <span class="info-label">r (in labels)</span><span class="info-desc">Pearson correlation coefficient. 100% = perfectly correlated, 0% = no linear relationship.</span>
         <span class="info-label">% number</span><span class="info-desc">Percentage of the target stock's total incoming influence attributed to that source variable.</span>
         <span class="info-label">Interact</span><span class="info-desc">Click any node to open a detail label. Drag labels to reposition. Resize from any edge. Ctrl+scroll or pinch to zoom.</span>
       </div>
@@ -805,7 +806,9 @@ export function ModelInfluenceGraph({
                   ["Node colour", "Amber boxes are stocks — they accumulate value over time. Blue boxes are parameters — they drive the flow equations."],
                   ["Arrow direction", "A → B means A appears in B's formula — either a flow equation (reaching a stock) or a derived parameter formula."],
                   ["Arrow colour", "Green = positive influence: as A grows, B grows. Red = negative: as A grows, B slows down."],
-                  ["Arrow thickness", "Proportional to influence strength — a thicker edge means that variable contributes a larger share of the target's total incoming influence."],
+                  ["Arrow thickness", "Proportional to |r| — the absolute Pearson correlation between the two variables' time-series across the simulation run."],
+                  ["r (in labels)", "Pearson correlation coefficient. 100% = perfectly correlated, 0% = no linear relationship (or constant — never varied during the run)."],
+                  ["0% influence", "Structurally connected but inactive at this operating point — the gradient is exactly zero. Common for threshold/gate variables that were never triggered."],
                   ["% number", "Shown in detail labels: the percentage of the target stock's total influence attributed to that specific source."],
                   ["Click a node", "Opens a floating detail card with all connections and their influence percentages. Drag to reposition, resize from any edge."],
                 ] as [string, string][]).map(([label, desc]) => (
@@ -965,12 +968,14 @@ export function ModelInfluenceGraph({
                         <span className="text-[10px] font-semibold truncate" style={{ color: rs.border }}>{r.other!.name}</span>
                         <div className="ml-auto flex flex-col items-end gap-0.5 flex-shrink-0">
                           <span className="text-[10px] font-mono font-bold leading-none" style={{ color: col }}>
-                            {displayVal != null && displayVal !== 0
-                              ? `${displayVal > 0 ? "+" : "−"}${Math.abs(displayVal).toFixed(1)}%`
-                              : "—"}
+                            {displayVal == null
+                              ? "—"
+                              : displayVal !== 0
+                                ? `${displayVal > 0 ? "+" : "−"}${Math.abs(displayVal).toFixed(1)}%`
+                                : "0%"}
                           </span>
                           <span className="text-[8px] font-mono leading-none" style={{ color: "rgba(var(--fg-rgb),0.30)" }}>
-                            r={r.correlation > 0 ? `${(r.correlation * 100).toFixed(0)}%` : "—"}
+                            r={`${(r.correlation * 100).toFixed(0)}%`}
                           </span>
                         </div>
                       </div>
