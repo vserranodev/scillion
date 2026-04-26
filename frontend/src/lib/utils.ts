@@ -17,7 +17,7 @@ export function parseInputNumber(input: string): number | undefined {
 }
 
 export function getApiBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_API_URL || ";
+  return process.env.NEXT_PUBLIC_API_URL || "";
 }
 
 export function getAccessToken(): string | null {

@@ -41,7 +41,7 @@ export function CommandList({ input, schemas, onSelect }: CommandListProps) {
   if (!match || filtered.length === 0) return null;
 
   return (
-    <div className="absolute bottom-full mb-2 w-48 rounded-lg py-1 max-h-48 overflow-y-auto z-50" style={{ background: "#0d1121", border: "1px solid rgba(255,255,255,0.09)", boxShadow: "0 10px 30px rgba(0,0,0,0.4)" }}>
+    <div className="absolute bottom-full mb-2 w-48 rounded-lg py-1 max-h-48 overflow-y-auto z-50" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 10px 30px rgba(0,0,0,0.4)" }}>
       {filtered.map((cmd, i) => (
         <div
           key={cmd}
@@ -49,7 +49,7 @@ export function CommandList({ input, schemas, onSelect }: CommandListProps) {
           className="px-3 py-2 text-[11px] cursor-pointer transition-all"
           style={{
             background: i === selectedIdx ? "rgba(var(--accent-rgb),0.2)" : "transparent",
-            color: i === selectedIdx ? "var(--accent)" : "rgba(228,229,234,0.65)",
+            color: i === selectedIdx ? "var(--accent)" : "rgba(var(--fg-rgb),0.65)",
             borderLeft: i === selectedIdx ? "2px solid var(--accent)" : "2px solid transparent",
           }}
         >

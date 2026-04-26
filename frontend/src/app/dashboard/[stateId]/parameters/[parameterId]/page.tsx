@@ -28,8 +28,8 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
     <div className="select-none flex" onMouseLeave={() => setHover(null)}>
       {/* Y-axis labels in HTML to avoid SVG stretch distortion */}
       <div className="flex-none flex flex-col justify-between pr-1.5" style={{ width: 34, height: H, paddingTop: PT, paddingBottom: PB }}>
-        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>{formatNumber(mx)}</span>
-        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>{formatNumber(mn)}</span>
+        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{formatNumber(mx)}</span>
+        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{formatNumber(mn)}</span>
       </div>
       <div className="flex-1 relative">
         <svg
@@ -51,8 +51,8 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
           <line x1={PL} y1={py((mx + mn) / 2)} x2={PL + iW} y2={py((mx + mn) / 2)} stroke="rgba(var(--fg-rgb),0.05)" strokeWidth="0.5" />
           <line x1={PL} y1={PT} x2={PL} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.10)" strokeWidth="0.8" />
           <line x1={PL} y1={PT + iH} x2={PL + iW} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.10)" strokeWidth="0.8" />
-          <text x={PL} y={H - 3} textAnchor="start" fontSize="6" fill="rgba(var(--fg-rgb),0.20)">t0</text>
-          <text x={PL + iW} y={H - 3} textAnchor="end" fontSize="6" fill="rgba(var(--fg-rgb),0.20)">t{n - 1}</text>
+          <text x={PL} y={H - 3} textAnchor="start" fontSize="6" fill="rgba(var(--fg-rgb),0.55)">t0</text>
+          <text x={PL + iW} y={H - 3} textAnchor="end" fontSize="6" fill="rgba(var(--fg-rgb),0.55)">t{n - 1}</text>
           <path d={`M${px(0).toFixed(1)},${PT + iH} ${pts.join(" ")} L${px(n - 1).toFixed(1)},${PT + iH} Z`} fill={`url(#${gradId})`} />
           <path d={`M${pts.join("L")}`} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           {hover !== null && (

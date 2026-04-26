@@ -52,7 +52,7 @@ export function BlueprintSection({ blueprintId, handleLoadTemplate }: { blueprin
                     {idx > 0 && <div className="border-t" style={{ borderColor: "rgba(var(--fg-rgb),0.1)", paddingTop: "12px", marginTop: "12px" }}></div>}
                     <div className="flex flex-col gap-2">
                       <div className="font-mono">
-                        <span style={{ color: "rgba(52,211,153,0.7)" }}>{stock.name}</span>
+                        <span style={{ color: "rgba(var(--c-pos-rgb),0.7)" }}>{stock.name}</span>
                         <span style={{ color: "rgba(var(--fg-rgb),0.6)" }}> = </span>
                         <span style={{ color: "rgba(var(--fg-rgb),0.6)" }}>{stock.initial_value}</span>
                       </div>
@@ -75,13 +75,13 @@ export function BlueprintSection({ blueprintId, handleLoadTemplate }: { blueprin
                     <div className="flex flex-col gap-2">
                       {param.operation ? (
                         <code style={{ backgroundColor: "rgba(var(--fg-rgb),0.07)", padding: "2px 4px", borderRadius: "3px" }}>
-                          <span style={{ color: "rgba(52,211,153,0.7)" }}>{param.name}</span>
+                          <span style={{ color: "rgba(var(--c-pos-rgb),0.7)" }}>{param.name}</span>
                           <span style={{ color: "rgba(var(--fg-rgb),0.6)" }}> = </span>
                           <span style={{ color: "rgba(var(--fg-rgb),0.6)" }}>{param.operation}</span>
                         </code>
                       ) : (
                         <div className="font-mono">
-                          <span style={{ color: "rgba(52,211,153,0.7)" }}>{param.name}</span>
+                          <span style={{ color: "rgba(var(--c-pos-rgb),0.7)" }}>{param.name}</span>
                           <span style={{ color: "rgba(var(--fg-rgb),0.6)" }}> = </span>
                           <span style={{ color: "rgba(var(--fg-rgb),0.6)" }}>{param.value}</span>
                         </div>
@@ -104,7 +104,7 @@ export function BlueprintSection({ blueprintId, handleLoadTemplate }: { blueprin
                     {idx > 0 && <div className="border-t" style={{ borderColor: "rgba(var(--fg-rgb),0.1)", paddingTop: "12px", marginTop: "12px" }}></div>}
                     <div className="flex flex-col gap-2">
                       <code style={{ backgroundColor: "rgba(var(--fg-rgb),0.07)", padding: "2px 4px", borderRadius: "3px" }}>
-                        <span style={{ color: "rgba(52,211,153,0.7)" }}>{flow.name}</span>
+                        <span style={{ color: "rgba(var(--c-pos-rgb),0.7)" }}>{flow.name}</span>
                         <span style={{ color: "rgba(var(--fg-rgb),0.6)" }}> = </span>
                         <span style={{ color: "rgba(var(--fg-rgb),0.6)" }}>{flow.operation}</span>
                       </code>
@@ -118,12 +118,12 @@ export function BlueprintSection({ blueprintId, handleLoadTemplate }: { blueprin
             </div>
 
             {/* What Happens */}
-            <div className="p-4 rounded-lg" style={{ background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.2)" }}>
+            <div className="p-4 rounded-lg" style={{ background: "rgba(var(--c-pos-rgb),0.08)", border: "1px solid rgba(var(--c-pos-rgb),0.2)" }}>
               <h4 className="font-semibold mb-4" style={{ color: "var(--success)" }}>About this blueprint model</h4>
               <ul className="space-y-2 mb-4 text-xs" style={{ color: "rgba(var(--fg-rgb),0.7)" }}>
                 {explanations.whatHappens.split('. ').map((sentence, idx) => (
                   <li key={idx} className="leading-relaxed flex gap-2">
-                    <span style={{ color: "rgba(52,211,153,0.6)", flexShrink: 0 }}>•</span>
+                    <span style={{ color: "rgba(var(--c-pos-rgb),0.6)", flexShrink: 0 }}>•</span>
                     <span>{sentence.trim()}{idx < explanations.whatHappens.split('. ').length - 1 ? '.' : ''}</span>
                   </li>
                 ))}

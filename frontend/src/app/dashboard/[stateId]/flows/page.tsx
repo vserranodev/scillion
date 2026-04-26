@@ -83,7 +83,7 @@ export default function FlowsPage() {
                   </button>
                   <div className="pointer-events-none absolute top-full left-0 mt-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
                     <div className="ml-2 w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderLeft: "1px solid var(--border-default)", borderTop: "1px solid var(--border-default)" }} />
-                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Write formulas using stock and parameter names as operands. A positive result is an inflow — adds to the target stock each step. Prefix with <span style={{ color: "rgba(52,211,153,0.8)", fontFamily: "monospace" }}>-</span> to make it an outflow. One flow can target multiple stocks simultaneously.</div>
+                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Write formulas using stock and parameter names as operands. A positive result is an inflow — adds to the target stock each step. Prefix with <span style={{ color: "rgba(var(--c-pos-rgb),0.8)", fontFamily: "monospace" }}>-</span> to make it an outflow. One flow can target multiple stocks simultaneously.</div>
                   </div>
                 </div>
               </div>
@@ -131,7 +131,7 @@ export default function FlowsPage() {
                   {/* Direction */}
                   <span
                     className="text-sm font-bold leading-none"
-                    style={{ color: isInflow ? "rgba(52,211,153,1)" : "rgba(248,113,113,1)" }}
+                    style={{ color: isInflow ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-neg-rgb),1)" }}
                   >
                     {isInflow ? "↑" : "↓"}
                   </span>
@@ -154,8 +154,8 @@ export default function FlowsPage() {
                     {/* Tooltip */}
                     <div className="absolute left-0 top-full mt-2 z-[100] pointer-events-none opacity-0 group-hover/formula:opacity-100 transition-opacity duration-150">
                       <div className="px-3 py-2.5 rounded-xl border shadow-2xl shadow-black/60 max-w-sm"
-                        style={{ background: "#0d1121", borderColor: isInflow ? "rgba(52,211,153,0.25)" : "rgba(248,113,113,0.25)" }}>
-                        <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(52,211,153,0.7)" : "rgba(248,113,113,0.7)" }}>Full formula</p>
+                        style={{ background: "#0d1121", borderColor: isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)" }}>
+                        <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.7)" : "rgba(var(--c-neg-rgb),0.7)" }}>Full formula</p>
                         <code className={`text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed ${isInflow ? "text-emerald-200/90" : "text-red-200/90"}`}>
                           {tokenizeFormula(f.operation, stocks, auxVars).map((t, i) => (
                             <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>

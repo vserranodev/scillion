@@ -171,7 +171,7 @@ export function Card({
 }) {
   const borderColor =
     accentBorder === "emerald"
-      ? "rgba(52, 211, 153, 0.18)"
+      ? "rgba(var(--c-pos-rgb),0.18)"
       : accentBorder === "violet"
         ? "rgba(129, 140, 248, 0.18)"
         : "var(--border-default)";
@@ -220,7 +220,7 @@ export function CardHeader({
       )}
       {tooltip && (
         <span className="group/cardinfo relative ml-auto flex items-center cursor-default">
-          <span className="flex h-4 w-4 items-center justify-center rounded-full" style={{ color: "rgba(var(--fg-rgb),0.25)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
+          <span className="flex h-4 w-4 items-center justify-center rounded-full" style={{ color: "rgba(var(--fg-rgb),0.55)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
             <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
           </span>
           <div className="pointer-events-none absolute right-0 top-full mt-2 w-64 rounded-xl px-3.5 py-3 opacity-0 group-hover/cardinfo:opacity-100 transition-opacity duration-150 z-50"
@@ -313,7 +313,7 @@ export function Input({
       <label className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "var(--fg)", opacity: 0.7 }}>
         <span>{label}</span>
         {maxLength && (
-          <span className="font-mono normal-case tracking-normal" style={{ opacity: value.length >= maxLength ? 1 : 0.4, color: value.length >= maxLength ? "rgba(248,113,113,0.9)" : "inherit" }}>
+          <span className="font-mono normal-case tracking-normal" style={{ opacity: value.length >= maxLength ? 1 : 0.4, color: value.length >= maxLength ? "rgba(var(--c-neg-rgb),0.9)" : "inherit" }}>
             {value.length}/{maxLength}
           </span>
         )}
@@ -414,7 +414,7 @@ export function ResultDivider() {
 /** Hint text */
 export function Hint({ children }: { children: React.ReactNode }) {
   return (
-    <p className="mt-2 text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+    <p className="mt-2 text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.68)" }}>
       {children}
     </p>
   );
@@ -463,7 +463,7 @@ export function ConfirmModal({
         <div className="flex flex-col gap-1.5">
           <p className="text-[15px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.95)" }}>{title}</p>
           {description && (
-            <p className="text-[12px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>{description}</p>
+            <p className="text-[12px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.68)" }}>{description}</p>
           )}
         </div>
         <div className="flex items-center justify-end gap-2">

@@ -81,6 +81,39 @@ scillion/
 └── README.md
 ```
 
+## Simulation Influence Graph
+
+After every simulation run, Scillion renders a **force-directed causal graph** of the model. The graph is accessible from the *Graph* tab inside the simulation results modal.
+
+### What is shown
+
+Every stock, flow, and computed parameter is a node. An edge A → B means A appears in B's formula — either B is a flow whose equation references A, or B is a derived parameter whose operation includes A. Edges are coloured by measured influence direction (blue = positive, red = negative, grey = neutral) and weighted by Pearson correlation between the two variables' time-series.
+
+The graph covers two categories of causal relationships:
+- **Flow-formula edges**: inputs referenced in a flow's equation → stocks that flow affects
+- **Derived-parameter edges**: inputs referenced in a computed parameter's formula → that parameter
+
+### Interactive features
+
+| Feature | How |
+|---|---|
+| Zoom | Ctrl + scroll wheel (centred on cursor), or +/− buttons |
+| Pan | Click-drag on background |
+| Reset view | ⊙ button |
+| Pin label | Click any node; shows name, type, initial/final value, change |
+| Drag label | Click-drag label body |
+| Resize label | Drag any edge or corner of the label (8 directions) |
+| Type filter | Stocks / Flows / Parameters toggle pills |
+| Info panel | ℹ button → toggleable legend overlay |
+| PDF/PNG export | Camera button in toolbar |
+| HTML export | Downloads a standalone interactive HTML file — zoom, pan, node labels, drag/resize, info panel all preserved; Scillion-branded |
+
+### HTML export
+
+The exported HTML is self-contained. It embeds the current SVG (including zoom transform and any open labels), the full node/edge data as JSON, and ~150 lines of vanilla JS that restore all interactivity. No server required — the file works offline. Ctrl+scroll zooms; regular scroll passes through to the browser.
+
+---
+
 ## Named Formulas (Entity-Based Operations)
 
 Scillion uses **entity names** in formulas instead of positional placeholders.

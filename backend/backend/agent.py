@@ -139,7 +139,7 @@ _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "get_auxiliary_variable": {"variable_id"},
     "get_operands_by_flow": {"flow_id"},
     "get_operands_by_auxiliary_variable": {"auxiliary_variable_id"},
-    "run_simulation": {"steps", "dt", "constraints"},
+    "run_simulation": {"steps", "dt", "constraints", "overrides"},
 }
 
 _WRITE_TOOLS = set(_WRITE_TOOL_SCHEMAS.keys())
@@ -347,6 +347,16 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "constraints": {
                     "type": "object",
                     "description": "Optional stock constraints as {stock_name: max_value}. E.g. {\"population\": 1000000}.",
+                    "additionalProperties": {"type": "number"},
+                },
+                "overrides": {
+                    "type": "object",
+                    "description": (
+                        "Temporary parameter or stock overrides for this simulation only. "
+                        "{variable_name: numeric_value}. Applied in-memory before simulating — "
+                        "does NOT modify the saved model. Use for what-if scenarios, "
+                        "e.g. {\"supplier_disruption_risk\": 0.30}."
+                    ),
                     "additionalProperties": {"type": "number"},
                 },
             },
@@ -1339,6 +1349,7 @@ async def _run_tool(
             )
         dt = float(p.get("dt", 1.0))
         constraints = p.get("constraints") or None
+        overrides: dict = p.get("overrides") or {}
         db_sim = await create_simulation(db_session, SimulationCreate(state_id=state_id, steps=steps, dt=dt), user_id=user_id)
         try:
             # Use _load_state_graph directly to avoid HTTPException from _build_state_from_db
@@ -1348,16 +1359,30 @@ async def _run_tool(
                 await db_session.commit()
                 return _err_result(tool, "Model not found.")
             sim_state, stocks_by_id, _ = await _build_state_from_db(db_session, state_id, user_id)
+            if overrides:
+                import numpy as np
+                aux_by_name   = {av.name: av for av in sim_state.auxiliary_variables}
+                stock_by_name = {s.name: s   for s in sim_state.stocks}
+                for var_name, val in overrides.items():
+                    if var_name in aux_by_name:
+                        aux_by_name[var_name].value.value = np.asarray(float(val), dtype=np.float64)
+                    elif var_name in stock_by_name:
+                        stock_by_name[var_name].value.value = np.asarray(float(val), dtype=np.float64)
             # history values are already display_value'd inside simulate()
             history: dict = sim_state.simulate(steps=steps, dt=dt, constraints=constraints)  # type: ignore[assignment]
             final = {s.name: display_value(s.value.value) for s in stocks_by_id.values()}
             db_sim.status = "completed"
-            db_sim.results = {"history": history, "final_stocks": final}
+            db_sim.results = {"history": history, "final_stocks": final, "overrides": overrides or None}
             db_sim.finished_at = datetime.now(timezone.utc)
             await db_session.commit()
             summary = {k: {"initial": vals[0], "final": vals[-1]} for k, vals in history.items() if vals}
             payload = {"steps": steps, "dt": dt, "final_stocks": final, "trajectory_summary": summary}
-            return success_result(tool, payload, f"Simulation ran for {steps} steps.")
+            if overrides:
+                payload["overrides_applied"] = overrides
+            msg = f"Simulation ran for {steps} steps."
+            if overrides:
+                msg += f" Overrides applied (not saved): {overrides}."
+            return success_result(tool, payload, msg)
         except Exception as exc:
             db_sim.status = "failed"
             db_sim.results = {"error": str(exc)}

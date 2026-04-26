@@ -14,6 +14,7 @@ export default function UsagePage() {
     elements: false,
     workflow: false,
     predictive: false,
+    influence_graph: false,
     vectorization: false,
     examples: false,
     practices: false,
@@ -85,7 +86,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(var(--fg-rgb),0.45)",
+                color: "rgba(var(--fg-rgb),0.68)",
                 transform: expandedSections.introduction ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -142,7 +143,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(var(--fg-rgb),0.45)",
+                color: "rgba(var(--fg-rgb),0.68)",
                 transform: expandedSections.fundamentals ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -216,7 +217,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(var(--fg-rgb),0.45)",
+                color: "rgba(var(--fg-rgb),0.68)",
                 transform: expandedSections.elements ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -260,7 +261,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(var(--fg-rgb),0.45)",
+                color: "rgba(var(--fg-rgb),0.68)",
                 transform: expandedSections.workflow ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -355,12 +356,12 @@ export default function UsagePage() {
                 ].map((item, i, arr) => (
                   <div key={item.step} className="flex items-start" style={{ flex: "1 1 0", minWidth: "140px" }}>
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: "11px", color: "rgba(var(--fg-rgb),0.3)", marginBottom: "4px", fontVariantNumeric: "tabular-nums" }}>{item.step}</div>
+                      <div style={{ fontSize: "11px", color: "rgba(var(--fg-rgb),0.58)", marginBottom: "4px", fontVariantNumeric: "tabular-nums" }}>{item.step}</div>
                       <div style={{ fontWeight: 600, color: "var(--accent)", marginBottom: "6px" }}>{item.label}</div>
                       <div style={{ fontSize: "12px", color: "rgba(var(--fg-rgb),0.6)", lineHeight: "1.5" }}>{item.desc}</div>
                     </div>
                     {i < arr.length - 1 && (
-                      <div style={{ padding: "0 12px", paddingTop: "18px", color: "rgba(var(--fg-rgb),0.2)", flexShrink: 0 }}>→</div>
+                      <div style={{ padding: "0 12px", paddingTop: "18px", color: "rgba(var(--fg-rgb),0.55)", flexShrink: 0 }}>→</div>
                     )}
                   </div>
                 ))}
@@ -393,7 +394,7 @@ export default function UsagePage() {
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 5: Compare models against the simulation</h3>
-              <p className="mb-3">The <strong style={{ color: "var(--fg)" }}>Compare vs Simulation</strong> button runs a fresh simulation from the same starting point and overlays every trained model's predictions on top of the ground truth. The dashed white line is the simulation. Each colored line is a model. A <strong style={{ color: "rgba(248,113,113,0.8)" }}>diverged</strong> badge means that model was more than 50% off the simulation at some point for that variable — a quick signal of where to not trust it.</p>
+              <p className="mb-3">The <strong style={{ color: "var(--fg)" }}>Compare vs Simulation</strong> button runs a fresh simulation from the same starting point and overlays every trained model's predictions on top of the ground truth. The dashed white line is the simulation. Each colored line is a model. A <strong style={{ color: "rgba(var(--c-neg-rgb),0.8)" }}>diverged</strong> badge means that model was more than 50% off the simulation at some point for that variable — a quick signal of where to not trust it.</p>
               <p>Use this view before committing to a prediction: if two models have similar Loss scores but one diverges on your key stocks, pick the other. As always,low loss does not guarantee accurate multi-step prediction.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
@@ -402,6 +403,92 @@ export default function UsagePage() {
               <p className="mb-3">The further your starting point deviates from the values seen during training, the wider the error margin becomes. Close to the training distribution, forecasts are reliable guides. Far from it, they are better understood as directional indicators — useful for knowing which variables are likely to grow or contract, but not precise enough to act on specific numbers without cross-checking against a full simulation run.</p>
               <p>For this reason, treat the Playground as a <em>thinking tool</em>, not a measurement instrument. It is at its best when asking "what direction does my system move if I start here?" — and at its worst when you need a precise answer. When precision matters, run the simulation engine. When you need to explore quickly across many starting conditions, the predictive model is the right tool.</p>
             </div>
+          </div>
+          )}
+        </section>
+
+        {/* Influence Graph */}
+        <section>
+          <button
+            onClick={() => toggleSection('influence_graph')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.influence_graph ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
+              Simulation Influence Graph
+            </h2>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              style={{ color: "rgba(var(--fg-rgb),0.68)", transform: expandedSections.influence_graph ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.3s ease" }}>
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.influence_graph && (
+          <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
+
+            <p>
+              After running a simulation, Scillion builds an <strong style={{ color: "var(--fg)" }}>Influence Graph</strong> — a causal map of your model. Every stock, flow, and parameter appears as a node. Every arrow shows that one variable appears in another variable's formula, meaning it directly drives its behaviour. The graph is computed from real simulation data: edge direction comes from formula structure, edge colour from the measured influence direction, and edge thickness from the Pearson correlation between the two time-series.
+            </p>
+
+            <div style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "10px", padding: "20px" }}>
+              <h3 className="font-semibold mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How to read the graph</h3>
+              <div className="space-y-3">
+                {([
+                  ["Node colour", "Emerald = stock · Amber = flow · Violet = parameter. Each type has a distinct colour so you can immediately see where the structural elements are."],
+                  ["Arrow direction", "An arrow from A → B means A appears in B's formula. Either A is referenced by a flow that fills a stock, or A is part of a computed parameter's equation."],
+                  ["Arrow colour", "Blue = positive influence (as A grows, B tends to grow). Red = negative influence (as A grows, B tends to fall). Grey = neutral or no measurable effect."],
+                  ["Arrow thickness", "Thicker edges represent higher Pearson correlation between the two variables over the simulation window. Thick blue arrows are the strongest positive drivers."],
+                ] as [string, string][]).map(([label, desc]) => (
+                  <div key={label} className="flex gap-3">
+                    <span className="font-semibold shrink-0" style={{ color: "var(--accent)", minWidth: 120 }}>{label}</span>
+                    <span>{desc}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Opening the graph</h3>
+              <p>Run a simulation and open the results modal. Switch to the <strong style={{ color: "var(--fg)" }}>Graph</strong> tab at the top of the modal. The graph renders automatically — nodes are positioned by a force-directed layout that clusters densely connected variables. If the graph is empty, make sure your model has at least one flow or computed parameter with referenced variables.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Navigating: zoom and pan</h3>
+              <p className="mb-3">Use the <strong style={{ color: "var(--fg)" }}>scroll wheel</strong> while holding <strong style={{ color: "var(--fg)" }}>Ctrl</strong> (or Cmd on Mac) to zoom in and out centred on your cursor. Click and drag on the background to pan the canvas. The <strong style={{ color: "var(--fg)" }}>+ / −</strong> buttons in the top-right corner adjust zoom by fixed increments. The <strong style={{ color: "var(--fg)" }}>⊙</strong> button resets the view to fit all nodes.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Pinned information labels</h3>
+              <p className="mb-3">Click any node to pin a floating label that shows the variable's name, type, initial and final simulation values, total change, and percentage change. The label stays visible until you click the node again to dismiss it. You can pin multiple labels at the same time to compare variables side by side.</p>
+              <p>Each label is fully interactive: <strong style={{ color: "var(--fg)" }}>drag</strong> it anywhere on the canvas by clicking and dragging its body. <strong style={{ color: "var(--fg)" }}>Resize</strong> it by dragging any edge or corner — the cursor changes to show which direction you can drag. Minimum size is enforced to keep the content readable.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Filtering by variable type</h3>
+              <p>The <strong style={{ color: "var(--fg)" }}>Stocks / Flows / Parameters</strong> pill buttons at the top of the graph let you toggle whole categories of nodes on and off. This is useful when a model has many parameters and you want to focus only on the structural dynamics between stocks and flows, or when you want to trace exactly how a single parameter propagates through derived parameters and into flows.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Info panel</h3>
+              <p>Click the <strong style={{ color: "var(--fg)" }}>ℹ</strong> button in the graph toolbar to open the legend and reading guide. It explains node colours, arrow directions, influence polarity, and edge thickness — useful when sharing the graph with someone unfamiliar with the format.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Exporting the graph</h3>
+              <p className="mb-3">Two export formats are available from the toolbar:</p>
+              <ul className="list-disc list-inside space-y-2 mb-3">
+                <li><strong style={{ color: "var(--fg)" }}>PDF/PNG</strong> — captures the current view as a static image. Useful for reports and presentations.</li>
+                <li><strong style={{ color: "var(--fg)" }}>Interactive HTML</strong> — downloads a standalone HTML file that contains the full graph with zoom, pan, node-click labels, drag/resize labels, and the info panel — no internet connection required. The exported file is branded with a <em>scillion.com</em> link for easy reference. Share it with stakeholders who need to explore the graph themselves.</li>
+              </ul>
+              <p>The HTML export captures your current view exactly: any labels you have pinned open, the current zoom level, and the active type filters are all preserved in the exported file.</p>
+            </div>
+
+            <div style={{ background: "var(--accent-subtle)", border: "1px solid var(--accent-muted)", borderRadius: "8px", padding: "16px 20px" }}>
+              <p style={{ margin: 0 }}>
+                <strong style={{ color: "var(--fg)" }}>The graph shows both flow edges and formula edges.</strong>{" "}
+                This means you see not only how parameters reach stocks through flows, but also how computed parameters derive from other parameters — the full causal chain is visible. A parameter that is never connected to anything is a leaf (constant) and will appear isolated, which can be a useful signal that it is unused or that a formula reference is missing.
+              </p>
+            </div>
+
           </div>
           )}
         </section>
@@ -424,7 +511,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(var(--fg-rgb),0.45)",
+                color: "rgba(var(--fg-rgb),0.68)",
                 transform: expandedSections.vectorization ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -489,7 +576,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(var(--fg-rgb),0.45)",
+                color: "rgba(var(--fg-rgb),0.68)",
                 transform: expandedSections.examples ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -525,7 +612,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(var(--fg-rgb),0.45)",
+                color: "rgba(var(--fg-rgb),0.68)",
                 transform: expandedSections.practices ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -581,7 +668,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(var(--fg-rgb),0.45)",
+                color: "rgba(var(--fg-rgb),0.68)",
                 transform: expandedSections.troubleshooting ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -633,7 +720,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(var(--fg-rgb),0.45)",
+                color: "rgba(var(--fg-rgb),0.68)",
                 transform: expandedSections.advanced ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}
@@ -690,7 +777,7 @@ export default function UsagePage() {
               stroke="currentColor"
               strokeWidth="2"
               style={{
-                color: "rgba(var(--fg-rgb),0.45)",
+                color: "rgba(var(--fg-rgb),0.68)",
                 transform: expandedSections.assistant ? "rotate(180deg)" : "rotate(0deg)",
                 transition: "transform 0.3s ease"
               }}

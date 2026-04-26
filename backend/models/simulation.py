@@ -8,6 +8,7 @@ class Simulation(Base):
 
     id = Column(Integer, primary_key=True)
     state_id = Column(Integer, ForeignKey("states.id"), nullable=False)
+    name = Column(String, nullable=True)
     steps = Column(Integer, nullable=False, default=10)
     dt = Column(Float, nullable=False, default=1.0)
     status = Column(String(50), nullable=False, default="pending")

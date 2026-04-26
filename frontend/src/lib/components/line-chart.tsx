@@ -187,12 +187,12 @@ export function LineChart({
   const refShapes: unknown[] = [];
   const refAnnotations: unknown[] = [];
   if (minRef !== undefined) {
-    refShapes.push({ type: "line", x0: 0, x1: 1, xref: "paper", y0: minRef, y1: minRef, yref: "y", line: { color: "rgba(248,113,113,0.45)", width: 1, dash: "dash" } });
-    refAnnotations.push({ x: 1, xref: "paper", xanchor: "left", y: minRef, yref: "y", text: "min", showarrow: false, font: { size: 9, color: "rgba(248,113,113,0.7)" }, bgcolor: "transparent" });
+    refShapes.push({ type: "line", x0: 0, x1: 1, xref: "paper", y0: minRef, y1: minRef, yref: "y", line: { color: "rgba(var(--c-neg-rgb),0.45)", width: 1, dash: "dash" } });
+    refAnnotations.push({ x: 1, xref: "paper", xanchor: "left", y: minRef, yref: "y", text: "min", showarrow: false, font: { size: 9, color: "rgba(var(--c-neg-rgb),0.7)" }, bgcolor: "transparent" });
   }
   if (maxRef !== undefined) {
-    refShapes.push({ type: "line", x0: 0, x1: 1, xref: "paper", y0: maxRef, y1: maxRef, yref: "y", line: { color: "rgba(52,211,153,0.45)", width: 1, dash: "dash" } });
-    refAnnotations.push({ x: 1, xref: "paper", xanchor: "left", y: maxRef, yref: "y", text: "max", showarrow: false, font: { size: 9, color: "rgba(52,211,153,0.7)" }, bgcolor: "transparent" });
+    refShapes.push({ type: "line", x0: 0, x1: 1, xref: "paper", y0: maxRef, y1: maxRef, yref: "y", line: { color: "rgba(var(--c-pos-rgb),0.45)", width: 1, dash: "dash" } });
+    refAnnotations.push({ x: 1, xref: "paper", xanchor: "left", y: maxRef, yref: "y", text: "max", showarrow: false, font: { size: 9, color: "rgba(var(--c-pos-rgb),0.7)" }, bgcolor: "transparent" });
   }
 
   const layout = {

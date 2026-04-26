@@ -6,7 +6,7 @@ from models.auxiliary_variable import AuxiliaryVariable
 from models.state import State
 from models.stock import Stock
 from models.simulation import Optimization, OptimizationParameter, Simulation
-from schemas.simulation import OptimizationCreate, SimulationCreate
+from schemas.simulation import OptimizationCreate, SimulationCreate, SimulationUpdate
 
 async def create_simulation(
     db_session: AsyncSession,
@@ -126,6 +126,7 @@ async def get_simulations_by_state(db_session: AsyncSession, state_id: int, user
         select(
             Simulation.id,
             Simulation.state_id,
+            Simulation.name,
             Simulation.steps,
             Simulation.dt,
             Simulation.status,
@@ -137,6 +138,17 @@ async def get_simulations_by_state(db_session: AsyncSession, state_id: int, user
         .order_by(Simulation.created_at.desc())
     )
     return result.mappings().all()
+
+
+async def update_simulation(db_session: AsyncSession, simulation_id: int, update: SimulationUpdate, user_id: int):
+    db_object = await get_simulation(db_session, simulation_id, user_id=user_id)
+    if not db_object:
+        return None
+    for field, value in update.model_dump(exclude_unset=True).items():
+        setattr(db_object, field, value)
+    await db_session.flush()
+    await db_session.refresh(db_object)
+    return db_object
 
 
 async def get_optimizations_by_state(db_session: AsyncSession, state_id: int, user_id: int):

@@ -48,7 +48,7 @@ export function ChatInterface(props: ChatInterfaceProps) {
             chatName={selectedChat.name ?? ""}
           />
         ) : (
-          <div className="h-full flex flex-col items-center justify-center gap-4" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
+          <div className="h-full flex flex-col items-center justify-center gap-4" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
             <div
               className="p-4 rounded-full"
               style={{ background: "rgba(var(--accent-rgb),0.05)", border: "1px solid rgba(var(--accent-rgb),0.10)", color: "rgba(var(--accent-rgb),0.35)" }}

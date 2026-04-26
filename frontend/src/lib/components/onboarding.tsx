@@ -140,7 +140,7 @@ const STEPS: Step[] = [
     body: "That's it. From here, explore the other blueprints, build your own model from scratch or import a dataset and build a model from pure data",
     target: null,
     side: "center",
-    cta: "Start building",
+    cta: "Start building →",
   },
 ];
 
@@ -415,8 +415,8 @@ function CentredPanel({ ctx }: { ctx: OnboardingCtx }) {
     <div
       className="relative w-full max-w-md rounded-2xl p-6 sm:p-8 dv-scale-in"
       style={{
-        background: "#0d1121",
-        border: "1px solid rgba(255,255,255,0.1)",
+        background: "var(--bg-raised)",
+        border: "1px solid var(--border-default)",
         boxShadow: "0 32px 80px rgba(0,0,0,0.7)",
       }}
     >
@@ -424,22 +424,29 @@ function CentredPanel({ ctx }: { ctx: OnboardingCtx }) {
       <button
         onClick={close}
         className="absolute top-4 right-4 w-7 h-7 flex items-center justify-center rounded-full transition-all text-lg leading-none"
-        style={{ color: "rgba(228,229,234,0.30)", background: "transparent" }}
-        onMouseEnter={e => { e.currentTarget.style.color = "#e4e5ea"; e.currentTarget.style.background = "rgba(255,255,255,0.10)"; }}
-        onMouseLeave={e => { e.currentTarget.style.color = "rgba(228,229,234,0.30)"; e.currentTarget.style.background = "transparent"; }}
+        style={{ color: "rgba(var(--fg-rgb),0.58)", background: "transparent" }}
+        onMouseEnter={e => { e.currentTarget.style.color = "var(--fg)"; e.currentTarget.style.background = "rgba(var(--fg-rgb),0.07)"; }}
+        onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.58)"; e.currentTarget.style.background = "transparent"; }}
       >
         ×
       </button>
 
-      {/* Progress dots */}
-      <div className="flex gap-1 mb-6">
-        {STEPS.map((_, i) => (
-          <div
-            key={i}
-            className="h-0.5 flex-1 rounded-full transition-all duration-300"
-            style={{ background: i <= stepIndex ? "rgba(212,168,67,0.8)" : "rgba(255,255,255,0.1)" }}
-          />
-        ))}
+      {/* Progress dots + counter */}
+      <div className="flex flex-col gap-1.5 mb-6">
+        <div className="flex items-center justify-between">
+          <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+            Step {stepIndex + 1} of {totalSteps}
+          </span>
+        </div>
+        <div className="flex gap-1">
+          {STEPS.map((_, i) => (
+            <div
+              key={i}
+              className="h-0.5 flex-1 rounded-full transition-all duration-300"
+              style={{ background: i <= stepIndex ? "rgba(212,168,67,0.8)" : "rgba(var(--fg-rgb),0.10)" }}
+            />
+          ))}
+        </div>
       </div>
 
       {/* Icon */}
@@ -450,18 +457,18 @@ function CentredPanel({ ctx }: { ctx: OnboardingCtx }) {
         {isLast ? "✓" : "◈"}
       </div>
 
-      <h2 className="text-xl font-bold mb-3" style={{ color: "#e4e5ea", letterSpacing: "-0.02em" }}>
+      <h2 className="text-xl font-bold mb-3" style={{ color: "var(--fg)", letterSpacing: "-0.02em" }}>
         {step.title}
       </h2>
-      <p className="text-[13px] leading-relaxed mb-8" style={{ color: "rgba(228,229,234,0.60)" }}>{step.body}</p>
+      <p className="text-[13px] leading-relaxed mb-8" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>{step.body}</p>
 
       <div className="flex items-center justify-between">
         <button
           onClick={close}
           className="text-[11px] transition-colors"
-          style={{ color: "rgba(228,229,234,0.25)" }}
-          onMouseEnter={e => e.currentTarget.style.color = "rgba(228,229,234,0.55)"}
-          onMouseLeave={e => e.currentTarget.style.color = "rgba(228,229,234,0.25)"}
+          style={{ color: "rgba(var(--fg-rgb),0.55)" }}
+          onMouseEnter={e => e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"}
+          onMouseLeave={e => e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"}
         >
           {isFirst ? "Skip tour" : "Close"}
         </button>
@@ -470,9 +477,9 @@ function CentredPanel({ ctx }: { ctx: OnboardingCtx }) {
             <button
               onClick={back}
               className="h-9 px-4 rounded-lg text-[12px] font-medium transition-all"
-              style={{ color: "rgba(228,229,234,0.40)", border: "1px solid rgba(255,255,255,0.10)" }}
-              onMouseEnter={e => { e.currentTarget.style.color = "#e4e5ea"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.20)"; }}
-              onMouseLeave={e => { e.currentTarget.style.color = "rgba(228,229,234,0.40)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.10)"; }}
+              style={{ color: "rgba(var(--fg-rgb),0.65)", border: "1px solid var(--border-default)" }}
+              onMouseEnter={e => { e.currentTarget.style.color = "var(--fg)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.55)"; }}
+              onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; e.currentTarget.style.borderColor = "var(--border-default)"; }}
             >
               Back
             </button>
@@ -550,43 +557,43 @@ function SidePanel({
         width: panelW,
         maxWidth: `calc(100vw - 16 px)`,
         maxHeight: `calc(100vh - 24px)`,
-        background: "#0d1121",
-        border: "1px solid rgba(255,255,255,0.1)",
+        background: "var(--bg-raised)",
+        border: "1px solid var(--border-default)",
         boxShadow: "0 20px 60px rgba(0,0,0,0.65)",
       }}
     >
       {/* Header row */}
       <div className="flex items-center justify-between mb-1.5">
-        <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(228,229,234,0.30)" }}>
+        <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
           Step {stepIndex + 1} of {totalSteps}
         </span>
         <button
           onClick={close}
           className="w-5 h-5 flex items-center justify-center rounded transition-all text-sm leading-none"
-          style={{ color: "rgba(228,229,234,0.25)", background: "transparent" }}
-          onMouseEnter={e => { e.currentTarget.style.color = "#e4e5ea"; e.currentTarget.style.background = "rgba(255,255,255,0.10)"; }}
-          onMouseLeave={e => { e.currentTarget.style.color = "rgba(228,229,234,0.25)"; e.currentTarget.style.background = "transparent"; }}
+          style={{ color: "rgba(var(--fg-rgb),0.55)", background: "transparent" }}
+          onMouseEnter={e => { e.currentTarget.style.color = "var(--fg)"; e.currentTarget.style.background = "rgba(var(--fg-rgb),0.07)"; }}
+          onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"; e.currentTarget.style.background = "transparent"; }}
         >
           ×
         </button>
       </div>
 
       {/* Progress bar */}
-      <div className="h-0.5 w-full rounded-full mb-2" style={{ background: "rgba(255,255,255,0.07)" }}>
+      <div className="h-0.5 w-full rounded-full mb-2" style={{ background: "rgba(var(--fg-rgb),0.07)" }}>
         <div
           className="h-full rounded-full transition-all duration-300"
           style={{ width: `${progress}%`, background: "rgba(212,168,67,0.75)" }}
         />
       </div>
 
-      <h3 className="text-[13px] font-semibold mb-1.5" style={{ color: "#e4e5ea", letterSpacing: "-0.01em" }}>
+      <h3 className="text-[13px] font-semibold mb-1.5" style={{ color: "var(--fg)", letterSpacing: "-0.01em" }}>
         {step.title}
       </h3>
-      <p className="text-[11px] leading-relaxed mb-4" style={{ color: "rgba(228,229,234,0.55)" }}>{step.body}</p>
+      <p className="text-[11px] leading-relaxed mb-4" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{step.body}</p>
 
       <div className="flex items-center justify-between">
         {step.noManualAdvance ? (
-          <span className="text-[10px] italic" style={{ color: "rgba(228,229,234,0.20)" }}>Complete the action to continue</span>
+          <span className="text-[10px] italic" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>Complete the action to continue</span>
         ) : (
           <span />
         )}
@@ -595,9 +602,9 @@ function SidePanel({
             <button
               onClick={back}
               className="h-7 px-3 rounded-lg text-[11px] font-medium transition-all"
-              style={{ color: "rgba(228,229,234,0.40)", border: "1px solid rgba(255,255,255,0.10)" }}
-              onMouseEnter={e => { e.currentTarget.style.color = "#e4e5ea"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.20)"; }}
-              onMouseLeave={e => { e.currentTarget.style.color = "rgba(228,229,234,0.40)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.10)"; }}
+              style={{ color: "rgba(var(--fg-rgb),0.65)", border: "1px solid var(--border-default)" }}
+              onMouseEnter={e => { e.currentTarget.style.color = "var(--fg)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.55)"; }}
+              onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; e.currentTarget.style.borderColor = "var(--border-default)"; }}
             >
               Back
             </button>

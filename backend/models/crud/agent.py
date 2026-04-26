@@ -84,7 +84,7 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
     if not sim or not sim.results:
         return None
     history: dict = sim.results.get("history", {})
-    return {
+    result = {
         "simulation_id": sim.id,
         "steps": sim.steps,
         "dt": sim.dt,
@@ -100,6 +100,9 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
             if isinstance(vals, list) and vals
         },
     }
+    if sim.results.get("overrides"):
+        result["overrides_applied"] = sim.results["overrides"]
+    return result
 
 
 async def get_stocks_tool(db_session: AsyncSession, state_id: int, user_id: int) -> list[dict]:

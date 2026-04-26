@@ -66,7 +66,7 @@ function RunStrip({ runs, activeAt, onSelect, onDelete }: { runs: SimRun[]; acti
             style={{
               background: active ? "rgba(var(--accent-rgb),0.1)" : "rgba(var(--fg-rgb),0.03)",
               border: `1px solid ${active ? "rgba(var(--accent-rgb),0.28)" : "rgba(var(--fg-rgb),0.07)"}`,
-              color: active ? "rgba(var(--fg-rgb),0.9)" : "rgba(var(--fg-rgb),0.4)",
+              color: active ? "rgba(var(--fg-rgb),0.9)" : "rgba(var(--fg-rgb),0.65)",
             }}
           >
             <button
@@ -132,10 +132,10 @@ function MetricsTable({ values, height = 280 }: { values: number[]; height?: num
           <div key={m.step} className="grid grid-cols-4 gap-2 px-3 py-1.5 items-center border-b border-white/[0.02] hover:bg-white/[0.02] transition-colors">
             <span className="text-[11px] font-mono text-white/60">{m.step}</span>
             <span className="text-[11px] font-mono text-white/80 font-semibold">{fmtNum(m.value)}</span>
-            <span className="text-[11px] font-mono" style={{ color: m.delta >= 0 ? "rgba(52, 211, 153, 0.9)" : "rgba(248, 113, 113, 0.9)" }}>
+            <span className="text-[11px] font-mono" style={{ color: m.delta >= 0 ? "rgba(var(--c-pos-rgb),0.9)" : "rgba(var(--c-neg-rgb),0.9)" }}>
               {m.delta >= 0 ? "+" : ""}{fmtNum(m.delta)}
             </span>
-            <span className="text-[11px] font-mono flex items-center gap-1" style={{ color: m.pct >= 0 ? "rgba(52, 211, 153, 0.9)" : "rgba(248, 113, 113, 0.9)" }}>
+            <span className="text-[11px] font-mono flex items-center gap-1" style={{ color: m.pct >= 0 ? "rgba(var(--c-pos-rgb),0.9)" : "rgba(var(--c-neg-rgb),0.9)" }}>
               {m.pct >= 0 ? "↑" : "↓"} {Math.abs(m.pct).toFixed(1)}%
             </span>
           </div>

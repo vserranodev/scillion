@@ -28,8 +28,8 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
     <div className="select-none flex" onMouseLeave={() => setHover(null)}>
       {/* Y-axis labels in HTML to avoid SVG stretch distortion */}
       <div className="flex-none flex flex-col justify-between pr-1.5" style={{ width: 34, height: H, paddingTop: PT, paddingBottom: PB }}>
-        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>{formatNumber(mx)}</span>
-        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>{formatNumber(mn)}</span>
+        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{formatNumber(mx)}</span>
+        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{formatNumber(mn)}</span>
       </div>
       <div className="flex-1 relative">
         <svg
@@ -51,8 +51,8 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
           <line x1={PL} y1={py((mx + mn) / 2)} x2={PL + iW} y2={py((mx + mn) / 2)} stroke="rgba(var(--fg-rgb),0.05)" strokeWidth="0.5" />
           <line x1={PL} y1={PT} x2={PL} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.10)" strokeWidth="0.8" />
           <line x1={PL} y1={PT + iH} x2={PL + iW} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.10)" strokeWidth="0.8" />
-          <text x={PL} y={H - 3} textAnchor="start" fontSize="6" fill="rgba(var(--fg-rgb),0.20)">t0</text>
-          <text x={PL + iW} y={H - 3} textAnchor="end" fontSize="6" fill="rgba(var(--fg-rgb),0.20)">t{n - 1}</text>
+          <text x={PL} y={H - 3} textAnchor="start" fontSize="6" fill="rgba(var(--fg-rgb),0.55)">t0</text>
+          <text x={PL + iW} y={H - 3} textAnchor="end" fontSize="6" fill="rgba(var(--fg-rgb),0.55)">t{n - 1}</text>
           <path d={`M${px(0).toFixed(1)},${PT + iH} ${pts.join(" ")} L${px(n - 1).toFixed(1)},${PT + iH} Z`} fill={`url(#${gradId})`} />
           <path d={`M${pts.join("L")}`} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           {hover !== null && (
@@ -65,7 +65,7 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
         </svg>
         {hover !== null && (
           <div className="absolute top-0 right-0 pointer-events-none flex items-baseline gap-1">
-            <span className="text-[8px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>t={hover}</span>
+            <span className="text-[8px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>t={hover}</span>
             <span className="text-[9px] font-mono font-semibold tabular-nums" style={{ color }}>{formatNumber(values[hover])}</span>
           </div>
         )}
@@ -241,7 +241,7 @@ export default function StockDetailPage() {
                     >
                       <span
                         className="text-sm leading-none"
-                        style={{ color: isInflow ? "rgba(52,211,153,1)" : "rgba(248,113,113,1)" }}
+                        style={{ color: isInflow ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-neg-rgb),1)" }}
                       >
                         {isInflow ? "↑" : "↓"}
                       </span>
@@ -255,9 +255,9 @@ export default function StockDetailPage() {
                         <div className="absolute left-0 top-full mt-1.5 z-[100] pointer-events-none opacity-0 group-hover/formula:opacity-100 transition-opacity duration-150">
                           <div
                             className="px-3 py-2 rounded-xl border shadow-2xl shadow-black/60 max-w-xs"
-                            style={{ background: "#0d1121", borderColor: isInflow ? "rgba(52,211,153,0.25)" : "rgba(248,113,113,0.25)" }}
+                            style={{ background: "#0d1121", borderColor: isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)" }}
                           >
-                            <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(52,211,153,0.7)" : "rgba(248,113,113,0.7)" }}>Full formula</p>
+                            <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.7)" : "rgba(var(--c-neg-rgb),0.7)" }}>Full formula</p>
                             <code className={`text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed ${isInflow ? "text-emerald-200/90" : "text-red-200/90"}`}>
                               {tokenizeFormula(f.operation, allStocks, auxVars).map((t, i) => (
                                 <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>

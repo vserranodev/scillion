@@ -79,7 +79,7 @@ export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) 
 
   const deletingChat = chats.find((c) => c.id === deletingId);
 
-  if (loading) return <div className="p-4 text-sm animate-pulse" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>Loading history...</div>;
+  if (loading) return <div className="p-4 text-sm animate-pulse" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>Loading history...</div>;
 
   return (
     <div className="flex flex-col h-full" style={{ background: "var(--bg-surface)", color: "var(--fg)" }}>
@@ -93,7 +93,7 @@ export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) 
       />
       {/* Header */}
       <div className="px-3 pt-3 pb-1 flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.25)" }}>History</span>
+        <span className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>History</span>
         <button
           onClick={handleCreate}
           disabled={creating}
@@ -141,7 +141,7 @@ export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) 
                     <p className="text-[12px] font-medium truncate" style={{ color: isSelected ? "var(--accent)" : "rgba(var(--fg-rgb),0.80)" }}>
                       {chat.name || "Untitled Chat"}
                     </p>
-                    <p className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+                    <p className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>
                       {new Date(chat.updated_at).toLocaleDateString()}
                     </p>
                   </div>
@@ -149,18 +149,18 @@ export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) 
                     <button
                       onClick={(e) => { e.stopPropagation(); setEditingId(chat.id); setEditName(chat.name ?? ""); }}
                       className="p-1.5 rounded-lg transition-colors"
-                      style={{ color: "rgba(var(--fg-rgb),0.35)" }}
+                      style={{ color: "rgba(var(--fg-rgb),0.60)" }}
                       onMouseEnter={e => { e.currentTarget.style.color = "var(--accent)"; e.currentTarget.style.background = "rgba(var(--fg-rgb),0.06)"; }}
-                      onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.35)"; e.currentTarget.style.background = "transparent"; }}
+                      onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.60)"; e.currentTarget.style.background = "transparent"; }}
                     >
                       <Pencil size={12} />
                     </button>
                     <button
                       onClick={(e) => { e.stopPropagation(); setDeletingId(chat.id); }}
                       className="p-1.5 rounded-lg transition-colors"
-                      style={{ color: "rgba(var(--fg-rgb),0.35)" }}
+                      style={{ color: "rgba(var(--fg-rgb),0.60)" }}
                       onMouseEnter={e => { e.currentTarget.style.color = "var(--error)"; e.currentTarget.style.background = "rgba(var(--fg-rgb),0.06)"; }}
-                      onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.35)"; e.currentTarget.style.background = "transparent"; }}
+                      onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.60)"; e.currentTarget.style.background = "transparent"; }}
                     >
                       <Trash2 size={12} />
                     </button>

@@ -1175,6 +1175,14 @@ export type SimulationExecutionResponse = {
         [key: string]: number | Array<number> | Array<Array<number>>;
     };
     /**
+     * Gradient Matrix
+     */
+    gradient_matrix?: {
+        [key: string]: {
+            [key: string]: number;
+        };
+    };
+    /**
      * Agent Suggestion
      */
     agent_suggestion?: {
@@ -1202,6 +1210,10 @@ export type SimulationRead = {
      * State Id
      */
     state_id: number;
+    /**
+     * Name
+     */
+    name?: string | null;
     /**
      * Steps
      */
@@ -1245,6 +1257,10 @@ export type SimulationSummary = {
      */
     state_id: number;
     /**
+     * Name
+     */
+    name?: string | null;
+    /**
      * Steps
      */
     steps: number;
@@ -1264,6 +1280,16 @@ export type SimulationSummary = {
      * Finished At
      */
     finished_at?: string | null;
+};
+
+/**
+ * SimulationUpdate
+ */
+export type SimulationUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
 };
 
 /**
@@ -3151,6 +3177,36 @@ export type GetSimulationResponses = {
 };
 
 export type GetSimulationResponse = GetSimulationResponses[keyof GetSimulationResponses];
+
+export type UpdateSimulationData = {
+    body: SimulationUpdate;
+    path: {
+        /**
+         * Simulation Id
+         */
+        simulation_id: number;
+    };
+    query?: never;
+    url: '/api/v1/simulation/{simulation_id}';
+};
+
+export type UpdateSimulationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateSimulationError = UpdateSimulationErrors[keyof UpdateSimulationErrors];
+
+export type UpdateSimulationResponses = {
+    /**
+     * Successful Response
+     */
+    200: SimulationRead;
+};
+
+export type UpdateSimulationResponse = UpdateSimulationResponses[keyof UpdateSimulationResponses];
 
 export type DiscoverPatternsData = {
     body: PatternsRequest;

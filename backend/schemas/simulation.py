@@ -17,6 +17,7 @@ class SimulationCreate(BaseModel):
 class SimulationRead(BaseModel):
     id: int
     state_id: int
+    name: str | None = None
     steps: int
     dt: float
     status: str
@@ -31,6 +32,7 @@ class SimulationSummary(BaseModel):
     """Lightweight list response — excludes the results/history payload."""
     id: int
     state_id: int
+    name: str | None = None
     steps: int
     dt: float
     status: str
@@ -38,6 +40,10 @@ class SimulationSummary(BaseModel):
     finished_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class SimulationUpdate(BaseModel):
+    name: str | None = None
 
 
 class OptimizationCreate(BaseModel):
@@ -98,6 +104,8 @@ class SimulationExecutionResponse(BaseModel):
     final_stocks: dict[str, value_types]
     history: dict[str, list[value_types]]
     gradients: dict[str, value_types]
+    # gradient_matrix[stock_name][var_name] = ∂(final_stock_T)/∂(var), scalar float
+    gradient_matrix: dict[str, dict[str, float]] = Field(default_factory=dict)
     agent_suggestion: dict | None = None
     # Persisted so predictive models trained on this run can clip predictions to the
     # same bounds the simulation enforced. None means the run had no constraints.

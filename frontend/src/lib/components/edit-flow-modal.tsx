@@ -281,7 +281,7 @@ export function EditFlowModal(props: Props) {
               onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(var(--accent-rgb), 0.35)")}
               onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
             />
-            <p className="text-right text-[10px] mt-1 font-mono tabular-nums" style={{ color: description.length >= 280 ? "rgba(248,113,113,0.8)" : "rgba(var(--fg-rgb),0.2)" }}>
+            <p className="text-right text-[10px] mt-1 font-mono tabular-nums" style={{ color: description.length >= 280 ? "rgba(var(--c-neg-rgb),0.8)" : "rgba(var(--fg-rgb),0.55)" }}>
               {300 - description.length} left
             </p>
           </div>

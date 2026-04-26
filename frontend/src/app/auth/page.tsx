@@ -120,8 +120,8 @@ export default function AuthPage() {
               <div
                 className="rounded-xl px-3.5 py-2.5 text-[13px]"
                 style={{
-                  background: "rgba(248, 113, 113, 0.08)",
-                  border: "1px solid rgba(248, 113, 113, 0.15)",
+                  background: "rgba(var(--c-neg-rgb),0.08)",
+                  border: "1px solid rgba(var(--c-neg-rgb),0.15)",
                   color: "var(--error)",
                 }}
               >

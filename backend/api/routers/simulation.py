@@ -33,6 +33,7 @@ from models.crud.simulation import (
     get_simulation,
     get_simulations_by_state,
     get_optimizations_by_state,
+    update_simulation as crud_update_simulation,
 )
 from models.flow import Flow as flow_model
 from models.state import State as state_model
@@ -48,6 +49,7 @@ from schemas.simulation import (
     SimulationExecutionResponse,
     SimulationRead,
     SimulationSummary,
+    SimulationUpdate,
 )
 from models.simulation import Simulation as simulation_model, Optimization as optimization_model
 
@@ -287,6 +289,13 @@ def _get_simulation_parameters(
     return parameter_variables
 
 
+def _scalar_grad(gradient) -> float:
+    """Average a gradient array to a finite scalar (handles Monte Carlo realizations)."""
+    arr = np.asarray(gradient, dtype=np.float64).ravel()
+    finite = arr[np.isfinite(arr)]
+    return float(finite.mean()) if finite.size > 0 else 0.0
+
+
 @router.post(
     "/simulate",
     response_model=SimulationExecutionResponse,
@@ -321,6 +330,17 @@ async def simulate_endpoint(
         history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=request.constraints)
         logger.info(f"Simulation completed successfully")
 
+        # One extra step with the graph attached — cheap way to get last-step gradients
+        # without keeping the full N-step computational graph in memory.
+        simulation_state.step(dt=request.dt, attach_graph=True)
+        gradient_matrix: dict = {}
+        for stock in simulation_stocks_by_id.values():
+            stock.value.backprop()
+            gradient_matrix[stock.name] = {
+                var.name: _scalar_grad(var.gradient)
+                for var in simulation_variables_by_id.values()
+            }
+
         simulation_response = SimulationExecutionResponse(
             state_id=request.state_id,
             final_stocks={
@@ -332,6 +352,7 @@ async def simulate_endpoint(
                 variable.name: display_value(variable.gradient)
                 for variable in simulation_variables_by_id.values()
             } if request.attach_graph else {},
+            gradient_matrix=gradient_matrix,
             constraints=request.constraints,
         )
 
@@ -525,6 +546,25 @@ async def get_simulation_endpoint(
     sim = await get_simulation(db_session, simulation_id, user_id=current_user.id)
     if not sim:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Simulation not found")
+    return sim
+
+
+@router.patch(
+    "/{simulation_id}",
+    response_model=SimulationRead,
+    summary="update_simulation",
+    operation_id="update_simulation",
+)
+async def update_simulation_endpoint(
+    simulation_id: int,
+    update: SimulationUpdate,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    sim = await crud_update_simulation(db_session, simulation_id, update, user_id=current_user.id)
+    if not sim:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Simulation not found")
+    await db_session.commit()
     return sim
 
 

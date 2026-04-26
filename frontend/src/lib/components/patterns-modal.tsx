@@ -279,13 +279,13 @@ export function PatternsModal({
               <div className="flex items-center gap-2 mb-0.5">
                 <span className="text-[10px] font-bold uppercase tracking-[0.15em]" style={{ color: "var(--accent)", opacity: 0.8 }}>SINDy</span>
                 <span style={{ color: "rgba(var(--fg-rgb),0.15)" }}>·</span>
-                <span className="text-[10px] uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Pattern recognition</span>
+                <span className="text-[10px] uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Pattern recognition</span>
               </div>
               <h3 className="text-[16px] font-semibold leading-tight" style={{ color: "var(--fg)" }}>Discover equations from data</h3>
             </div>
             <div className="flex items-center gap-2 mt-0.5">
               <span className="group relative flex items-center">
-                <span className="flex h-6 w-6 cursor-default items-center justify-center rounded-md" style={{ color: "rgba(var(--fg-rgb),0.4)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
+                <span className="flex h-6 w-6 cursor-default items-center justify-center rounded-md" style={{ color: "rgba(var(--fg-rgb),0.65)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                 </span>
                 <div className="pointer-events-none absolute right-0 top-full mt-2 w-72 rounded-xl px-4 py-3 opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-20"
@@ -307,7 +307,7 @@ export function PatternsModal({
                   </p>
                 </div>
               </span>
-              <button type="button" onClick={onClose} className="flex h-6 w-6 items-center justify-center rounded-md text-[12px] transition-colors" style={{ color: "rgba(var(--fg-rgb),0.4)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>✕</button>
+              <button type="button" onClick={onClose} className="flex h-6 w-6 items-center justify-center rounded-md text-[12px] transition-colors" style={{ color: "rgba(var(--fg-rgb),0.65)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>✕</button>
             </div>
           </div>
         </div>
@@ -333,7 +333,7 @@ export function PatternsModal({
               <div className="flex items-center gap-1.5 mb-2">
                 <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>Dataset</label>
                 <span className="group relative flex items-center cursor-default">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: "rgba(var(--fg-rgb),0.25)" }}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: "rgba(var(--fg-rgb),0.55)" }}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                   <span className="pointer-events-none absolute bottom-full left-0 mb-1.5 w-56 rounded-lg px-2.5 py-2 text-[10px] leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity z-10"
                     style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "rgba(var(--fg-rgb),0.7)" }}>
                     Time-series CSV. One row = one time measurement step. Numeric columns only — date/time column auto-detected.
@@ -375,20 +375,20 @@ export function PatternsModal({
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-[12px] font-medium truncate" style={{ color: "var(--fg)" }}>{csvName}</p>
-                      <p className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>{rows.length.toLocaleString()} rows · click to replace</p>
+                      <p className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{rows.length.toLocaleString()} rows · click to replace</p>
                     </div>
                   </div>
                 ) : (
                   <div className="flex flex-col items-center gap-1 text-center">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ color: "rgba(var(--fg-rgb),0.25)" }}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                    <p className="text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Drop a CSV or click to browse</p>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ color: "rgba(var(--fg-rgb),0.55)" }}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <p className="text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Drop a CSV or click to browse</p>
                   </div>
                 )}
               </label>
               {/* Column preview chips */}
               {detectedColumns.length > 0 && (
                 <div className="mt-2">
-                <p className="text-[9px] font-bold uppercase tracking-widest mb-1.5" style={{ color: "rgba(var(--fg-rgb),0.25)" }}>
+                <p className="text-[9px] font-bold uppercase tracking-widest mb-1.5" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
                   {detectedColumns.length} column{detectedColumns.length !== 1 ? "s" : ""} detected
                 </p>
                 <div className="flex flex-wrap gap-1.5 items-center">
@@ -424,7 +424,7 @@ export function PatternsModal({
                   <div className="flex items-center gap-1 mb-1.5">
                     <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{label}</label>
                     <span className="group relative flex items-center cursor-default">
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: "rgba(var(--fg-rgb),0.22)" }}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: "rgba(var(--fg-rgb),0.55)" }}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                       <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-44 rounded-lg px-2.5 py-2 text-[10px] leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity z-10"
                         style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "rgba(var(--fg-rgb),0.7)" }}>{tip}</span>
                     </span>
@@ -474,7 +474,7 @@ export function PatternsModal({
                       : <span className="text-[10px] px-1.5 py-0.5 rounded-md" style={{ background: "rgba(100,200,120,0.15)", color: "rgb(110,210,130)" }}>good fit</span>
                     }
                   </div>
-                  <div className="flex items-center gap-3 text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
+                  <div className="flex items-center gap-3 text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
                     <span><span style={{ color: "rgb(110,210,130)" }}>{previews.filter(p => (columnRoles[p.target] ?? "stock") === "stock").length}</span> stocks</span>
                     <span><span style={{ color: "rgb(130,170,255)" }}>{previews.filter(p => columnRoles[p.target] === "parameter").length}</span> params</span>
                     <span><span style={{ color: "rgba(var(--fg-rgb),0.6)" }}>{previews.filter(p => (columnRoles[p.target] ?? "stock") === "stock").length}</span> flows</span>
@@ -484,9 +484,9 @@ export function PatternsModal({
                 <div className="relative h-1.5 w-full rounded-full overflow-hidden" style={{ background: "rgba(var(--fg-rgb),0.07)" }}>
                   <div className="absolute left-0 top-0 h-full rounded-full transition-all duration-500" style={{ width: `${barPct}%`, background: barColor }} />
                   {/* Threshold marker */}
-                  <div className="absolute top-0 h-full w-0.5 rounded-full" style={{ left: `${thresholdPct}%`, background: "rgba(var(--fg-rgb),0.35)" }} />
+                  <div className="absolute top-0 h-full w-0.5 rounded-full" style={{ left: `${thresholdPct}%`, background: "rgba(var(--fg-rgb),0.60)" }} />
                 </div>
-                <div className="flex justify-between text-[9px]" style={{ color: "rgba(var(--fg-rgb),0.25)" }}>
+                <div className="flex justify-between text-[9px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
                   <span>0</span>
                   <span style={{ position: "relative", left: `calc(${thresholdPct}% - 24px)` }}>threshold {threshold}</span>
                   <span>1</span>
@@ -499,7 +499,7 @@ export function PatternsModal({
             <div className="rounded-xl px-4 py-3 flex items-center gap-3" style={{ background: "rgba(100,200,120,0.08)", border: "1px solid rgba(100,200,120,0.25)" }}>
               <div className="h-2 w-2 rounded-full" style={{ background: "rgb(100,200,120)" }} />
               <span className="text-[12px] font-semibold" style={{ color: "rgb(110,210,130)" }}>Created in state</span>
-              <span className="text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>{result.created_flows.length} flows · R² {result.score.toFixed(4)}</span>
+              <span className="text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{result.created_flows.length} flows · R² {result.score.toFixed(4)}</span>
             </div>
           )}
 
@@ -531,7 +531,7 @@ export function PatternsModal({
                             className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition-all duration-100"
                             style={{
                               background: active ? (r === "stock" ? "rgba(100,200,120,0.18)" : "rgba(120,160,255,0.18)") : "transparent",
-                              color: active ? (r === "stock" ? "rgb(110,210,130)" : "rgb(130,170,255)") : "rgba(var(--fg-rgb),0.28)",
+                              color: active ? (r === "stock" ? "rgb(110,210,130)" : "rgb(130,170,255)") : "rgba(var(--fg-rgb),0.55)",
                             }}>
                             {r}
                           </button>
@@ -548,7 +548,7 @@ export function PatternsModal({
                     </div>
                     {/* Raw editable — for advanced tweaks */}
                     <details className="group/raw">
-                      <summary className="cursor-pointer text-[9px] font-bold uppercase tracking-widest mb-1 select-none" style={{ color: "rgba(var(--fg-rgb),0.2)", listStyle: "none" }}>
+                      <summary className="cursor-pointer text-[9px] font-bold uppercase tracking-widest mb-1 select-none" style={{ color: "rgba(var(--fg-rgb),0.55)", listStyle: "none" }}>
                         <span className="group-open/raw:hidden">▸ edit raw equation</span>
                         <span className="hidden group-open/raw:inline">▾ edit raw equation</span>
                       </summary>
@@ -561,7 +561,7 @@ export function PatternsModal({
                     </details>
                     {item.operands.length > 0 && (
                       <div className="mt-2 flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[9px] font-bold uppercase tracking-widest shrink-0" style={{ color: "rgba(var(--fg-rgb),0.25)" }}>uses</span>
+                        <span className="text-[9px] font-bold uppercase tracking-widest shrink-0" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>uses</span>
                         {item.operands.filter(o => !o.endsWith("_coefficient")).map((operand) => (
                           <span key={`${item.target}-${operand}`} className="rounded-md px-1.5 py-0.5 text-[10px] font-mono"
                             style={{ background: "rgba(var(--fg-rgb),0.05)", color: "rgba(var(--fg-rgb),0.55)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>

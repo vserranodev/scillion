@@ -86,7 +86,7 @@ export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true 
         <div className="mb-3 flex items-center justify-between flex-shrink-0">
           <div>
             <h3 className="text-[13px] font-semibold" style={{ color: "var(--fg)" }}>Blueprints</h3>
-            <p className="text-[10px] mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
+            <p className="text-[10px] mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
               Start from a pre-built model template
             </p>
           </div>
@@ -108,11 +108,11 @@ export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true 
 
         <div className="overflow-y-auto flex-1 space-y-2 pr-2">
           {loading ? (
-            <p className="text-[12px] py-6 text-center" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
+            <p className="text-[12px] py-6 text-center" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
               Loading blueprints…
             </p>
           ) : blueprints.length === 0 ? (
-            <p className="text-[12px] py-6 text-center" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
+            <p className="text-[12px] py-6 text-center" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
               No blueprints available.
             </p>
           ) : (
@@ -137,7 +137,7 @@ export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true 
                         {bp.category}
                       </span>
                     </div>
-                    <p className="text-[10px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
+                    <p className="text-[10px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
                       {bp.description}
                     </p>
                   </div>

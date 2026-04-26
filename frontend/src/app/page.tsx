@@ -29,7 +29,7 @@ const BLUEPRINTS = [
     primary: { name: "Portfolio Assets", unit: "M$", color: "rgba(251,191,36,0.85)", values: [1000, 1048, 1112, 1078, 1145, 1198, 1174, 1235, 1274, 1270] } as Metric,
     secondary: [
       { name: "Client Satisfaction", unit: "%", color: "rgba(96,165,250,0.8)", values: [75, 74, 76, 72, 78, 80, 79, 82, 85, 84] },
-      { name: "Monthly Returns", unit: "%", color: "rgba(52,211,153,0.8)", values: [5, 6, 8, 4, 7, 9, 7, 10, 11, 9] },
+      { name: "Monthly Returns", unit: "%", color: "rgba(var(--c-pos-rgb),0.8)", values: [5, 6, 8, 4, 7, 9, 7, 10, 11, 9] },
     ] as Metric[],
   },
   {
@@ -42,20 +42,20 @@ const BLUEPRINTS = [
     primary: { name: "Institutional Knowledge", unit: "%", color: "rgba(167,139,250,0.85)", values: [80, 78, 76, 74, 75, 77, 79, 81, 82, 83] } as Metric,
     secondary: [
       { name: "Total Headcount", unit: "", color: "rgba(251,191,36,0.8)", values: [100, 108, 115, 112, 120, 128, 125, 132, 138, 138] },
-      { name: "Turnover Rate", unit: "%", color: "rgba(248,113,113,0.8)", values: [10, 11, 12, 13, 12, 11, 10, 9, 9, 8] },
+      { name: "Turnover Rate", unit: "%", color: "rgba(var(--c-neg-rgb),0.8)", values: [10, 11, 12, 13, 12, 11, 10, 9, 9, 8] },
     ] as Metric[],
   },
   {
     id: "manufacturing_operations",
     name: "Manufacturing Operations",
     description: "Three interconnected loops: production throughput, workforce & fatigue dynamics, and quality control with rework feedback.",
-    category: "industry", catBg: "rgba(52,211,153,0.12)", catText: "rgb(110,231,183)",
+    category: "industry", catBg: "rgba(var(--c-pos-rgb),0.12)", catText: "rgb(110,231,183)",
     stocks: 9, flows: 16, params: 14,
     insight: "Production climbs 22% while equipment health erodes 9 pts — quality holds through rework until maintenance kicks in.",
-    primary: { name: "Production Rate", unit: " u/h", color: "rgba(52,211,153,0.85)", values: [500, 520, 548, 538, 558, 582, 572, 601, 618, 608] } as Metric,
+    primary: { name: "Production Rate", unit: " u/h", color: "rgba(var(--c-pos-rgb),0.85)", values: [500, 520, 548, 538, 558, 582, 572, 601, 618, 608] } as Metric,
     secondary: [
       { name: "Quality Index", unit: "%", color: "rgba(251,191,36,0.8)", values: [90, 88, 85, 83, 85, 87, 89, 90, 91, 92] },
-      { name: "Equipment Health", unit: "%", color: "rgba(248,113,113,0.8)", values: [100, 98, 96, 94, 93, 92, 91, 92, 93, 94] },
+      { name: "Equipment Health", unit: "%", color: "rgba(var(--c-neg-rgb),0.8)", values: [100, 98, 96, 94, 93, 92, 91, 92, 93, 94] },
     ] as Metric[],
   },
 ];
@@ -112,16 +112,16 @@ function BlueprintChart({ metric }: { metric: Metric }) {
         {(isFlat ? [minV] : [minV, (minV + maxV) / 2, maxV]).map((v, i) => (
           <g key={i}>
             <line x1={PAD.left} y1={toY(v)} x2={PAD.left + cW} y2={toY(v)} style={{ stroke: "rgba(var(--fg-rgb),0.07)" }} strokeWidth="0.6" strokeDasharray="3,3" />
-            <text x={PAD.left - 4} y={toY(v) + 3.5} textAnchor="end" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.35)" }} fontFamily="monospace">{fmtVal(v)}</text>
+            <text x={PAD.left - 4} y={toY(v) + 3.5} textAnchor="end" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.60)" }} fontFamily="monospace">{fmtVal(v)}</text>
           </g>
         ))}
 
         {/* X labels */}
-        <text x={PAD.left} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.28)" }} fontFamily="monospace">0</text>
-        <text x={PAD.left + cW / 2} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.20)" }} fontFamily="monospace">{Math.round((values.length - 1) / 2)}</text>
-        <text x={PAD.left + cW} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.28)" }} fontFamily="monospace">{values.length - 1}</text>
-        <text x={PAD.left + cW / 2} y={VB_H - 1} textAnchor="middle" fontSize="6" style={{ fill: "rgba(var(--fg-rgb),0.20)" }} fontFamily="monospace" fontStyle="italic">time step →</text>
-        <text x={6} y={PAD.top + cH / 2} textAnchor="middle" fontSize="6" style={{ fill: "rgba(var(--fg-rgb),0.20)" }} fontFamily="monospace" fontStyle="italic" transform={`rotate(-90,6,${PAD.top + cH / 2})`}>value</text>
+        <text x={PAD.left} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.55)" }} fontFamily="monospace">0</text>
+        <text x={PAD.left + cW / 2} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.55)" }} fontFamily="monospace">{Math.round((values.length - 1) / 2)}</text>
+        <text x={PAD.left + cW} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.55)" }} fontFamily="monospace">{values.length - 1}</text>
+        <text x={PAD.left + cW / 2} y={VB_H - 1} textAnchor="middle" fontSize="6" style={{ fill: "rgba(var(--fg-rgb),0.55)" }} fontFamily="monospace" fontStyle="italic">time step →</text>
+        <text x={6} y={PAD.top + cH / 2} textAnchor="middle" fontSize="6" style={{ fill: "rgba(var(--fg-rgb),0.55)" }} fontFamily="monospace" fontStyle="italic" transform={`rotate(-90,6,${PAD.top + cH / 2})`}>value</text>
 
         {/* Area + line */}
         <path d={areaPath} fill={`url(#${gradId})`} />
@@ -153,7 +153,7 @@ function BlueprintChart({ metric }: { metric: Metric }) {
           }}
         >
           <span style={{ color }}>{fmtVal(hover.val)}{metric.unit}</span>
-          <span style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Step {hover.step}</span>
+          <span style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Step {hover.step}</span>
         </div>
       )}
     </div>
@@ -192,7 +192,7 @@ function MiniSparkline({ metric }: { metric: Metric }) {
 /* ── Pill ─────────────────────────────────────────────── */
 
 function Pill({ label }: { label: string }) {
-  return <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>{label}</span>;
+  return <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{label}</span>;
 }
 
 /* ── Page ─────────────────────────────────────────────── */
@@ -291,7 +291,7 @@ export default function HomePage() {
           <h2 className="text-[clamp(1.5rem,3vw,2.25rem)] font-bold tracking-tight" style={{ color: "var(--fg)" }}>
             Explore blueprints
           </h2>
-          <p className="mt-3 text-[14px]" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+          <p className="mt-3 text-[14px]" style={{ color: "rgba(var(--fg-rgb),0.68)" }}>
             Pre-built system dynamics models you can load, simulate, and customize instantly.
           </p>
         </div>
@@ -325,7 +325,7 @@ export default function HomePage() {
                 </div>
 
                 <h3 className="text-[13px] font-semibold mb-1.5 leading-snug" style={{ color: "var(--fg)" }}>{bp.name}</h3>
-                <p className="text-[11px] leading-relaxed mb-4" style={{ color: "rgba(var(--fg-rgb),0.40)" }}>
+                <p className="text-[11px] leading-relaxed mb-4" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
                   {bp.description}
                 </p>
 
@@ -382,7 +382,7 @@ export default function HomePage() {
                     >
                       {bp.secondary.map((m) => (
                         <div key={m.name} className="flex items-center gap-3 px-3 py-2">
-                          <span className="text-[9px] font-mono flex-1 truncate" style={{ color: "rgba(var(--fg-rgb),0.38)" }}>{m.name}</span>
+                          <span className="text-[9px] font-mono flex-1 truncate" style={{ color: "rgba(var(--fg-rgb),0.62)" }}>{m.name}</span>
                           <MiniSparkline metric={m} />
                           <span className="text-[9px] font-mono tabular-nums w-12 text-right shrink-0" style={{ color: m.color }}>
                             {fmtVal(m.values[m.values.length - 1])}{m.unit}
@@ -392,7 +392,7 @@ export default function HomePage() {
                     </div>
 
                     {/* Insight */}
-                    <p className="text-[10px] leading-relaxed mb-3" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+                    <p className="text-[10px] leading-relaxed mb-3" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>
                       <span className="font-semibold" style={{ color: "var(--accent)", opacity: 0.75 }}>Insight — </span>
                       {bp.insight}
                     </p>
@@ -411,9 +411,9 @@ export default function HomePage() {
                       <button
                         onClick={() => setSimDone((prev) => { const n = new Set(prev); n.delete(bp.id); return n; })}
                         className="px-3 rounded-lg text-[13px] transition-all"
-                        style={{ color: "rgba(var(--fg-rgb),0.22)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
+                        style={{ color: "rgba(var(--fg-rgb),0.55)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
                         onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"; }}
-                        onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.22)"; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"; }}
                       >
                         ↺
                       </button>
@@ -426,9 +426,9 @@ export default function HomePage() {
                   <Link
                     href="/auth"
                     className="w-full rounded-lg py-2 text-center text-[11px] font-medium transition-all duration-200"
-                    style={{ color: "rgba(var(--fg-rgb),0.22)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}
+                    style={{ color: "rgba(var(--fg-rgb),0.55)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}
                     onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.5)"; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.22)"; }}
+                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.55)"; }}
                   >
                     Sign in to use
                   </Link>

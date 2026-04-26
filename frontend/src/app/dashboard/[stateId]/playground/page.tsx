@@ -158,7 +158,7 @@ function ForecastChart({ values, color = "rgba(99,200,180,0.8)" }: { values: num
           return (
             <g key={i}>
               <line x1={PAD.left} y1={y} x2={PAD.left + cW} y2={y} stroke="rgba(var(--fg-rgb),0.04)" strokeWidth="0.6" strokeDasharray="3,3" />
-              <text x={PAD.left - 4} y={y + 3.5} textAnchor="end" fontSize="7" fill="rgba(var(--fg-rgb),0.3)" fontFamily="monospace">
+              <text x={PAD.left - 4} y={y + 3.5} textAnchor="end" fontSize="7" fill="rgba(var(--fg-rgb),0.58)" fontFamily="monospace">
                 {fmtVal(v)}
               </text>
             </g>
@@ -166,9 +166,9 @@ function ForecastChart({ values, color = "rgba(99,200,180,0.8)" }: { values: num
         })}
 
         {/* X axis labels — 0 = input (now), last = final forecast step */}
-        <text x={PAD.left} y={VB_H - 10} textAnchor="middle" fontSize="7" fill="rgba(var(--fg-rgb),0.25)" fontFamily="monospace">0</text>
+        <text x={PAD.left} y={VB_H - 10} textAnchor="middle" fontSize="7" fill="rgba(var(--fg-rgb),0.55)" fontFamily="monospace">0</text>
         <text x={PAD.left + cW / 2} y={VB_H - 10} textAnchor="middle" fontSize="7" fill="rgba(var(--fg-rgb),0.18)" fontFamily="monospace">{Math.round((values.length - 1) / 2)}</text>
-        <text x={PAD.left + cW} y={VB_H - 10} textAnchor="middle" fontSize="7" fill="rgba(var(--fg-rgb),0.25)" fontFamily="monospace">{values.length - 1}</text>
+        <text x={PAD.left + cW} y={VB_H - 10} textAnchor="middle" fontSize="7" fill="rgba(var(--fg-rgb),0.55)" fontFamily="monospace">{values.length - 1}</text>
         {/* X axis title */}
         <text x={PAD.left + cW / 2} y={VB_H - 1} textAnchor="middle" fontSize="6" fill="rgba(var(--fg-rgb),0.18)" fontFamily="monospace" fontStyle="italic">time step →</text>
         {/* Y axis title */}
@@ -204,7 +204,7 @@ function ForecastChart({ values, color = "rgba(99,200,180,0.8)" }: { values: num
           }}
         >
           <span style={{ color }}>{fmtVal(hover.val)}</span>
-          <span style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Step {hover.step}</span>
+          <span style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Step {hover.step}</span>
         </div>
       )}
     </div>
@@ -215,6 +215,8 @@ function ForecastChart({ values, color = "rgba(99,200,180,0.8)" }: { values: num
 
 // Temporary benchmark colors — DMD teal, Analytic amber, Analytic EDMD violet
 const PRED_COLORS = ["rgba(45,212,191,0.85)", "rgba(251,191,36,0.85)", "rgba(167,139,250,0.85)"];
+// Theme-adaptive text variants — teal uses CSS variable so it darkens in light mode
+const PRED_TEXT_COLORS = ["rgba(var(--c-teal-rgb),0.9)", "rgba(209,140,20,0.9)", "rgba(139,92,246,0.9)"];
 function shortName(m: PlaygroundModelRead) {
   const match = m.name.match(/\[(.+)\]$/);
   return match ? match[1] : m.name;
@@ -249,9 +251,9 @@ function CompareChart({ sim, preds }: {
       <line x1={PAD.left} y1={PAD.top} x2={PAD.left} y2={PAD.top + cH} stroke="rgba(var(--fg-rgb),0.06)" strokeWidth="0.8" />
       <line x1={PAD.left} y1={PAD.top + cH} x2={PAD.left + cW} y2={PAD.top + cH} stroke="rgba(var(--fg-rgb),0.06)" strokeWidth="0.8" />
       {[minV, maxV].map((v, i) => (
-        <text key={i} x={PAD.left - 4} y={toY(v) + 3.5} textAnchor="end" fontSize="7" fill="rgba(var(--fg-rgb),0.25)" fontFamily="monospace">{fmtV(v)}</text>
+        <text key={i} x={PAD.left - 4} y={toY(v) + 3.5} textAnchor="end" fontSize="7" fill="rgba(var(--fg-rgb),0.55)" fontFamily="monospace">{fmtV(v)}</text>
       ))}
-      <path d={pathOf(sim)} fill="none" stroke="rgba(var(--fg-rgb),0.25)" strokeWidth="1.2" strokeLinejoin="round" strokeDasharray="4,3" />
+      <path d={pathOf(sim)} fill="none" stroke="rgba(var(--fg-rgb),0.55)" strokeWidth="1.2" strokeLinejoin="round" strokeDasharray="4,3" />
       {preds.map((p, i) => (
         <path key={i} d={pathOf(p.values)} fill="none" stroke={p.color} strokeWidth="1.5" strokeLinejoin="round" />
       ))}
@@ -365,7 +367,7 @@ function CompareModal({
                 <label key={m.id} className="flex items-center gap-1.5 text-[10px] font-mono cursor-pointer select-none" style={{ opacity: hiddenModels.has(m.id) ? 0.35 : 1 }}>
                   <input type="checkbox" checked={!hiddenModels.has(m.id)} onChange={() => setHiddenModels(prev => { const s = new Set(prev); s.has(m.id) ? s.delete(m.id) : s.add(m.id); return s; })} className="w-2.5 h-2.5 accent-white/60 cursor-pointer" />
                   <span className="inline-block w-3 h-0.5 rounded" style={{ background: PRED_COLORS[i % PRED_COLORS.length] }} />
-                  <span style={{ color: PRED_COLORS[i % PRED_COLORS.length] }}>{shortName(m)}</span>
+                  <span style={{ color: PRED_TEXT_COLORS[i % PRED_TEXT_COLORS.length] }}>{shortName(m)}</span>
                   <span className="text-white/45">Loss: {m.final_loss.toExponential(2)}</span>
                 </label>
               ))}
@@ -406,7 +408,7 @@ function CompareModal({
                 const diverged = maxDiff > 0.5;
 
                 return (
-                  <div key={name} className="rounded-xl overflow-hidden" style={{ border: `1px solid ${diverged ? "rgba(248,113,113,0.15)" : "rgba(var(--fg-rgb),0.05)"}`, background: "rgba(var(--fg-rgb),0.015)" }}>
+                  <div key={name} className="rounded-xl overflow-hidden" style={{ border: `1px solid ${diverged ? "rgba(var(--c-neg-rgb),0.15)" : "rgba(var(--fg-rgb),0.05)"}`, background: "rgba(var(--fg-rgb),0.015)" }}>
                     <div className="flex items-center justify-between px-3 pt-2.5 pb-1.5">
                       <p className="text-[11px] font-medium text-white/60 truncate" title={name}>{name}</p>
                       {diverged && <span className="text-[9px] text-red-400/60 font-mono uppercase tracking-wider">diverged</span>}
@@ -438,7 +440,7 @@ function CompareModal({
                                   ? Math.abs((pv - sv) / sv) : null;
                                 const hi = err != null && err > 0.5;
                                 return (
-                                  <td key={i} className="text-right px-2 py-1.5" style={{ color: hi ? "rgba(248,113,113,0.8)" : p.color }}>
+                                  <td key={i} className="text-right px-2 py-1.5" style={{ color: hi ? "rgba(var(--c-neg-rgb),0.8)" : p.color }}>
                                     {fmtN(pv)}
                                   </td>
                                 );
@@ -519,7 +521,7 @@ function DownloadConfirmModal({
           <button
             onClick={onConfirm}
             className="px-5 py-2 rounded-lg text-[12px] font-semibold text-teal-900 transition-all hover:brightness-110"
-            style={{ background: "rgba(45,212,191,0.85)", boxShadow: "0 0 20px rgba(45,212,191,0.2)" }}
+            style={{ background: "rgba(var(--c-teal-rgb),0.85)", boxShadow: "0 0 20px rgba(var(--c-teal-rgb),0.2)" }}
           >
             Export JSON
           </button>
@@ -678,7 +680,7 @@ function PredictCard({
       {models.length === 0 ? (
         <div className="mt-6 flex-1 flex flex-col items-center justify-center gap-3 py-10 text-center">
           <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(var(--fg-rgb),0.3)" strokeWidth="1.5">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(var(--fg-rgb),0.58)" strokeWidth="1.5">
               <path d="M12 2L2 7l10 5 10-5-10-5z" />
               <path d="M2 17l10 5 10-5" />
               <path d="M2 12l10 5 10-5" />
@@ -709,8 +711,8 @@ function PredictCard({
                     key={m.id}
                     className="flex items-center gap-2 px-3 py-2.5 rounded-lg transition-all cursor-pointer"
                     style={{
-                      background: isSelected ? "rgba(45,212,191,0.07)" : "rgba(var(--fg-rgb),0.025)",
-                      border: `1px solid ${isSelected ? "rgba(45,212,191,0.25)" : "rgba(var(--fg-rgb),0.06)"}`,
+                      background: isSelected ? "rgba(var(--c-teal-rgb),0.07)" : "rgba(var(--fg-rgb),0.025)",
+                      border: `1px solid ${isSelected ? "rgba(var(--c-teal-rgb),0.25)" : "rgba(var(--fg-rgb),0.06)"}`,
                       opacity: isDeleting ? 0.4 : 1,
                     }}
                     onClick={() => { if (!isDeleting && !isEditing) setSelectedId(String(m.id)); }}
@@ -730,11 +732,11 @@ function PredictCard({
                           className="text-[12px] bg-white/10 border border-teal-500/30 rounded px-1.5 py-0.5 outline-none text-white/80 w-full"
                         />
                       ) : (
-                        <span className="text-[12px] truncate" style={{ color: isSelected ? "rgba(220,255,250,0.8)" : "rgba(var(--fg-rgb),0.55)" }}>
+                        <span className="text-[12px] truncate" style={{ color: isSelected ? "rgba(var(--c-teal-rgb),0.9)" : "rgba(var(--fg-rgb),0.55)" }}>
                           {displayName}
                         </span>
                       )}
-                      <span className="text-[10px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>
+                      <span className="text-[10px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
                         {m.steps_trained_on} steps{date ? ` | ${date}` : ""}
                       </span>
                     </div>
@@ -922,7 +924,7 @@ function PredictCard({
               const pct = inputVal !== 0 ? (delta / Math.abs(inputVal)) * 100 : 0;
               const isFlat = Math.abs(pct) < 0.05;
               const up = delta >= 0;
-              const chartColor = isFlat ? "rgba(150,150,170,0.7)" : up ? "rgba(99,200,180,0.85)" : "rgba(248,113,113,0.75)";
+              const chartColor = isFlat ? "rgba(150,150,170,0.7)" : up ? "rgba(99,200,180,0.85)" : "rgba(var(--c-neg-rgb),0.75)";
               return (
                 <div key={name} className="rounded-xl bg-white/[0.02] border border-white/5 hover:border-white/10 transition-colors px-3 pt-2.5 pb-1">
                   <div className="flex items-center justify-between mb-1.5">
@@ -1145,7 +1147,7 @@ export default function PlaygroundPage() {
         </header>
 
         {error && (
-          <div className="mb-8 flex items-center justify-between rounded-xl px-4 py-3" style={{ background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.15)" }}>
+          <div className="mb-8 flex items-center justify-between rounded-xl px-4 py-3" style={{ background: "rgba(var(--c-neg-rgb),0.08)", border: "1px solid rgba(var(--c-neg-rgb),0.15)" }}>
             <p className="text-[13px]" style={{ color: "var(--error)" }}>{error}</p>
             <button onClick={() => setError(null)} className="text-[12px] font-medium underline" style={{ color: "var(--error)", opacity: 0.8 }}>dismiss</button>
           </div>
@@ -1182,7 +1184,7 @@ export default function PlaygroundPage() {
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
                 <p className="text-[12px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.7)" }}></p>
-                <p className="text-[10px] text-center max-w-[160px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Optimization engine is only available on personalized plans.</p>
+                <p className="text-[10px] text-center max-w-[160px]" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Optimization engine is only available on personalized plans.</p>
               </div>
             )}
             <Card accentBorder="violet" className="bg-[#0a0c12] border-violet-500/10 shadow-2xl shadow-violet-500/5 flex flex-col">

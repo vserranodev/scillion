@@ -14,8 +14,8 @@ const COMMANDS = [
 
 const GROUP_COLORS = {
   action: { bg: "rgba(var(--accent-rgb),0.1)",   border: "rgba(var(--accent-rgb),0.2)",  cmd: "rgba(var(--accent-rgb),0.9)",  desc: "rgba(var(--accent-rgb),0.5)"  },
-  create: { bg: "rgba(74,222,128,0.07)",  border: "rgba(74,222,128,0.15)", cmd: "rgba(74,222,128,0.85)", desc: "rgba(74,222,128,0.4)"  },
-  update: { bg: "rgba(var(--fg-rgb),0.04)", border: "rgba(var(--fg-rgb),0.09)", cmd: "rgba(var(--fg-rgb),0.65)", desc: "rgba(var(--fg-rgb),0.35)" },
+  create: { bg: "rgba(var(--c-pos-rgb),0.07)",  border: "rgba(var(--c-pos-rgb),0.15)", cmd: "rgba(var(--c-pos-rgb),0.85)", desc: "rgba(var(--c-pos-rgb),0.4)"  },
+  update: { bg: "rgba(var(--fg-rgb),0.04)", border: "rgba(var(--fg-rgb),0.09)", cmd: "rgba(var(--fg-rgb),0.65)", desc: "rgba(var(--fg-rgb),0.60)" },
 };
 
 export function CommandLegend() {
@@ -27,7 +27,7 @@ export function CommandLegend() {
         type="button"
         onClick={() => setShow(!show)}
         className="flex items-center gap-1.5 text-[9px] uppercase tracking-[0.12em] transition-all"
-        style={{ color: show ? "var(--accent)" : "rgba(var(--fg-rgb),0.3)" }}
+        style={{ color: show ? "var(--accent)" : "rgba(var(--fg-rgb),0.58)" }}
       >
         <svg
           width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"

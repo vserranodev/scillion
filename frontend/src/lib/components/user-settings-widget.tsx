@@ -95,7 +95,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
               AI preferences
             </h2>
             {profile && (
-              <p className="text-[11px] mt-0.5 truncate" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
+              <p className="text-[11px] mt-0.5 truncate" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
                 {profile.name ? `${profile.name} · ` : ""}{profile.email}
               </p>
             )}
@@ -104,21 +104,21 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             type="button"
             onClick={onClose}
             className="flex-shrink-0 h-7 w-7 flex items-center justify-center rounded-lg text-[11px] transition-colors duration-150"
-            style={{ color: "rgba(var(--fg-rgb),0.4)", border: "1px solid rgba(var(--fg-rgb),0.09)" }}
+            style={{ color: "rgba(var(--fg-rgb),0.65)", border: "1px solid rgba(var(--fg-rgb),0.09)" }}
             onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.8)"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.4)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; }}
           >
             ✕
           </button>
         </div>
 
         {loading ? (
-          <div className="text-[11px] text-center py-4" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>Loading…</div>
+          <div className="text-[11px] text-center py-4" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>Loading…</div>
         ) : (
           <>
             {/* Custom instructions */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] uppercase tracking-[0.14em] font-medium" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
+              <label className="text-[10px] uppercase tracking-[0.14em] font-medium" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
                 Custom instructions
               </label>
               <textarea
@@ -134,14 +134,14 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 }}
                 maxLength={2000}
               />
-              <span className="text-right text-[9px]" style={{ color: "rgba(var(--fg-rgb),0.2)" }}>
+              <span className="text-right text-[9px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
                 {settings.custom_instructions.length} / 2000
               </span>
             </div>
 
             {/* Preferred domain */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] uppercase tracking-[0.14em] font-medium" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
+              <label className="text-[10px] uppercase tracking-[0.14em] font-medium" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
                 Primary domain
               </label>
               <div className="relative">
@@ -152,7 +152,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                   style={{
                     background: "rgba(var(--fg-rgb),0.04)",
                     border: "1px solid rgba(var(--fg-rgb),0.08)",
-                    color: settings.preferred_domain ? "rgba(var(--fg-rgb),0.8)" : "rgba(var(--fg-rgb),0.3)",
+                    color: settings.preferred_domain ? "rgba(var(--fg-rgb),0.8)" : "rgba(var(--fg-rgb),0.58)",
                   }}
                 >
                   {DOMAIN_OPTIONS.map((d) => (
@@ -165,7 +165,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 <svg
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   width="10" height="10" viewBox="0 0 24 24" fill="none"
-                  stroke="rgba(var(--fg-rgb),0.3)" strokeWidth="2.5"
+                  stroke="rgba(var(--fg-rgb),0.58)" strokeWidth="2.5"
                 >
                   <polyline points="6 9 12 15 18 9" />
                 </svg>
@@ -216,7 +216,7 @@ export function UserSettingsWidget() {
               : "var(--bg-surface)",
             border: `1px solid ${open ? "rgba(var(--accent-rgb),0.3)" : "rgba(var(--fg-rgb),0.09)"}`,
             boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
-            color: open ? "rgba(var(--accent-rgb),0.9)" : "rgba(var(--fg-rgb),0.45)",
+            color: open ? "rgba(var(--accent-rgb),0.9)" : "rgba(var(--fg-rgb),0.68)",
           }}
           onMouseEnter={(e) => {
             if (!open) {
@@ -226,7 +226,7 @@ export function UserSettingsWidget() {
           }}
           onMouseLeave={(e) => {
             if (!open) {
-              e.currentTarget.style.color = "rgba(var(--fg-rgb),0.45)";
+              e.currentTarget.style.color = "rgba(var(--fg-rgb),0.68)";
               e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.09)";
             }
           }}

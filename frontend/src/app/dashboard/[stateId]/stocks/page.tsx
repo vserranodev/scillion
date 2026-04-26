@@ -151,7 +151,7 @@ export default function StocksPage() {
                             const isIn = !f.operation.trimStart().startsWith("-");
                             return (
                               <div key={f.id} className="flex items-center gap-1.5">
-                                <span style={{ color: isIn ? "rgba(52,211,153,1)" : "rgba(248,113,113,1)" }}>{isIn ? "↑" : "↓"}</span>
+                                <span style={{ color: isIn ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-neg-rgb),1)" }}>{isIn ? "↑" : "↓"}</span>
                                 <span className="text-[11px] text-white/70 truncate">{f.name}</span>
                               </div>
                             );

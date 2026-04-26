@@ -55,7 +55,7 @@ export function OperandPicker({
               <span
                 className="flex items-center justify-center rounded px-1 py-[2px] text-[10px]"
                 style={{
-                  background: op.kind === "stock" ? "rgba(52,211,153,0.1)" : "rgba(129,140,248,0.1)",
+                  background: op.kind === "stock" ? "rgba(var(--c-pos-rgb),0.1)" : "rgba(129,140,248,0.1)",
                   color: op.kind === "stock" ? "var(--success)" : "var(--info)",
                   width: 18, height: 18,
                 }}
@@ -89,13 +89,13 @@ export function OperandPicker({
       {/* Available chips — scrollable, grouped by type */}
       {(stocks.length > 0 || auxVars.length > 0) && (
         <div className="rounded-lg" style={{ background: "rgba(var(--fg-rgb),0.02)", border: "1px solid var(--border-subtle)" }}>
-          <p className="px-2 pt-2 pb-1 text-[9px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
+          <p className="px-2 pt-2 pb-1 text-[9px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
             Click to add to formula
           </p>
           <div className="overflow-y-auto px-2 pb-2 space-y-2" style={{ maxHeight: 96 }}>
             {stocks.length > 0 && (
               <div>
-                <p className="text-[9px] uppercase tracking-widest mb-1" style={{ color: "rgba(52,211,153,0.5)" }}>Stocks</p>
+                <p className="text-[9px] uppercase tracking-widest mb-1" style={{ color: "rgba(var(--c-pos-rgb),0.5)" }}>Stocks</p>
                 <div className="flex flex-wrap gap-1">
                   {stocks.map((s) => (
                     <button
@@ -104,7 +104,7 @@ export function OperandPicker({
                       onClick={() => handleAdd("stock", s.id, s.name)}
                       className="rounded px-2 py-0.5 text-[11px] font-medium"
                       style={chipBase}
-                      onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(52,211,153,0.4)"; e.currentTarget.style.color = "var(--success)"; }}
+                      onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(var(--c-pos-rgb),0.4)"; e.currentTarget.style.color = "var(--success)"; }}
                       onMouseLeave={(e) => { e.currentTarget.style.borderColor = "var(--border-subtle)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.75)"; }}
                     >
                       {s.name}

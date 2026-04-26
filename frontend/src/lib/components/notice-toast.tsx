@@ -27,11 +27,11 @@ export function NoticeToast({
 
   const palette =
     tone === "error"
-      ? { border: "rgba(248,113,113,0.6)", bg: "rgba(248,113,113,0.22)", icon: "⚠", title: "Error" }
+      ? { border: "rgba(var(--c-neg-rgb),0.6)", bg: "rgba(var(--c-neg-rgb),0.22)", icon: "⚠", title: "Error" }
       : tone === "info"
         ? { border: "rgba(96,165,250,0.6)", bg: "rgba(96,165,250,0.22)", icon: "ℹ", title: "Notice" }
         : tone === "success"
-          ? { border: "rgba(52,211,153,0.6)", bg: "rgba(52,211,153,0.22)", icon: "✓", title: "Done" }
+          ? { border: "rgba(var(--c-pos-rgb),0.6)", bg: "rgba(var(--c-pos-rgb),0.22)", icon: "✓", title: "Done" }
           : tone === "loading"
             ? { border: "rgba(99,200,180,0.45)", bg: "rgba(99,200,180,0.12)", icon: null, title: "Simulating" }
             : { border: "rgba(245,158,11,0.6)", bg: "rgba(245,158,11,0.22)", icon: "⚠", title: "Warning" };

@@ -109,7 +109,7 @@ function StateCard({
       <div className="mt-4 flex items-center justify-between">
         <span
           className="text-[11px] font-mono tabular-nums"
-          style={{ color: "rgba(var(--fg-rgb),0.38)" }}
+          style={{ color: "rgba(var(--fg-rgb),0.62)" }}
         >
           {formatCreatedAt(state.created_at)}
         </span>
@@ -123,7 +123,7 @@ function StateCard({
           strokeLinecap="round"
           strokeLinejoin="round"
           className="transition-transform duration-150 group-hover:translate-x-0.5"
-          style={{ color: "rgba(var(--fg-rgb),0.28)" }}
+          style={{ color: "rgba(var(--fg-rgb),0.55)" }}
         >
           <path d="M5 12h14M12 5l7 7-7 7" />
         </svg>
@@ -224,7 +224,7 @@ export default function DashboardPage() {
                   style={{
                     background: "rgba(var(--fg-rgb),0.06)",
                     border: "1px solid rgba(var(--fg-rgb),0.12)",
-                    color: "rgba(var(--fg-rgb),0.4)",
+                    color: "rgba(var(--fg-rgb),0.65)",
                   }}
                 >
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -248,7 +248,7 @@ export default function DashboardPage() {
                   >
                     {/* Header */}
                     <div className="px-4 pt-4 pb-3" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
-                      <p className="text-[9px] font-bold uppercase tracking-widest mb-1" style={{ color: "rgba(var(--fg-rgb),0.2)" }}>How it works</p>
+                      <p className="text-[9px] font-bold uppercase tracking-widest mb-1" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>How it works</p>
                       <p className="text-[13px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.88)", letterSpacing: "-0.02em" }}>Build and analyze</p>
                     </div>
 
@@ -257,13 +257,13 @@ export default function DashboardPage() {
                       {/* Step 1 */}
                       <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
                         <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>Define the model structure</p>
-                        <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.38)" }}>Set stocks (what accumulates), parameters (constants and rules), and flows (how they interact). See usage guide for more.</p>
+                        <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.62)" }}>Set stocks (what accumulates), parameters (constants and rules), and flows (how they interact). See usage guide for more.</p>
                       </div>
 
                       {/* Step 2 */}
                       <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
                         <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>Extract patterns from data</p>
-                        <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.38)" }}>Import a dataset and let the engine suggest stocks, parameters and flows automatically.</p>
+                        <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.62)" }}>Import a dataset and let the engine suggest stocks, parameters and flows automatically.</p>
                       </div>
 
                       {/* Step 3 — Playground */}
@@ -272,15 +272,15 @@ export default function DashboardPage() {
                           <div className="space-y-1">
                             <div className="flex gap-1.5 items-start">
                               <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.5)" }}>Simulate</span>
-                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Run the model forward in time and simulate Monte Carlo uncertainty for yourmodel.</p>
+                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Run the model forward in time and simulate Monte Carlo uncertainty for yourmodel.</p>
                             </div>
                             <div className="flex gap-1.5 items-start">
                               <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.5)" }}>Predict</span>
-                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Train a neural network on simulation data to forecast future values of Stocks and Parameters.</p>
+                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Train a neural network on simulation data to forecast future values of Stocks and Parameters.</p>
                             </div>
                             <div className="flex gap-1.5 items-start">
                               <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.5)" }}>Optimize</span>
-                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Tune parameters automatically to hit a target stock value.</p>
+                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Tune parameters automatically to hit a target stock value.</p>
                             </div>
                           </div>
                       </div>
@@ -304,7 +304,7 @@ export default function DashboardPage() {
               </div>
             </div>
             {!isLoading && (
-              <p className="mt-0.5 text-[13px]" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+              <p className="mt-0.5 text-[13px]" style={{ color: "rgba(var(--fg-rgb),0.68)" }}>
                 {states.length === 0
                   ? "No models yet"
                   : `${states.length} model${states.length !== 1 ? "s" : ""}`}
@@ -360,8 +360,8 @@ export default function DashboardPage() {
           <div
             className="mb-6 flex items-center justify-between rounded-xl px-4 py-3 dv-slide-up"
             style={{
-              background: "rgba(248,113,113,0.07)",
-              border: "1px solid rgba(248,113,113,0.18)",
+              background: "rgba(var(--c-neg-rgb),0.07)",
+              border: "1px solid rgba(var(--c-neg-rgb),0.18)",
             }}
           >
             <p className="text-[13px]" style={{ color: "var(--error)" }}>{error}</p>
@@ -377,7 +377,7 @@ export default function DashboardPage() {
 
         {/* ── Content ── */}
         {isLoading ? (
-          <div className="flex items-center justify-center gap-2.5 py-24 dv-fade-in" style={{ color: "rgba(var(--fg-rgb),0.38)" }}>
+          <div className="flex items-center justify-center gap-2.5 py-24 dv-fade-in" style={{ color: "rgba(var(--fg-rgb),0.62)" }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{ animation: "spin 0.75s linear infinite" }}>
               <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
               <path d="M12 2a10 10 0 1 0 10 10" />
@@ -391,7 +391,7 @@ export default function DashboardPage() {
               className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl"
               style={{
                 background: "rgba(var(--fg-rgb),0.04)",
-                color: "rgba(var(--fg-rgb),0.35)",
+                color: "rgba(var(--fg-rgb),0.60)",
                 border: "1px solid rgba(var(--fg-rgb),0.1)",
               }}
             >
@@ -412,7 +412,7 @@ export default function DashboardPage() {
             <p className="text-[15px] font-semibold" style={{ color: "rgba(var(--fg-rgb),1)" }}>
               No models yet
             </p>
-            <p className="mt-1.5 text-[13px]" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+            <p className="mt-1.5 text-[13px]" style={{ color: "rgba(var(--fg-rgb),0.68)" }}>
               Create your first model to start simulating.
             </p>
             <div className="mt-6 flex items-center gap-3 flex-wrap justify-center">

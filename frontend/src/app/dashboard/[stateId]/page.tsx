@@ -150,7 +150,7 @@ export default function StateDetailPage() {
 
         {/* ── Error ── */}
         {error && (
-          <div className="mb-8 flex items-center justify-between rounded-xl px-4 py-3" style={{ background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.15)" }}>
+          <div className="mb-8 flex items-center justify-between rounded-xl px-4 py-3" style={{ background: "rgba(var(--c-neg-rgb),0.08)", border: "1px solid rgba(var(--c-neg-rgb),0.15)" }}>
             <p className="text-[13px]" style={{ color: "var(--error)" }}>{error}</p>
             <button onClick={() => setError(null)} className="text-[12px] font-medium underline" style={{ color: "var(--error)", opacity: 0.8 }}>dismiss</button>
           </div>
@@ -245,7 +245,7 @@ export default function StateDetailPage() {
                     <div className="flex-1 flex items-center min-w-[8px]">
                       <div className="h-px flex-1 bg-emerald-500/20" />
                       <svg width="5" height="8" viewBox="0 0 5 8" fill="none" className="shrink-0">
-                        <path d="M1 1l3 3-3 3" stroke="rgba(52,211,153,0.35)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                        <path d="M1 1l3 3-3 3" stroke="rgba(var(--c-pos-rgb),0.35)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                       </svg>
                     </div>
                     <div className="flex flex-col gap-0.5 shrink-0 max-w-[45%]">
