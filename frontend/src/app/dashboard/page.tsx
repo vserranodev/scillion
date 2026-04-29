@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, UserSettingsWidget, ConfirmModal, PatternsModal, useOnboarding } from "@/lib/components";
+import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, UserSettingsWidget, ConfirmModal, PatternsModal, useOnboarding, ExpandableText } from "@/lib/components";
 import {
   getStates,
   deleteState,
+  duplicateState,
   type ChatRead,
   type StateRead,
 } from "@/lib/api";
@@ -26,11 +27,13 @@ function StateCard({
   state,
   onEdit,
   onDelete,
+  onDuplicate,
   onClick,
 }: {
   state: StateRead;
   onEdit: () => void;
   onDelete: () => void;
+  onDuplicate: () => void;
   onClick: () => void;
 }) {
   return (
@@ -80,7 +83,7 @@ function StateCard({
             </svg>
           </div>
           <h3
-            className="text-[15px] font-semibold truncate"
+            className="text-[15px] font-semibold line-clamp-2"
             style={{ color: "rgba(var(--fg-rgb),1)", letterSpacing: "-0.01em" }}
           >
             {state.name}
@@ -92,18 +95,32 @@ function StateCard({
           className="flex items-center gap-1 flex-shrink-0 transition-opacity duration-150 opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
           onClick={(e) => e.stopPropagation()}
         >
+          <button
+            type="button"
+            onClick={onDuplicate}
+            title="Duplicate"
+            className="flex items-center justify-center w-7 h-7 rounded-lg transition-all duration-150"
+            style={{ color: "rgba(var(--fg-rgb),0.45)", background: "transparent" }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.07)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.75)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.45)"; }}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+          </button>
           <EditBtn onClick={onEdit} />
           <DelBtn onClick={onDelete} />
         </div>
       </div>
 
       {/* Description */}
-      <p
-        className="text-[13px] leading-relaxed line-clamp-2 flex-1"
+      <ExpandableText
+        text={state.description || "No description"}
+        limit={200}
+        className="text-[13px] leading-relaxed flex-1"
         style={{ color: "rgba(var(--fg-rgb),0.52)" }}
-      >
-        {state.description || "No description"}
-      </p>
+      />
 
       {/* Bottom row: date + arrow */}
       <div className="mt-4 flex items-center justify-between">
@@ -196,6 +213,15 @@ export default function DashboardPage() {
     setDeletingStateId(null);
     if (result.error) {
       setError("Failed to delete state.");
+    } else {
+      await loadStates();
+    }
+  }
+
+  async function handleDuplicateState(stateId: number) {
+    const result = await duplicateState({ path: { state_id: stateId } });
+    if (result.error) {
+      setError("Failed to duplicate model.");
     } else {
       await loadStates();
     }
@@ -462,6 +488,7 @@ export default function DashboardPage() {
                 onClick={() => router.push(`/dashboard/${state.id}`)}
                 onEdit={() => setEditingState(state)}
                 onDelete={() => setDeletingStateId(state.id)}
+                onDuplicate={() => void handleDuplicateState(state.id)}
               />
             ))}
           </div>

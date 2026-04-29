@@ -197,9 +197,9 @@ export default function TestingPage() {
 
         <div>
           <p className="text-xs text-white/30 uppercase tracking-widest mb-1">Labs</p>
-          <h1 className="text-2xl font-semibold">Serrana · Simulation continuity test</h1>
+          <h1 className="text-2xl font-semibold">ScillionNet · Simulation continuity test</h1>
           <p className="text-sm text-white/40 mt-1">
-            Simulate a state, train Serrana, then predict forward from step 0 — verify predictions continue the trajectory.
+            Simulate a state, train ScillionNet, then predict forward from step 0 — verify predictions continue the trajectory.
           </p>
         </div>
 

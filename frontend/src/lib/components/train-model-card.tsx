@@ -150,7 +150,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
             <div className="flex items-center justify-between">
               <div className="flex flex-col gap-0.5">
                 <h2 className="text-[15px] font-semibold" style={{ color: "var(--fg)" }}>
-                  Train Serrana
+                  Train ScillionNet
                 </h2>
                 <div className="flex items-center gap-1.5">
                   <p className="text-[11px]" style={{ color: "rgba(var(--c-teal-rgb),0.5)" }}>
@@ -176,7 +176,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
                         How training works
                       </p>
                       <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                        Serrana fits a transition model from your simulation history using linear algebra — not gradient descent. There are no epochs, no learning rate, no training time to speak of.
+                        ScillionNet fits a transition model from your simulation history using linear algebra — not gradient descent. There are no epochs, no learning rate, no training time to speak of.
                       </p>
                       <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
                         Each simulation run you select adds more coverage of how your system behaves under different conditions. Training on more simulation runs = more variety of data points covered, better generalization.

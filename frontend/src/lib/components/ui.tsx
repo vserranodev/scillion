@@ -487,3 +487,46 @@ export function ConfirmModal({
   );
 }
 
+export function ExpandableText({
+  text,
+  limit,
+  className,
+  style,
+}: {
+  text: string;
+  limit: number;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  if (!text || text.length <= limit) return <span className={className} style={style}>{text}</span>;
+  return (
+    <span className={className} style={style}>
+      {expanded ? text : text.slice(0, limit).trimEnd()}
+      {!expanded && (
+        <span>
+          {"… "}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setExpanded(true); }}
+            className="underline-offset-2 hover:underline cursor-pointer"
+            style={{ opacity: 0.6 }}
+          >
+            more
+          </button>
+        </span>
+      )}
+      {expanded && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setExpanded(false); }}
+          className="underline-offset-2 hover:underline cursor-pointer"
+          style={{ opacity: 0.6 }}
+        >
+          {" less"}
+        </button>
+      )}
+    </span>
+  );
+}
+

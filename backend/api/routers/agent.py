@@ -88,13 +88,14 @@ async def agent_chat_stream(
                 confirm_action_ids=body.confirm_action_ids,
                 cancel_pending=body.cancel_pending,
             ):
-                # Inject chat_id into the done event so the frontend can track it
                 if event.get("type") == "done":
                     event["chat_id"] = chat_id
+                    # Commit before yielding the done event — the client closes the
+                    # SSE connection immediately on receipt, which cancels the uvicorn
+                    # task and prevents any commit that comes after the final yield.
+                    await db_session.commit()
                 yield f"data: {json.dumps(event)}\n\n"
-            await db_session.commit()
         except GeneratorExit:
-            # Client disconnected — roll back any uncommitted work and exit cleanly
             await db_session.rollback()
         except Exception as exc:
             await db_session.rollback()

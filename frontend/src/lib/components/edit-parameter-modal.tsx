@@ -170,7 +170,7 @@ export function EditVariableModal(props: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4 shrink-0">
-          <h3 className="text-[14px] font-semibold" style={{ color: "var(--fg)" }}>
+          <h3 className="text-[14px] font-semibold" style={{ color: "rgba(96,165,250,0.9)" }}>
             {props.mode === "edit" ? "Edit parameter" : "New parameter"}
           </h3>
           <button

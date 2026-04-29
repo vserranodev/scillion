@@ -688,6 +688,43 @@ const MSG_STYLES = `
   .dv-assist-in { animation: dvAssistIn 0.28s cubic-bezier(0.16,1,0.3,1) both; }
 `;
 
+function parseToolBlocks(text: string): { cleanText: string; toolBlocks: string[] } {
+  const toolBlocks: string[] = [];
+  const cleanText = text
+    .replace(/<tool_call>[\s\S]*?<\/tool_call>/g, (m) => { toolBlocks.push(m); return ""; })
+    .replace(/<tool_response>[\s\S]*?<\/tool_response>/g, (m) => { toolBlocks.push(m); return ""; })
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { cleanText, toolBlocks };
+}
+
+function ToolCallSteps({ blocks }: { blocks: string[] }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!blocks.length) return null;
+  return (
+    <div className="mb-2.5">
+      <button type="button" onClick={() => setExpanded(v => !v)}
+        className="flex items-center gap-1.5 transition-opacity hover:opacity-70">
+        <span className="text-[9px] uppercase tracking-[0.1em]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
+          {blocks.length} tool {blocks.length === 1 ? "call" : "calls"}
+        </span>
+        <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+          style={{ color: "rgba(var(--fg-rgb),0.15)", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      </button>
+      {expanded && (
+        <div className="mt-1.5 pl-3 space-y-2" style={{ borderLeft: "1px solid rgba(var(--fg-rgb),0.05)" }}>
+          {blocks.map((block, i) => (
+            <pre key={i} className="text-[9px] font-mono whitespace-pre-wrap break-all leading-relaxed"
+              style={{ color: "rgba(var(--fg-rgb),0.25)" }}>{block}</pre>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ThinkingSteps({ thinking, isStreaming }: { thinking: string[]; isStreaming: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const lastStep = thinking[thinking.length - 1] ?? "Thinking…";
@@ -815,9 +852,10 @@ function AssistantMessageInner() {
   const thinking = message.metadata?.custom?.thinking as string[] | undefined;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const isRunning = (message as any).status?.type === "running";
-  const text = message.content
+  const rawText = message.content
     .filter((p): p is { type: "text"; text: string } => p.type === "text")
     .map((p) => p.text).join("");
+  const { cleanText: text, toolBlocks } = parseToolBlocks(rawText);
   const isThinkingOnly = isRunning && !text;
 
   const [copied, setCopied] = useState(false);
@@ -851,6 +889,9 @@ function AssistantMessageInner() {
       <div className="flex-1 min-w-0">
         {/* Thinking steps */}
         {!!thinking?.length && <ThinkingSteps thinking={thinking} isStreaming={isThinkingOnly} />}
+
+        {/* Tool calls (collapsed by default) */}
+        <ToolCallSteps blocks={toolBlocks} />
 
         {/* Answer bubble */}
         {text ? (

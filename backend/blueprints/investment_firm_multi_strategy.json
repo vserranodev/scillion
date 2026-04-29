@@ -64,6 +64,12 @@
       "initial_value": 65,
       "deviation": 0.06,
       "description": "FIRM — Brand and reputation score (0–100). Builds when client_satisfaction exceeds 70 and performance_track_record is positive. Erodes passively at a slow base rate. Multiplies client acquisition efficiency for both retail and institutional channels — a 10-point brand drop reduces new client intake by 10%. Creates the performance flywheel: strong returns → high satisfaction → strong brand → easier acquisition → more AUM → stronger returns."
+    },
+    {
+      "name": "high_water_mark_aum",
+      "initial_value": 100000000,
+      "deviation": 0.0,
+      "description": "FIRM — All-time peak total AUM ($). Performance fees are charged only when total_aum_aux meets or exceeds this mark, preventing the firm from collecting carry on recoveries from prior drawdowns (standard AIFMD/ISDA convention). Starts at $100M (= t=0 total AUM) and ratchets up via hwm_update as new AUM peaks are set."
     }
   ],
   "auxiliary_variables": [
@@ -727,6 +733,24 @@
       "value": 0.02,
       "deviation": 0.0,
       "description": "FIRM — Monthly brand erosion per churning retail client. Each departing client generates negative word-of-mouth, Google/Trustpilot reviews, and community detractor activity. At base churn of ~1.8 clients/month: contribution = −1.8 × 0.02 = −0.036 brand points/month — modest per event but cumulative and self-reinforcing: lower satisfaction → more churn → more brand erosion → harder acquisition → more AUM pressure → lower satisfaction."
+    },
+    {
+      "name": "satisfaction_gain_max",
+      "value": 2.0,
+      "deviation": 0.0,
+      "description": "CLIENTS — Monthly cap on satisfaction_gain (2.0 points/month). Without this, goldilocks scenarios with strong real returns and alpha generate gains of 3–5 points/month, pushing satisfaction to the ceiling in under 5 months. The cap ensures a more realistic ramp-up and prevents the ceiling_flow from bearing the entire bounding burden as a perpetual countervailing force."
+    },
+    {
+      "name": "satisfaction_gain_raw",
+      "operation": "(portfolio_return - inflation_rate / 12) * satisfaction_real_return_weight + (portfolio_return - benchmark_return) * satisfaction_alpha_weight",
+      "operands": [
+        { "position": 0, "aux_name": "portfolio_return" },
+        { "position": 1, "aux_name": "inflation_rate" },
+        { "position": 2, "aux_name": "satisfaction_real_return_weight" },
+        { "position": 3, "aux_name": "benchmark_return" },
+        { "position": 4, "aux_name": "satisfaction_alpha_weight" }
+      ],
+      "description": "CLIENTS — Uncapped monthly satisfaction gain from real returns and relative alpha, identical in structure to the original satisfaction_gain formula. Used as input to the satisfaction_gain flow, which clamps this to satisfaction_gain_max. Separating raw and capped values preserves the causal graph readability."
     }
   ],
   "flows": [
@@ -777,12 +801,13 @@
     {
       "name": "equity_client_flows",
       "stock_name": "equities_aum",
-      "operation": "client_net_aum_flow * target_equity_allocation",
+      "operation": "client_net_aum_flow * equities_aum / total_aum_aux",
       "operands": [
         { "position": 0, "aux_name": "client_net_aum_flow" },
-        { "position": 1, "aux_name": "target_equity_allocation" }
+        { "position": 1, "stock_name": "equities_aum" },
+        { "position": 2, "aux_name": "total_aum_aux" }
       ],
-      "description": "PORTFOLIO L2 ← FIRM L3 — New client deposits and churning client withdrawals allocated to the equities sub-portfolio in proportion to its target weight. This is the key cross-layer coupling between firm operational dynamics (client acquisition, churn) and portfolio AUM. client_net_aum_flow is itself a function of brand_equity (acquisition efficiency) and client_satisfaction (churn multiplier) — so a brand decay spiral or satisfaction collapse propagates directly into AUM shrinkage here. The target_equity_allocation routing means all four sub-portfolios receive or lose capital simultaneously when clients arrive or depart, preserving strategic balance."
+      "description": "PORTFOLIO L2 ← FIRM L3 — Client deposits and withdrawals allocated to equities in proportion to the CURRENT equity weight (equities_aum / total_aum_aux), not the target weight. This correctly models that redemptions come from actual holdings: a client withdrawing $1M pulls proportionally from whatever the portfolio currently holds. In practice, subscriptions may be directed to underweights for rebalancing — but since client_net_aum_flow is a net figure mixing both, real weights are the more accurate default. When the portfolio drifts overweight in equities (goldilocks equity rally), inflows reinforce the overweight slightly — the rebalancing flows then correct it, creating the intended mean-reversion."
     },
 
     {
@@ -831,12 +856,13 @@
     {
       "name": "fixed_income_client_flows",
       "stock_name": "fixed_income_aum",
-      "operation": "client_net_aum_flow * target_fixed_income_allocation",
+      "operation": "client_net_aum_flow * fixed_income_aum / total_aum_aux",
       "operands": [
         { "position": 0, "aux_name": "client_net_aum_flow" },
-        { "position": 1, "aux_name": "target_fixed_income_allocation" }
+        { "position": 1, "stock_name": "fixed_income_aum" },
+        { "position": 2, "aux_name": "total_aum_aux" }
       ],
-      "description": "PORTFOLIO L2 ← FIRM L3 — Client deposit and withdrawal flows allocated to fixed income at its target weight. When clients churn (dissatisfied with real returns in stagflation), this flow turns negative, amplifying AUM losses beyond just market returns. This creates a reinforcing collapse loop in stress scenarios: poor macro → negative fixed income returns → lower real portfolio return → client satisfaction falls → client churn rises → fixed income AUM shrinks faster → fee revenue falls further. The model makes this doom loop explicit and quantifiable."
+      "description": "PORTFOLIO L2 ← FIRM L3 — Client deposit and withdrawal flows allocated to fixed income in proportion to its current weight. When clients churn in stagflation (where fixed_income_aum has already shrunk via negative returns), the outflow from this sub-portfolio is proportionally smaller — correctly reflecting that the portfolio already rotated away from bonds. Contrasts with target-weight routing, which would pull a fixed 30% from bonds even when bonds represent only 20% of actual holdings after a drawdown."
     },
 
     {
@@ -885,12 +911,13 @@
     {
       "name": "alternatives_client_flows",
       "stock_name": "alternatives_aum",
-      "operation": "client_net_aum_flow * target_alternatives_allocation",
+      "operation": "client_net_aum_flow * alternatives_aum / total_aum_aux",
       "operands": [
         { "position": 0, "aux_name": "client_net_aum_flow" },
-        { "position": 1, "aux_name": "target_alternatives_allocation" }
+        { "position": 1, "stock_name": "alternatives_aum" },
+        { "position": 2, "aux_name": "total_aum_aux" }
       ],
-      "description": "PORTFOLIO L2 ← FIRM L3 — Client-driven capital movements into and out of the alternatives allocation. Because alternatives typically require longer lock-up periods in practice, this flow slightly overstates liquidity — but in the model it correctly propagates the brand_equity and client_satisfaction effects into all four sub-portfolios consistently. When the firm is winning clients (strong brand, high satisfaction), this flow adds to all strategies proportionally. Client-driven growth of alternatives is also the path to institutional scalability: institutional clients often request higher alternatives allocations, which is why growing the institutional book has compounding portfolio effects."
+      "description": "PORTFOLIO L2 ← FIRM L3 — Client-driven capital movements into and out of alternatives, sized by the current alternatives weight. Because alternatives AUM is small (10% at t=0) and illiquid in practice, routing by real weight means redemption pressure hits the liquid strategies proportionally harder — a more realistic stress dynamic. When alternatives outperform and drift above 12%, inflows amplify the overweight until rebalancing corrects it."
     },
 
     {
@@ -940,12 +967,13 @@
     {
       "name": "real_assets_client_flows",
       "stock_name": "real_assets_aum",
-      "operation": "client_net_aum_flow * target_real_assets_allocation",
+      "operation": "client_net_aum_flow * real_assets_aum / total_aum_aux",
       "operands": [
         { "position": 0, "aux_name": "client_net_aum_flow" },
-        { "position": 1, "aux_name": "target_real_assets_allocation" }
+        { "position": 1, "stock_name": "real_assets_aum" },
+        { "position": 2, "aux_name": "total_aum_aux" }
       ],
-      "description": "PORTFOLIO L2 ← FIRM L3 — Client-driven capital movements into the real assets allocation. Because real assets represent only 8% of the target, each dollar of net client flow contributes relatively little here — but in a growing firm (goldilocks: brand=80+, satisfaction=85+), the real assets allocation still grows steadily alongside all other strategies. In stagflation, where client_net_aum_flow turns negative from accelerating churn (satisfaction below 60), this flow removes capital from the one strategy performing well, deepening the firm's AUM erosion even as the market is creating value in real assets."
+      "description": "PORTFOLIO L2 ← FIRM L3 — Client-driven capital movements into real assets, sized by its current portfolio weight. In stagflation, real_assets_aum grows (strong returns) and its weight rises above the 8% target — routing client outflows proportionally means real assets absorbs a larger redemption share in the exact scenario where it is most performing. This is the realistic (painful) dynamic: the winning strategy also funds redemptions, partially offsetting its own gains. The rebalancing flows separately ensure the overall portfolio composition converges toward targets."
     },
 
     {
@@ -1010,14 +1038,15 @@
     {
       "name": "performance_fee_revenue",
       "stock_name": "agency_cash",
-      "operation": "total_aum_aux * performance_fee_rate * ((portfolio_return - hurdle_rate) > 0) * (portfolio_return - hurdle_rate)",
+      "operation": "total_aum_aux * performance_fee_rate * ((portfolio_return - hurdle_rate) > 0) * (portfolio_return - hurdle_rate) * (total_aum_aux - high_water_mark_aum >= 0)",
       "operands": [
         { "position": 0, "aux_name": "total_aum_aux" },
         { "position": 1, "aux_name": "performance_fee_rate" },
         { "position": 2, "aux_name": "portfolio_return" },
-        { "position": 3, "aux_name": "hurdle_rate" }
+        { "position": 3, "aux_name": "hurdle_rate" },
+        { "position": 4, "stock_name": "high_water_mark_aum" }
       ],
-      "description": "FIRM L3 — Monthly performance fee revenue strictly above the hurdle_rate (risk-free rate / 12). The hurdle gate uses max(0, portfolio_return − hurdle_rate) to ensure fees are only charged when active management beats the risk-free alternative — the '2 and 20' standard. In goldilocks (portfolio_return=0.75%, hurdle=0.375%): excess = 0.375%/month → fees on $150M = $150M × 0.15 × 0.00375 = $84k/month. In rate shock (hurdle=0.625%, portfolio_return=0.50%): excess = 0 — hurdle_rate rises above portfolio return, fees go to zero. In stagflation: portfolio may not clear the elevated hurdle at all, correctly modelling zero carry in stressed environments. The previous formula incorrectly charged fees on gross returns rather than excess returns."
+      "description": "FIRM L3 — Monthly performance fee revenue, gated by both the hurdle_rate and the high-water mark. Two independent conditions must be true to charge carry: (1) portfolio_return > hurdle_rate (excess return above risk-free); (2) total_aum_aux >= high_water_mark_aum (AUM is at or above its all-time peak — no fees on drawdown recovery). The HWM gate is standard in AIFMD and ISDA fund documentation: after a drawdown, the manager must first recover prior AUM before extracting carry again. Without it, the model overestimates performance fees in volatile scenarios — charging 15% on a +4% monthly return even if the prior month was −5%. In goldilocks (monotonically growing AUM): HWM is always met, no change. In volatile scenarios: performance fees correctly go to zero during recovery phases."
     },
     {
       "name": "payroll_expense",
@@ -1089,15 +1118,12 @@
     {
       "name": "satisfaction_gain",
       "stock_name": "client_satisfaction",
-      "operation": "(portfolio_return - inflation_rate / 12) * satisfaction_real_return_weight + (portfolio_return - benchmark_return) * satisfaction_alpha_weight",
+      "operation": "(satisfaction_gain_raw < satisfaction_gain_max) * satisfaction_gain_raw + (satisfaction_gain_raw >= satisfaction_gain_max) * satisfaction_gain_max",
       "operands": [
-        { "position": 0, "aux_name": "portfolio_return" },
-        { "position": 1, "aux_name": "inflation_rate" },
-        { "position": 2, "aux_name": "satisfaction_real_return_weight" },
-        { "position": 3, "aux_name": "benchmark_return" },
-        { "position": 4, "aux_name": "satisfaction_alpha_weight" }
+        { "position": 0, "aux_name": "satisfaction_gain_raw" },
+        { "position": 1, "aux_name": "satisfaction_gain_max" }
       ],
-      "description": "CLIENTS L3 ← PORTFOLIO L2 — Satisfaction built each month from two independent sources: (1) real return = portfolio_return − inflation/12, weighted by 200 — clients care primarily about purchasing power preservation; (2) relative return = portfolio_return − benchmark_return, weighted by 100 — clients also care whether they are beating a passive 60/40 they could hold at a fraction of the cost. Both must be positive for satisfaction to grow. At base case t=0: real return gain = 0.00369 × 200 = 0.738; alpha gain = 0.00248 × 100 = 0.248; total = +0.986/month. In stagflation (D): real return may be near zero or negative, collapsing the first term; if the portfolio also underperforms the benchmark on a risk-adjusted basis, the second term turns negative too — satisfaction free-falls. This is the causal mechanism linking macro conditions to firm survival through client behaviour."
+      "description": "CLIENTS L3 ← PORTFOLIO L2 — Satisfaction built each month, clamped at satisfaction_gain_max (2.0 pts/month). The raw gain (satisfaction_gain_raw) combines: (1) real return = portfolio_return − inflation/12, weighted by 200; (2) alpha = portfolio_return − benchmark_return, weighted by 100. At base case t=0: raw gain = 0.738 + 0.248 = +0.986/month (under cap). In goldilocks with portfolio_return=1.0%/month (inflation 2.5%): raw = 200×0.00792 + 100×0.00612 = 1.584 + 0.612 = 2.196 → clamped to 2.0. Without the cap, goldilocks satisfaction would hit 95 within 6 months and the ceiling_flow would become a permanent large countervailing force rather than an occasional boundary guard. In stagflation satisfaction_gain_raw turns negative, correctly driving satisfaction down — the cap only applies to the upside."
     },
     {
       "name": "satisfaction_decay",
@@ -1178,6 +1204,17 @@
       ],
       "description": "FIRM L3 ← CLIENTS + PORTFOLIO — Brand strengthens when client satisfaction exceeds 70 and when the firm has a positive performance track record. Above satisfaction=70: word-of-mouth referrals, positive consultant reviews, and conference visibility build reputation. Below 70: unhappy clients become detractors — the same channels that built brand start eroding it (this flow turns negative). performance_track_record adds a second reputation channel: consistent alpha vs the 60/40 benchmark is the institutional marketing story. At t=0: (75−70) × 0.05 + 0.0298 × 0.02 = 0.25 + 0.0006 = +0.251/month. In goldilocks with satisfaction at 85 and strong alpha: (85−70) × 0.05 + 0.08 × 0.02 = 0.75 + 0.0016 = +0.75/month — brand builds 3× faster. Brand feeds directly back into retail_acquisition and institutional_acquisition efficiency, closing the performance → brand → growth flywheel."
     },
+    {
+      "name": "hwm_update",
+      "stock_name": "high_water_mark_aum",
+      "operation": "(total_aum_aux - high_water_mark_aum > 0) * (total_aum_aux - high_water_mark_aum)",
+      "operands": [
+        { "position": 0, "aux_name": "total_aum_aux" },
+        { "position": 1, "stock_name": "high_water_mark_aum" }
+      ],
+      "description": "FIRM — Ratchets high_water_mark_aum up to total_aum_aux whenever total AUM sets a new all-time peak. One-directional: only fires when total_aum_aux exceeds the current mark; never reduces it. Evaluated simultaneously with performance_fee_revenue so that fees and HWM updates use the same snapshot of high_water_mark_aum — correct Euler-step behavior. After a drawdown, this flow stays at zero until the firm recovers past its previous peak, at which point both the HWM updates and fees resume simultaneously."
+    },
+
     {
       "name": "brand_erosion",
       "stock_name": "brand_equity",

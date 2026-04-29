@@ -488,7 +488,7 @@ function DownloadConfirmModal({
             </svg>
           </div>
           <div>
-            <h3 className="text-[14px] font-semibold text-white/90">Export Serrana model</h3>
+            <h3 className="text-[14px] font-semibold text-white/90">Export ScillionNet model</h3>
             <p className="text-[11px] text-white/40 mt-0.5">
               {model.n_vars} variables · {model.steps_trained_on} training steps · {model.epochs} epochs
             </p>
@@ -507,7 +507,7 @@ function DownloadConfirmModal({
           </ul>
           <p className="mt-1">
             Reconstruct in Python with{" "}
-            <span className="font-mono text-teal-400/70">Serrana.from_base64(...)</span> and the saved scaling tensors.
+            <span className="font-mono text-teal-400/70">ScillionNet.from_base64(...)</span> and the saved scaling tensors.
           </p>
         </div>
 

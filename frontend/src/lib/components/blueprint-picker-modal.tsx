@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { listBlueprints, applyBlueprint } from "@/lib/api";
-import { GoldBtn } from "./ui";
+import { GoldBtn, ExpandableText } from "./ui";
 
 type Blueprint = {
   id: string;
@@ -137,9 +137,12 @@ export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true 
                         {bp.category}
                       </span>
                     </div>
-                    <p className="text-[10px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
-                      {bp.description}
-                    </p>
+                    <ExpandableText
+                      text={bp.description}
+                      limit={150}
+                      className="text-[10px] leading-snug"
+                      style={{ color: "rgba(var(--fg-rgb),0.65)" }}
+                    />
                   </div>
                   {showUseButton && (
                     <GoldBtn

@@ -346,8 +346,19 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "dt":          {"type": "number",  "description": "Time delta per step. Default 1.0."},
                 "constraints": {
                     "type": "object",
-                    "description": "Optional stock constraints as {stock_name: max_value}. E.g. {\"population\": 1000000}.",
-                    "additionalProperties": {"type": "number"},
+                    "description": (
+                        "Optional variable constraints as {variable_name: {\"min\": float, \"max\": float}}. "
+                        "Both min and max are optional. "
+                        "E.g. {\"population\": {\"min\": 0, \"max\": 1000000}, \"growth_rate\": {\"max\": 0.5}}."
+                    ),
+                    "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                            "min": {"type": "number"},
+                            "max": {"type": "number"},
+                        },
+                        "additionalProperties": False,
+                    },
                 },
                 "overrides": {
                     "type": "object",
@@ -463,6 +474,10 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 - `get_operands_by_flow` / `get_operands_by_auxiliary_variable` — inspect formula wiring.
 
 **Write tool**: `propose_changes` — the only way to create or modify entities. Always group related changes in one call.
+
+**Critical rule — never simulate from memory.** If `run_simulation` returns an error, report the error message verbatim and stop. Do NOT reason about what the results "would be", reconstruct trajectories from first principles, or produce any simulated numbers. The engine result is the only valid source of simulation data.
+
+**Simulation overrides — prefer for what-if scenarios.** `run_simulation` accepts an `overrides` map that temporarily replaces stock initial values or parameter values for that run only — the saved model is untouched. When the user wants to explore a scenario, stress-test an assumption, compare a baseline vs. an altered condition, or "see what happens if X were different", reach for `overrides` first. Only use `propose_changes` when the user clearly wants to permanently update the model.
 
 Use the conversation history. Only call read tools for fresh DB data (IDs, current values, existing wiring) — not to re-confirm things already established in the chat.
 
@@ -761,7 +776,8 @@ _FETCH_SYSTEM = (
     "- User wants to modify, rename, or extend something → fetch the list(s) that contain that entity.\n"
     "- User asks to build a full model from scratch → get_state_snapshot, then get_stocks + get_flows + get_auxiliary_variables.\n"
     "- User asks to wire operands to an existing flow/variable → also call get_operands_by_flow or get_operands_by_auxiliary_variable.\n"
-    "- User asks a conceptual question or gives a short confirmation ('yes', 'go ahead', 'create them') → fetch nothing, respond with NO tool calls.\n\n"
+    "- User asks a conceptual question or gives a short confirmation ('yes', 'go ahead', 'create them') → fetch nothing, respond with NO tool calls.\n"
+    "- User asks to run, simulate, or execute the model (with or without steps, constraints, or overrides) → call run_simulation directly. Do NOT fetch get_stocks or get_auxiliary_variables first.\n\n"
     "## Hard rules\n"
     "- Never call propose_changes or any write tool.\n"
     "- Never fetch data you do not need — fetch only what resolves the IDs required for the request.\n"

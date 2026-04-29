@@ -2261,6 +2261,36 @@ export type UpdateStateResponses = {
 
 export type UpdateStateResponse = UpdateStateResponses[keyof UpdateStateResponses];
 
+export type DuplicateStateData = {
+    body?: never;
+    path: {
+        /**
+         * State Id
+         */
+        state_id: number;
+    };
+    query?: never;
+    url: '/api/v1/states/{state_id}/duplicate';
+};
+
+export type DuplicateStateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DuplicateStateError = DuplicateStateErrors[keyof DuplicateStateErrors];
+
+export type DuplicateStateResponses = {
+    /**
+     * Successful Response
+     */
+    201: StateRead;
+};
+
+export type DuplicateStateResponse = DuplicateStateResponses[keyof DuplicateStateResponses];
+
 export type GetStocksData = {
     body?: never;
     path?: never;

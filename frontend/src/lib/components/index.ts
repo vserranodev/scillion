@@ -18,6 +18,7 @@ export {
   ResultGroup,
   ResultDivider,
   ConfirmModal,
+  ExpandableText,
 } from "./ui";
 export { NoticeToast } from "./notice-toast";
 

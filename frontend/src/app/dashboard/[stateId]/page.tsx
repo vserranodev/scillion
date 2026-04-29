@@ -31,6 +31,7 @@ import {
   EditFlowModal,
   AIChatWidget,
   UserSettingsWidget,
+  ExpandableText,
 } from "@/lib/components";
 
 /* ═══════════════════════════════════════════════════
@@ -123,7 +124,12 @@ export default function StateDetailPage() {
         <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/5 pb-8">
           <div className="space-y-1">
             <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">{state.name}</h1>
-            <p className="text-sm text-white/40 max-w-2xl">{state.description || "No system definition provided."}</p>
+            <ExpandableText
+              text={state.description || "No system definition provided."}
+              limit={280}
+              className="text-sm max-w-2xl"
+              style={{ color: "rgba(255,255,255,0.4)" }}
+            />
           </div>
 
           {/* Playground CTA */}

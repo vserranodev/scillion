@@ -49,7 +49,7 @@ async def train_scillion(
     simulation_state, _, _ = await _build_state_from_db(db_session, request.state_id, current_user.id)
     _, embedding = simulation_state.simulate(steps=request.steps, embed=True)
 
-    logger.info(f"[TRAIN] Serrana — n_vars={embedding.n_vars}")
+    logger.info(f"[TRAIN] ScillionNet — n_vars={embedding.n_vars}")
     network = Serrana(n_vars=embedding.n_vars)
     result: TrainingResult = network.fit(embedding)
 
