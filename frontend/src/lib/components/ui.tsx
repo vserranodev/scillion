@@ -218,17 +218,7 @@ export function CardHeader({
           {count}
         </span>
       )}
-      {tooltip && (
-        <span className="group/cardinfo relative ml-auto flex items-center cursor-default">
-          <span className="flex h-4 w-4 items-center justify-center rounded-full" style={{ color: "rgba(var(--fg-rgb),0.55)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
-            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-          </span>
-          <div className="pointer-events-none absolute right-0 top-full mt-2 w-64 rounded-xl px-3.5 py-3 opacity-0 group-hover/cardinfo:opacity-100 transition-opacity duration-150 z-50"
-            style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
-            <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{tooltip}</p>
-          </div>
-        </span>
-      )}
+      {tooltip && <span className="ml-auto"><InfoButton text={tooltip} /></span>}
     </div>
   );
 }
@@ -409,6 +399,23 @@ export function ResultGroup({ label, children }: { label: string; children: Reac
 
 export function ResultDivider() {
   return <div style={{ height: "1px", background: "rgba(var(--fg-rgb),0.05)" }} />;
+}
+
+/** Info icon with hover tooltip — matches CardHeader tooltip pattern */
+export function InfoButton({ text }: { text: string }) {
+  return (
+    <span className="group/info relative inline-flex items-center cursor-default">
+      <span className="flex h-4 w-4 items-center justify-center rounded-full" style={{ color: "rgba(var(--fg-rgb),0.55)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
+        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
+        </svg>
+      </span>
+      <div className="pointer-events-none absolute left-0 top-full mt-2 w-64 rounded-xl px-3.5 py-3 opacity-0 group-hover/info:opacity-100 transition-opacity duration-150 z-50"
+        style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
+        <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{text}</p>
+      </div>
+    </span>
+  );
 }
 
 /** Hint text */

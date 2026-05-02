@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal, Optional
 from pydantic import BaseModel, Field, ConfigDict
 
 class StateCreate(BaseModel):
@@ -20,3 +21,19 @@ class StateUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=1000)
     dimensionality: int | None = Field(default=None, ge=1)
+
+
+class DataSourceConfig(BaseModel):
+    url: str
+    token: str | None = None
+    api_key: str | None = None
+    api_key_param: str | None = None
+    json_path: str | None = None
+
+
+class ExternalLoadRequest(BaseModel):
+    name: str
+    kind: Literal["stock", "parameter"]
+    value: Optional[float]
+    status: Literal["ok", "error"]
+    error: Optional[str] = None

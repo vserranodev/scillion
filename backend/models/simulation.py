@@ -3,11 +3,24 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from backend.database import Base
 
+
+class BulkSimulation(Base):
+    __tablename__ = "bulk_simulations"
+
+    id = Column(Integer, primary_key=True)
+    steps = Column(Integer, nullable=False, default=10)
+    dt = Column(Float, nullable=False, default=1.0)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    simulations = relationship("Simulation", back_populates="bulk_simulation")
+
+
 class Simulation(Base):
     __tablename__ = "simulations"
 
     id = Column(Integer, primary_key=True)
     state_id = Column(Integer, ForeignKey("states.id"), nullable=False)
+    bulk_simulation_id = Column(Integer, ForeignKey("bulk_simulations.id", ondelete="SET NULL"), nullable=True)
     name = Column(String, nullable=True)
     steps = Column(Integer, nullable=False, default=10)
     dt = Column(Float, nullable=False, default=1.0)
@@ -17,6 +30,7 @@ class Simulation(Base):
     finished_at = Column(DateTime(timezone=True), nullable=True)
 
     state = relationship("State", back_populates="simulations")
+    bulk_simulation = relationship("BulkSimulation", back_populates="simulations")
     optimizations = relationship("Optimization", back_populates="simulation", passive_deletes=True)
 
 

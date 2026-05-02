@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { SimulationExecutionResponse, OptimizationExecutionResponse } from "@/lib/api";
+import type { BulkSimulationResponse, SimulationExecutionResponse, OptimizationExecutionResponse } from "@/lib/api";
 import { LineChart, BarChart, type Series } from "./line-chart";
 
 /* ── helpers ──────────────────────────────────────── */
@@ -49,7 +49,13 @@ function buildMetrics(values: number[]) {
 
 /* ── shared type ──────────────────────────────────── */
 
-export type SimRun = SimulationExecutionResponse & { runAt: string; simulationId?: number };
+export type { BulkSimulationResponse as BulkData };
+
+export type SimRun = SimulationExecutionResponse & {
+  runAt: string;
+  simulationId?: number;
+  bulk?: BulkSimulationResponse;
+};
 
 /* ── past-runs strip ──────────────────────────────── */
 

@@ -244,6 +244,7 @@ export type AuxiliaryVariableRead = {
      * Created At
      */
     created_at?: string | null;
+    data_source?: DataSourceConfig | null;
 };
 
 /**
@@ -270,6 +271,7 @@ export type AuxiliaryVariableUpdate = {
      * Operation
      */
     operation?: string | null;
+    data_source?: DataSourceConfig | null;
 };
 
 /**
@@ -306,6 +308,66 @@ export type BlueprintSummary = {
      * Flow Count
      */
     flow_count: number;
+};
+
+/**
+ * BulkSimulationRequest
+ */
+export type BulkSimulationRequest = {
+    /**
+     * State Ids
+     */
+    state_ids: Array<number>;
+    /**
+     * Steps
+     */
+    steps?: number;
+    /**
+     * Dt
+     */
+    dt?: number;
+    /**
+     * Constraints
+     *
+     * Per-state constraints keyed by state_id: {state_id: {'Stock Name': {'min': 0, 'max': 1000}}}
+     */
+    constraints?: {
+        [key: string]: {
+            [key: string]: {
+                [key: string]: number;
+            };
+        };
+    } | null;
+};
+
+/**
+ * BulkSimulationResponse
+ */
+export type BulkSimulationResponse = {
+    /**
+     * Bulk Simulation Id
+     */
+    bulk_simulation_id?: number | null;
+    /**
+     * Simulation Ids
+     */
+    simulation_ids?: Array<number> | null;
+    /**
+     * Runs
+     */
+    runs: Array<SimulationExecutionResponse>;
+    /**
+     * State Names
+     */
+    state_names: {
+        [key: string]: string;
+    };
+    /**
+     * Errors
+     */
+    errors?: {
+        [key: string]: string;
+    } | null;
 };
 
 /**
@@ -403,6 +465,32 @@ export type ChatRead = {
 };
 
 /**
+ * DataSourceConfig
+ */
+export type DataSourceConfig = {
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Token
+     */
+    token?: string | null;
+    /**
+     * Api Key
+     */
+    api_key?: string | null;
+    /**
+     * Api Key Param
+     */
+    api_key_param?: string | null;
+    /**
+     * Json Path
+     */
+    json_path?: string | null;
+};
+
+/**
  * ErrorModel
  */
 export type ErrorModel = {
@@ -412,6 +500,32 @@ export type ErrorModel = {
     detail: string | {
         [key: string]: string;
     };
+};
+
+/**
+ * ExternalLoadRequest
+ */
+export type ExternalLoadRequest = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Kind
+     */
+    kind: 'stock' | 'parameter';
+    /**
+     * Value
+     */
+    value: number | null;
+    /**
+     * Status
+     */
+    status: 'ok' | 'error';
+    /**
+     * Error
+     */
+    error?: string | null;
 };
 
 /**
@@ -1211,6 +1325,10 @@ export type SimulationRead = {
      */
     state_id: number;
     /**
+     * Bulk Simulation Id
+     */
+    bulk_simulation_id?: number | null;
+    /**
      * Name
      */
     name?: string | null;
@@ -1256,6 +1374,10 @@ export type SimulationSummary = {
      * State Id
      */
     state_id: number;
+    /**
+     * Bulk Simulation Id
+     */
+    bulk_simulation_id?: number | null;
     /**
      * Name
      */
@@ -1416,6 +1538,7 @@ export type StockRead = {
      * State Id
      */
     state_id: number;
+    data_source?: DataSourceConfig | null;
 };
 
 /**
@@ -1438,6 +1561,7 @@ export type StockUpdate = {
      * Deviation
      */
     deviation?: number | null;
+    data_source?: DataSourceConfig | null;
 };
 
 /**
@@ -2291,6 +2415,38 @@ export type DuplicateStateResponses = {
 
 export type DuplicateStateResponse = DuplicateStateResponses[keyof DuplicateStateResponses];
 
+export type LoadExternalValuesData = {
+    body?: never;
+    path: {
+        /**
+         * State Id
+         */
+        state_id: number;
+    };
+    query?: never;
+    url: '/api/v1/states/{state_id}/load_external_values';
+};
+
+export type LoadExternalValuesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type LoadExternalValuesError = LoadExternalValuesErrors[keyof LoadExternalValuesErrors];
+
+export type LoadExternalValuesResponses = {
+    /**
+     * Response Load External Values
+     *
+     * Successful Response
+     */
+    200: Array<ExternalLoadRequest>;
+};
+
+export type LoadExternalValuesResponse = LoadExternalValuesResponses[keyof LoadExternalValuesResponses];
+
 export type GetStocksData = {
     body?: never;
     path?: never;
@@ -3060,6 +3216,61 @@ export type SimulateStateResponses = {
 };
 
 export type SimulateStateResponse = SimulateStateResponses[keyof SimulateStateResponses];
+
+export type SimulateBulkData = {
+    body: BulkSimulationRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/simulation/simulate-bulk';
+};
+
+export type SimulateBulkErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SimulateBulkError = SimulateBulkErrors[keyof SimulateBulkErrors];
+
+export type SimulateBulkResponses = {
+    /**
+     * Successful Response
+     */
+    200: BulkSimulationResponse;
+};
+
+export type SimulateBulkResponse = SimulateBulkResponses[keyof SimulateBulkResponses];
+
+export type GetBulkSimulationGroupData = {
+    body?: never;
+    path: {
+        /**
+         * Bulk Simulation Id
+         */
+        bulk_simulation_id: number;
+    };
+    query?: never;
+    url: '/api/v1/simulation/bulk-group/{bulk_simulation_id}';
+};
+
+export type GetBulkSimulationGroupErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetBulkSimulationGroupError = GetBulkSimulationGroupErrors[keyof GetBulkSimulationGroupErrors];
+
+export type GetBulkSimulationGroupResponses = {
+    /**
+     * Successful Response
+     */
+    200: BulkSimulationResponse;
+};
+
+export type GetBulkSimulationGroupResponse = GetBulkSimulationGroupResponses[keyof GetBulkSimulationGroupResponses];
 
 export type OptimizeStateData = {
     body: OptimizationExecutionRequest;

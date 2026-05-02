@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import React, { useEffect } from "react";
 
 export function NoticeToast({
   message,
@@ -8,12 +8,14 @@ export function NoticeToast({
   tone = "warning",
   autoCloseMs = 150000,
   action,
+  contained = false,
 }: {
-  message: string | null;
+  message: string | React.ReactNode | null;
   onClose: () => void;
   tone?: "warning" | "error" | "info" | "success" | "loading";
   autoCloseMs?: number;
   action?: { label: string; onClick: () => void };
+  contained?: boolean;
 }) {
   const isLoading = tone === "loading";
 
@@ -37,7 +39,7 @@ export function NoticeToast({
             : { border: "rgba(245,158,11,0.6)", bg: "rgba(245,158,11,0.22)", icon: "⚠", title: "Warning" };
 
   return (
-    <div className="fixed right-5 top-[72px] z-[140] w-[min(420px,calc(100vw-2rem))] dv-slide-right">
+    <div className={contained ? "dv-slide-right w-full" : "fixed right-5 top-[72px] z-[140] w-[min(420px,calc(100vw-2rem))] dv-slide-right"}>
       <div
         className="rounded-xl px-3.5 py-3 shadow-xl"
         style={{
@@ -58,9 +60,9 @@ export function NoticeToast({
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em]" style={{ color: "var(--fg)", opacity: 0.9 }}>
               {palette.title}
             </p>
-            <p className="mt-0.5 text-[12px] leading-relaxed" style={{ color: "var(--fg)" }}>
+            <div className="mt-0.5 text-[12px] leading-relaxed" style={{ color: "var(--fg)" }}>
               {message}
-            </p>
+            </div>
             {action && !isLoading && (
               <button
                 type="button"

@@ -1,5 +1,6 @@
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 from datetime import datetime
+from schemas.state import DataSourceConfig
 
 
 class StockBase(BaseModel):
@@ -21,8 +22,16 @@ class StockRead(BaseModel):
     initial_value: float
     deviation: float = 0.0
     state_id: int
+    data_source: DataSourceConfig | None = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="after")
+    def strip_secrets(self):
+        if self.data_source:
+            self.data_source.token = None
+            self.data_source.api_key = None
+        return self
 
 
 class StockUpdate(BaseModel):
@@ -30,3 +39,4 @@ class StockUpdate(BaseModel):
     description: str | None = None
     initial_value: float | None = None
     deviation: float | None = Field(default=None, ge=0.0, le=1.0)
+    data_source: DataSourceConfig | None = None

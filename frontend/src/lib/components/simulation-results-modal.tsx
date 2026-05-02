@@ -5,9 +5,16 @@ import type { SimulationRead, StockRead, AuxiliaryVariableRead, FlowRead } from 
 import { LineChart, type Series } from "./line-chart";
 import { formatNumber } from "@/lib/utils";
 import { ModelInfluenceGraph } from "./simulation-influence-graph";
+import type { SimRun } from "./simulation-results";
+import type { BulkSimulationResponse } from "@/lib/api";
+type BulkData = BulkSimulationResponse;
+
+// Matches LineChart's internal COLOR_PALETTE order
+const PALETTE = ["#34d399", "#818cf8", "#d4a843", "#f87171", "#38bdf8"];
 
 type SimulationResultsModalProps = {
-  simulation: SimulationRead;
+  simulation?: SimulationRead | null;
+  simRun?: SimRun | null;
   onClose: () => void;
   stocks?: StockRead[];
   parameters?: AuxiliaryVariableRead[];
@@ -70,7 +77,310 @@ export function downloadSimulationCSV(history: SimulationHistory, label?: string
   URL.revokeObjectURL(url);
 }
 
-export function SimulationResultsModal({ simulation, onClose, stocks = [], parameters = [], flows = [] }: SimulationResultsModalProps) {
+// ── CompareVarBlock ──────────────────────────────────────────────────────────
+// Renders one variable's chart + per-model final value footer.
+// Highlighted winner has a faint color glow background; a crown marks #1.
+interface CompareVarBlockProps {
+  name: string;
+  bulk: BulkData;
+  isStock: boolean;
+  rank: number; // 1 = highest spread (most interesting)
+}
+
+function CompareVarBlock({ name, bulk, isStock }: CompareVarBlockProps) {
+  const series: Series[] = bulk.runs.map((r, i) => ({
+    name: bulk.state_names[r.state_id] ?? `State ${r.state_id}`,
+    values: ((r.history as Record<string, number[]>)[name] ?? []) as number[],
+  }));
+
+  const finals = bulk.runs.map((r, i) => {
+    const vals = ((r.history as Record<string, number[]>)[name] ?? []);
+    return { stateId: r.state_id, value: vals[vals.length - 1] ?? 0, idx: i };
+  });
+
+  const maxFinal = finals.length > 0 ? Math.max(...finals.map(f => f.value)) : 0;
+  const minFinal = finals.length > 0 ? Math.min(...finals.map(f => f.value)) : 0;
+  const spread = maxFinal - minFinal;
+  const labelColor = isStock ? "#d4a843" : "#818cf8";
+
+  // Find winner index (highest final value)
+  const winnerIdx = spread > 0 ? finals.findIndex(f => f.value === maxFinal) : -1;
+  const winnerColor = winnerIdx >= 0 ? PALETTE[winnerIdx % PALETTE.length] : undefined;
+
+  return (
+    <div
+      className="rounded-xl overflow-hidden transition-all"
+      style={{
+        border: `1px solid ${winnerColor ? `${winnerColor}20` : "rgba(var(--fg-rgb),0.07)"}`,
+        background: winnerColor ? `${winnerColor}06` : "rgba(var(--fg-rgb),0.015)",
+      }}
+    >
+      {/* Card header */}
+      <div className="flex items-center justify-between px-3 pt-3 pb-1.5">
+        <div className="flex items-center gap-2">
+          <span
+            className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+            style={{ background: labelColor, boxShadow: `0 0 6px ${labelColor}88` }}
+          />
+          <span className="text-[11px] font-semibold" style={{ color: labelColor }}>{name}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          {spread > 0 && (
+            <span
+              className="text-[9px] font-mono px-1.5 py-0.5 rounded"
+              style={{ background: "rgba(var(--fg-rgb),0.04)", color: "rgba(var(--fg-rgb),0.4)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
+            >
+              ±{formatNumber(spread / 2)}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Chart */}
+      <div className="px-2 pb-1">
+        <LineChart series={series} height={160} showLegend={false} />
+      </div>
+
+      {/* Per-model footer */}
+      <div
+        className="flex items-stretch border-t"
+        style={{ borderColor: "rgba(var(--fg-rgb),0.06)" }}
+      >
+        {finals.map((f, i) => {
+          const color = PALETTE[f.idx % PALETTE.length];
+          const isBest = spread > 0 && f.value === maxFinal;
+          const isWorst = spread > 0 && f.value === minFinal && finals.length > 2;
+          const pctFromBest = maxFinal !== 0 ? ((f.value - maxFinal) / Math.abs(maxFinal)) * 100 : 0;
+
+          return (
+            <div
+              key={f.stateId}
+              className="flex-1 flex flex-col items-center gap-0.5 pt-2 pb-2.5 px-1 transition-all"
+              style={{
+                borderRight: i < finals.length - 1 ? "1px solid rgba(var(--fg-rgb),0.05)" : undefined,
+                background: isBest ? `${color}10` : undefined,
+              }}
+            >
+              {/* Model name */}
+              <span
+                className="text-[8px] font-bold uppercase tracking-wider truncate max-w-full px-1"
+                style={{ color }}
+              >
+                {bulk.state_names[f.stateId] ?? `S${f.stateId}`}
+              </span>
+
+              {/* Final value */}
+              <span
+                className="text-[12px] font-mono font-bold leading-tight"
+                style={{ color: isBest ? color : "rgba(var(--fg-rgb),0.65)" }}
+              >
+                {formatNumber(f.value)}
+              </span>
+
+              {/* Winner badge / delta */}
+              {isBest && (
+                <span className="text-[9px]" title="Best outcome">
+                  👑
+                </span>
+              )}
+              {!isBest && spread > 0 && (
+                <span
+                  className="text-[9px] font-mono"
+                  style={{ color: isWorst ? "rgba(var(--c-neg-rgb),0.5)" : "rgba(var(--fg-rgb),0.28)" }}
+                >
+                  {pctFromBest.toFixed(1)}%
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── Hero score card  ─────────────────────────────────────────────────────────
+interface HeroScore {
+  stateId: number;
+  name: string;
+  color: string;
+  value: number;
+  rank: number;
+}
+
+interface ComparisonBodyProps {
+  bulk: BulkData;
+  varNames: string[];
+  stockNames: Set<string>;
+  heroScores: HeroScore[];
+  heroWinnerIdx: HeroScore | null;
+  primaryStockName: string | undefined;
+}
+
+function ComparisonBody({ bulk, varNames, stockNames, heroScores, heroWinnerIdx, primaryStockName }: ComparisonBodyProps) {
+  const [errorsDismissed, setErrorsDismissed] = useState(false);
+  const hasErrors = !errorsDismissed && bulk.errors && Object.keys(bulk.errors).length > 0;
+
+  // Group vars: stocks first, then others — already sorted by spread from caller
+  const stockVarNames = varNames.filter(n => stockNames.has(n));
+  const paramVarNames = varNames.filter(n => !stockNames.has(n));
+
+  return (
+    <div className="flex flex-col gap-6">
+
+      {/* ── Dismissible errors banner ─────────────────────────────────── */}
+      {hasErrors && (
+        <div
+          className="flex items-start gap-3 rounded-xl px-4 py-3"
+          style={{
+            background: "rgba(var(--c-neg-rgb),0.07)",
+            border: "1px solid rgba(var(--c-neg-rgb),0.18)",
+          }}
+        >
+          <svg className="flex-shrink-0 mt-0.5" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="rgba(var(--c-neg-rgb),0.8)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+          <div className="flex-1 text-[11px] leading-relaxed space-y-0.5" style={{ color: "rgba(var(--c-neg-rgb),0.75)" }}>
+            {Object.entries(bulk.errors ?? {}).map(([id, err]) => (
+              <div key={id}>
+                <span className="font-semibold">{bulk.state_names[Number(id)] ?? `State ${id}`}:</span> {err}
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorsDismissed(true)}
+            className="flex-shrink-0 opacity-40 hover:opacity-80 transition-opacity text-[16px] leading-none mt-0.5"
+            style={{ color: "rgba(var(--c-neg-rgb),0.8)" }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* ── Hero scorecard ───────────────────────────────────────────── */}
+      {heroScores.length > 0 && primaryStockName && (
+        <div
+          className="rounded-xl overflow-hidden"
+          style={{ border: "1px solid rgba(var(--fg-rgb),0.07)", background: "rgba(var(--fg-rgb),0.015)" }}
+        >
+          {/* Label row */}
+          <div className="flex items-center justify-between px-4 pt-3 pb-2 border-b" style={{ borderColor: "rgba(var(--fg-rgb),0.05)" }}>
+            <div className="flex items-center gap-2">
+              <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
+                Final score
+              </span>
+              <span
+                className="text-[9px] font-semibold px-1.5 py-0.5 rounded"
+                style={{ background: "#d4a84318", color: "#d4a843", border: "1px solid #d4a84328" }}
+              >
+                {primaryStockName}
+              </span>
+            </div>
+            {heroWinnerIdx && (
+              <span className="text-[9px] font-semibold" style={{ color: heroWinnerIdx.color }}>
+                {heroWinnerIdx.name} leads
+              </span>
+            )}
+          </div>
+
+          {/* Score bars */}
+          <div className="px-4 py-3 flex flex-col gap-2.5">
+            {[...heroScores]
+              .sort((a, b) => a.rank - b.rank)
+              .map(item => {
+                const maxVal = heroScores.length > 0 ? Math.max(...heroScores.map(h => h.value)) : 1;
+                const barPct = maxVal !== 0 ? Math.abs(item.value / maxVal) * 100 : 0;
+                const isWinner = item.rank === 1;
+                return (
+                  <div key={item.stateId} className="flex items-center gap-3">
+                    {/* Rank */}
+                    <div
+                      className="w-5 h-5 flex-shrink-0 flex items-center justify-center rounded text-[9px] font-bold"
+                      style={{
+                        background: isWinner ? `${item.color}22` : "rgba(var(--fg-rgb),0.05)",
+                        color: isWinner ? item.color : "rgba(var(--fg-rgb),0.35)",
+                        border: `1px solid ${isWinner ? `${item.color}35` : "rgba(var(--fg-rgb),0.08)"}`,
+                      }}
+                    >
+                      {item.rank}
+                    </div>
+
+                    {/* Model name */}
+                    <span
+                      className="text-[10px] font-semibold w-28 truncate flex-shrink-0"
+                      style={{ color: isWinner ? item.color : "rgba(var(--fg-rgb),0.55)" }}
+                      title={item.name}
+                    >
+                      {item.name}
+                    </span>
+
+                    {/* Bar */}
+                    <div className="flex-1 relative h-2 rounded-full overflow-hidden" style={{ background: "rgba(var(--fg-rgb),0.05)" }}>
+                      <div
+                        className="h-full rounded-full transition-all duration-700"
+                        style={{
+                          width: `${barPct}%`,
+                          background: item.color,
+                          boxShadow: isWinner ? `0 0 10px ${item.color}60` : undefined,
+                        }}
+                      />
+                    </div>
+
+                    {/* Final value */}
+                    <span
+                      className="text-[11px] font-mono font-bold flex-shrink-0 w-20 text-right"
+                      style={{ color: isWinner ? item.color : "rgba(var(--fg-rgb),0.6)" }}
+                    >
+                      {formatNumber(item.value)}
+                    </span>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
+      {/* ── Per-variable sections ─────────────────────────────────────── */}
+      {stockVarNames.length > 0 && (
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <div className="h-px flex-1" style={{ background: "rgba(245,158,11,0.12)" }} />
+            <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(245,158,11,0.45)" }}>
+              Stocks · sorted by divergence
+            </span>
+            <div className="h-px flex-1" style={{ background: "rgba(245,158,11,0.12)" }} />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {stockVarNames.map((n, i) => (
+              <CompareVarBlock key={n} name={n} bulk={bulk} isStock={true} rank={i + 1} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {paramVarNames.length > 0 && (
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <div className="h-px flex-1" style={{ background: "rgba(129,140,248,0.12)" }} />
+            <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(129,140,248,0.45)" }}>
+              Parameters &amp; flows · sorted by divergence
+            </span>
+            <div className="h-px flex-1" style={{ background: "rgba(129,140,248,0.12)" }} />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {paramVarNames.map((n, i) => (
+              <CompareVarBlock key={n} name={n} bulk={bulk} isStock={false} rank={i + 1} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SimulationResultsModal({ simulation, simRun, onClose, stocks = [], parameters = [], flows = [] }: SimulationResultsModalProps) {
+  const isComparison = !!simRun?.bulk && simRun.bulk.runs.length > 1;
   const [showChartInfo, setShowChartInfo] = useState(false);
   const [selectedVarIdx, setSelectedVarIdx] = useState(0);
   const [scalar1DPage, setScalar1DPage] = useState<number>(-1); // -1 = all vars, 0..n-1 = per variable
@@ -79,26 +389,32 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
   const toggleSection = (type: string) => setOpenSections(prev => ({ ...prev, [type]: !prev[type] }));
   const [view, setView] = useState<'chart' | 'graph'>('chart');
 
-  const history = useMemo(() => {
-    const results = simulation.results as { history?: SimulationHistory } | null;
+  const history = useMemo((): SimulationHistory | null => {
+    if (isComparison) return simRun!.bulk!.runs[0].history as SimulationHistory;
+    if (simRun) return simRun.history as SimulationHistory;
+    const results = simulation?.results as { history?: SimulationHistory } | null;
     return results?.history ?? null;
-  }, [simulation.results]);
+  }, [isComparison, simRun, simulation?.results]);
 
   const gradientMatrix = useMemo(() => {
-    const results = simulation.results as { gradient_matrix?: Record<string, Record<string, number>> } | null;
+    if (isComparison || simRun) return null;
+    const results = simulation?.results as { gradient_matrix?: Record<string, Record<string, number>> } | null;
     return results?.gradient_matrix ?? null;
-  }, [simulation.results]);
+  }, [isComparison, simRun, simulation?.results]);
 
   const isVectorized = useMemo(() => {
+    if (isComparison) return false;
     if (!history) return false;
     const firstKey = Object.keys(history)[0];
     return firstKey ? Array.isArray(history[firstKey][0]) : false;
-  }, [history]);
+  }, [isComparison, history]);
 
   const varNames = useMemo(() => {
     if (!history) return [];
-    return Object.keys(history);
-  }, [history]);
+    if (!isComparison) return Object.keys(history);
+    const sets = simRun!.bulk!.runs.map(r => new Set(Object.keys(r.history as Record<string, unknown>)));
+    return Object.keys(history).filter(k => sets.every(s => s.has(k)));
+  }, [history, isComparison, simRun]);
 
   const typeOf = (name: string): StatEntry['type'] => {
     if (flows.some(f => f.name === name)) return 'flow';
@@ -117,8 +433,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
     );
   };
 
-  // ── Reset variable selection when simulation changes ─────────────────────
-  useEffect(() => { setSelectedVarIdx(0); setScalar1DPage(-1); }, [simulation.id]);
+  useEffect(() => { setSelectedVarIdx(0); setScalar1DPage(-1); }, [simulation?.id, simRun?.simulationId]);
 
   // ── Clamp index if var list shrinks ──────────────────────────────────────
   const safeIdx = Math.min(selectedVarIdx, Math.max(0, varNames.length - 1));
@@ -193,7 +508,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
     return { min: minV, max: maxV };
   }, [chartSeries, isVectorized, scalar1DPage]);
 
-  const createdDate = simulation.created_at
+  const createdDate = simulation?.created_at
     ? new Date(simulation.created_at).toLocaleString('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : "Unknown";
 
@@ -213,30 +528,46 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
 
           {/* Row 1: title + close */}
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[14px] font-semibold" style={{ color: "var(--fg)" }}>Simulation results</h2>
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-[14px] font-semibold flex-shrink-0" style={{ color: "var(--fg)" }}>
+                {isComparison ? "Model comparison" : "Simulation results"}
+              </h2>
+              {isComparison && simRun?.bulk && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {simRun.bulk.runs.map((r, i) => (
+                    <span key={r.state_id} className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{ background: `${PALETTE[i % PALETTE.length]}18`, color: PALETTE[i % PALETTE.length], border: `1px solid ${PALETTE[i % PALETTE.length]}40` }}>
+                      <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: PALETTE[i % PALETTE.length] }} />
+                      {simRun.bulk!.state_names[r.state_id] ?? `State ${r.state_id}`}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
             <button onClick={onClose} className="flex-shrink-0 text-[18px] leading-none opacity-40 hover:opacity-100 transition-opacity" style={{ color: "var(--fg)" }}>×</button>
           </div>
 
           {/* Row 2: controls */}
           <div className="flex items-center gap-2 flex-wrap">
 
-            {/* View toggle: Charts | Graph */}
-            <div className="flex items-center rounded-lg overflow-hidden flex-shrink-0" style={{ border: "1px solid rgba(var(--fg-rgb),0.1)", background: "rgba(var(--fg-rgb),0.04)" }}>
-              {(['chart', 'graph'] as const).map((v) => (
-                <button
-                  key={v}
-                  onClick={() => setView(v)}
-                  className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest transition-all"
-                  style={{
-                    background: view === v ? "rgba(var(--fg-rgb),0.1)" : "transparent",
-                    color: view === v ? "rgba(var(--fg-rgb),0.85)" : "rgba(var(--fg-rgb),0.38)",
-                    borderRight: v === 'chart' ? "1px solid rgba(var(--fg-rgb),0.1)" : undefined,
-                  }}
-                >
-                  {v === 'chart' ? 'Charts' : 'Graph'}
-                </button>
-              ))}
-            </div>
+            {/* View toggle: Charts | Graph — hidden in comparison mode */}
+            {!isComparison && (
+              <div className="flex items-center rounded-lg overflow-hidden flex-shrink-0" style={{ border: "1px solid rgba(var(--fg-rgb),0.1)", background: "rgba(var(--fg-rgb),0.04)" }}>
+                {(['chart', 'graph'] as const).map((v) => (
+                  <button
+                    key={v}
+                    onClick={() => setView(v)}
+                    className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest transition-all"
+                    style={{
+                      background: view === v ? "rgba(var(--fg-rgb),0.1)" : "transparent",
+                      color: view === v ? "rgba(var(--fg-rgb),0.85)" : "rgba(var(--fg-rgb),0.38)",
+                      borderRight: v === 'chart' ? "1px solid rgba(var(--fg-rgb),0.1)" : undefined,
+                    }}
+                  >
+                    {v === 'chart' ? 'Charts' : 'Graph'}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* Variable picker — vectorized mode */}
             {view === 'chart' && isVectorized && varNames.length > 1 && (
@@ -313,7 +644,53 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
 
         {/* ── Body ── */}
         <div className="flex-1 overflow-auto p-4 space-y-6">
-          {view === 'graph' && (
+
+          {/* ── Comparison mode body ── */}
+          {isComparison && simRun?.bulk && (() => {
+            const bulk = simRun.bulk;
+            const stockNames = new Set(stocks.map(s => s.name));
+
+            // ── Hero scorecard: compute primary-stock final value per model ──────
+            // "Primary stock" = first stock variable present in all runs
+            const primaryStockName = varNames.find(n => stockNames.has(n));
+            const heroScores: Array<{ stateId: number; name: string; color: string; value: number; rank: number }> = (() => {
+              if (!primaryStockName) return [];
+              const raw = bulk.runs.map((r, i) => {
+                const vals = ((r.history as Record<string, number[]>)[primaryStockName] ?? []);
+                return { stateId: r.state_id, name: bulk.state_names[r.state_id] ?? `State ${r.state_id}`, color: PALETTE[i % PALETTE.length], value: vals[vals.length - 1] ?? 0, rank: 0 };
+              });
+              // Rank by descending final value
+              const sorted = [...raw].sort((a, b) => b.value - a.value);
+              return raw.map(item => ({ ...item, rank: sorted.findIndex(s => s.stateId === item.stateId) + 1 }));
+            })();
+
+            const heroWinnerIdx = heroScores.length > 0 ? heroScores.reduce((best, cur) => cur.rank < best.rank ? cur : best, heroScores[0]) : null;
+
+            // ── Sort variables by spread (highest divergence first) ──────────────
+            const sortedVarNames = [...varNames].sort((a, b) => {
+              const spread = (name: string) => {
+                const vals = bulk.runs.map(r => {
+                  const v = ((r.history as Record<string, number[]>)[name] ?? []);
+                  return v[v.length - 1] ?? 0;
+                });
+                return Math.max(...vals) - Math.min(...vals);
+              };
+              return spread(b) - spread(a);
+            });
+
+            // ── Errors dismissible state — use a local variable trick via IIFE ──
+            // (can't use hooks inside IIFE — render as a component instead)
+            return <ComparisonBody
+              bulk={bulk}
+              varNames={sortedVarNames}
+              stockNames={stockNames}
+              heroScores={heroScores}
+              heroWinnerIdx={heroWinnerIdx}
+              primaryStockName={primaryStockName}
+            />;
+          })()}
+
+          {view === 'graph' && !isComparison && (
             <div className="rounded-lg p-4" style={{ background: "rgba(var(--fg-rgb),0.02)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
               <ModelInfluenceGraph
                 history={history ?? {}}
@@ -321,11 +698,11 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                 parameters={parameters}
                 flows={flows}
                 gradientMatrix={gradientMatrix ?? undefined}
-                title={simulation.name ?? `Simulation # · ${simulation.steps} steps`}
+                title={simulation?.name ?? `Simulation # · ${simulation?.steps ?? 0} steps`}
               />
             </div>
           )}
-          {view === 'chart' && chartSeries.length > 0 ? (
+          {!isComparison && view === 'chart' && chartSeries.length > 0 ? (
             <>
               {/* ── Main chart ── */}
               <div className="rounded-lg p-4 space-y-3" style={{ background: "rgba(var(--fg-rgb),0.02)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
@@ -618,7 +995,7 @@ export function SimulationResultsModal({ simulation, onClose, stocks = [], param
                 </div>
               )}
             </>
-          ) : view === 'chart' ? (
+          ) : (!isComparison && view === 'chart') ? (
             <div className="flex items-center justify-center py-20">
               <p className="text-[12px] text-white/40 italic">Calculating projection vectors...</p>
             </div>

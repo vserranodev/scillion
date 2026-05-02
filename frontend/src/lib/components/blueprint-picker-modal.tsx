@@ -1,15 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { listBlueprints, applyBlueprint } from "@/lib/api";
+import { listBlueprints, applyBlueprint, type BlueprintSummary } from "@/lib/api";
 import { GoldBtn, ExpandableText } from "./ui";
-
-type Blueprint = {
-  id: string;
-  name: string;
-  description: string;
-  category: string;
-};
 
 type Props = {
   onClose: () => void;
@@ -32,7 +25,7 @@ const CATEGORY_TEXT: Record<string, string> = {
 };
 
 export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true }: Props) {
-  const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
+  const [blueprints, setBlueprints] = useState<BlueprintSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [applying, setApplying] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +34,7 @@ export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true 
     listBlueprints()
       .then((res) => {
         // Handle both direct array response and wrapped data property
-        const data = (Array.isArray(res) ? res : res?.data) as Blueprint[];
+        const data = (Array.isArray(res) ? res : res?.data) as BlueprintSummary[];
         if (data && data.length > 0) {
           setBlueprints(data);
         } else {
@@ -60,7 +53,7 @@ export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true 
     try {
       const res = await applyBlueprint({ path: { blueprint_id: blueprintId } });
       if (res.error) throw new Error("Failed to apply blueprint.");
-      const data = res.data as any;
+      const data = res.data as { state_id: number; state_name: string };
       window.dispatchEvent(new CustomEvent("ob:blueprint-applied", { detail: { stateId: data.state_id } }));
       onSuccess(data.state_id, data.state_name);
       onClose();
@@ -138,7 +131,7 @@ export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true 
                       </span>
                     </div>
                     <ExpandableText
-                      text={bp.description}
+                      text={bp.description ?? ""}
                       limit={150}
                       className="text-[10px] leading-snug"
                       style={{ color: "rgba(var(--fg-rgb),0.65)" }}

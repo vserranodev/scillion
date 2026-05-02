@@ -1,8 +1,8 @@
-from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey, CheckConstraint
+from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey, CheckConstraint, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from backend.database import Base
-from sqlalchemy import Text
 
 class AuxiliaryVariable(Base):
 
@@ -16,6 +16,7 @@ class AuxiliaryVariable(Base):
     value = Column(Float, nullable=False, default=0.0)
     deviation = Column(Float, nullable=False, default=0.0, server_default="0.0")
     operation = Column(String(500), nullable=True)
+    data_source = Column(JSONB, nullable=True)
 
     # Relationships
     state = relationship("State", back_populates="auxiliary_variables")

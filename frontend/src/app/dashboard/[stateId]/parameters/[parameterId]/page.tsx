@@ -4,11 +4,11 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  getState, getAuxiliaryVariables, deleteAuxiliaryVariable, getStocks, getSimulations,
+  getState, getAuxiliaryVariables, deleteAuxiliaryVariable, getStocks, getSimulations, loadExternalValues,
   type StateRead, type AuxiliaryVariableRead, type StockRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeFormula } from "@/lib/utils";
-import { Shell, EditVariableModal } from "@/lib/components";
+import { Shell, EditVariableModal, ConnectSourceModal, NoticeToast } from "@/lib/components";
 
 function Sparkline({ name, values, color }: { name: string; values: number[]; color: string }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -86,6 +86,10 @@ export default function ParameterDetailPage() {
   const [stocks, setStocks] = useState<StockRead[]>([]);
   const [simHistory, setSimHistory] = useState<Record<string, unknown[]> | null>(null);
   const [editing, setEditing] = useState(false);
+  const [connectingSource, setConnectingSource] = useState(false);
+  const [showSourceInfo, setShowSourceInfo] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncToast, setSyncToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -109,8 +113,6 @@ export default function ParameterDetailPage() {
     setAllVars(vars);
     setVariable(vars.find(v => v.id === variableId) ?? null);
     setStocks(stRes.data ?? []);
-    const sims = (simRes.data ?? []).filter(s => s.status === "completed");
-    const last = sims.sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())[0];
     setSimHistory(null);
   }, [stateId, variableId, handleAuthError]);
 
@@ -130,6 +132,12 @@ export default function ParameterDetailPage() {
 
   return (
     <Shell>
+      <NoticeToast
+        message={syncToast?.message ?? null}
+        tone={syncToast?.tone ?? "success"}
+        onClose={() => setSyncToast(null)}
+        autoCloseMs={syncToast?.tone === "success" ? 5000 : 20000}
+      />
       <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-2xl px-4 sm:px-8 pt-8 pb-24">
 
@@ -162,6 +170,19 @@ export default function ParameterDetailPage() {
               <h1 className="text-2xl font-bold text-white tracking-tight">{variable.name}</h1>
             </div>
             <div className="flex items-center gap-1.5 shrink-0 mt-1">
+              {!isComputed && (
+                <button
+                  onClick={() => setConnectingSource(true)}
+                  title="Connect data source"
+                  className={`h-7 w-7 flex items-center justify-center rounded-lg border transition-all ${variable.data_source ? "" : "border-white/10 text-white/40 hover:text-white hover:border-white/25"}`}
+                  style={variable.data_source ? { border: "1px solid rgba(var(--c-teal-rgb),0.45)", color: "rgba(var(--c-teal-rgb),0.9)", background: "rgba(var(--c-teal-rgb),0.08)" } : undefined}
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                  </svg>
+                </button>
+              )}
               <button
                 onClick={() => setEditing(true)}
                 className="h-7 w-7 flex items-center justify-center rounded-lg border border-white/10 text-white/40 hover:text-white hover:border-white/25 transition-all"
@@ -186,6 +207,71 @@ export default function ParameterDetailPage() {
               <div>
                 <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/70 mb-0.5">Value</p>
                 <p className="text-[18px] font-bold font-mono text-blue-400 tabular-nums">{formatNumber(variable.value)}</p>
+                {variable.data_source && (
+                  <div className="relative inline-flex items-center gap-1.5 mt-1">
+                    {showSourceInfo && (
+                      <>
+                        <div className="fixed inset-0 z-40" onClick={() => setShowSourceInfo(false)} />
+                        <div className="absolute left-0 top-full mt-1.5 z-50 w-64 rounded-xl px-3.5 py-3 space-y-2" style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
+                          <p className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>Data source</p>
+                          <div className="space-y-1.5">
+                            <div>
+                              <p className="text-[9px] font-semibold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>URL</p>
+                              <p className="text-[11px] font-mono break-all" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>{variable.data_source?.url}</p>
+                            </div>
+                            {variable.data_source?.json_path && (
+                              <div>
+                                <p className="text-[9px] font-semibold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>JSON path</p>
+                                <p className="text-[11px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>{variable.data_source?.json_path}</p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowSourceInfo(v => !v)}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-semibold transition-opacity hover:opacity-80"
+                      style={{ background: "rgba(var(--c-teal-rgb),0.12)", border: "1px solid rgba(var(--c-teal-rgb),0.35)", color: "rgba(var(--c-teal-rgb),1)" }}
+                    >
+                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                      </svg>
+                      {(() => { try { const h = new URL(variable.data_source?.url).hostname; return h.split(".").at(-2) ?? h; } catch { return "live"; } })()}
+                    </button>
+                    <button
+                      type="button"
+                      title="Fetch latest value from data source"
+                      disabled={syncBusy}
+                      onClick={async () => {
+                        setSyncBusy(true); setSyncToast(null);
+                        const { data } = await loadExternalValues({ path: { state_id: stateId } });
+                        const hit = data?.find(r => r.kind === "parameter" && r.name === variable.name);
+                        if (hit?.status === "error") {
+                          setSyncToast({ tone: "error", message: hit.error ?? "Fetch failed" });
+                        } else if (hit?.status === "ok" && hit.value != null) {
+                          setVariable(prev => prev ? { ...prev, value: hit.value! } : prev);
+                          setSyncToast({ tone: "success", message: `Fetched ${hit.value}` });
+                        } else {
+                          setSyncToast({ tone: "error", message: "No data returned from source" });
+                        }
+                        setSyncBusy(false);
+                      }}
+                      className="h-5 w-5 flex items-center justify-center rounded transition-all disabled:opacity-40"
+                      style={{ color: "rgba(var(--c-teal-rgb),0.6)" }}
+                      onMouseEnter={(e) => (e.currentTarget.style.color = "rgba(var(--c-teal-rgb),1)")}
+                      onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(var(--c-teal-rgb),0.6)")}
+                    >
+                      {syncBusy ? (
+                        <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+                      ) : (
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                      )}
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="w-px h-7 bg-white/[0.06]" />
               <div>
@@ -330,6 +416,20 @@ export default function ParameterDetailPage() {
           auxVars={allVars}
           onClose={() => setEditing(false)}
           onSaved={() => { setEditing(false); load(); }}
+        />
+      )}
+      {connectingSource && !isComputed && (
+        <ConnectSourceModal
+          kind="parameter"
+          entityId={variable.id}
+          entityName={variable.name}
+          stateId={stateId}
+          currentSource={variable.data_source ?? null}
+          onSaved={(src, value) => {
+            setVariable({ ...variable, data_source: src, ...(value !== undefined ? { value: value } : {}) });
+            setConnectingSource(false);
+          }}
+          onClose={() => setConnectingSource(false)}
         />
       )}
     </Shell>

@@ -1,25 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { discoverPatterns } from "@/lib/api";
+import { discoverPatterns, type PatternsResponse } from "@/lib/api";
 import { GoldBtn, Input } from "./ui";
 import { NoticeToast } from "./notice-toast";
-
-type PatternsResponse = {
-  score: number;
-  equations: Record<string, string>;
-  coefficients: number[][];
-  applied: boolean;
-  below_threshold: boolean;
-  created_flows: string[];
-  state_id?: number | null;
-  agent_suggestion?: {
-    status?: "ok" | "warning" | "critical";
-    findings?: string[];
-    actions?: string[];
-    confidence?: number;
-  } | null;
-};
 
 type EquationPreview = {
   target: string;
@@ -499,7 +483,7 @@ export function PatternsModal({
             <div className="rounded-xl px-4 py-3 flex items-center gap-3" style={{ background: "rgba(100,200,120,0.08)", border: "1px solid rgba(100,200,120,0.25)" }}>
               <div className="h-2 w-2 rounded-full" style={{ background: "rgb(100,200,120)" }} />
               <span className="text-[12px] font-semibold" style={{ color: "rgb(110,210,130)" }}>Created in state</span>
-              <span className="text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{result.created_flows.length} flows · R² {result.score.toFixed(4)}</span>
+              <span className="text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{(result.created_flows ?? []).length} flows · R² {result.score.toFixed(4)}</span>
             </div>
           )}
 

@@ -47,6 +47,9 @@
   --aui-primary: 40 70% 55%;        /* amber accent */
   --aui-muted: 220 20% 12%;         /* dark muted bg */
   --aui-radius: 0.5rem;
+
+  /* ── compare toggle: cream text/pill — readable on dark card bg ── */
+  --compare-toggle-fg-rgb: 237, 231, 216;
 }
 
 /* ── Light theme ───────────────────────────────────── */
@@ -80,6 +83,9 @@
   /* ── assistant-ui ── */
   --aui-muted: 35 30% 88%;
 
+  /* ── compare toggle: navy text/pill — readable on light card bg ── */
+  --compare-toggle-fg-rgb: 13, 17, 33;
+
   /* ── Tailwind white text → dark text ── */
   & .text-white          { color: var(--fg) !important; }
   & .text-white\/90      { color: rgba(26,22,16,0.90) !important; }
@@ -89,13 +95,13 @@
   & .text-white\/65      { color: rgba(26,22,16,0.68) !important; }
   & .text-white\/60      { color: rgba(26,22,16,0.65) !important; }
   & .text-white\/55      { color: rgba(26,22,16,0.62) !important; }
-  & .text-white\/50      { color: rgba(26,22,16,0.60) !important; }
-  & .text-white\/45      { color: rgba(26,22,16,0.58) !important; }
-  & .text-white\/40      { color: rgba(26,22,16,0.55) !important; }
-  & .text-white\/35      { color: rgba(26,22,16,0.52) !important; }
-  & .text-white\/30      { color: rgba(26,22,16,0.50) !important; }
-  & .text-white\/25      { color: rgba(26,22,16,0.48) !important; }
-  & .text-white\/20      { color: rgba(26,22,16,0.45) !important; }
+  & .text-white\/50      { color: rgba(26,22,16,0.68) !important; }
+  & .text-white\/45      { color: rgba(26,22,16,0.65) !important; }
+  & .text-white\/40      { color: rgba(26,22,16,0.62) !important; }
+  & .text-white\/35      { color: rgba(26,22,16,0.58) !important; }
+  & .text-white\/30      { color: rgba(26,22,16,0.54) !important; }
+  & .text-white\/25      { color: rgba(26,22,16,0.50) !important; }
+  & .text-white\/20      { color: rgba(26,22,16,0.46) !important; }
 
   /* ── hover: white text variants ── */
   & .hover\:text-white:hover        { color: var(--fg) !important; }
@@ -110,16 +116,18 @@
   & .group:hover .group-hover\:text-white\/70 { color: rgba(26,22,16,0.72) !important; }
 
   /* ── white borders → dark borders ── */
-  & .border-white\/5        { border-color: rgba(0,0,0,0.05) !important; }
-  & .border-white\/8        { border-color: rgba(0,0,0,0.08) !important; }
-  & .border-white\/10       { border-color: rgba(0,0,0,0.10) !important; }
-  & .border-white\/20       { border-color: rgba(0,0,0,0.14) !important; }
-  & .border-white\/25       { border-color: rgba(0,0,0,0.18) !important; }
-  & .border-white\/30       { border-color: rgba(0,0,0,0.22) !important; }
-  & .border-white\/\[0\.08\] { border-color: rgba(0,0,0,0.10) !important; }
-  & .border-white\/\[0\.10\] { border-color: rgba(0,0,0,0.10) !important; }
-  & .focus\:border-white\/\[0\.08\]:focus { border-color: rgba(0,0,0,0.10) !important; }
-  & .group:hover .group-hover\:border-white\/10 { border-color: rgba(0,0,0,0.10) !important; }
+  & .border-white\/5        { border-color: rgba(0,0,0,0.06) !important; }
+  & .border-white\/8        { border-color: rgba(0,0,0,0.10) !important; }
+  & .border-white\/10       { border-color: rgba(0,0,0,0.16) !important; }
+  & .border-white\/20       { border-color: rgba(0,0,0,0.20) !important; }
+  & .border-white\/25       { border-color: rgba(0,0,0,0.26) !important; }
+  & .border-white\/30       { border-color: rgba(0,0,0,0.32) !important; }
+  & .border-white\/\[0\.08\] { border-color: rgba(0,0,0,0.12) !important; }
+  & .border-white\/\[0\.10\] { border-color: rgba(0,0,0,0.16) !important; }
+  & .focus\:border-white\/\[0\.08\]:focus { border-color: rgba(0,0,0,0.12) !important; }
+  & .group:hover .group-hover\:border-white\/10 { border-color: rgba(0,0,0,0.16) !important; }
+  & .hover\:border-white\/25:hover    { border-color: rgba(0,0,0,0.26) !important; }
+  & .hover\:border-white\/10:hover    { border-color: rgba(0,0,0,0.16) !important; }
 
   /* ── placeholder white → dark ── */
   & .placeholder-white\/20::placeholder { color: rgba(26,22,16,0.30) !important; }

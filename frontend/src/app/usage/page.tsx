@@ -20,6 +20,7 @@ export default function UsagePage() {
     practices: false,
     troubleshooting: false,
     advanced: false,
+    data_sources: false,
     assistant: false,
   });
   const [expandedExamples, setExpandedExamples] = useState<Record<string, boolean>>({});
@@ -754,6 +755,90 @@ export default function UsagePage() {
               </p>
               <p> 
                 Scillion can discover equations from your historical data using the SINDy (<i>Steve L. Brunton</i>) (Sparse Identification of Nonlinear Dynamics) algorithm. This is powerful when you have time-series data but are uncertain about the exact relationships in your model. Instead of manually writing all equations, you can provide historical data and let the algorithm identify candidate equations that explain the observed behavior. The discovered equations are transformed in the output layer to fit in as Stocks, Parameters and Flows in your model after analyzing the data, giving you a data-driven foundation that you can then refine with domain knowledge. This bridges the gap between data-driven and mechanistic modeling: you start with what the data shows, then adjust based on what you know should be true.
+              </p>
+            </div>
+          </div>
+          )}
+        </section>
+
+        {/* External Data Sources */}
+        <section>
+          <button
+            onClick={() => toggleSection('data_sources')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.data_sources ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
+              External Data Sources
+            </h2>
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              style={{
+                color: "rgba(var(--fg-rgb),0.68)",
+                transform: expandedSections.data_sources ? "rotate(180deg)" : "rotate(0deg)",
+                transition: "transform 0.3s ease"
+              }}
+            >
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.data_sources && (
+          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
+            <p>
+              Stocks and parameters can be connected to live external APIs so that the model is seeded with real-world values before each simulation run. When you navigate to a model workspace, Scillion silently fetches the latest value from each connected endpoint and writes it back into the variable — keeping your model grounded in reality without requiring manual updates.
+            </p>
+
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Connecting a variable</h3>
+              <p>
+                Open the detail page for any stock or parameter and click the chain-link icon in the header. A modal lets you configure the endpoint URL and, optionally, authentication credentials. Once saved, a teal badge appears below the variable's value showing the source domain. Clicking the badge reveals the full URL and JSON path configured for that source.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Endpoint format</h3>
+              <p>
+                The endpoint must return either a bare numeric value (e.g. <code style={{ fontFamily: "monospace", fontSize: "0.85em" }}>42.5</code>) or a JSON object. For JSON responses, supply a JSON path expression in the <em>JSON path</em> field (e.g. <code style={{ fontFamily: "monospace", fontSize: "0.85em" }}>data[0].value</code> or the full <code style={{ fontFamily: "monospace", fontSize: "0.85em" }}>$.data[0].value</code> form). Scillion will extract the number at that path and use it as the variable's new value. If no JSON path is given, the entire response body is parsed as a float.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Authentication</h3>
+              <p>
+                Two authentication methods are supported — use one or neither:
+              </p>
+              <ul className="list-disc list-inside space-y-1 mt-2 ml-2">
+                <li><strong>API key (URL query parameter)</strong> — enter the secret key in the <em>API key</em> field and the query-parameter name (e.g. <code style={{ fontFamily: "monospace", fontSize: "0.85em" }}>apikey</code>) in the <em>Param name</em> field. Scillion injects <code style={{ fontFamily: "monospace", fontSize: "0.85em" }}>?{"{param}"}={"{key}"}</code> into the URL at fetch time so the raw key is never stored in plain text.</li>
+                <li><strong>Bearer token</strong> — enter a token in the <em>Bearer token</em> field. Scillion sends it as an <code style={{ fontFamily: "monospace", fontSize: "0.85em" }}>Authorization: Bearer …</code> header.</li>
+              </ul>
+              <p className="mt-2">
+                Both secrets are encrypted with AES-128 Fernet before being stored and are stripped from all API responses — they are write-only once saved.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Save & test</h3>
+              <p>
+                The connect modal includes a <em>Save & test</em> button that immediately fires a live fetch after saving the configuration. If the fetch succeeds, the modal shows the retrieved value in a green banner before closing. If it fails, an error panel appears in the top-right corner describing the problem — allowing you to adjust the URL, path, or credentials without leaving the page.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Connection indicators</h3>
+              <p>
+                Variables with an active data source are marked throughout the UI: a chain-link icon appears next to the variable name in list views (stocks page, parameters page) and in model workspace cards. On detail pages, the teal source badge is the primary indicator — it shows the source domain and opens a popover with the full configuration when clicked.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Automatic refresh</h3>
+              <p>
+                Values are refreshed automatically each time you open a model workspace. There is no manual "sync" step needed. If any fetch fails during the automatic refresh, an error panel is shown for each affected variable so you can diagnose and fix the issue before running a simulation.
               </p>
             </div>
           </div>

@@ -2,6 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
+from backend.crypto import encrypt_token
 from models.auxiliary_variable import AuxiliaryVariable, AuxiliaryVariableOperand
 from models.state import State
 from models.stock import Stock
@@ -63,6 +64,12 @@ async def update_auxiliary_variable(
     db_object = await get_auxiliary_variable(db_session, variable_id, user_id=user_id)
     if db_object:
         object_data = variable_schema.model_dump(exclude_unset=True)
+        if "data_source" in object_data and isinstance(object_data["data_source"], dict):
+            src = object_data["data_source"]
+            if src.get("token"):
+                src["token"] = encrypt_token(src["token"])
+            if src.get("api_key"):
+                src["api_key"] = encrypt_token(src["api_key"])
         for key, value in object_data.items():
             setattr(db_object, key, value)
         await db_session.flush()

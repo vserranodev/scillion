@@ -3,16 +3,12 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { getApiBaseUrl } from "@/lib/utils";
+import type { UserSettings } from "@/lib/api";
 
 function getAuthHeaders(): Record<string, string> {
   const token = typeof window !== "undefined" ? localStorage.getItem("scillion_access_token") : null;
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
-
-type UserSettings = {
-  custom_instructions: string;
-  preferred_domain: string;
-};
 
 type UserProfile = {
   email: string;
@@ -135,7 +131,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 maxLength={2000}
               />
               <span className="text-right text-[9px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                {settings.custom_instructions.length} / 2000
+                {(settings.custom_instructions ?? "").length} / 2000
               </span>
             </div>
 

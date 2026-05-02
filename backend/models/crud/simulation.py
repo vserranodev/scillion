@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from models.auxiliary_variable import AuxiliaryVariable
 from models.state import State
 from models.stock import Stock
-from models.simulation import Optimization, OptimizationParameter, Simulation
+from models.simulation import BulkSimulation, Optimization, OptimizationParameter, Simulation
 from schemas.simulation import OptimizationCreate, SimulationCreate, SimulationUpdate
 
 async def create_simulation(
@@ -126,6 +126,7 @@ async def get_simulations_by_state(db_session: AsyncSession, state_id: int, user
         select(
             Simulation.id,
             Simulation.state_id,
+            Simulation.bulk_simulation_id,
             Simulation.name,
             Simulation.steps,
             Simulation.dt,
@@ -138,6 +139,17 @@ async def get_simulations_by_state(db_session: AsyncSession, state_id: int, user
         .order_by(Simulation.created_at.desc())
     )
     return result.mappings().all()
+
+
+async def get_bulk_simulation_group(db_session: AsyncSession, bulk_simulation_id: int, user_id: int):
+    """Return all Simulation rows in a bulk group, verifying ownership via states."""
+    result = await db_session.execute(
+        select(Simulation)
+        .join(State, Simulation.state_id == State.id)
+        .where(Simulation.bulk_simulation_id == bulk_simulation_id, State.user_id == user_id)
+        .order_by(Simulation.id)
+    )
+    return result.scalars().all()
 
 
 async def update_simulation(db_session: AsyncSession, simulation_id: int, update: SimulationUpdate, user_id: int):

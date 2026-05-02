@@ -184,7 +184,15 @@ export default function StateDetailPage() {
             <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
               {stocks.map((s) => (
                 <Row key={s.id} className="group/row hover:bg-amber-500/[0.04] transition-colors rounded-lg px-2">
-                  <span onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/stocks/${s.id}`); }} className="flex-1 min-w-0 truncate text-sm font-medium text-white/90 hover:text-amber-300 transition-colors cursor-pointer">{s.name}</span>
+                  <span onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/stocks/${s.id}`); }} className="flex-1 min-w-0 flex items-center gap-1.5 truncate text-sm font-medium text-white/90 hover:text-amber-300 transition-colors cursor-pointer">
+                    {s.data_source && (
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" style={{ color: "rgba(var(--c-teal-rgb),1)" }}>
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                      </svg>
+                    )}
+                    <span className="truncate">{s.name}</span>
+                  </span>
                   <span className="w-20 text-right font-mono text-sm text-amber-500/90 shrink-0">{formatNumber(s.initial_value)}</span>
                   <div className="flex w-12 justify-end opacity-0 group-hover/row:opacity-100 transition-opacity shrink-0">
                     <EditBtn onClick={() => setEditingStock(s)} />
@@ -212,7 +220,15 @@ export default function StateDetailPage() {
               {auxVars.map((v) => (
                 <Row key={v.id} className="group/row hover:bg-blue-500/[0.04] transition-colors rounded-lg px-2">
                   <span onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/parameters/${v.id}`); }} className="flex-1 min-w-0 cursor-pointer">
-                    <span className="block truncate text-sm font-medium text-white/90 hover:text-blue-300 transition-colors">{v.name}</span>
+                    <span className="flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-blue-300 transition-colors">
+                      {v.data_source && !v.operation && (
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" style={{ color: "rgba(var(--c-teal-rgb),1)" }}>
+                          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                        </svg>
+                      )}
+                      <span className="truncate">{v.name}</span>
+                    </span>
                     {v.operation && <code className="formula-code text-[9px] text-blue-400 truncate block max-w-full px-1.5 py-0.5 rounded">{v.operation}</code>}
                   </span>
                   <span className="w-20 text-right font-mono text-sm text-white/60 shrink-0">

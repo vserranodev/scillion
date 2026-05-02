@@ -1442,6 +1442,21 @@ async def _run_tool(
     return _err_result(tool, f"Unsupported tool '{tool}'.")
 
 
+def _resolve_operand_placeholders(action: AgentAction, executed: list[AgentAction]) -> AgentAction:
+    if action.tool_name not in ("create_flow_operand", "create_auxiliary_variable_operand"):
+        return action
+    name_to_id = {
+        a.parameters.get("name"): a.payload.get("id")
+        for a in executed if a.status == "executed" and a.payload and a.parameters.get("name")
+    }
+    p = dict(action.parameters)
+    for field in ("flow_id", "auxiliary_variable_id", "operand_stock_id", "operand_auxiliary_variable_id"):
+        if isinstance(p.get(field), str):
+            p[field] = name_to_id.get(p[field], p[field])
+    action.parameters = p
+    return action
+
+
 async def _execute_action(
     db_session: AsyncSession,
     user_id: int,
@@ -1753,6 +1768,7 @@ async def run_agent_stream(
             remaining: list[AgentAction] = []
             for action in pending_actions:
                 if action.action_id in selected:
+                    action = _resolve_operand_placeholders(action, executed_actions)
                     executed_actions.append(await _execute_action(
                         db_session=db_session, user_id=user_id,
                         state_id=state_id, action=action, trace_id=trace_id,

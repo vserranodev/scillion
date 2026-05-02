@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import asyncio
 import re
 import logging
 import numpy as np
@@ -11,6 +12,7 @@ from sqlalchemy.orm import selectinload
 logger = logging.getLogger(__name__)
 
 from backend.authentication import current_active_user
+from backend.database import Session as db_session_factory
 from backend.agent import (
     SimulationContext,
     analyze_simulation_context,
@@ -30,6 +32,7 @@ from models.crud.simulation import (
     create_optimization_parameter,
     create_simulation,
     delete_simulation as crud_delete_simulation,
+    get_bulk_simulation_group,
     get_simulation,
     get_simulations_by_state,
     get_optimizations_by_state,
@@ -40,6 +43,8 @@ from models.state import State as state_model
 from models.user import User
 
 from schemas.simulation import (
+    BulkSimulationRequest,
+    BulkSimulationResponse,
     OptimizationCreate,
     OptimizationExecutionRequest,
     OptimizationExecutionResponse,
@@ -51,7 +56,7 @@ from schemas.simulation import (
     SimulationSummary,
     SimulationUpdate,
 )
-from models.simulation import Simulation as simulation_model, Optimization as optimization_model
+from models.simulation import BulkSimulation as bulk_simulation_model, Simulation as simulation_model, Optimization as optimization_model
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
@@ -408,6 +413,132 @@ async def simulate_endpoint(
             db_simulation.finished_at = datetime.now(timezone.utc)
             await db_session.commit()
         raise
+
+
+@router.post(
+    "/simulate-bulk",
+    response_model=BulkSimulationResponse,
+    summary="simulate_bulk",
+    operation_id="simulate_bulk",
+)
+async def simulate_bulk_endpoint(
+    request: BulkSimulationRequest,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    """Run up to 5 models in parallel, persist each as a Simulation row grouped under a BulkSimulation record."""
+
+    # Commit the group header first — parallel workers use separate sessions and
+    # need the FK row to be visible before they can reference it.
+    bulk_record = bulk_simulation_model(steps=request.steps, dt=request.dt)
+    db_session.add(bulk_record)
+    await db_session.commit()
+    await db_session.refresh(bulk_record)
+    bulk_id: int = int(bulk_record.id)
+
+    async def _execute_simulation(state_id: int) -> tuple[int, str, SimulationExecutionResponse | None, str | None]:
+        async with db_session_factory() as session:
+            state_obj = await session.get(state_model, state_id)
+            if not state_obj or state_obj.user_id != current_user.id:
+                return state_id, f"State {state_id}", None, "State not found or unauthorized"
+            name: str = str(state_obj.name) if state_obj.name else f"State {state_id}"
+            state_constraints = (request.constraints or {}).get(state_id)
+            try:
+                simulation_state, stocks_by_id, _ = await _build_state_from_db(
+                    session, state_id, user_id=current_user.id
+                )
+                history = simulation_state.simulate(
+                    steps=request.steps,
+                    dt=request.dt,
+                    constraints=state_constraints,
+                )
+                result = SimulationExecutionResponse(
+                    state_id=state_id,
+                    final_stocks={s.name: display_value(s.value.value) for s in stocks_by_id.values()},
+                    history=history,
+                    gradients={},
+                    gradient_matrix={},
+                    constraints=state_constraints,
+                )
+                # Persist individual simulation linked to the bulk group.
+                sim_row = simulation_model(
+                    state_id=state_id,
+                    bulk_simulation_id=bulk_id,
+                    steps=request.steps,
+                    dt=request.dt,
+                    status="completed",
+                    results=result.model_dump(),
+                    finished_at=datetime.now(timezone.utc),
+                )
+                session.add(sim_row)
+                await session.commit()
+                return state_id, name, result, None
+            except HTTPException as exc:
+                return state_id, name, None, exc.detail
+            except Exception as exc:
+                logger.error(f"Bulk simulation failed for state {state_id}: {exc}", exc_info=True)
+                return state_id, name, None, str(exc)
+
+    outcomes = await asyncio.gather(*[_execute_simulation(sid) for sid in request.state_ids])
+
+    successful_runs: list[SimulationExecutionResponse] = []
+    state_names: dict[int, str] = {}
+    errors: dict[int, str] = {}
+    for state_id, name, result, error in outcomes:
+        state_names[state_id] = name
+        if result is not None:
+            successful_runs.append(result)
+        else:
+            errors[state_id] = error or "Unknown error"
+
+    return BulkSimulationResponse(
+        bulk_simulation_id=bulk_id,
+        runs=successful_runs,
+        state_names=state_names,
+        errors=errors or None,
+    )
+
+
+@router.get(
+    "/bulk-group/{bulk_simulation_id}",
+    response_model=BulkSimulationResponse,
+    summary="get_bulk_simulation_group",
+    operation_id="get_bulk_simulation_group",
+)
+async def get_bulk_simulation_group_endpoint(
+    bulk_simulation_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    """Reconstruct a bulk run from persisted simulation rows."""
+    sims = await get_bulk_simulation_group(db_session, bulk_simulation_id, user_id=current_user.id)
+    if not sims:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bulk simulation group not found")
+
+    state_ids = list({sim.state_id for sim in sims})
+    states_result = await db_session.execute(
+        select(state_model.id, state_model.name).where(state_model.id.in_(state_ids))
+    )
+    state_name_map: dict[int, str] = {
+        row.id: (row.name or f"State {row.id}") for row in states_result.mappings()
+    }
+
+    runs: list[SimulationExecutionResponse] = []
+    simulation_ids: list[int] = []
+    state_names: dict[int, str] = {}
+    for sim in sims:
+        state_names[sim.state_id] = state_name_map.get(sim.state_id, f"State {sim.state_id}")
+        if sim.results:
+            runs.append(SimulationExecutionResponse(**sim.results))
+            simulation_ids.append(sim.id)
+
+    return BulkSimulationResponse(
+        bulk_simulation_id=bulk_simulation_id,
+        simulation_ids=simulation_ids,
+        runs=runs,
+        state_names=state_names,
+        errors=None,
+    )
 
 
 @router.post(

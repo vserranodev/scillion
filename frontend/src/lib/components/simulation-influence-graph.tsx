@@ -588,7 +588,7 @@ export function ModelInfluenceGraph({
       if (linkMap.has(key)) return;
       const corr = (h[inp] && h[tgt]) ? pearsonCorr(h[inp], h[tgt]) : 0;
       const rawGrad = gradientMatrix?.[tgt]?.[inp] ?? null;
-      const influence = (rawGrad !== null && finite(rawGrad)) ? rawGrad : olsSlope(h[inp], h[tgt]);
+      const influence = (rawGrad !== null && finite(rawGrad)) ? rawGrad : (h[inp] && h[tgt] ? olsSlope(h[inp], h[tgt]) : 0);
       const direction: RawLink["direction"] = influence > 0 ? "pos" : influence < 0 ? "neg" : "neutral";
       linkMap.set(key, { source: srcId, target: tgtId, direction, correlation: Math.abs(corr), influence });
     }

@@ -115,8 +115,8 @@ class Serrana(nn.Module):
     SVD_THRESHOLD = 5e-3
 
     # Maximum spectral norm allowed for the k-space transition matrix before back-projection.
-    # Values above this indicate explosive dynamics that would diverge during rollout.
-    SPECTRAL_NORM_CLIP = 3.0
+    # High value — only guards against IEEE float overflow, not real dynamics.
+    SPECTRAL_NORM_CLIP = 1e6
 
     # Ridge regularisation strength.  The prior is A_k → I (identity), not A_k → 0,
     # because x[t+1] ≈ x[t] is a far more accurate prior for simulation data than zero.
@@ -290,8 +290,7 @@ class Serrana(nn.Module):
         spectral_norm = torch.linalg.svdvals(A_k).max().clamp(min=1e-8)
         if spectral_norm > self.SPECTRAL_NORM_CLIP:
             A_k = A_k * (self.SPECTRAL_NORM_CLIP / spectral_norm)
-            logger.info(f"[SERRANA] Spectral norm clipped: {spectral_norm:.4f} → {self.SPECTRAL_NORM_CLIP:.1f}")
-        logger.info(f"[SERRANA] A_k σ_max={spectral_norm:.4f}, bias_k norm={bias_k.norm():.4f}")
+        logger.info(f"[SERRANA] A_k σ_max={spectral_norm:.4f} (clipped to {self.SPECTRAL_NORM_CLIP}), bias_k norm={bias_k.norm():.4f}")
 
         A_full    = torch.nan_to_num(pca_basis @ A_k @ pca_basis.T)
         bias_full = torch.nan_to_num(pca_basis @ bias_k)
@@ -388,6 +387,11 @@ class Serrana(nn.Module):
         network.load_state_dict(loaded_state, strict=False)
         network.eval()
         return network
+
+    # ── Eigenvalue stability ──────────────────────────────────────────────────
+
+    @staticmethod
+
 
     # ── KDE mode extraction ───────────────────────────────────────────────────
 
@@ -509,11 +513,11 @@ class SerranaAnalyticEDMD(Serrana):
         A_k    = K[:, :k]   # [k, k]
         B_k    = K[:, k:]   # [k, p]
 
-        # Spectral clip on A_k (must happen before bias computation)
+        # Spectral norm clip on A_k (must happen before bias computation)
         sn = torch.linalg.svdvals(A_k).max().clamp(min=1e-8)
         if sn > self.SPECTRAL_NORM_CLIP:
             A_k = A_k * (self.SPECTRAL_NORM_CLIP / sn)
-            logger.info(f"[SERRANA-EDMD] A_k spectral clip: {sn:.4f} → {self.SPECTRAL_NORM_CLIP:.1f}")
+        logger.info(f"[SERRANA-EDMD] A_k σ_max={sn:.4f} (clipped to {self.SPECTRAL_NORM_CLIP})")
 
         bias_k = torch.nan_to_num((Z_t1 - Z_t @ A_k.T - P_k @ B_k.T).mean(dim=0))
 

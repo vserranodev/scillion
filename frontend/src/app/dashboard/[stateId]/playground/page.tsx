@@ -5,10 +5,13 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   getState,
+  getStates,
   getStocks,
   getAuxiliaryVariables,
   getFlows,
   getSimulations,
+  getBulkSimulationGroup,
+  loadExternalValues,
   optimizeState,
   getPredictiveModels,
   predictPlayground,
@@ -16,6 +19,7 @@ import {
   deletePredictiveModel,
   updatePredictiveModel,
   simulateState,
+  simulateBulk,
   SimulationExecutionResponse,
   type StateRead,
   type StockRead,
@@ -1012,6 +1016,59 @@ function PredictCard({
   );
 }
 
+// ── SyncResultMessage — expandable list inside a NoticeToast ──────────────────
+
+function SyncResultMessage({ items }: { items: { name: string; kind: string; value: number; domain?: string }[] }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <span>
+      <button
+        type="button"
+        onClick={() => setExpanded(v => !v)}
+        className="inline-flex items-center gap-1.5"
+        style={{ color: "var(--fg)" }}
+      >
+        Synced {items.length} source{items.length !== 1 ? "s" : ""}
+        <svg
+          width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+          style={{ transform: expanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s", flexShrink: 0 }}
+        >
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </button>
+      {expanded && (
+        <span className="block mt-2 space-y-1.5 border-t border-white/[0.08] pt-2">
+          {items.map(item => (
+            <span key={item.name} className="flex items-center justify-between gap-4">
+              <span className="flex items-center gap-1.5 min-w-0">
+                <span
+                  className="text-[8px] font-bold uppercase tracking-widest px-1 py-0.5 rounded shrink-0"
+                  style={item.kind === "stock"
+                    ? { background: "rgba(245,158,11,0.1)", color: "rgba(245,158,11,0.75)", border: "1px solid rgba(245,158,11,0.2)" }
+                    : { background: "rgba(96,165,250,0.1)", color: "rgba(96,165,250,0.75)", border: "1px solid rgba(96,165,250,0.2)" }
+                  }
+                >
+                  {item.kind === "stock" ? "stock" : "param"}
+                </span>
+                <span className="text-[11px] truncate" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{item.name}</span>
+                {item.domain && (
+                  <span className="text-[8px] font-mono shrink-0" style={{ color: "rgba(var(--c-teal-rgb),0.65)" }}>
+                    {item.domain}
+                  </span>
+                )}
+              </span>
+              <span className="text-[12px] font-mono font-semibold shrink-0" style={{ color: "rgba(var(--c-pos-rgb),0.95)" }}>
+                {formatNumber(item.value)}
+              </span>
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function PlaygroundPage() {
@@ -1028,6 +1085,10 @@ export default function PlaygroundPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const [agentSessionId] = useState<string>("");
+  const [availableStates, setAvailableStates] = useState<StateRead[]>([]);
+  const [selectedSimRun, setSelectedSimRun] = useState<SimRun | null>(null);
+  const [syncSuccessItems, setSyncSuccessItems] = useState<{ name: string; kind: string; value: number; domain?: string }[] | null>(null);
+  const [sourceErrors, setSourceErrors] = useState<{ name: string; kind: "stock" | "parameter"; id: number; error: string }[]>([]);
   const [predictModelsVersion, setPredictModelsVersion] = useState(0);
   const [benchmarkModels, setBenchmarkModels] = useState<PlaygroundModelRead[] | null>(null);
   const [simHistory, setSimHistory] = useState<SimRun[]>([]);
@@ -1054,12 +1115,13 @@ export default function PlaygroundPage() {
 
   const load = useCallback(async () => {
     if (!getAccessToken()) { await handleAuthError(); return; }
-    const [sRes, stRes, avRes, fRes, simRes] = await Promise.all([
+    const [sRes, stRes, avRes, fRes, simRes, allStatesRes] = await Promise.all([
       getState({ path: { state_id: stateId } }),
       getStocks({ query: { state_id: stateId } }),
       getAuxiliaryVariables({ query: { state_id: stateId } }),
       getFlows({ query: { state_id: stateId } }),
       getSimulations({ query: { state_id: stateId } }),
+      getStates(),
     ]);
     if ([sRes, stRes, avRes, fRes].some(r => r.response?.status === 401)) {
       await handleAuthError(); return;
@@ -1070,10 +1132,81 @@ export default function PlaygroundPage() {
     setAuxVars(avRes.data ?? []);
     setFlows(fRes.data ?? []);
     setHasSavedSims((simRes.data ?? []).some(s => s.status === "completed"));
+    setAvailableStates(allStatesRes.data ?? []);
   }, [stateId, handleAuthError]);
 
   useEffect(() => { void load(); }, [load]);
 
+
+  const hasExternalSources = stocks.some(s => s.data_source) || auxVars.some(v => v.data_source);
+
+  async function handleSyncSources() {
+    setSourceErrors([]);
+    const { data, error: syncErr } = await loadExternalValues({ path: { state_id: stateId } });
+    if (syncErr) {
+      setSourceErrors([{ name: "External sources", kind: "stock", id: 0, error: "Could not reach the sync endpoint. Check your network connection." }]);
+      return;
+    }
+    if (data) {
+      const successful = data.filter(r => r.status === "ok");
+      const failed = data.filter(r => r.status === "error");
+      if (successful.length > 0) {
+        setSyncSuccessItems(successful.map(r => {
+          const entity = r.kind === "stock"
+            ? stocks.find(s => s.name === r.name)
+            : auxVars.find(v => v.name === r.name);
+          const url: string | undefined = entity?.data_source?.url;
+          let domain: string | undefined;
+          try { if (url) domain = new URL(url).hostname.split(".").at(-2) ?? undefined; } catch {}
+          return { name: r.name ?? "", kind: r.kind ?? "stock", value: r.value ?? 0, domain };
+        }));
+      }
+      if (failed.length > 0) {
+        setSourceErrors(failed.map(r => {
+          const id = r.kind === "stock"
+            ? (stocks.find(s => s.name === r.name)?.id ?? 0)
+            : (auxVars.find(v => v.name === r.name)?.id ?? 0);
+          return { name: r.name ?? "", kind: (r.kind ?? "stock") as "stock" | "parameter", id, error: r.error ?? "Fetch failed" };
+        }));
+      }
+      setStocks(prev => prev.map(s => {
+        const hit = data.find(r => r.kind === "stock" && r.name === s.name && r.status === "ok");
+        return hit ? { ...s, initial_value: hit.value ?? s.initial_value } : s;
+      }));
+      setAuxVars(prev => prev.map(v => {
+        const hit = data.find(r => r.kind === "parameter" && r.name === v.name && r.status === "ok");
+        return hit ? { ...v, value: hit.value ?? v.value } : v;
+      }));
+    }
+  }
+
+  function handleSimulateBulkResult(run: SimRun) {
+    setSimHistory(prev => [run, ...prev].slice(0, 5));
+    setShowSimHistoryModal(true);
+  }
+
+  async function handleSelectBulkGroup(bulkSimulationId: number) {
+    try {
+      const res = await getBulkSimulationGroup({ path: { bulk_simulation_id: bulkSimulationId } });
+      if (!res.data) return;
+      const run: SimRun = {
+        state_id: stateId,
+        final_stocks: res.data.runs[0]?.final_stocks ?? {},
+        history: res.data.runs[0]?.history ?? {},
+        gradients: {},
+        gradient_matrix: {},
+        agent_suggestion: null,
+        constraints: null,
+        runAt: new Date().toISOString(),
+        bulk: res.data,
+      };
+      setSelectedSimRun(run);
+      setShowSimHistoryModal(false);
+      setShowSimResultsModal(true);
+    } catch {
+      /* silent */
+    }
+  }
 
   async function handleSimulateResult(run: SimulationExecutionResponse) {
     const newRun: SimRun = {
@@ -1127,7 +1260,44 @@ export default function PlaygroundPage() {
 
   return (
     <Shell>
-      <NoticeToast message={notice} onClose={() => setNotice(null)} tone="success" />
+      <NoticeToast message={notice} onClose={() => setNotice(null)} tone="success" autoCloseMs={5000} />
+
+      {/* Source sync toasts — success + per-variable errors */}
+      <div className="fixed right-5 top-[72px] z-[140] flex flex-col gap-2 w-[min(420px,calc(100vw-2rem))]">
+        {syncSuccessItems && (
+          <NoticeToast
+            tone="success"
+            contained
+            autoCloseMs={8000}
+            onClose={() => setSyncSuccessItems(null)}
+            message={<SyncResultMessage items={syncSuccessItems} />}
+          />
+        )}
+        {sourceErrors.map((e, i) => (
+          <NoticeToast
+            key={`${e.name}-${i}`}
+            tone="error"
+            contained
+            autoCloseMs={30000}
+            onClose={() => setSourceErrors(prev => prev.filter((_, j) => j !== i))}
+            message={
+              <span>
+                {e.id > 0 ? (
+                  <Link href={`/dashboard/${stateId}/${e.kind === "stock" ? "stocks" : "parameters"}/${e.id}`} className="font-semibold underline underline-offset-2">
+                    {e.name}
+                  </Link>
+                ) : (
+                  <span className="font-semibold">{e.name}</span>
+                )}
+                <span className="ml-1.5 text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded-md" style={{ background: "rgba(var(--c-neg-rgb),0.15)", color: "rgba(var(--c-neg-rgb),0.8)" }}>
+                  {e.kind}
+                </span>
+                <span className="block mt-0.5 opacity-80 break-all">{e.error}</span>
+              </span>
+            }
+          />
+        ))}
+      </div>
 
       <div className="mx-auto max-w-7xl px-4 sm:px-8 pt-8 sm:pt-12 pb-20 sm:pb-32">
 
@@ -1164,10 +1334,14 @@ export default function PlaygroundPage() {
             auxVars={auxVars}
             flows={flows}
             onSimulate={handleSimulateResult}
+            onSimulateBulk={handleSimulateBulkResult}
             onError={(msg) => setError(msg)}
             onShowHistory={() => setShowSimHistoryModal(true)}
             simHistory={simHistory}
             hasSavedSims={hasSavedSims}
+            hasExternalSources={hasExternalSources}
+            onSyncSources={handleSyncSources}
+            availableStates={availableStates}
           />
           </div>
 
@@ -1252,21 +1426,38 @@ export default function PlaygroundPage() {
           <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
           <div className="relative w-full max-w-2xl max-h-[90vh] rounded-2xl overflow-auto flex flex-col p-6" style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-[14px] font-semibold text-white">Simulation history</h2>
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-[14px] font-semibold text-white">Simulation history</h2>
+                <div className="relative group/histinfo inline-flex">
+                  <button type="button" className="flex h-5 w-5 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                  </button>
+                  <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 w-64 opacity-0 group-hover/histinfo:opacity-100 transition-opacity z-50">
+                    <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderLeft: "1px solid var(--border-default)", borderTop: "1px solid var(--border-default)" }} />
+                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", color: "rgba(var(--fg-rgb),0.65)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+                      All simulations are persisted and accessible here. Click any run to inspect its results. Rename or delete runs to keep things organised. Bulk runs execute multiple models in parallel and group their results together — expand a bulk entry to see each model's individual run, download a ZIP with two CSVs: one organised by model (all variables per model) and one by variable (same variable across all models), making cross-model comparison easy.
+                    </div>
+                  </div>
+                </div>
+              </div>
               <button type="button" onClick={() => setShowSimHistoryModal(false)} className="text-[18px] leading-none opacity-40 hover:opacity-100 transition-opacity text-white">×</button>
             </div>
+
             <SimulationHistoryPanel
               stateId={stateId}
-              onSelectSimulation={(sim) => { setSelectedSimulation(sim); setShowSimHistoryModal(false); setShowSimResultsModal(true); }}
+              availableStates={availableStates}
+              onSelectSimulation={(sim) => { setSelectedSimulation(sim); setSelectedSimRun(null); setShowSimHistoryModal(false); setShowSimResultsModal(true); }}
+              onSelectBulkGroup={handleSelectBulkGroup}
             />
           </div>
         </div>
       )}
-      {showSimResultsModal && selectedSimulation && (
+      {showSimResultsModal && (selectedSimulation || selectedSimRun) && (
         <SimulationResultsModal
-          key={selectedSimulation.id}
-          simulation={selectedSimulation}
-          onClose={() => { setShowSimResultsModal(false); setSelectedSimulation(null); }}
+          key={selectedSimulation?.id ?? selectedSimRun?.simulationId}
+          simulation={selectedSimulation ?? undefined}
+          simRun={selectedSimRun ?? undefined}
+          onClose={() => { setShowSimResultsModal(false); setSelectedSimulation(null); setSelectedSimRun(null); }}
           stocks={stocks}
           parameters={auxVars}
           flows={flows}

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, type FormEvent as ReactFormEvent } from "react";
-import { simulateState, type StockRead, type AuxiliaryVariableRead, type FlowRead } from "@/lib/api";
+import { useState, useEffect, type FormEvent as ReactFormEvent } from "react";
+import { simulateState, simulateBulk, getStocks, getAuxiliaryVariables, type StockRead, type AuxiliaryVariableRead, type FlowRead, type StateRead } from "@/lib/api";
 import { Card, CardHeader, Input, GoldBtn } from "./ui";
 import { type SimRun } from "./simulation-results";
 import { NoticeToast } from "./notice-toast";
+
 
 interface SimulationEngineCardProps {
   stateId: number;
@@ -12,10 +13,14 @@ interface SimulationEngineCardProps {
   auxVars?: AuxiliaryVariableRead[];
   flows?: FlowRead[];
   onSimulate: (result: SimRun, suggestion: any) => void;
+  onSimulateBulk?: (run: SimRun) => void;
   onError: (message: string) => void;
   onShowHistory: () => void;
   simHistory: SimRun[];
   hasSavedSims?: boolean;
+  hasExternalSources?: boolean;
+  onSyncSources?: () => Promise<void>;
+  availableStates?: StateRead[];
 }
 
 interface ConstraintInputProps {
@@ -24,15 +29,35 @@ interface ConstraintInputProps {
   onChange: (min: number | undefined, max: number | undefined) => void;
 }
 
-// Validates: up to 9 integer digits, optional up to 3 decimal places, optional leading minus
 const CONSTRAINT_RE = /^-?\d{0,9}(\.\d{0,3})?$/;
 
 function clampConstraintInput(raw: string): string {
   if (!raw || CONSTRAINT_RE.test(raw)) return raw;
-  // Strip excess decimal places first, then excess integer digits
   const [int, dec] = raw.replace(/[^\d.\-]/g, "").split(".");
   const trimmedInt = (int ?? "").slice(0, 9);
   return dec !== undefined ? `${trimmedInt}.${dec.slice(0, 3)}` : trimmedInt;
+}
+
+function ConstraintInputCompact({ name, value, onChange }: ConstraintInputProps) {
+  function handleMin(e: React.ChangeEvent<HTMLInputElement>) {
+    const raw = clampConstraintInput(e.target.value);
+    e.target.value = raw;
+    onChange(raw ? parseFloat(raw) : undefined, value?.max);
+  }
+  function handleMax(e: React.ChangeEvent<HTMLInputElement>) {
+    const raw = clampConstraintInput(e.target.value);
+    e.target.value = raw;
+    onChange(value?.min, raw ? parseFloat(raw) : undefined);
+  }
+  return (
+    <div className="flex items-center gap-2 group">
+      <span className="flex-1 text-[10px] text-white/50 truncate min-w-0 group-hover:text-white/70 transition-colors">{name}</span>
+      <input type="number" step="any" placeholder="—" value={value?.min ?? ""} onChange={handleMin}
+        className="w-[72px] bg-white/[0.04] border border-white/[0.08] rounded-md px-1.5 h-[22px] text-[10px] text-white/80 placeholder-white/20 outline-none focus:border-violet-500/40 focus:bg-white/[0.07] transition-all text-center" />
+      <input type="number" step="any" placeholder="—" value={value?.max ?? ""} onChange={handleMax}
+        className="w-[72px] bg-white/[0.04] border border-white/[0.08] rounded-md px-1.5 h-[22px] text-[10px] text-white/80 placeholder-white/20 outline-none focus:border-violet-500/40 focus:bg-white/[0.07] transition-all text-center" />
+    </div>
+  );
 }
 
 function ConstraintInput({ name, value, onChange }: ConstraintInputProps) {
@@ -78,14 +103,20 @@ export function SimulationEngineCard({
   auxVars = [],
   flows = [],
   onSimulate,
+  onSimulateBulk,
   onError,
   onShowHistory,
   simHistory,
   hasSavedSims = false,
+  hasExternalSources = false,
+  onSyncSources,
+  availableStates = [],
 }: SimulationEngineCardProps) {
   const [simSteps, setSimSteps] = useState("10");
   const [simDt, setSimDt] = useState("1");
   const [simBusy, setSimBusy] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
   const [simConstraints, setSimConstraints] = useState<{
     [key: string]: { min?: number; max?: number };
   }>(() => {
@@ -95,8 +126,83 @@ export function SimulationEngineCard({
     return defaults;
   });
 
+  // Compare mode
+  const [isBulkMode, setIsBulkMode] = useState(false);
+  const [bulkSelected, setBulkSelected] = useState<number[]>([]);
+  const [bulkConstraints, setBulkConstraints] = useState<Record<number, Record<string, { min?: number; max?: number }>>>({});
+  const [openConstraintsId, setOpenConstraintsId] = useState<number | null>(null);
+  const [stateVarsCache, setStateVarsCache] = useState<Record<number, { stocks: StockRead[]; auxVars: AuxiliaryVariableRead[] }>>({});
+  const [loadingVarsId, setLoadingVarsId] = useState<number | null>(null);
+
+  const otherStates = availableStates.filter(s => s.id !== stateId);
+  const currentStateName = availableStates.find(s => s.id === stateId)?.name ?? `State ${stateId}`;
+  const allBulkIds = [stateId, ...bulkSelected];
+  const canRunBulk = bulkSelected.length >= 1;
+  const currentVarCount = stocks.length + auxVars.filter(a => a.operation !== null).length;
+  const anyMismatch = bulkSelected.some(id => {
+    const cv = stateVarsCache[id];
+    return cv !== undefined && (cv.stocks.length + cv.auxVars.filter(a => a.operation !== null).length) !== currentVarCount;
+  });
+
+  // Silently load vars when models are selected so mismatch can be detected
+  useEffect(() => {
+    const idsToLoad = bulkSelected.filter(id => !stateVarsCache[id]);
+    if (!idsToLoad.length) return;
+    for (const id of idsToLoad) {
+      (async () => {
+        try {
+          const [sr, ar] = await Promise.all([
+            getStocks({ query: { state_id: id } }),
+            getAuxiliaryVariables({ query: { state_id: id } }),
+          ]);
+          if (sr.data && ar.data)
+            setStateVarsCache(prev => ({ ...prev, [id]: { stocks: sr.data!, auxVars: ar.data! } }));
+        } catch { /* silent */ }
+      })();
+    }
+  }, [bulkSelected]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function getVars(id: number) {
+    if (id === stateId) return { stocks, auxVars };
+    return stateVarsCache[id] ?? { stocks: [], auxVars: [] };
+  }
+
+  function countConstraints(id: number) {
+    return Object.values(bulkConstraints[id] ?? {}).filter(b => b.min !== undefined || b.max !== undefined).length;
+  }
+
+  function toggleBulk(id: number) {
+    setBulkSelected(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : prev.length < 4 ? [...prev, id] : prev
+    );
+  }
+
+  async function toggleConstraints(e: React.MouseEvent, id: number) {
+    e.stopPropagation();
+    if (openConstraintsId === id) { setOpenConstraintsId(null); return; }
+    setOpenConstraintsId(id);
+    if (id === stateId || stateVarsCache[id]) return;
+    setLoadingVarsId(id);
+    try {
+      const [sr, ar] = await Promise.all([
+        getStocks({ query: { state_id: id } }),
+        getAuxiliaryVariables({ query: { state_id: id } }),
+      ]);
+      if (sr.data && ar.data) {
+        setStateVarsCache(prev => ({ ...prev, [id]: { stocks: sr.data!, auxVars: ar.data! } }));
+      }
+    } finally {
+      setLoadingVarsId(null);
+    }
+  }
+
+  function setBulkConstraint(stateId: number, name: string, min: number | undefined, max: number | undefined) {
+    setBulkConstraints(prev => ({ ...prev, [stateId]: { ...(prev[stateId] ?? {}), [name]: { min, max } } }));
+  }
+
   async function handleSimulate(e: ReactFormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (isBulkMode) return; // bulk has its own handler
     setSimBusy(true);
 
     const simulationBody: Record<string, unknown> = {
@@ -143,11 +249,63 @@ export function SimulationEngineCard({
     setSimBusy(false);
   }
 
+  async function handleBulkRun() {
+    if (!canRunBulk) return;
+    setBulkBusy(true);
+    try {
+      const constraintsPayload: Record<string, Record<string, Record<string, number>>> = {};
+      for (const id of allBulkIds) {
+        const perVar = bulkConstraints[id] ?? {};
+        const filtered: Record<string, Record<string, number>> = {};
+        for (const [name, bounds] of Object.entries(perVar)) {
+          const entry: Record<string, number> = {};
+          if (bounds.min !== undefined) entry.min = bounds.min;
+          if (bounds.max !== undefined) entry.max = bounds.max;
+          if (Object.keys(entry).length) filtered[name] = entry;
+        }
+        if (Object.keys(filtered).length) constraintsPayload[String(id)] = filtered;
+      }
+      const res = await simulateBulk({
+        body: {
+          state_ids: allBulkIds,
+          steps: parseInt(simSteps, 10) || 10,
+          dt: parseFloat(simDt) || 1,
+          ...(Object.keys(constraintsPayload).length ? { constraints: constraintsPayload as never } : {}),
+        },
+      });
+      if (res.error || !res.data) { onError("Bulk simulation failed"); return; }
+      const bulk = {
+        bulk_simulation_id: res.data.bulk_simulation_id,
+        runs: res.data.runs,
+        state_names: res.data.state_names,
+        errors: res.data.errors,
+      };
+      const run: SimRun = {
+        simulationId: Date.now(),
+        state_id: stateId,
+        final_stocks: res.data.runs[0]?.final_stocks ?? {},
+        history: res.data.runs[0]?.history ?? {},
+        gradients: {},
+        gradient_matrix: {},
+        agent_suggestion: null,
+        constraints: null,
+        runAt: new Date().toISOString(),
+        bulk,
+      };
+      onSimulateBulk?.(run);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  const busy = simBusy || bulkBusy;
+
   return (
     <Card
       accentBorder="emerald"
       className="bg-[#0a0c12] border-emerald-500/10 shadow-2xl shadow-emerald-500/5 flex flex-col"
     >
+      {/* ── Header ── */}
       <div className="flex items-center justify-between pb-4 border-b border-white/5">
         <div className="flex items-center gap-1">
           <CardHeader label="Simulation Engine" icon="⏵" />
@@ -157,34 +315,25 @@ export function SimulationEngineCard({
             </button>
             <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-60 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
               <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
-                Run your system dynamics model forward in time. Set the number of steps and time interval (Δt), apply value constraints to keep variables in range, and optionally train a predictive model on the results.
+                {isBulkMode
+                  ? "Run multiple models in parallel to compare how they co-evolve over time. Best used with the same base model under different initial values or parameter tweaks — each model is an independent scenario. A yellow warning appears when a selected model has a different variable count from the base."
+                  : "Run your system dynamics model forward in time. Set the number of steps and time interval (Δt), apply value constraints to keep variables in range."}
               </div>
               <div className="mx-auto w-2 h-2 -mt-1 rotate-45" style={{ background: "var(--bg-overlay)", borderRight: "1px solid var(--border-default)", borderBottom: "1px solid var(--border-default)" }} />
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div className="flex items-center gap-1.5">
           {(simHistory.length > 0 || hasSavedSims) && (
             <button
               onClick={onShowHistory}
               className="flex items-center justify-center w-8 h-8 rounded-lg transition-colors"
-              style={{
-                background: "rgba(var(--fg-rgb),0.05)",
-                color: "rgba(var(--fg-rgb),0.6)",
-              }}
+              style={{ background: "rgba(var(--fg-rgb),0.05)", color: "rgba(var(--fg-rgb),0.6)" }}
               title="Browse all simulations"
             >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <circle cx="12" cy="12" r="1"></circle>
-                <circle cx="19" cy="12" r="1"></circle>
-                <circle cx="5" cy="12" r="1"></circle>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>
               </svg>
             </button>
           )}
@@ -192,13 +341,9 @@ export function SimulationEngineCard({
       </div>
 
       <form onSubmit={handleSimulate} className="mt-6 flex-1 flex flex-col">
+        {/* Steps + Δt — same in both modes */}
         <div className="flex flex-col gap-5 mb-6">
-          <Input
-            label="STEPS"
-            value={simSteps}
-            onChange={setSimSteps}
-            placeholder="10"
-          />
+          <Input label="STEPS" value={simSteps} onChange={setSimSteps} placeholder="10" />
           <Input
             label={<>Δ<sub style={{ fontSize: "0.85em", textTransform: "lowercase" }}>t</sub></>}
             value={simDt}
@@ -207,72 +352,340 @@ export function SimulationEngineCard({
           />
         </div>
 
-        <div className="mb-6">
-          <div className="flex items-center gap-1 mb-3">
-            <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest">
-              Value constraints (Optional)
-            </label>
-            <div className="relative group/cinfo inline-flex ml-1">
-              <button type="button" className="flex h-5 w-5 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-              </button>
-              <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 w-64 opacity-0 group-hover/cinfo:opacity-100 transition-opacity z-50">
-                <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderTop: "1px solid rgba(var(--fg-rgb),0.1)", borderLeft: "1px solid rgba(var(--fg-rgb),0.1)" }} />
-                <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
-                  Stocks and computed parameters appear here. Fixed parameters are excluded — they never change during the simulation. All variables are pre-filled with min=0 for convenience but you can adjust or clear them. If you train a model on this simulation, these bounds are stored and applied at prediction time.
+        {isBulkMode ? (
+          /* ── Compare mode: model picker ── */
+          <div className="mb-6">
+            <div className="flex items-center justify-between mb-3">
+              <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest">Models</label>
+              <span className="text-[9px] font-mono tabular-nums" style={{ color: bulkSelected.length > 0 ? "rgba(139,92,246,0.65)" : "rgba(var(--fg-rgb),0.2)" }}>
+                {allBulkIds.length}/5
+              </span>
+            </div>
+
+            <div className="space-y-1 max-h-[300px] overflow-y-auto">
+              {/* Anchor: current model */}
+              {[{ id: stateId, name: currentStateName, isAnchor: true }, ...otherStates.map(s => ({ ...s, isAnchor: false }))].map((s) => {
+                const isAnchor = s.isAnchor;
+                const isSelected = isAnchor || bulkSelected.includes(s.id);
+                const disabled = !isAnchor && !isSelected && bulkSelected.length >= 4;
+                const isOpen = openConstraintsId === s.id;
+                const nConstraints = countConstraints(s.id);
+                const { stocks: varStocks, auxVars: varAux } = getVars(s.id);
+                const isLoadingVars = loadingVarsId === s.id;
+                const cachedVars = stateVarsCache[s.id];
+                const hasMismatch = !isAnchor && isSelected && cachedVars !== undefined &&
+                  (cachedVars.stocks.length + cachedVars.auxVars.filter(a => a.operation !== null).length) !== currentVarCount;
+
+                return (
+                  <div key={s.id} className="rounded-lg overflow-hidden transition-all" style={{ border: `1px solid ${isSelected ? "rgba(var(--fg-rgb),0.14)" : "rgba(var(--fg-rgb),0.06)"}` }}>
+
+                    {/* Model row */}
+                    <div
+                      className="flex items-center gap-2.5 px-2.5 py-2 transition-all"
+                      style={{ background: isSelected ? "rgba(var(--fg-rgb),0.04)" : "rgba(var(--fg-rgb),0.02)" }}
+                    >
+                      {/* Checkbox / anchor pin */}
+                      {isAnchor ? (
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor" className="flex-shrink-0" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>
+                          <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+                        </svg>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => toggleBulk(s.id)}
+                          className="w-[14px] h-[14px] rounded-[3px] flex items-center justify-center flex-shrink-0 transition-all"
+                          style={{
+                            background: isSelected ? "rgba(var(--fg-rgb),0.15)" : "rgba(var(--fg-rgb),0.06)",
+                            border: `1.5px solid ${isSelected ? "rgba(var(--fg-rgb),0.3)" : "rgba(var(--fg-rgb),0.12)"}`,
+                            opacity: disabled ? 0.3 : 1,
+                            cursor: disabled ? "not-allowed" : "pointer",
+                          }}
+                        >
+                          {isSelected && (
+                            <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="var(--fg)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="20 6 9 17 4 12"/>
+                            </svg>
+                          )}
+                        </button>
+                      )}
+
+                      {/* Name — clicking the text area toggles selection for non-anchors */}
+                      <span
+                        className="text-[11px] font-medium truncate flex-1 transition-colors"
+                        style={{ color: isSelected ? "var(--fg)" : "rgba(var(--fg-rgb),0.45)", cursor: isAnchor ? "default" : disabled ? "not-allowed" : "pointer" }}
+                        onClick={() => !isAnchor && !disabled && toggleBulk(s.id)}
+                      >
+                        {s.name}
+                        {isAnchor && (
+                          <span className="ml-1.5 text-[8px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded" style={{ background: "rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.5)" }}>base</span>
+                        )}
+                      </span>
+
+                      {/* Mismatch dot */}
+                      {hasMismatch && (
+                        <span
+                          className="flex-shrink-0 w-1.5 h-1.5 rounded-full"
+                          style={{ background: "rgba(234,179,8,0.8)" }}
+                        />
+                      )}
+
+                      {/* Constraints toggle button */}
+                      <button
+                        type="button"
+                        onClick={(e) => toggleConstraints(e, s.id)}
+                        title={isOpen ? "Close constraints" : "Add constraints"}
+                        className="flex-shrink-0 flex items-center gap-1 px-1.5 h-6 rounded transition-all"
+                        style={{
+                          background: isOpen || nConstraints > 0 ? "rgba(139,92,246,0.12)" : "transparent",
+                          color: isOpen || nConstraints > 0 ? "#a78bfa" : "rgba(var(--fg-rgb),0.25)",
+                          border: `1px solid ${isOpen || nConstraints > 0 ? "rgba(139,92,246,0.25)" : "transparent"}`,
+                        }}
+                        onMouseEnter={e => { if (!isOpen && nConstraints === 0) e.currentTarget.style.color = "rgba(var(--fg-rgb),0.6)"; }}
+                        onMouseLeave={e => { if (!isOpen && nConstraints === 0) e.currentTarget.style.color = "rgba(var(--fg-rgb),0.25)"; }}
+                      >
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>
+                        </svg>
+                        {nConstraints > 0 && (
+                          <span className="text-[8px] font-bold tabular-nums">{nConstraints}</span>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Inline constraints panel — smooth accordion */}
+                    <div style={{ maxHeight: isOpen ? "260px" : "0", overflow: "hidden", transition: "max-height 0.22s ease" }}>
+                      <div className="px-3 pb-3 pt-2" style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.08)", background: "rgba(var(--fg-rgb),0.02)" }}>
+                        {isLoadingVars ? (
+                          <div className="flex items-center gap-2 py-2 text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
+                            <svg className="animate-spin h-3 w-3 flex-shrink-0" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/>
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+                            </svg>
+                            Loading variables…
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-1 mb-2">
+                              <span className="text-[9px] font-bold uppercase tracking-widest flex-1" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>Constraints</span>
+                              <span className="w-[72px] text-center text-[8px] font-bold uppercase tracking-wider" style={{ color: "rgba(var(--fg-rgb),0.2)" }}>Min</span>
+                              <span className="w-[72px] text-center text-[8px] font-bold uppercase tracking-wider" style={{ color: "rgba(var(--fg-rgb),0.2)" }}>Max</span>
+                            </div>
+                            <div className="space-y-1.5 max-h-[180px] overflow-y-auto">
+                              {varStocks.length > 0 && (
+                                <div className="text-[8px] font-bold uppercase tracking-widest pb-0.5" style={{ color: "rgba(var(--fg-rgb),0.2)" }}>Stocks</div>
+                              )}
+                              {varStocks.map(st => (
+                                <ConstraintInputCompact
+                                  key={st.id}
+                                  name={st.name}
+                                  value={(bulkConstraints[s.id] ?? {})[st.name]}
+                                  onChange={(min: number | undefined, max: number | undefined) => setBulkConstraint(s.id, st.name, min, max)}
+                                />
+                              ))}
+                              {varAux.filter(a => a.operation !== null).length > 0 && (
+                                <div className="text-[8px] font-bold uppercase tracking-widest pb-0.5 pt-1.5" style={{ color: "rgba(var(--fg-rgb),0.2)" }}>Parameters</div>
+                              )}
+                              {varAux.filter(a => a.operation !== null).map(a => (
+                                <ConstraintInputCompact
+                                  key={a.id}
+                                  name={a.name}
+                                  value={(bulkConstraints[s.id] ?? {})[a.name]}
+                                  onChange={(min: number | undefined, max: number | undefined) => setBulkConstraint(s.id, a.name, min, max)}
+                                />
+                              ))}
+                              {varStocks.length === 0 && varAux.filter(a => a.operation !== null).length === 0 && (
+                                <p className="text-[10px] py-1" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>No variables found.</p>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Mismatch info panel */}
+            {anyMismatch && (
+              <div className="mt-3 rounded-xl px-3 py-2.5 flex gap-2.5" style={{ background: "rgba(234,179,8,0.06)", border: "1px solid rgba(234,179,8,0.18)" }}>
+                <svg className="flex-shrink-0 mt-[1px]" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="rgba(234,179,8,0.75)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                  <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                </svg>
+                <p className="text-[10px] leading-relaxed" style={{ color: "rgba(234,179,8,0.7)" }}>
+                  One or more selected models have a different variable structure than the base. The simulation will still run, but models with extra or missing variables will produce empty cells in the by-variable CSV. For cleanest results, compare models that share the same variable names.
+                </p>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* ── Single mode: value constraints ── */
+          <div className="mb-6">
+            <div className="flex items-center gap-1 mb-3">
+              <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest">
+                Value constraints (Optional)
+              </label>
+              <div className="relative group/cinfo inline-flex ml-1">
+                <button type="button" className="flex h-5 w-5 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                </button>
+                <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 w-64 opacity-0 group-hover/cinfo:opacity-100 transition-opacity z-50">
+                  <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderTop: "1px solid rgba(var(--fg-rgb),0.1)", borderLeft: "1px solid rgba(var(--fg-rgb),0.1)" }} />
+                  <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+                    Stocks and computed parameters appear here. Fixed parameters are excluded — they never change during the simulation. All variables are pre-filled with min=0 for convenience but you can adjust or clear them.
+                  </div>
                 </div>
               </div>
             </div>
+            <div className="flex items-center gap-2 mb-2">
+              <span className="flex-1" />
+              <span className="w-[96px] text-center text-[9px] font-bold text-white/25 uppercase tracking-wider">Min</span>
+              <span className="w-[96px] text-center text-[9px] font-bold text-white/25 uppercase tracking-wider">Max</span>
+            </div>
+
+            <div className="space-y-1.5 max-h-[200px] overflow-y-auto">
+              {stocks.length > 0 && (
+                <div className="text-[9px] font-bold text-white/20 uppercase tracking-widest pb-1 pt-0.5">Stocks</div>
+              )}
+              {stocks.map((stock) => (
+                <ConstraintInput
+                  key={`stock-${stock.id}`}
+                  name={stock.name}
+                  value={simConstraints[stock.name]}
+                  onChange={(min, max) =>
+                    setSimConstraints({ ...simConstraints, [stock.name]: { min, max } })
+                  }
+                />
+              ))}
+              {auxVars.filter(a => a.operation !== null).length > 0 && (
+                <div className="text-[9px] font-bold text-white/20 uppercase tracking-widest pb-1 pt-3">Parameters</div>
+              )}
+              {auxVars.filter(a => a.operation !== null).map((auxVar) => (
+                <ConstraintInput
+                  key={`auxvar-${auxVar.id}`}
+                  name={auxVar.name}
+                  value={simConstraints[auxVar.name]}
+                  onChange={(min, max) =>
+                    setSimConstraints({ ...simConstraints, [auxVar.name]: { min, max } })
+                  }
+                />
+              ))}
+            </div>
           </div>
-          {/* Column headers */}
-          <div className="flex items-center gap-2 mb-2">
-            <span className="flex-1" />
-            <span className="w-[96px] text-center text-[9px] font-bold text-white/25 uppercase tracking-wider">Min</span>
-            <span className="w-[96px] text-center text-[9px] font-bold text-white/25 uppercase tracking-wider">Max</span>
+        )}
+
+        {/* ── Footer ── */}
+        <div className="mt-auto border-t border-white/5">
+
+          {/* Compare toggle — only shown when other states exist */}
+          {otherStates.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsBulkMode(v => !v)}
+              className="w-full flex items-center justify-between py-3 border-b transition-all"
+              style={{ borderColor: "rgba(var(--fg-rgb),0.05)" }}
+            >
+              <span className="flex items-center gap-2 text-[11px] font-medium" style={{ color: isBulkMode ? "#a78bfa" : `rgba(var(--compare-toggle-fg-rgb),0.6)` }}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                  <polyline points="2 17 12 22 22 17"/>
+                  <polyline points="2 12 12 17 22 12"/>
+                </svg>
+                Compare models
+              </span>
+              {/* Pill toggle */}
+              <div
+                className="w-8 h-[18px] rounded-full relative flex-shrink-0 transition-all duration-200"
+                style={{ background: isBulkMode ? "rgba(139,92,246,0.55)" : `rgba(var(--compare-toggle-fg-rgb),0.18)` }}
+              >
+                <div
+                  className="absolute top-[3px] h-3 w-3 rounded-full transition-all duration-200"
+                  style={{ background: `rgba(var(--compare-toggle-fg-rgb),0.9)`, left: isBulkMode ? "calc(100% - 15px)" : "3px" }}
+                />
+              </div>
+            </button>
+          )}
+
+        <div className="pt-4 flex items-center justify-between">
+          <div>
+            {!isBulkMode && hasExternalSources && onSyncSources && (
+              <div className="relative group/sync inline-flex">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setSyncBusy(true);
+                    try { await onSyncSources(); } finally { setSyncBusy(false); }
+                  }}
+                  disabled={syncBusy || busy}
+                  className="flex items-center gap-1.5 px-2.5 h-8 rounded-lg text-[11px] font-medium transition-all disabled:opacity-40"
+                  style={{ color: "rgba(var(--c-teal-rgb),0.75)", border: "1px solid rgba(var(--c-teal-rgb),0.2)", background: "rgba(var(--c-teal-rgb),0.04)" }}
+                >
+                  {syncBusy ? (
+                    <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                  ) : (
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                    </svg>
+                  )}
+                  <span className="hidden sm:inline">Sync. data sources</span>
+                </button>
+                <div className="pointer-events-none absolute bottom-full left-0 mb-2 w-52 opacity-0 group-hover/sync:opacity-100 transition-opacity z-50">
+                  <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", color: "rgba(var(--fg-rgb),0.65)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+                    Fetch the latest value from each connected external data source and update stock/parameter values before simulating.
+                  </div>
+                  <div className="ml-3 w-2 h-2 -mt-1 rotate-45" style={{ background: "var(--bg-overlay)", borderRight: "1px solid var(--border-default)", borderBottom: "1px solid var(--border-default)" }} />
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="space-y-1.5 max-h-[200px] overflow-y-auto">
-            {stocks.length > 0 && (
-              <div className="text-[9px] font-bold text-white/20 uppercase tracking-widest pb-1 pt-0.5">Stocks</div>
-            )}
-            {stocks.map((stock) => (
-              <ConstraintInput
-                key={`stock-${stock.id}`}
-                name={stock.name}
-                value={simConstraints[stock.name]}
-                onChange={(min, max) =>
-                  setSimConstraints({ ...simConstraints, [stock.name]: { min, max } })
-                }
-              />
-            ))}
-            {auxVars.filter(a => a.operation !== null).length > 0 && (
-              <div className="text-[9px] font-bold text-white/20 uppercase tracking-widest pb-1 pt-3">Parameters</div>
-            )}
-            {auxVars.filter(a => a.operation !== null).map((auxVar) => (
-              <ConstraintInput
-                key={`auxvar-${auxVar.id}`}
-                name={auxVar.name}
-                value={simConstraints[auxVar.name]}
-                onChange={(min, max) =>
-                  setSimConstraints({ ...simConstraints, [auxVar.name]: { min, max } })
-                }
-              />
-            ))}
-          </div>
+          {isBulkMode ? (
+            <GoldBtn
+              type="button"
+              disabled={!canRunBulk || bulkBusy}
+              onClick={handleBulkRun}
+            >
+              {bulkBusy ? (
+                <span className="flex items-center gap-2">
+                  <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+                  </svg>
+                  Running {allBulkIds.length} models…
+                </span>
+              ) : (
+                <span className="flex items-center gap-2">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                    <polyline points="2 17 12 22 22 17"/>
+                    <polyline points="2 12 12 17 22 12"/>
+                  </svg>
+                  <span className="hidden sm:inline">Run {allBulkIds.length} models in parallel</span>
+                  <span className="sm:hidden">Run bulk sim.</span>
+                </span>
+              )}
+            </GoldBtn>
+          ) : (
+            <GoldBtn type="submit" disabled={simBusy}>
+              <svg className="sm:hidden w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+              <span className="hidden sm:inline">Simulate</span>
+            </GoldBtn>
+          )}
         </div>
-
-        <div className="mt-auto pt-6 flex justify-end border-t border-white/5">
-          <GoldBtn type="submit" disabled={simBusy}>
-            <svg className="sm:hidden w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M8 5v14l11-7z" />
-            </svg>
-            <span className="hidden sm:inline">Simulate</span>
-          </GoldBtn>
-        </div>
+        </div>{/* end footer outer */}
       </form>
 
       <NoticeToast
-        message={simBusy ? "Running your system forward in time…" : null}
+        message={bulkBusy ? `Running ${allBulkIds.length} models in parallel…` : simBusy ? "Running your system forward in time…" : null}
         onClose={() => {}}
         tone="loading"
       />

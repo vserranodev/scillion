@@ -1,7 +1,9 @@
 from sqlalchemy import Column, Integer, String, DateTime, Float, ForeignKey, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from backend.database import Base
 from sqlalchemy.sql import func
+
 
 class Stock(Base):
 
@@ -14,6 +16,7 @@ class Stock(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     initial_value = Column(Float, nullable=False, default=0.0)
     deviation = Column(Float, nullable=False, default=0.0, server_default="0.0")
+    data_source = Column(JSONB, nullable=True)
 
     # Relationships
     state = relationship("State", back_populates="stocks")

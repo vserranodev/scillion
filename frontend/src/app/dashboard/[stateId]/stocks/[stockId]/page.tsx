@@ -4,11 +4,11 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  getState, getStocks, getFlows, deleteStock, getSimulations, getAuxiliaryVariables,
+  getState, getStocks, getFlows, deleteStock, getSimulations, getAuxiliaryVariables, loadExternalValues,
   type StateRead, type StockRead, type FlowRead, type AuxiliaryVariableRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeFormula } from "@/lib/utils";
-import { Shell, EditStockModal } from "@/lib/components";
+import { Shell, EditStockModal, ConnectSourceModal, NoticeToast } from "@/lib/components";
 
 function Sparkline({ name, values, color }: { name: string; values: number[]; color: string }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -87,6 +87,10 @@ export default function StockDetailPage() {
   const [relatedFlows, setRelatedFlows] = useState<FlowRead[]>([]);
   const [simHistory, setSimHistory] = useState<Record<string, unknown[]> | null>(null);
   const [editing, setEditing] = useState(false);
+  const [connectingSource, setConnectingSource] = useState(false);
+  const [showSourceInfo, setShowSourceInfo] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncToast, setSyncToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -125,6 +129,12 @@ export default function StockDetailPage() {
 
   return (
     <Shell>
+      <NoticeToast
+        message={syncToast?.message ?? null}
+        tone={syncToast?.tone ?? "success"}
+        onClose={() => setSyncToast(null)}
+        autoCloseMs={syncToast?.tone === "success" ? 5000 : 20000}
+      />
       <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-2xl px-4 sm:px-8 pt-8 pb-24">
 
@@ -146,6 +156,17 @@ export default function StockDetailPage() {
               <h1 className="text-2xl font-bold text-white tracking-tight">{stock.name}</h1>
             </div>
             <div className="flex items-center gap-1.5 shrink-0 mt-1">
+              <button
+                onClick={() => setConnectingSource(true)}
+                title="Connect data source"
+                className={`h-7 w-7 flex items-center justify-center rounded-lg border transition-all ${stock.data_source ? "" : "border-white/10 text-white/40 hover:text-white hover:border-white/25"}`}
+                style={stock.data_source ? { border: "1px solid rgba(var(--c-teal-rgb),0.45)", color: "rgba(var(--c-teal-rgb),0.9)", background: "rgba(var(--c-teal-rgb),0.08)" } : undefined}
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                </svg>
+              </button>
               <button
                 onClick={() => setEditing(true)}
                 className="h-7 w-7 flex items-center justify-center rounded-lg border border-white/10 text-white/40 hover:text-white hover:border-white/25 transition-all"
@@ -169,6 +190,71 @@ export default function StockDetailPage() {
             <div>
               <p className="text-[8px] font-bold uppercase tracking-widest text-amber-500/70 mb-0.5">Initial Value</p>
               <p className="text-[18px] font-bold font-mono text-amber-400 tabular-nums">{formatNumber(stock.initial_value)}</p>
+              {stock.data_source && (
+                <div className="relative inline-flex items-center gap-1.5 mt-1">
+                  {showSourceInfo && (
+                    <>
+                      <div className="fixed inset-0 z-40" onClick={() => setShowSourceInfo(false)} />
+                      <div className="absolute left-0 top-full mt-1.5 z-50 w-64 rounded-xl px-3.5 py-3 space-y-2" style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
+                        <p className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>Data source</p>
+                        <div className="space-y-1.5">
+                          <div>
+                            <p className="text-[9px] font-semibold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>URL</p>
+                            <p className="text-[11px] font-mono break-all" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>{stock.data_source?.url}</p>
+                          </div>
+                          {stock.data_source?.json_path && (
+                            <div>
+                              <p className="text-[9px] font-semibold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>JSON path</p>
+                              <p className="text-[11px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>{stock.data_source?.json_path}</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowSourceInfo(v => !v)}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-semibold transition-opacity hover:opacity-80"
+                    style={{ background: "rgba(var(--c-teal-rgb),0.12)", border: "1px solid rgba(var(--c-teal-rgb),0.35)", color: "rgba(var(--c-teal-rgb),1)" }}
+                  >
+                    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                    </svg>
+                    {(() => { try { const h = new URL(stock.data_source?.url).hostname; return h.split(".").at(-2) ?? h; } catch { return "live"; } })()}
+                  </button>
+                  <button
+                    type="button"
+                    title="Fetch latest value from data source"
+                    disabled={syncBusy}
+                    onClick={async () => {
+                      setSyncBusy(true); setSyncToast(null);
+                      const { data } = await loadExternalValues({ path: { state_id: stateId } });
+                      const hit = data?.find(r => r.kind === "stock" && r.name === stock.name);
+                      if (hit?.status === "error") {
+                        setSyncToast({ tone: "error", message: hit.error ?? "Fetch failed" });
+                      } else if (hit?.status === "ok" && hit.value != null) {
+                        setStock(prev => prev ? { ...prev, initial_value: hit.value! } : prev);
+                        setSyncToast({ tone: "success", message: `Fetched ${hit.value}` });
+                      } else {
+                        setSyncToast({ tone: "error", message: "No data returned from source" });
+                      }
+                      setSyncBusy(false);
+                    }}
+                    className="h-5 w-5 flex items-center justify-center rounded transition-all disabled:opacity-40"
+                    style={{ color: "rgba(var(--c-teal-rgb),0.6)" }}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = "rgba(var(--c-teal-rgb),1)")}
+                    onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(var(--c-teal-rgb),0.6)")}
+                  >
+                    {syncBusy ? (
+                      <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
+                    ) : (
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
             <div className="w-px h-7 bg-white/[0.06]" />
             <div>
@@ -281,6 +367,20 @@ export default function StockDetailPage() {
           stock={stock}
           onClose={() => setEditing(false)}
           onSaved={() => { setEditing(false); load(); }}
+        />
+      )}
+      {connectingSource && (
+        <ConnectSourceModal
+          kind="stock"
+          entityId={stock.id}
+          entityName={stock.name}
+          stateId={stateId}
+          currentSource={stock.data_source ?? null}
+          onSaved={(src, value) => {
+            setStock({ ...stock, data_source: src, ...(value !== undefined ? { initial_value: value } : {}) });
+            setConnectingSource(false);
+          }}
+          onClose={() => setConnectingSource(false)}
         />
       )}
     </Shell>

@@ -12,6 +12,7 @@ export {
   Input,
   GoldBtn,
   Hint,
+  InfoButton,
   M,
   ResultPanel,
   ResultKV,
@@ -43,3 +44,4 @@ export { BlueprintSection } from "./blueprint-section";
 export { BlueprintPickerModal } from "./blueprint-picker-modal";
 export { OnboardingProvider, useOnboarding } from "./onboarding";
 export { ThemeToggle } from "./theme-toggle";
+export { ConnectSourceModal } from "./connect-source-modal";

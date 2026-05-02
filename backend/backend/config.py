@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: str | None = None
     ANTHROPIC_MODEL: str = "claude-sonnet-4-6"
     SUPERUSER_EMAIL: str | None = None
+    FERNET_KEY: str | None = None
 
     # Read the single .env file from the repository root.
     model_config = SettingsConfigDict(

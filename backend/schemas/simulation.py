@@ -17,6 +17,7 @@ class SimulationCreate(BaseModel):
 class SimulationRead(BaseModel):
     id: int
     state_id: int
+    bulk_simulation_id: int | None = None
     name: str | None = None
     steps: int
     dt: float
@@ -32,6 +33,7 @@ class SimulationSummary(BaseModel):
     """Lightweight list response — excludes the results/history payload."""
     id: int
     state_id: int
+    bulk_simulation_id: int | None = None
     name: str | None = None
     steps: int
     dt: float
@@ -110,6 +112,24 @@ class SimulationExecutionResponse(BaseModel):
     # Persisted so predictive models trained on this run can clip predictions to the
     # same bounds the simulation enforced. None means the run had no constraints.
     constraints: dict[str, dict[str, float]] | None = None
+
+
+class BulkSimulationRequest(BaseModel):
+    state_ids: list[int] = Field(min_length=2, max_length=5)
+    steps: int = Field(default=10, ge=1)
+    dt: float = Field(default=1.0, gt=0)
+    constraints: dict[int, dict[str, dict[str, float]]] | None = Field(
+        default=None,
+        description="Per-state constraints keyed by state_id: {state_id: {'Stock Name': {'min': 0, 'max': 1000}}}",
+    )
+
+
+class BulkSimulationResponse(BaseModel):
+    bulk_simulation_id: int | None = None
+    simulation_ids: list[int] | None = None  # parallel to runs; only populated by GET /bulk-group/{id}
+    runs: list[SimulationExecutionResponse]
+    state_names: dict[int, str]
+    errors: dict[int, str] | None = None
 
 
 class OptimizationExecutionRequest(BaseModel):
