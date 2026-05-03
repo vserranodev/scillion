@@ -99,6 +99,14 @@ class SimulationExecutionRequest(BaseModel):
         default=None,
         description="Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}"
     )
+    stock_overrides: dict[int, float] | None = Field(
+        default=None,
+        description="Temporary initial_value overrides keyed by stock DB id. Not persisted."
+    )
+    param_overrides: dict[int, float] | None = Field(
+        default=None,
+        description="Temporary value overrides keyed by auxiliary_variable DB id. Not persisted."
+    )
 
 
 class SimulationExecutionResponse(BaseModel):

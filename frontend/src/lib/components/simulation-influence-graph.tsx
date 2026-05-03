@@ -429,18 +429,25 @@ export function ModelInfluenceGraph({
     var fgRgb=v('--fg-rgb'),posRgb=v('--c-pos-rgb'),negRgb=v('--c-neg-rgb');
     var rels=LINKS.filter(function(l){return l.source===nodeId||l.target===nodeId;})
       .map(function(l){
-        var oid=l.source===nodeId?l.target:l.source,other=nodeById.get(oid);if(!other)return '';
+        var isOutgoing=l.source===nodeId;
+        var oid=isOutgoing?l.target:l.source,other=nodeById.get(oid);if(!other)return '';
         var oRgb=other.kind==='stock'?v('--c-amber-rgb'):v('--c-blue-rgb');
         var inf=l.influence,col=inf>0?'rgba('+posRgb+',1)':inf<0?'rgba('+negRgb+',1)':'rgba(160,160,180,0.7)';
         var val=inf!==0?(inf>0?'+':'−')+Math.abs(inf).toFixed(1)+'%':'—';
         var corr=l.correlation>0?Math.round(l.correlation*100)+'%':'—';
-        return '<div style="display:flex;align-items:center;gap:8px">'
-          +'<span style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:'+col+'"></span>'
+        var dirLabel=isOutgoing?'influences':'influenced by';
+        var dirBg=isOutgoing?'rgba('+posRgb+',0.10)':'rgba('+fgRgb+',0.06)';
+        var dirCol=isOutgoing?'rgba('+posRgb+',0.75)':'rgba('+fgRgb+',0.45)';
+        return '<div style="display:flex;flex-direction:column;gap:3px;padding:4px 0">'
+          +'<div style="display:flex;align-items:center;gap:6px">'
+          +'<span style="width:7px;height:7px;border-radius:50%;flex-shrink:0;background:'+col+'"></span>'
           +'<span style="font-size:10px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba('+oRgb+',0.85)">'+other.name+'</span>'
-          +'<div style="margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex-shrink:0">'
+          +'<div style="margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:1px;flex-shrink:0">'
           +'<span style="font-size:10px;font-family:monospace;font-weight:700;color:'+col+'">'+val+'</span>'
           +'<span style="font-size:8px;font-family:monospace;color:rgba('+fgRgb+',0.3)">r='+corr+'</span>'
-          +'</div></div>';
+          +'</div></div>'
+          +'<span style="font-size:7px;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;padding:1px 5px;border-radius:3px;align-self:flex-start;background:'+dirBg+';color:'+dirCol+'">'+dirLabel+'</span>'
+          +'</div>';
       }).join('');
     var relBlock=rels?'<div style="display:flex;flex-direction:column;padding:8px 12px;gap:6px">'+rels+'</div>'
       :'<div style="padding:4px 12px 10px;font-size:9px;color:rgba('+fgRgb+',0.35)">No connections</div>';
@@ -541,7 +548,7 @@ export function ModelInfluenceGraph({
         <span class="info-label">Interact</span><span class="info-desc">Click any node to open a detail label. Drag labels to reposition. Resize from any edge. Ctrl+scroll or pinch to zoom.</span>
       </div>
     </div>
-    <div class="footer">Made with Scillion — dynamics modelling &amp; simulation · scillion.com</div>
+    <div class="footer">scillion.com</div>
   </div>
   <script type="application/json" id="__nodes">${safe(nodeData)}</script>
   <script type="application/json" id="__links">${safe(linkData)}</script>
@@ -864,11 +871,11 @@ export function ModelInfluenceGraph({
           const relations = [
             ...glinks.filter(l => (l.source as string) === nodeId).map(l => {
               const other = nodeById.get(l.target as string);
-              return { other, dir: l.direction, correlation: l.correlation, influence: l.influence };
+              return { other, dir: l.direction, correlation: l.correlation, influence: l.influence, isOutgoing: true };
             }),
             ...glinks.filter(l => (l.target as string) === nodeId).map(l => {
               const other = nodeById.get(l.source as string);
-              return { other, dir: l.direction, correlation: l.correlation, influence: l.influence };
+              return { other, dir: l.direction, correlation: l.correlation, influence: l.influence, isOutgoing: false };
             }),
           ].filter(r => r.other != null);
           return (
@@ -965,7 +972,17 @@ export function ModelInfluenceGraph({
                     return (
                       <div key={i} className="flex items-center gap-2 min-w-0">
                         <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: col }} />
-                        <span className="text-[10px] font-semibold truncate" style={{ color: rs.border }}>{r.other!.name}</span>
+                        <div className="flex flex-col min-w-0 gap-0.5">
+                          <span className="text-[10px] font-semibold truncate" style={{ color: rs.border }}>{r.other!.name}</span>
+                          <span
+                            className="text-[8px] font-bold uppercase tracking-wider px-1.5 py-px rounded w-fit"
+                            style={r.isOutgoing
+                              ? { background: "rgba(var(--c-pos-rgb),0.12)", color: "rgba(var(--c-pos-rgb),0.9)" }
+                              : { background: "rgba(var(--fg-rgb),0.07)", color: "rgba(var(--fg-rgb),0.45)" }}
+                          >
+                            {r.isOutgoing ? "influences" : "influenced by"}
+                          </span>
+                        </div>
                         <div className="ml-auto flex flex-col items-end gap-0.5 flex-shrink-0">
                           <span className="text-[10px] font-mono font-bold leading-none" style={{ color: col }}>
                             {displayVal == null
@@ -1007,7 +1024,6 @@ export function ModelInfluenceGraph({
             border: `1px solid ${showInfo ? "rgba(var(--c-blue-rgb),0.4)" : "rgba(var(--fg-rgb),0.12)"}`,
             color: showInfo ? "rgba(var(--c-blue-rgb),0.9)" : "rgba(var(--fg-rgb),0.4)",
           }}
-          title="How to read this graph"
         >
           <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>

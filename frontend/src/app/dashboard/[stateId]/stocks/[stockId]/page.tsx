@@ -8,7 +8,7 @@ import {
   type StateRead, type StockRead, type FlowRead, type AuxiliaryVariableRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeFormula } from "@/lib/utils";
-import { Shell, EditStockModal, ConnectSourceModal, NoticeToast } from "@/lib/components";
+import { Shell, EditStockModal, ConnectSourceModal, NoticeToast, InfoButton } from "@/lib/components";
 
 function Sparkline({ name, values, color }: { name: string; values: number[]; color: string }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -91,6 +91,7 @@ export default function StockDetailPage() {
   const [showSourceInfo, setShowSourceInfo] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncToast, setSyncToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
+  const [openFormulaId, setOpenFormulaId] = useState<number | null>(null);
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -281,17 +282,7 @@ export default function StockDetailPage() {
               <div className="mb-6">
                 <div className="flex items-center gap-1.5 mb-3">
                   <p className="text-[9px] font-bold uppercase tracking-widest text-white/45">Simulation trends</p>
-                  <div className="relative group/hint inline-flex">
-                    <button type="button" className="flex h-3.5 w-3.5 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/30 hover:text-white/60 hover:bg-white/10 transition-all">
-                      <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                    </button>
-                    <div className="pointer-events-none absolute bottom-full left-0 mb-2 w-60 opacity-0 group-hover/hint:opacity-100 transition-opacity z-50">
-                      <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/65" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
-                        Shows how this stock evolved across time steps in the last simulation run.
-                      </div>
-                      <div className="ml-2 w-2 h-2 -mt-1 rotate-45" style={{ background: "var(--bg-overlay)", borderRight: "1px solid var(--border-default)", borderBottom: "1px solid var(--border-default)" }} />
-                    </div>
-                  </div>
+                  <InfoButton text="Shows how this stock evolved across time steps in the last simulation run." />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-xl px-3 pt-2 pb-2.5" style={{ background: "var(--bg-raised)", border: "1px solid rgba(251,191,36,0.14)" }}>
@@ -332,25 +323,31 @@ export default function StockDetailPage() {
                         {isInflow ? "↑" : "↓"}
                       </span>
                       <span className="text-[13px] font-medium text-white/65 group-hover:text-white transition-colors truncate">{f.name}</span>
-                      <div className="relative group/formula min-w-0">
-                        <code className={`text-[10px] font-mono truncate block leading-relaxed transition-colors ${isInflow ? "text-emerald-400/85 group-hover/formula:text-emerald-300/100" : "text-red-400/85 group-hover/formula:text-red-300/100"}`}>
+                      <div className="relative min-w-0">
+                        <code
+                          className={`text-[10px] font-mono truncate block leading-relaxed transition-colors cursor-pointer ${isInflow ? "text-emerald-400/85 hover:text-emerald-300/100" : "text-red-400/85 hover:text-red-300/100"}`}
+                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpenFormulaId(openFormulaId === f.id ? null : f.id); }}
+                        >
                           {tokenizeFormula(f.operation, allStocks, auxVars).map((t, i) => (
                             <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                           ))}
                         </code>
-                        <div className="absolute left-0 top-full mt-1.5 z-[100] pointer-events-none opacity-0 group-hover/formula:opacity-100 transition-opacity duration-150">
-                          <div
-                            className="px-3 py-2 rounded-xl border shadow-2xl shadow-black/60 max-w-xs"
-                            style={{ background: "#0d1121", borderColor: isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)" }}
-                          >
-                            <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.7)" : "rgba(var(--c-neg-rgb),0.7)" }}>Full formula</p>
-                            <code className={`text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed ${isInflow ? "text-emerald-200/90" : "text-red-200/90"}`}>
-                              {tokenizeFormula(f.operation, allStocks, auxVars).map((t, i) => (
-                                <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
-                              ))}
-                            </code>
+                        {openFormulaId === f.id && (
+                          <div className="absolute left-0 top-full mt-1.5 z-[100]">
+                            <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenFormulaId(null); }} />
+                            <div
+                              className="px-3 py-2 rounded-xl border shadow-2xl shadow-black/60 max-w-xs"
+                              style={{ background: "#0d1121", borderColor: isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)" }}
+                            >
+                              <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.7)" : "rgba(var(--c-neg-rgb),0.7)" }}>Full formula</p>
+                              <code className={`text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed ${isInflow ? "text-emerald-200/90" : "text-red-200/90"}`}>
+                                {tokenizeFormula(f.operation, allStocks, auxVars).map((t, i) => (
+                                  <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                                ))}
+                              </code>
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     </Link>
                   );

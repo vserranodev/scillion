@@ -20,6 +20,7 @@ from backend.agent import (
 from backend.database import get_db
 from backend.engine import (
     AuxiliaryVariable as engine_auxiliary_variable,
+    Element as engine_element,
     Flow as engine_flow,
     State as engine_state,
     Stock as engine_stock,
@@ -330,6 +331,23 @@ async def simulate_endpoint(
             await _build_state_from_db(db_session, request.state_id, user_id=current_user.id)
         )
         logger.info(f"State built successfully. Stocks: {len(simulation_stocks_by_id)}, Variables: {len(simulation_variables_by_id)}")
+
+        # Apply one-shot overrides (not persisted to DB)
+        if request.stock_overrides:
+            for stock_id, override_value in request.stock_overrides.items():
+                stock = simulation_stocks_by_id.get(stock_id)
+                if stock:
+                    existing = np.asarray(stock.initial_value.value)
+                    new_val = np.ones_like(existing) * float(override_value) if existing.ndim > 0 and existing.size > 1 else float(override_value)
+                    stock.initial_value = engine_element(new_val, label=stock.name)
+                    stock.reset()
+        if request.param_overrides:
+            for param_id, override_value in request.param_overrides.items():
+                av = simulation_variables_by_id.get(param_id)
+                if av and av.operation is None:
+                    existing = np.asarray(av.value.value)
+                    new_val = np.ones_like(existing) * float(override_value) if existing.ndim > 0 and existing.size > 1 else float(override_value)
+                    av.value = engine_element(new_val, label=av.name)
 
         logger.info(f"Running simulation for {request.steps} steps with dt={request.dt}")
         history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=request.constraints)

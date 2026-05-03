@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { getSimulations, trainPredictiveModel, type SimulationSummary, type PlaygroundModelRead } from "@/lib/api";
 import { useOnboarding } from "@/lib/components/onboarding";
+import { InfoButton } from "./ui";
 
 interface TrainModelButtonProps {
   stateId: number;
@@ -156,36 +157,14 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
                   <p className="text-[11px]" style={{ color: "rgba(var(--c-teal-rgb),0.5)" }}>
                     Select simulation runs as training data
                   </p>
-                  <div className="relative group">
-                    <button
-                      type="button"
-                      className="flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-bold leading-none transition-colors"
-                      style={{ background: "rgba(var(--c-teal-rgb),0.1)", color: "rgba(var(--c-teal-rgb),0.5)", border: "1px solid rgba(var(--c-teal-rgb),0.2)" }}
-                    >
-                      ?
-                    </button>
-                    <div
-                      className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-2 z-50 w-64 rounded-xl p-3.5 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-150"
-                      style={{
-                        background: "var(--bg-overlay)",
-                        border: "1px solid rgba(var(--c-teal-rgb),0.2)",
-                        boxShadow: "0 8px 32px rgba(0,0,0,0.6)",
-                      }}
-                    >
-                      <p className="text-[11px] font-semibold" style={{ color: "rgba(var(--c-teal-rgb),0.9)" }}>
-                        How training works
-                      </p>
-                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                        ScillionNet fits a transition model from your simulation history using linear algebra — not gradient descent. There are no epochs, no learning rate, no training time to speak of.
-                      </p>
-                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                        Each simulation run you select adds more coverage of how your system behaves under different conditions. Training on more simulation runs = more variety of data points covered, better generalization.
-                      </p>
-                      <p className="text-[10px]" style={{ color: "rgba(var(--c-teal-rgb),0.4)" }}>
-                        Typical training time: &lt;1 second
-                      </p>
+                  <InfoButton align="center">
+                    <div className="px-3.5 py-3 flex flex-col gap-2">
+                      <p className="text-[11px] font-semibold" style={{ color: "rgba(var(--c-teal-rgb),0.9)" }}>How training works</p>
+                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>ScillionNet fits a transition model from your simulation history using linear algebra — not gradient descent. There are no epochs, no learning rate, no training time to speak of.</p>
+                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>Each simulation run you select adds more coverage of how your system behaves under different conditions. Training on more simulation runs = more variety of data points covered, better generalization.</p>
+                      <p className="text-[10px]" style={{ color: "rgba(var(--c-teal-rgb),0.4)" }}>Typical training time: &lt;1 second</p>
                     </div>
-                  </div>
+                  </InfoButton>
                 </div>
               </div>
               <button

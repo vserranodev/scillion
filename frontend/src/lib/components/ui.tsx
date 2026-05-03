@@ -81,16 +81,18 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
 
           <div className="flex items-center gap-6">
             {rightSlot}
-            <button
-              data-onboarding="ob-blueprints-btn"
-              onClick={() => {
-                setShowBlueprints(true);
-                window.dispatchEvent(new CustomEvent("ob:blueprints-opened"));
-              }}
-              className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
-            >
-              Blueprints
-            </button>
+            {isAuthenticated && (
+              <button
+                data-onboarding="ob-blueprints-btn"
+                onClick={() => {
+                  setShowBlueprints(true);
+                  window.dispatchEvent(new CustomEvent("ob:blueprints-opened"));
+                }}
+                className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+              >
+                Blueprints
+              </button>
+            )}
             <Link
               href="/usage"
               className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
@@ -149,7 +151,7 @@ export function Shell({ children }: { children: ReactNode }) {
          It ensures the ChatInterface takes up the rest of the screen
          without pushing the Navbar off the top.
       */}
-      <div className="flex-1 overflow-y-auto" style={{ animation: "shellFadeIn 0.7s ease both" }}>
+      <div className="flex-1 overflow-y-auto overflow-x-hidden" style={{ animation: "shellFadeIn 0.7s ease both" }}>
         {children}
       </div>
     </main>
@@ -401,19 +403,41 @@ export function ResultDivider() {
   return <div style={{ height: "1px", background: "rgba(var(--fg-rgb),0.05)" }} />;
 }
 
-/** Info icon with hover tooltip — matches CardHeader tooltip pattern */
-export function InfoButton({ text }: { text: string }) {
+/** Info icon with click-toggle panel. `children` for rich content, `text` for a plain string. */
+export function InfoButton({ text, children, align = "left" }: { text?: string; children?: React.ReactNode; align?: "left" | "right" | "center" }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function handler(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+  const panelPos = align === "right" ? "right-0" : align === "center" ? "left-1/2 -translate-x-1/2" : "left-0";
   return (
-    <span className="group/info relative inline-flex items-center cursor-default">
-      <span className="flex h-4 w-4 items-center justify-center rounded-full" style={{ color: "rgba(var(--fg-rgb),0.55)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
+    <span ref={ref} className="relative inline-flex items-center">
+      <button
+        type="button"
+        onClick={() => setOpen(v => !v)}
+        className="flex h-4 w-4 items-center justify-center rounded-full transition-all"
+        style={{
+          color: open ? "rgba(var(--fg-rgb),0.8)" : "rgba(var(--fg-rgb),0.45)",
+          background: open ? "rgba(var(--fg-rgb),0.10)" : "rgba(var(--fg-rgb),0.04)",
+          border: `1px solid ${open ? "rgba(var(--fg-rgb),0.2)" : "rgba(var(--fg-rgb),0.08)"}`,
+        }}
+      >
         <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
         </svg>
-      </span>
-      <div className="pointer-events-none absolute left-0 top-full mt-2 w-64 rounded-xl px-3.5 py-3 opacity-0 group-hover/info:opacity-100 transition-opacity duration-150 z-50"
-        style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
-        <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{text}</p>
-      </div>
+      </button>
+      {open && (
+        <div className={`absolute ${panelPos} top-full mt-2 w-64 rounded-xl z-50`}
+          style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
+          {children ?? <p className="px-3.5 py-3 text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{text}</p>}
+        </div>
+      )}
     </span>
   );
 }

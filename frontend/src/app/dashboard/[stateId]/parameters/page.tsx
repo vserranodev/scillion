@@ -8,7 +8,7 @@ import {
   type StateRead, type AuxiliaryVariableRead, type StockRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeFormula } from "@/lib/utils";
-import { Shell, EditVariableModal, ConfirmModal } from "@/lib/components";
+import { Shell, EditVariableModal, ConfirmModal, InfoButton } from "@/lib/components";
 
 export default function ParametersPage() {
   const params = useParams();
@@ -21,6 +21,7 @@ export default function ParametersPage() {
   const [editingVar, setEditingVar] = useState<AuxiliaryVariableRead | null>(null);
   const [creatingVar, setCreatingVar] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [openFormulaId, setOpenFormulaId] = useState<number | null>(null);
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -80,15 +81,7 @@ export default function ParametersPage() {
               <span className="text-[10px] font-bold uppercase tracking-widest text-blue-400/70 block mb-1.5">Model</span>
               <div className="flex items-center gap-2">
                 <h1 className="text-3xl font-bold text-white tracking-tight">Parameters</h1>
-                <div className="relative group/info inline-flex mb-0.5">
-                  <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
-                    <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                  </button>
-                  <div className="pointer-events-none absolute top-full left-0 mt-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
-                    <div className="ml-2 w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderLeft: "1px solid var(--border-default)", borderTop: "1px solid var(--border-default)" }} />
-                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Fixed parameters hold a constant value referenced by name in flow formulas. Computed parameters derive their value from other stocks or parameters via a formula. Leaf parameters can be tuned automatically by the optimizer to hit any target stock.</div>
-                  </div>
-                </div>
+                <InfoButton text="Fixed parameters hold a constant value referenced by name in flow formulas. Computed parameters derive their value from other stocks or parameters via a formula. Leaf parameters can be tuned automatically by the optimizer to hit any target stock." />
               </div>
               <p className="text-[12px] text-white/45 mt-1">Levers and computed rules that drive system flows</p>
             </div>
@@ -143,7 +136,7 @@ export default function ParametersPage() {
                       <span className="truncate">{v.name}</span>
                     </p>
                     {v.description && (
-                      <p className="text-[10px] text-white/50 truncate mt-0.5">{v.description}</p>
+                      <p className="text-[10px] truncate mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{v.description}</p>
                     )}
                   </div>
 
@@ -163,29 +156,34 @@ export default function ParametersPage() {
                   {/* Value / Formula with tooltip */}
                   <div className="min-w-0">
                     {isComputed ? (
-                      <div className="relative group/formula">
-                        <code className="text-[11px] font-mono text-blue-300/70 group-hover/formula:text-blue-200/85 transition-colors truncate block leading-relaxed">{v.operation}</code>
-                        {/* Hover tooltip */}
-                        <div className="absolute left-0 top-full mt-2 z-[100] pointer-events-none opacity-0 group-hover/formula:opacity-100 transition-opacity duration-150">
-                          <div className="px-3 py-2.5 rounded-xl border border-blue-500/25 shadow-2xl shadow-black/60 max-w-sm" style={{ background: "#0d1121" }}>
-                            <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/70 mb-1.5">Full formula</p>
-                            <code className="text-[11px] font-mono text-blue-200/90 whitespace-pre-wrap break-all leading-relaxed">
-                              {tokenizeFormula(v.operation!, stocks, auxVars).map((t, i) => (
-                                <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
-                              ))}
-                            </code>
-                            {(referencedStocks.length > 0 || referencedVars.length > 0) && (
-                              <div className="flex flex-wrap gap-1 mt-2 pt-2 border-t border-white/[0.08]">
-                                {referencedStocks.map(s => (
-                                  <span key={s.id} className="text-[8px] px-1 py-0.5 rounded bg-amber-500/[0.12] text-amber-300/90 border border-amber-500/25">{s.name}</span>
+                      <div className="relative">
+                        <code
+                          className="text-[11px] font-mono text-blue-300/70 hover:text-blue-200/85 transition-colors truncate block leading-relaxed cursor-pointer"
+                          onClick={(e) => { e.stopPropagation(); setOpenFormulaId(openFormulaId === v.id ? null : v.id); }}
+                        >{v.operation}</code>
+                        {openFormulaId === v.id && (
+                          <div className="absolute left-0 top-full mt-2 z-[100]">
+                            <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenFormulaId(null); }} />
+                            <div className="px-3 py-2.5 rounded-xl border border-blue-500/25 shadow-2xl shadow-black/60 max-w-sm" style={{ background: "var(--bg-raised)" }}>
+                              <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/70 mb-1.5">Full formula</p>
+                              <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
+                                {tokenizeFormula(v.operation!, stocks, auxVars).map((t, i) => (
+                                  <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                                 ))}
-                                {referencedVars.map(a => (
-                                  <span key={a.id} className="text-[8px] px-1 py-0.5 rounded bg-blue-500/[0.12] text-blue-300/90 border border-blue-500/25">{a.name}</span>
-                                ))}
-                              </div>
-                            )}
+                              </code>
+                              {(referencedStocks.length > 0 || referencedVars.length > 0) && (
+                                <div className="flex flex-wrap gap-1 mt-2 pt-2 border-t border-white/[0.08]">
+                                  {referencedStocks.map(s => (
+                                    <span key={s.id} className="text-[8px] px-1 py-0.5 rounded bg-amber-500/[0.12] text-amber-300/90 border border-amber-500/25">{s.name}</span>
+                                  ))}
+                                  {referencedVars.map(a => (
+                                    <span key={a.id} className="text-[8px] px-1 py-0.5 rounded bg-blue-500/[0.12] text-blue-300/90 border border-blue-500/25">{a.name}</span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     ) : (
                       <span className="text-[13px] font-mono font-semibold text-blue-300 tabular-nums">{formatNumber(v.value)}</span>

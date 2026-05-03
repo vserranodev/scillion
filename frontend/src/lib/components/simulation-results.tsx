@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { BulkSimulationResponse, SimulationExecutionResponse, OptimizationExecutionResponse } from "@/lib/api";
 import { LineChart, BarChart, type Series } from "./line-chart";
+import { InfoButton } from "./ui";
 
 /* ── helpers ──────────────────────────────────────── */
 
@@ -202,7 +203,10 @@ export function SimulationResultsPanel({
           {/* Sensitivity - col 1 */}
           {gradients.length > 0 && (
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-white/40 mb-4">Parameter Sensitivity</p>
+              <div className="flex items-center gap-2 mb-4">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Parameter sensitivity</p>
+                <InfoButton align="right" text="Shows how much each parameter influences the final stock values. A larger bar means a small change to that parameter has a big effect on the outcome — these are your highest-leverage levers. Bars pointing right are positive (increasing the parameter grows the result); left means negative." />
+              </div>
               <BarChart items={gradients} height={280} />
             </div>
           )}
@@ -214,7 +218,10 @@ export function SimulationResultsPanel({
       {trajectories.length > 0 && (
         <div>
           <div className="mb-4 flex items-center justify-between">
-            <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Metrics</p>
+            <div className="flex items-center gap-2">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Metrics</p>
+              <InfoButton align="right" text="Per-stock statistics across the full simulation run. Min/max show the range the stock reached. Mean is the average value. Std dev measures volatility — a high value means the stock fluctuated a lot. Use these to spot instabilities or confirm a stock settles to a steady state." />
+            </div>
             {trajectories.length > 1 && (
               <select
                 value={selectedStockIdx}

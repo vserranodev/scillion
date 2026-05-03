@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { StateRead } from "@/lib/api";
 import { createState, updateState } from "@/lib/api";
-import { GoldBtn, Input } from "./ui";
+import { GoldBtn, Input, InfoButton } from "./ui";
 
 type Props =
   | { mode: "create"; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedDescription?: string }
@@ -75,13 +75,7 @@ export function EditStateModal(props: Props) {
           <div>
             <div className="flex items-center gap-1 mb-1.5">
               <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Realizations</label>
-              <span className="group relative flex items-center cursor-default">
-                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: "rgba(var(--fg-rgb),0.55)" }}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-52 rounded-lg px-2.5 py-2 text-[10px] leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity z-20"
-                  style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "rgba(var(--fg-rgb),0.7)" }}>
-                  Number of independent Monte Carlo paths to simulate in parallel. Each realization starts from the same initial values (plus any deviation) and evolves independently.
-                </span>
-              </span>
+              <InfoButton text="Number of independent Monte Carlo paths to simulate in parallel. Each realization starts from the same initial values (plus any deviation) and evolves independently." />
             </div>
             <Input label="" value={dimensionality} onChange={setDimensionality} placeholder="1" w="w-28" />
           </div>

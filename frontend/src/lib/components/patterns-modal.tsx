@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { discoverPatterns, type PatternsResponse } from "@/lib/api";
-import { GoldBtn, Input } from "./ui";
+import { GoldBtn, Input, InfoButton } from "./ui";
 import { NoticeToast } from "./notice-toast";
 
 type EquationPreview = {
@@ -268,16 +268,10 @@ export function PatternsModal({
               <h3 className="text-[16px] font-semibold leading-tight" style={{ color: "var(--fg)" }}>Discover equations from data</h3>
             </div>
             <div className="flex items-center gap-2 mt-0.5">
-              <span className="group relative flex items-center">
-                <span className="flex h-6 w-6 cursor-default items-center justify-center rounded-md" style={{ color: "rgba(var(--fg-rgb),0.65)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                </span>
-                <div className="pointer-events-none absolute right-0 top-full mt-2 w-72 rounded-xl px-4 py-3 opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-20"
-                  style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
+              <InfoButton align="right">
+                <div className="px-4 py-3">
                   <p className="text-[11px] font-semibold mb-1.5" style={{ color: "var(--fg)" }}>How it works</p>
-                  <p className="text-[10px] leading-relaxed mb-3" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>
-                    SINDy identifies the sparsest set of equations that explain how your variables evolve over time. Upload a CSV and it builds a dynamical system from your data.
-                  </p>
+                  <p className="text-[10px] leading-relaxed mb-3" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>SINDy identifies the sparsest set of equations that explain how your variables evolve over time. Upload a CSV and it builds a dynamical system from your data.</p>
                   <p className="text-[10px] font-semibold mb-1" style={{ color: "var(--fg)" }}>CSV format</p>
                   <ul className="text-[10px] leading-relaxed space-y-0.5 mb-3" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>
                     <li>• First row = column names</li>
@@ -286,11 +280,9 @@ export function PatternsModal({
                     <li>• Comma or semicolon · min. 20 rows</li>
                   </ul>
                   <p className="text-[10px] font-semibold mb-1" style={{ color: "var(--fg)" }}>After analysis</p>
-                  <p className="text-[10px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>
-                    Label each column as <strong style={{ color: "rgb(110,210,130)" }}>Stock</strong> (gets a flow) or <strong style={{ color: "rgb(130,170,255)" }}>Parameter</strong> (constant coefficient or auxiliary variable), then confirm.
-                  </p>
+                  <p className="text-[10px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>Label each column as <strong style={{ color: "rgb(110,210,130)" }}>Stock</strong> (gets a flow) or <strong style={{ color: "rgb(130,170,255)" }}>Parameter</strong> (constant coefficient or auxiliary variable), then confirm.</p>
                 </div>
-              </span>
+              </InfoButton>
               <button type="button" onClick={onClose} className="flex h-6 w-6 items-center justify-center rounded-md text-[12px] transition-colors" style={{ color: "rgba(var(--fg-rgb),0.65)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>✕</button>
             </div>
           </div>
@@ -316,13 +308,7 @@ export function PatternsModal({
             <div>
               <div className="flex items-center gap-1.5 mb-2">
                 <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>Dataset</label>
-                <span className="group relative flex items-center cursor-default">
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: "rgba(var(--fg-rgb),0.55)" }}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                  <span className="pointer-events-none absolute bottom-full left-0 mb-1.5 w-56 rounded-lg px-2.5 py-2 text-[10px] leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity z-10"
-                    style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "rgba(var(--fg-rgb),0.7)" }}>
-                    Time-series CSV. One row = one time measurement step. Numeric columns only — date/time column auto-detected.
-                  </span>
-                </span>
+                <InfoButton text="Time-series CSV. One row = one time measurement step. Numeric columns only — date/time column auto-detected." />
               </div>
               <label className="relative flex flex-col items-center justify-center rounded-xl cursor-pointer transition-all duration-150 group/upload"
                 style={{
@@ -377,14 +363,11 @@ export function PatternsModal({
                 </p>
                 <div className="flex flex-wrap gap-1.5 items-center">
                   {timeColumn && (
-                    <span className="group relative flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium cursor-default"
+                    <span className="flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium"
                       style={{ background: "rgba(255,200,80,0.1)", border: "1px solid rgba(255,200,80,0.2)", color: "rgb(255,200,80)" }}>
                       <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                       {timeColumn}
-                      <span className="pointer-events-none absolute bottom-full left-0 mb-1.5 w-52 rounded-lg px-2.5 py-2 text-[10px] leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity z-10"
-                        style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "rgba(var(--fg-rgb),0.7)" }}>
-                        Auto-detected as time axis — excluded from SINDy, used only to compute the time step Δt between observations.
-                      </span>
+                      <InfoButton text="Auto-detected as time axis — excluded from SINDy, used only to compute the time step Δt between observations." />
                     </span>
                   )}
                   {detectedColumns.map((col) => (
@@ -407,11 +390,7 @@ export function PatternsModal({
                 <div key={key}>
                   <div className="flex items-center gap-1 mb-1.5">
                     <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{label}</label>
-                    <span className="group relative flex items-center cursor-default">
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ color: "rgba(var(--fg-rgb),0.55)" }}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                      <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-44 rounded-lg px-2.5 py-2 text-[10px] leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity z-10"
-                        style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "rgba(var(--fg-rgb),0.7)" }}>{tip}</span>
-                    </span>
+                    <InfoButton text={tip} align="center" />
                   </div>
                   <Input label="" value={value} onChange={set} placeholder={placeholder} />
                 </div>

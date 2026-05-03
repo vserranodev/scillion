@@ -30,6 +30,7 @@ import {
   type ChatRead,
 } from "@/lib/api";
 import { GoldBtn } from "./ui";
+import { RichBlockRenderer, type RichBlock } from "./rich-block-renderer";
 import { NoticeToast } from "./notice-toast";
 import { CommandList } from "./command-list";
 import { ChatManager } from "./chat-manager";
@@ -46,6 +47,7 @@ type ChatMessage = {
   content: string;
   createdAt: string;
   thinking?: string[];
+  blocks?: RichBlock[];
 };
 
 type ActionLocalStatus = "pending" | "accepted" | "rejected";
@@ -472,6 +474,10 @@ const MarkdownText = makeMarkdownText({
       <CodeHeader {...props} language={props.language === "unknown" ? "" : props.language} />
     ),
     code: EntityCode,
+    table: (p: React.HTMLAttributes<HTMLTableElement>) => <table {...p} className="w-full text-[11.5px] font-mono border-collapse my-2" />,
+    thead: (p: React.HTMLAttributes<HTMLTableSectionElement>) => <thead {...p} style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.12)" }} />,
+    th: (p: React.ThHTMLAttributes<HTMLTableCellElement>) => <th {...p} className="text-left px-3 py-1 font-semibold" style={{ color: "rgba(var(--fg-rgb),0.55)" }} />,
+    td: (p: React.TdHTMLAttributes<HTMLTableCellElement>) => <td {...p} className="px-3 py-1" style={{ color: "rgba(var(--fg-rgb),0.8)", borderBottom: "1px solid rgba(var(--fg-rgb),0.05)" }} />,
   },
 });
 
@@ -568,7 +574,7 @@ function WelcomeScreen({ onAction }: { onAction: (a: QuickAction) => void }) {
         Scillion AI
       </h2>
       <p className="text-[10.5px] mb-7" style={{ color: "rgba(var(--fg-rgb),0.55)", maxWidth: 220, margin: "0 auto 28px" }}>
-        Design, simulate and understand your system dynamics model
+        Design, simulate and understand your dynamics model
       </p>
 
       {/* Action cards grid — mx-auto in block context is the reliable center */}
@@ -850,6 +856,7 @@ function UserMessageInner() {
 function AssistantMessageInner() {
   const message = useMessage();
   const thinking = message.metadata?.custom?.thinking as string[] | undefined;
+  const blocks = message.metadata?.custom?.blocks as RichBlock[] | undefined;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const isRunning = (message as any).status?.type === "running";
   const rawText = message.content
@@ -919,6 +926,9 @@ function AssistantMessageInner() {
             ))}
           </div>
         )}
+
+        {/* Rich blocks (simulation chart, metric cards) */}
+        {!!blocks?.length && !isRunning && <RichBlockRenderer blocks={blocks} />}
 
         {/* Bottom row: timestamp + copy */}
         {text && (
@@ -1146,13 +1156,6 @@ function ComposerBox({
           : "none",
       }}
     >
-      {/* Command autocomplete — absolutely positioned above */}
-      <CommandList
-        input={input}
-        schemas={commandSchemas}
-        onSelect={onSelectCommand}
-      />
-
       {/* Textarea */}
       <textarea
         ref={textareaRef}
@@ -1309,7 +1312,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
           ? { type: "running" as const }
           : { type: "complete" as const, reason: "stop" as const },
       }),
-      metadata: { custom: { thinking: msg.thinking } },
+      metadata: { custom: { thinking: msg.thinking, blocks: msg.blocks } },
     }),
     onNew: async () => { /* managed by our own SSE handler */ },
   });
@@ -1341,6 +1344,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             role: m.role,
             content: m.content,
             createdAt: new Date().toISOString(),
+            blocks: Array.isArray(m.blocks) && m.blocks.length > 0 ? (m.blocks as RichBlock[]) : undefined,
           })));
         } else {
           setMessages([]);
@@ -1532,7 +1536,7 @@ Respond with ONLY valid JSON, no other text.`;
                   } else if (data.type === "answer_delta") {
                     setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, content: (data.content as string) ?? "" }; return msgs; });
                   } else if (data.type === "done") {
-                    setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; msgs[msgs.length - 1] = { role: "assistant", content: (data.answer as string) ?? "", createdAt: new Date().toISOString(), thinking: last.thinking }; return msgs; });
+                    setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; msgs[msgs.length - 1] = { role: "assistant", content: (data.answer as string) ?? "", createdAt: new Date().toISOString(), thinking: last.thinking, blocks: Array.isArray(data.blocks) ? (data.blocks as RichBlock[]) : undefined }; return msgs; });
                     if (data.chat_id && !simChatIdAtSend) { setSelectedChatId(data.chat_id as number); setSelectedChatName("New chat"); }
                   } else if (data.type === "error") {
                     setMessages((prev) => { const msgs = [...prev]; msgs[msgs.length - 1] = { role: "assistant", content: "Something went wrong. Please try again.", createdAt: new Date().toISOString() }; return msgs; });
@@ -1671,6 +1675,7 @@ Respond with ONLY valid JSON, no other text.`;
                 content: (data.answer as string) ?? "No response.",
                 createdAt: new Date().toISOString(),
                 thinking: last.thinking,
+                blocks: Array.isArray(data.blocks) ? (data.blocks as RichBlock[]) : undefined,
               };
               return msgs;
             });
@@ -1851,8 +1856,9 @@ Respond with ONLY valid JSON, no other text.`;
 
   function handleQuickAction(action: QuickAction) {
     if (action.cmd && !action.immediate) {
-      // Slash command — fill input so user can optionally add context before sending
-      setInput(`/${action.cmd} `);
+      if (action.cmd === "create_stock") { setCreatingStock(true); return; }
+      if (action.cmd === "create_flow") { setCreatingFlow(true); return; }
+      if (action.cmd === "create_parameter") { setCreatingVar(true); return; }
       return;
     }
     if (action.prompt && action.immediate) {
@@ -1892,7 +1898,7 @@ Respond with ONLY valid JSON, no other text.`;
               } else if (data.type === "answer_delta") {
                 setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, content: (data.content as string) ?? "" }; return msgs; });
               } else if (data.type === "done") {
-                setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; msgs[msgs.length - 1] = { role: "assistant", content: (data.answer as string) ?? "", createdAt: new Date().toISOString(), thinking: last.thinking }; return msgs; });
+                setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; msgs[msgs.length - 1] = { role: "assistant", content: (data.answer as string) ?? "", createdAt: new Date().toISOString(), thinking: last.thinking, blocks: Array.isArray(data.blocks) ? (data.blocks as RichBlock[]) : undefined }; return msgs; });
                 if (data.chat_id && !qaChatIdAtSend) { setSelectedChatId(data.chat_id as number); setSelectedChatName("New chat"); }
               } else if (data.type === "error") {
                 setMessages((prev) => { const msgs = [...prev]; msgs[msgs.length - 1] = { role: "assistant", content: "Something went wrong. Please try again.", createdAt: new Date().toISOString() }; return msgs; });
@@ -2006,7 +2012,6 @@ return (
 
                   {/* Right — legend + close */}
                   <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
-                    <CommandLegendInline />
                     <button
                       type="button"
                       onClick={() => setOpen(false)}

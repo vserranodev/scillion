@@ -405,6 +405,12 @@ export type ChatMessage = {
      */
     content?: string | null;
     /**
+     * Blocks
+     */
+    blocks?: Array<{
+        [key: string]: unknown;
+    }> | null;
+    /**
      * Tool Calls
      */
     tool_calls?: Array<{
@@ -1259,6 +1265,22 @@ export type SimulationExecutionRequest = {
         [key: string]: {
             [key: string]: number;
         };
+    } | null;
+    /**
+     * Stock Overrides
+     *
+     * Temporary initial_value overrides keyed by stock DB id. Not persisted.
+     */
+    stock_overrides?: {
+        [key: string]: number;
+    } | null;
+    /**
+     * Param Overrides
+     *
+     * Temporary value overrides keyed by auxiliary_variable DB id. Not persisted.
+     */
+    param_overrides?: {
+        [key: string]: number;
     } | null;
 };
 

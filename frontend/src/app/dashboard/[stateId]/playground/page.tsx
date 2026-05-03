@@ -37,6 +37,7 @@ import {
   CardHeader,
   Input,
   GoldBtn,
+  InfoButton,
   AuxVarPicker,
   AIChatWidget,
   UserSettingsWidget,
@@ -51,30 +52,6 @@ import {
 } from "@/lib/components";
 
 
-// ── HoverInfo tooltip ─────────────────────────────────────────────────────────
-
-function HoverInfo({ text }: { text: string }) {
-  return (
-    <div className="relative group/info inline-flex ml-1.5">
-      <button
-        type="button"
-        className="flex h-5 w-5 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all"
-      >
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="10" />
-          <line x1="12" y1="16" x2="12" y2="12" />
-          <line x1="12" y1="8" x2="12.01" y2="8" />
-        </svg>
-      </button>
-      <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 w-56 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
-        <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderTop: "1px solid var(--border-default)", borderLeft: "1px solid var(--border-default)" }} />
-        <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
-          {text}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ── PredictCard ───────────────────────────────────────────────────────────────
 
@@ -361,7 +338,7 @@ function CompareModal({
               <h2 className="text-[14px] font-semibold text-white/90">
                 {isBenchmark ? "Model benchmark" : "Predictive model vs Simulation forecast"}
               </h2>
-              <HoverInfo text="The dashed line is the simulation ground truth. Colored lines are model predictions rolled out from the same starting point. Lower loss is better, but a low loss does not guarantee accurate predictions. 'DIVERGED' means the model was more than 50% off the simulation at some point for that variable." />
+              <InfoButton text="The dashed line is the simulation ground truth. Colored lines are model predictions rolled out from the same starting point. Lower loss is better, but a low loss does not guarantee accurate predictions. 'DIVERGED' means the model was more than 50% off the simulation at some point for that variable." />
             </div>
             <div className="flex items-center gap-4 mt-1">
               <span className="flex items-center gap-1.5 text-[10px] font-mono text-white/50">
@@ -678,7 +655,7 @@ function PredictCard({
             </svg>
           }
         />
-        <HoverInfo text="Use a trained predictive model to forecast how your system evolves over time. Select a model, enter current variable values as the starting point, then choose how many steps ahead to project." />
+        <InfoButton text="Use a trained predictive model to forecast how your system evolves over time. Select a model, enter current variable values as the starting point, then choose how many steps ahead to project." />
       </div>
 
       {models.length === 0 ? (
@@ -811,7 +788,7 @@ function PredictCard({
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-1.5">
                 <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest">Starting point</label>
-                <HoverInfo text="The model needs to know where your system is right now. Enter the current real-world value for each variable — the prediction will project forward from this exact state. Values are pre-filled from your model's initial settings. Adjust the values if needed before running a prediction run." />
+                <InfoButton text="The model needs to know where your system is right now. Enter the current real-world value for each variable — the prediction will project forward from this exact state. Values are pre-filled from your model's initial settings. Adjust the values if needed before running a prediction run." />
               </div>
               {(() => {
                 const stockNamesSet = new Set(stocks.map((s) => s.name));
@@ -1083,6 +1060,7 @@ export default function PlaygroundPage() {
   const [flows, setFlows] = useState<FlowRead[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [showPageInfo, setShowPageInfo] = useState(false);
 
   const [agentSessionId] = useState<string>("");
   const [availableStates, setAvailableStates] = useState<StateRead[]>([]);
@@ -1302,14 +1280,41 @@ export default function PlaygroundPage() {
       <div className="mx-auto max-w-7xl px-4 sm:px-8 pt-8 sm:pt-12 pb-20 sm:pb-32">
 
         {/* ── Header ── */}
-        <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/5 pb-8">
+        <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b pb-8" style={{ borderColor: "rgba(var(--fg-rgb),0.07)" }}>
           <div className="space-y-1">
-            <Link href={`/dashboard/${stateId}`} className="text-[11px] text-white/30 hover:text-white/60 transition-colors flex items-center gap-1.5 mb-2">
+            <Link href={`/dashboard/${stateId}`} className="text-[11px] transition-colors flex items-center gap-1.5 mb-2" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
               {state.name}
             </Link>
-            <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">Playground</h1>
-            <p className="text-sm text-white/40">Simulate, optimize and predict.</p>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-2xl sm:text-4xl font-bold tracking-tight" style={{ color: "var(--fg)" }}>Playground</h1>
+              <div className="relative mt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowPageInfo(v => !v)}
+                  className="flex h-5 w-5 items-center justify-center rounded-full transition-all"
+                  style={{
+                    background: showPageInfo ? "rgba(var(--fg-rgb),0.12)" : "rgba(var(--fg-rgb),0.06)",
+                    border: `1px solid ${showPageInfo ? "rgba(var(--fg-rgb),0.25)" : "rgba(var(--fg-rgb),0.10)"}`,
+                    color: showPageInfo ? "rgba(var(--fg-rgb),0.9)" : "rgba(var(--fg-rgb),0.40)",
+                  }}
+                >
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                </button>
+                {showPageInfo && (
+                  <div className="absolute top-full left-0 mt-2 w-[min(288px,calc(100vw-2rem))] z-50 rounded-xl px-3.5 py-3 text-[11.5px] leading-relaxed" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 12px 40px rgba(0,0,0,0.3)", color: "rgba(var(--fg-rgb),0.7)" }}>
+                    <p className="font-semibold mb-1.5" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>What you can do here</p>
+                    <ul className="space-y-1 list-none">
+                      <li>⏵ <span className="text-white/60">Run forward simulations</span> — step through your model and see how stocks evolve</li>
+                      <li>⊞ <span className="text-white/60">Multi-model runs</span> — compare several scenarios side-by-side in parallel</li>
+                      <li>◎ <span className="text-white/60">Train predictive models</span> — fit a ScillionNet to your simulation data for fast inference</li>
+                      <li>⇢ <span className="text-white/60">Predict & export</span> — run trained models on custom inputs and export weights</li>
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </div>
+            <p className="text-sm" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>Simulate, optimize and predict.</p>
           </div>
           <div data-onboarding="ob-labs-section">
             <TrainModelCard stateId={stateId} onTrained={(models) => { setPredictModelsVersion(v => v + 1); setBenchmarkModels(models); }} />
@@ -1364,7 +1369,7 @@ export default function PlaygroundPage() {
             <Card accentBorder="violet" className="bg-[#0a0c12] border-violet-500/10 shadow-2xl shadow-violet-500/5 flex flex-col">
               <div className="flex items-center gap-1">
                 <CardHeader label="Optimization engine" icon="◎" />
-                <HoverInfo text="Find the parameter values that maximize or minimize a target stock. Choose which parameters to tune, set the learning rate and number of epochs, and let the engine run gradient descent over repeated simulations to find the optimal configuration." />
+                <InfoButton text="Find the parameter values that maximize or minimize a target stock. Choose which parameters to tune, set the learning rate and number of epochs, and let the engine run gradient descent over repeated simulations to find the optimal configuration." />
               </div>
               <form onSubmit={handleOptimize} className="mt-6 flex-1 flex flex-col space-y-4">
                 <div className="flex flex-col gap-5 mb-2">
@@ -1427,20 +1432,10 @@ export default function PlaygroundPage() {
           <div className="relative w-full max-w-2xl max-h-[90vh] rounded-2xl overflow-auto flex flex-col p-6" style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }} onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-1.5">
-                <h2 className="text-[14px] font-semibold text-white">Simulation history</h2>
-                <div className="relative group/histinfo inline-flex">
-                  <button type="button" className="flex h-5 w-5 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                  </button>
-                  <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-2 w-64 opacity-0 group-hover/histinfo:opacity-100 transition-opacity z-50">
-                    <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderLeft: "1px solid var(--border-default)", borderTop: "1px solid var(--border-default)" }} />
-                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", color: "rgba(var(--fg-rgb),0.65)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
-                      All simulations are persisted and accessible here. Click any run to inspect its results. Rename or delete runs to keep things organised. Bulk runs execute multiple models in parallel and group their results together — expand a bulk entry to see each model's individual run, download a ZIP with two CSVs: one organised by model (all variables per model) and one by variable (same variable across all models), making cross-model comparison easy.
-                    </div>
-                  </div>
-                </div>
+                <h2 className="text-[14px] font-semibold" style={{ color: "var(--fg)" }}>Simulation history</h2>
+                <InfoButton text="All simulations are persisted and accessible here. Click any run to inspect its results. Rename or delete runs to keep things organised. Bulk runs execute multiple models in parallel and group their results together — expand a bulk entry to see each model's individual run, download a ZIP with two CSVs: one organised by model (all variables per model) and one by variable (same variable across all models), making cross-model comparison easy." />
               </div>
-              <button type="button" onClick={() => setShowSimHistoryModal(false)} className="text-[18px] leading-none opacity-40 hover:opacity-100 transition-opacity text-white">×</button>
+              <button type="button" onClick={() => setShowSimHistoryModal(false)} className="text-[18px] leading-none opacity-40 hover:opacity-100 transition-opacity" style={{ color: "var(--fg)" }}>×</button>
             </div>
 
             <SimulationHistoryPanel

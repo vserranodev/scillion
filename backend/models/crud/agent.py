@@ -99,6 +99,9 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
             for name, vals in history.items()
             if isinstance(vals, list) and vals
         },
+        # Raw history for block rendering (aggregated by agent layer before sending to LLM)
+        "history": history,
+        "final_stocks": sim.results.get("final_stocks") or {},
     }
     if sim.results.get("overrides"):
         result["overrides_applied"] = sim.results["overrides"]

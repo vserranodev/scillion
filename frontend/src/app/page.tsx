@@ -209,7 +209,7 @@ export default function HomePage() {
   }
 
   return (
-    <main className="min-h-screen" style={{ background: "var(--bg-base)" }}>
+    <main className="min-h-screen overflow-x-hidden" style={{ background: "var(--bg-base)" }}>
       <Navbar
         rightSlot={(
           <Link

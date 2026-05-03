@@ -15,6 +15,7 @@ export default function UsagePage() {
     workflow: false,
     predictive: false,
     influence_graph: false,
+    structure_graph: false,
     vectorization: false,
     examples: false,
     practices: false,
@@ -304,7 +305,7 @@ export default function UsagePage() {
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 5: Run a simulation</h3>
               <p className="mb-3">
-                Once your model is set up, run a simulation to see how your system evolves. In the simulation panel, specify the number of steps (how many periods to simulate), the time step duration, the target stock you want to focus on, and any constraints you want to apply. Start with a moderate number of steps—perhaps 12 to 24 months—to see meaningful behavior without overwhelming yourself with data. You can add constraints to keep things realistic (e.g., cash ≥ 0, team size ≥ 1). Click "Simulate" and wait for results. The first run usually reveals whether your equations make sense and whether your assumptions are reasonable.
+                Once your model is set up, run a simulation to see how your system evolves. In the simulation panel, specify the number of steps (how many periods to simulate), the time step duration (Δt), and any constraints you want to apply. Start with a moderate number of steps — perhaps 12 to 24 — to see meaningful behavior without overwhelming yourself with data. You can add constraints to keep things realistic (e.g., cash ≥ 0, team size ≥ 1). Click <strong>Simulate</strong> and the results modal opens automatically with charts and a full variable table. The first run usually reveals whether your equations make sense and whether your assumptions are reasonable.
               </p>
             </div>
 
@@ -408,6 +409,77 @@ export default function UsagePage() {
           )}
         </section>
 
+        {/* Structure Graph */}
+        <section>
+          <button
+            onClick={() => toggleSection('structure_graph')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.structure_graph ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
+              Structure Graph and scenario overrides
+            </h2>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              style={{ color: "rgba(var(--fg-rgb),0.68)", transform: expandedSections.structure_graph ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.3s ease" }}>
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.structure_graph && (
+          <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
+
+            <p>
+              The <strong style={{ color: "var(--fg)" }}>Structure Graph</strong> is a live diagram of your model that lives on the model workspace. It shows every stock, parameter, and flow as a node, with arrows indicating which elements feed into which formulas. Unlike the post-simulation Influence Graph, the Structure Graph reflects your model's current definition — it updates as you add or remove elements. Use it to visualize architecture, spot missing connections, and run targeted what-if scenarios without changing your saved model.
+            </p>
+
+            <div style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "10px", padding: "20px" }}>
+              <h3 className="font-semibold mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>Node types</h3>
+              <div className="space-y-3">
+                {([
+                  ["Amber nodes", "Stocks — the accumulating quantities in your model. Their position reflects the value they hold over time."],
+                  ["Emerald nodes", "Flows — the rates of change. An arrow from a flow to a stock means that flow directly drives the stock."],
+                  ["Violet nodes", "Parameters — constants and computed rules. Arrows show which parameters feed into flows or other parameters."],
+                  ["Arrow direction", "A → B means A is referenced inside B's formula. Follow the arrows to trace how any input propagates through the model."],
+                ] as [string, string][]).map(([label, desc]) => (
+                  <div key={label} className="flex gap-3">
+                    <span className="font-semibold shrink-0" style={{ color: "var(--accent)", minWidth: 120 }}>{label}</span>
+                    <span>{desc}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Navigating: zoom and pan</h3>
+              <p>Use the <strong style={{ color: "var(--fg)" }}>scroll wheel</strong> to zoom in and out. Click and drag on the background to pan. The <strong style={{ color: "var(--fg)" }}>+ / −</strong> buttons in the bottom-right adjust zoom by fixed steps. The <strong style={{ color: "var(--fg)" }}>⊙</strong> button resets the view to fit all nodes. Drag individual nodes to rearrange the layout.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Setting scenario overrides</h3>
+              <p className="mb-3">Click any stock or parameter node to open a small popup directly on the graph. The popup shows the element's current saved value and a number input where you can type your override value. Press <strong style={{ color: "var(--fg)" }}>Enter</strong> or click <strong style={{ color: "var(--fg)" }}>Set</strong> to confirm. The node turns amber and an override badge appears on the <strong style={{ color: "var(--fg)" }}>Run Simulation</strong> button showing how many overrides are active.</p>
+              <p>Overrides are temporary — they apply only to the next simulation run and do not modify the saved model. The overridden element starts from your custom value, and the simulation evolves from there under the normal equations. This is the fastest way to stress-test assumptions: set an override, run, inspect results, clear, repeat.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Clearing overrides</h3>
+              <p>Each active override shows as a small amber badge beneath the graph. Click the <strong style={{ color: "var(--fg)" }}>×</strong> on any badge to clear that specific override. The <strong style={{ color: "var(--fg)" }}>Clear all</strong> option resets everything. You can also click the node again and delete the value in the popup.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Override behaviour with Monte Carlo realizations</h3>
+              <p>When your simulation has more than one realization (N &gt; 1), each realization still diverges based on its deviation setting — but all realizations now start from your override value rather than the saved initial value. This means you can ask "what does the spread of outcomes look like if we begin with 10× capital?" and get all N paths anchored at the overridden starting point.</p>
+            </div>
+
+            <div style={{ background: "var(--accent-subtle)", border: "1px solid var(--accent-muted)", borderRadius: "8px", padding: "16px 20px" }}>
+              <p style={{ margin: 0 }}>
+                <strong style={{ color: "var(--fg)" }}>Overrides never touch your saved model.</strong>{" "}
+                The initial values, parameter values, and formulas stored in the database are completely untouched by a scenario override run. If you decide a scenario value should become the new default, open the element's detail page and update it there manually.
+              </p>
+            </div>
+
+          </div>
+          )}
+        </section>
+
         {/* Influence Graph */}
         <section>
           <button
@@ -455,7 +527,7 @@ export default function UsagePage() {
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Navigating: zoom and pan</h3>
-              <p className="mb-3">Use the <strong style={{ color: "var(--fg)" }}>scroll wheel</strong> while holding <strong style={{ color: "var(--fg)" }}>Ctrl</strong> (or Cmd on Mac) to zoom in and out centred on your cursor. Click and drag on the background to pan the canvas. The <strong style={{ color: "var(--fg)" }}>+ / −</strong> buttons in the top-right corner adjust zoom by fixed increments. The <strong style={{ color: "var(--fg)" }}>⊙</strong> button resets the view to fit all nodes.</p>
+              <p className="mb-3">Use the <strong style={{ color: "var(--fg)" }}>scroll wheel</strong> to zoom in and out centred on your cursor. Click and drag on the background to pan the canvas. The <strong style={{ color: "var(--fg)" }}>+ / −</strong> buttons in the bottom-right corner adjust zoom by fixed increments. The <strong style={{ color: "var(--fg)" }}>⊙</strong> button resets the view to fit all nodes.</p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
@@ -741,8 +813,9 @@ export default function UsagePage() {
               <p>Many real-world relationships aren't linear. For example, advertising effectiveness often decreases with increasing spend (diminishing returns). If your model should capture these effects, define parameters with formulas that represent nonlinear relationships. You can use multiplication, division, and other operations to create curves that better match reality.</p>
             </div>
             <div>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Scenario analysis</h3>
-              <p>Run multiple simulations with different parameter values to explore scenarios: "what if we grow 10% monthly instead of 5%?" "What if churn doubles?" These scenario runs help you understand which assumptions are most critical and what outcomes are possible under different conditions. Many organizations use this to develop contingency plans or strategic options.</p>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Scenario analysis and structural overrides</h3>
+              <p className="mb-3">The fastest way to explore scenarios is the <strong style={{ color: "var(--fg)" }}>Structure Graph</strong> — the visual representation of your model shown on the model workspace. Click any stock or parameter node to open a small popup where you can type a temporary override value. Overrides are highlighted in amber and shown in a counter badge on the Run Simulation button. When you run the simulation, every overridden element starts from your custom value instead of the saved one — the model itself is never modified.</p>
+              <p>This makes it trivial to ask questions like "what happens to cash if we start with 10× the capital?" or "what if our acquisition rate was half?" without touching the model definition. Compare multiple runs side-by-side in the simulation history strip to see the divergence clearly. Clear overrides with the × button on each badge, or reset all at once.</p>
             </div>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Linking models</h3>
@@ -898,7 +971,7 @@ export default function UsagePage() {
               </p>
               <ul style={{ marginTop: "12px", paddingLeft: "20px", listStyleType: "disc" }}>
                 <li style={{ marginBottom: "8px" }}><strong>/create</strong> — Ask the AI to create new stocks, flows, or parameters based on your description. Example: "/create a stock called 'Customers' starting at 100"</li>
-                <li style={{ marginBottom: "8px" }}><strong>/update</strong> — Browse pre-built model templates to get inspiration or start from a known structure</li>
+                <li style={{ marginBottom: "8px" }}><strong>/update</strong> — Ask the AI to modify an existing element. Example: "/update the acquisition cost to 75 and change the description to reflect Q3 pricing"</li>
               </ul>
             </div>
 

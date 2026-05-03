@@ -140,6 +140,7 @@ _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "get_operands_by_flow": {"flow_id"},
     "get_operands_by_auxiliary_variable": {"auxiliary_variable_id"},
     "run_simulation": {"steps", "dt", "constraints", "overrides"},
+    "render":         {"format", "title", "series", "x_label", "y_label", "cards", "headers", "rows"},
 }
 
 _WRITE_TOOLS = set(_WRITE_TOOL_SCHEMAS.keys())
@@ -228,6 +229,25 @@ def analyze_simulation_context(context: SimulationContext) -> AgentSuggestion:
         actions=actions,
         confidence=0.86 if exploding_parameters else 0.72,
     )
+
+
+# ---------------------------------------------------------------------------
+# History aggregation
+# ---------------------------------------------------------------------------
+
+def _agg_history(raw: dict) -> dict[str, list[float]]:
+    """Normalize history to {name: [float, ...]} regardless of Monte Carlo format."""
+    out: dict[str, list[float]] = {}
+    for name, series in raw.items():
+        if not series:
+            out[name] = []
+        elif isinstance(series[0], (list, tuple)):
+            length = min(len(r) for r in series)
+            n = len(series)
+            out[name] = [sum(r[i] for r in series) / n for i in range(length)]
+        else:
+            out[name] = [float(v) for v in series]
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -372,6 +392,71 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                 },
             },
             "required": [],
+        },
+    }},
+    {"type": "function", "function": {
+        "name": "render",
+        "description": (
+            "Render a visual block inline in the chat. Use when the user asks to plot, visualise, chart, "
+            "display, or show any data as a formatted component. Choose the best format for the data:\n"
+            "- 'chart': line chart — best for time-series, trajectories, or comparing values across steps\n"
+            "- 'metric_cards': card grid — best for a small set of named values (stocks, KPIs)\n"
+            "- 'table': structured table — best for model entity lists, structure overviews, or any tabular comparison"
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "format": {
+                    "type": "string",
+                    "enum": ["chart", "metric_cards", "table"],
+                    "description": (
+                        "The visual format to render:\n"
+                        "- 'chart': line chart for time-series or multi-step trajectories\n"
+                        "- 'metric_cards': card grid for named values (e.g. current stock values, parameter summary)\n"
+                        "- 'table': structured table for model entity lists, comparisons, or any tabular data"
+                    ),
+                },
+                "title": {"type": "string", "description": "Title shown above the block."},
+                "x_label": {"type": "string", "description": "X-axis label (chart only, optional)."},
+                "y_label": {"type": "string", "description": "Y-axis label (chart only, optional)."},
+                "series": {
+                    "type": "array",
+                    "description": "Data series for 'chart' format. Each is one line.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name":   {"type": "string"},
+                            "values": {"type": "array", "items": {"type": "number"}},
+                        },
+                        "required": ["name", "values"],
+                    },
+                },
+                "cards": {
+                    "type": "array",
+                    "description": "Cards for 'metric_cards' format. Each card shows a label and value.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": {"type": "string"},
+                            "value": {"type": "number"},
+                            "delta": {"type": "number", "description": "Optional change value (positive = up, negative = down)."},
+                            "unit":  {"type": "string", "description": "Optional unit suffix (e.g. '%', 'kg', '$')."},
+                        },
+                        "required": ["label", "value"],
+                    },
+                },
+                "headers": {
+                    "type": "array",
+                    "description": "Column headers for 'table' format.",
+                    "items": {"type": "string"},
+                },
+                "rows": {
+                    "type": "array",
+                    "description": "Rows for 'table' format. Each row is an array of cell values (string or number).",
+                    "items": {"type": "array", "items": {"type": ["string", "number"]}},
+                },
+            },
+            "required": ["format", "title"],
         },
     }},
     {"type": "function", "function": {
@@ -776,6 +861,7 @@ _FETCH_SYSTEM = (
     "- User wants to modify, rename, or extend something → fetch the list(s) that contain that entity.\n"
     "- User asks to build a full model from scratch → get_state_snapshot, then get_stocks + get_flows + get_auxiliary_variables.\n"
     "- User asks to wire operands to an existing flow/variable → also call get_operands_by_flow or get_operands_by_auxiliary_variable.\n"
+    "- User asks to view, show, present, display, visualise, or describe the model structure, graph, components, variables, or entities → call get_stocks + get_flows + get_auxiliary_variables.\n"
     "- User asks a conceptual question or gives a short confirmation ('yes', 'go ahead', 'create them') → fetch nothing, respond with NO tool calls.\n"
     "- User asks to run, simulate, or execute the model (with or without steps, constraints, or overrides) → call run_simulation directly. Do NOT fetch get_stocks or get_auxiliary_variables first.\n\n"
     "## Hard rules\n"
@@ -840,6 +926,11 @@ async def _node_execute_reads(state: AgentState, config: RunnableConfig) -> dict
             count = len(action.payload) if isinstance(action.payload, list) else 1
             logger.info("agent [%s] read %-30s → %d item(s)", trace_id, action.tool_name, count)
             new_snapshot[action.tool_name] = action.payload
+            # Append block-relevant actions into the shared sink so the outer
+            # run_agent_stream can build rich blocks without reading graph state.
+            _block_sink: list | None = cfg.get("block_sink")
+            if _block_sink is not None and action.tool_name in ("run_simulation", "get_last_simulation", "render"):
+                _block_sink.append(action)
         else:
             logger.warning("agent [%s] read %-30s → FAILED", trace_id, action.tool_name)
 
@@ -1209,8 +1300,15 @@ def _route_fetch(state: AgentState) -> str:
         return "execute_reads"
 
     if state.get("intent") == "needs_data":
-        logger.info("agent: route_fetch → answer_from_reads (intent=needs_data)")
-        return "answer_from_reads"
+        # Only answer if we actually loaded something; if fetch ran but got nothing,
+        # retry fetch once more before giving up.
+        fetch_iter = state.get("fetch_iteration", 0)
+        has_data = bool(state.get("db_snapshot"))
+        if has_data or fetch_iter >= 2:
+            logger.info("agent: route_fetch → answer_from_reads (intent=needs_data, fetch_iter=%d)", fetch_iter)
+            return "answer_from_reads"
+        logger.info("agent: route_fetch → fetch_context (needs_data but empty snapshot, iter=%d)", fetch_iter)
+        return "fetch_context"
 
     # No pending reads and fetch_context has run at least once → proceed to planning.
     # (fetch_context increments fetch_iteration whether or not it issued tool calls,
@@ -1345,8 +1443,12 @@ async def _run_tool(
         return success_result(tool, await get_state_snapshot_tool(**sc), "State snapshot loaded.")
     if tool == "get_last_simulation":
         payload = await get_last_simulation_tool(**sc)
-        return (success_result(tool, payload, f"Last simulation loaded ({payload['steps']} steps).")
-                if payload else _err_result(tool, "No completed simulation found for this state."))
+        if not payload:
+            return _err_result(tool, "No completed simulation found for this state.")
+        raw_hist = payload.pop("history", None)
+        if raw_hist:
+            payload["history"] = _agg_history(raw_hist)
+        return success_result(tool, payload, f"Last simulation loaded ({payload['steps']} steps).")
     if tool == "run_simulation":
         if state_id is None:
             return _err_result(tool, "No model is open. Open a model first, then ask to run a simulation.")
@@ -1375,6 +1477,14 @@ async def _run_tool(
                 await db_session.commit()
                 return _err_result(tool, "Model not found.")
             sim_state, stocks_by_id, _ = await _build_state_from_db(db_session, state_id, user_id)
+            if not stocks_by_id:
+                db_sim.status = "failed"
+                await db_session.commit()
+                return _err_result(
+                    tool,
+                    f"Model '{db_state_obj.name}' has no stocks defined. "
+                    "Add at least one stock and a flow before running a simulation.",
+                )
             if overrides:
                 import numpy as np
                 aux_by_name   = {av.name: av for av in sim_state.auxiliary_variables}
@@ -1392,7 +1502,7 @@ async def _run_tool(
             db_sim.finished_at = datetime.now(timezone.utc)
             await db_session.commit()
             summary = {k: {"initial": vals[0], "final": vals[-1]} for k, vals in history.items() if vals}
-            payload = {"steps": steps, "dt": dt, "final_stocks": final, "trajectory_summary": summary}
+            payload = {"steps": steps, "dt": dt, "final_stocks": final, "trajectory_summary": summary, "history": _agg_history(history)}
             if overrides:
                 payload["overrides_applied"] = overrides
             msg = f"Simulation ran for {steps} steps."
@@ -1421,6 +1531,9 @@ async def _run_tool(
         fn, key = _OPERAND_READS_UC[tool]
         payload = await fn(**uc, **{key: p[key]})
         return success_result(tool, payload, f"Operands loaded: {len(payload)}.")
+
+    if tool == "render":
+        return success_result(tool, p, f"Block rendered ({p.get('format', 'unknown')}).")
 
     # ── create_state (uses StateCreate wrapper, not a tool fn) ────────────────
     if tool == "create_state":
@@ -1616,7 +1729,7 @@ async def _generate_answer(
         if isinstance(payload, list):
             return [_strip_ids(item) for item in payload]
         if isinstance(payload, dict):
-            return {k: v for k, v in payload.items() if k != "id"}
+            return {k: v for k, v in payload.items() if k not in ("id", "history")}
         return payload
 
     executed_detail = [
@@ -1650,6 +1763,38 @@ async def _generate_answer(
         logger.warning("agent: renderer_error trace_id=%s error=%s:%s", trace_id, type(exc).__name__, exc)
 
     return fallback
+
+
+# ---------------------------------------------------------------------------
+# Rich block assembly
+# ---------------------------------------------------------------------------
+
+def _build_rich_blocks(executed: list[AgentAction]) -> list[dict]:
+    """Deterministically assemble visual blocks from tool results — no extra LLM call."""
+    blocks: list[dict] = []
+    for action in executed:
+        if action.tool_name not in ("run_simulation", "get_last_simulation", "render"):
+            continue
+        if action.status != "executed" or not action.payload:
+            continue
+        p = action.payload
+        if action.tool_name == "render":
+            fmt = p.get("format", "chart")
+            if fmt == "chart":
+                blocks.append({"type": "custom_chart", "title": p.get("title", ""), "series": p.get("series", []), "x_label": p.get("x_label"), "y_label": p.get("y_label")})
+            elif fmt == "metric_cards":
+                blocks.append({"type": "custom_metric_cards", "title": p.get("title", ""), "cards": p.get("cards", [])})
+            elif fmt == "table":
+                blocks.append({"type": "custom_table", "title": p.get("title", ""), "headers": p.get("headers", []), "rows": p.get("rows", [])})
+            continue
+        history = p.get("history")
+        if history:
+            blocks.append({"type": "simulation_chart", "history": history, "steps": p.get("steps", 0)})
+        summary = p.get("trajectory_summary") or p.get("variables")
+        final = p.get("final_stocks")
+        if summary or final:
+            blocks.append({"type": "metric_cards", "summary": summary or {}, "final_stocks": final or {}})
+    return blocks
 
 
 # ---------------------------------------------------------------------------
@@ -1722,7 +1867,8 @@ async def run_agent_stream(
     direct_answer: str | None            = None
 
     def _done(answer: str, pending_conf: bool, proposed: list, executed: list) -> dict:
-        messages.append(ChatMessage(role="assistant", content=answer))
+        rich_blocks = _build_rich_blocks(executed)
+        messages.append(ChatMessage(role="assistant", content=answer, blocks=rich_blocks or None))
         memory.messages         = [message.model_dump() for message in messages[-50:]]
         memory.pending_actions  = [a.model_dump() for a in pending_actions]
         memory.context          = context
@@ -1730,6 +1876,7 @@ async def run_agent_stream(
             "type": "done",
             "session_id": session_id,
             "answer": answer,
+            "blocks": rich_blocks,
             "pending_confirmation": pending_conf,
             "proposed_actions": [a.model_dump() for a in proposed],
             "executed_actions":  [a.model_dump() for a in executed],
@@ -1794,6 +1941,7 @@ async def run_agent_stream(
             elif m.role == "tool":
                 history.append(ToolMessage(content=m.content, tool_call_id=m.tool_call_id))
 
+        _block_sink: list[AgentAction] = []
         graph_config = {
             "configurable": {
                 "db_session":     db_session,
@@ -1803,6 +1951,7 @@ async def run_agent_stream(
                 "fetch_model":    _fetch_model,
                 "plan_model":     _plan_model,
                 "global_context": dict(memory.global_context or {}),
+                "block_sink":     _block_sink,
             },
             "recursion_limit": 25
         }
@@ -1855,6 +2004,9 @@ async def run_agent_stream(
                         direct_answer = data["direct_answer"]
                         yield {"type": "answer_delta", "content": direct_answer}
 
+            # _block_sink was populated by _node_execute_reads via the configurable.
+            executed_actions.extend(_block_sink)
+
         except GraphRecursionError:
             # Agent hit the recursion limit mid-stream.
             # If actions were captured before the limit, surface them as proposals.
@@ -1871,6 +2023,13 @@ async def run_agent_stream(
 
         except Exception as e:
             logger.exception("agent: stream_graph_exception trace_id=%s error=%s", trace_id, str(e))
+            err_str = str(e).lower()
+            if "credit balance" in err_str or "too low" in err_str or "billing" in err_str or "402" in err_str:
+                direct_answer = "⚠️ The AI assistant is temporarily unavailable — the API credit balance needs to be topped up. Please contact the team or try again later."
+            elif "rate limit" in err_str or "429" in err_str:
+                direct_answer = "⚠️ The AI assistant is rate-limited right now. Please wait a moment and try again."
+            elif not direct_answer:
+                direct_answer = "Something went wrong while processing your request. Please try again."
 
         if write_proposals:
             pending_actions      = write_proposals[:_MAX_PENDING_ACTIONS]

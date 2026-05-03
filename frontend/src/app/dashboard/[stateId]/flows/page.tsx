@@ -8,7 +8,7 @@ import {
   type StateRead, type FlowRead, type StockRead, type AuxiliaryVariableRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession, tokenizeFormula } from "@/lib/utils";
-import { Shell, EditFlowModal, ConfirmModal } from "@/lib/components";
+import { Shell, EditFlowModal, ConfirmModal, InfoButton } from "@/lib/components";
 
 export default function FlowsPage() {
   const params = useParams();
@@ -22,6 +22,8 @@ export default function FlowsPage() {
   const [editingFlow, setEditingFlow] = useState<FlowRead | null>(null);
   const [creatingFlow, setCreatingFlow] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [openFormulaId, setOpenFormulaId] = useState<number | null>(null);
+  const [openTargetsId, setOpenTargetsId] = useState<number | null>(null);
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -74,18 +76,9 @@ export default function FlowsPage() {
           {/* Header */}
           <div className="flex items-end justify-between mb-8">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-500/70 block mb-1.5">Model</span>
               <div className="flex items-center gap-2">
                 <h1 className="text-3xl font-bold text-white tracking-tight">Flows</h1>
-                <div className="relative group/info inline-flex mb-0.5">
-                  <button type="button" className="flex h-4 w-4 items-center justify-center rounded-full bg-white/5 border border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all">
-                    <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                  </button>
-                  <div className="pointer-events-none absolute top-full left-0 mt-2 w-64 opacity-0 group-hover/info:opacity-100 transition-opacity z-50">
-                    <div className="ml-2 w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderLeft: "1px solid var(--border-default)", borderTop: "1px solid var(--border-default)" }} />
-                    <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>Write formulas using stock and parameter names as operands. A positive result is an inflow — adds to the target stock each step. Prefix with <span style={{ color: "rgba(var(--c-pos-rgb),0.8)", fontFamily: "monospace" }}>-</span> to make it an outflow. One flow can target multiple stocks simultaneously.</div>
-                  </div>
-                </div>
+                <InfoButton text="Write formulas using stock and parameter names as operands. A positive result is an inflow — adds to the target stock each step. Prefix with - to make it an outflow. One flow can target multiple stocks simultaneously." />
               </div>
               <p className="text-[12px] text-white/45 mt-1">Rates of change that move value in and out of stocks</p>
             </div>
@@ -139,35 +132,38 @@ export default function FlowsPage() {
                   {/* Name */}
                   <div className="min-w-0">
                     <p className="text-[13px] font-medium text-white/80 group-hover:text-white transition-colors truncate">{f.name}</p>
-                    {f.description && <p className="text-[10px] text-white/50 truncate mt-0.5">{f.description}</p>}
+                    {f.description && <p className="text-[10px] truncate mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{f.description}</p>}
                   </div>
 
-                  {/* Formula with hover tooltip */}
-                  <div className="relative group/formula min-w-0 hidden sm:block">
+                  {/* Formula with click tooltip */}
+                  <div className="relative min-w-0 hidden sm:block">
                     <code
-                      className={`text-[11px] font-mono truncate block leading-relaxed transition-colors ${isInflow ? "text-emerald-400/80 group-hover/formula:text-emerald-300/95" : "text-red-400/80 group-hover/formula:text-red-300/95"}`}
+                      className={`text-[11px] font-mono truncate block leading-relaxed transition-colors cursor-pointer ${isInflow ? "text-emerald-400/80 hover:text-emerald-300/95" : "text-red-400/80 hover:text-red-300/95"}`}
+                      onClick={(e) => { e.stopPropagation(); setOpenFormulaId(openFormulaId === f.id ? null : f.id); }}
                     >
                       {tokenizeFormula(f.operation, stocks, auxVars).map((t, i) => (
                         <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                       ))}
                     </code>
-                    {/* Tooltip */}
-                    <div className="absolute left-0 top-full mt-2 z-[100] pointer-events-none opacity-0 group-hover/formula:opacity-100 transition-opacity duration-150">
-                      <div className="px-3 py-2.5 rounded-xl border shadow-2xl shadow-black/60 max-w-sm"
-                        style={{ background: "#0d1121", borderColor: isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)" }}>
-                        <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.7)" : "rgba(var(--c-neg-rgb),0.7)" }}>Full formula</p>
-                        <code className={`text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed ${isInflow ? "text-emerald-200/90" : "text-red-200/90"}`}>
-                          {tokenizeFormula(f.operation, stocks, auxVars).map((t, i) => (
-                            <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
-                          ))}
-                        </code>
+                    {openFormulaId === f.id && (
+                      <div className="absolute left-0 top-full mt-2 z-[100]">
+                        <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenFormulaId(null); }} />
+                        <div className="px-3 py-2.5 rounded-xl border shadow-2xl shadow-black/60 max-w-sm"
+                          style={{ background: "var(--bg-raised)", borderColor: isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)" }}>
+                          <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.7)" : "rgba(var(--c-neg-rgb),0.7)" }}>Full formula</p>
+                          <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
+                            {tokenizeFormula(f.operation, stocks, auxVars).map((t, i) => (
+                              <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                            ))}
+                          </code>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
 
                   {/* Target stock(s) */}
                   <div className="hidden lg:flex items-center pl-1">
-                    <div className="relative group/targets flex items-center gap-1.5 min-w-0">
+                    <div className="relative flex items-center gap-1.5 min-w-0">
                       {targetStocks.slice(0, 2).map(s => (
                         <span
                           key={s.id}
@@ -178,11 +174,22 @@ export default function FlowsPage() {
                         </span>
                       ))}
                       {targetStocks.length > 2 && (
-                        <span className="text-[9px] text-white/45 shrink-0">+{targetStocks.length - 2}</span>
+                        <span
+                          className="text-[9px] text-white/45 shrink-0 cursor-pointer hover:text-white/70"
+                          onClick={(e) => { e.stopPropagation(); setOpenTargetsId(openTargetsId === f.id ? null : f.id); }}
+                        >+{targetStocks.length - 2}</span>
                       )}
-                      {targetStocks.length > 0 && (
-                        <div className="absolute left-0 top-full mt-2 z-[100] pointer-events-none opacity-0 group-hover/targets:opacity-100 transition-opacity duration-150">
-                          <div className="px-3 py-2.5 rounded-xl border border-amber-500/20 shadow-2xl shadow-black/60 min-w-[140px]" style={{ background: "var(--bg-overlay)" }}>
+                      {targetStocks.length > 0 && targetStocks.length <= 2 && (
+                        <span
+                          className="text-[9px] text-white/25 shrink-0 cursor-pointer hover:text-white/50 leading-none"
+                          onClick={(e) => { e.stopPropagation(); setOpenTargetsId(openTargetsId === f.id ? null : f.id); }}
+                          title="Show all targets"
+                        >⋯</span>
+                      )}
+                      {openTargetsId === f.id && (
+                        <div className="absolute left-0 top-full mt-2 z-[100]">
+                          <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenTargetsId(null); }} />
+                          <div className="px-3 py-2.5 rounded-xl border border-amber-500/20 shadow-2xl shadow-black/60 min-w-[140px]" style={{ background: "var(--bg-raised)" }}>
                             <p className="text-[8px] font-bold uppercase tracking-widest text-amber-500/60 mb-2">Target stocks</p>
                             <div className="flex flex-col gap-1.5">
                               {targetStocks.map((s, idx) => (

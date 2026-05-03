@@ -32,6 +32,7 @@ import {
   AIChatWidget,
   UserSettingsWidget,
   ExpandableText,
+  InfoButton,
 } from "@/lib/components";
 
 /* ═══════════════════════════════════════════════════
@@ -123,12 +124,15 @@ export default function StateDetailPage() {
         {/* ── Header ── */}
         <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/5 pb-8">
           <div className="space-y-1">
-            <h1 className="text-2xl sm:text-4xl font-bold tracking-tight text-white">{state.name}</h1>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-2xl sm:text-4xl font-bold tracking-tight" style={{ color: "var(--fg)" }}>{state.name}</h1>
+              <InfoButton align="left" text="A model is made of three building blocks: Stocks (things that accumulate — inventory, users, cash), Flows (rates that move value into or out of stocks each step — sales, churn, spend), and Parameters (constants or formulas that drive flows — price, growth rate, conversion). Wire them together and run a simulation to see how the system evolves over time." />
+            </div>
             <ExpandableText
               text={state.description || "No system definition provided."}
               limit={280}
               className="text-sm max-w-2xl"
-              style={{ color: "rgba(255,255,255,0.4)" }}
+              style={{ color: "rgba(var(--fg-rgb),0.55)" }}
             />
           </div>
 
@@ -138,12 +142,12 @@ export default function StateDetailPage() {
             data-onboarding="ob-playground-btn"
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-semibold transition-all"
             style={{
-              background: "rgba(99,200,180,0.1)",
-              border: "1px solid rgba(99,200,180,0.25)",
-              color: "rgba(99,200,180,0.9)",
+              background: "rgba(var(--c-teal-rgb),0.10)",
+              border: "1px solid rgba(var(--c-teal-rgb),0.45)",
+              color: "rgba(var(--c-teal-rgb),0.95)",
             }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(99,200,180,0.18)"; e.currentTarget.style.borderColor = "rgba(99,200,180,0.45)"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(99,200,180,0.1)"; e.currentTarget.style.borderColor = "rgba(99,200,180,0.25)"; }}
+            onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--c-teal-rgb),0.18)"; e.currentTarget.style.borderColor = "rgba(var(--c-teal-rgb),0.65)"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(var(--c-teal-rgb),0.10)"; e.currentTarget.style.borderColor = "rgba(var(--c-teal-rgb),0.45)"; }}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 2L2 7l10 5 10-5-10-5z" />
@@ -276,7 +280,7 @@ export default function StateDetailPage() {
                       ))}
                     </div>
                   </div>
-                  <code className="formula-code block p-2 rounded text-[11px] text-emerald-500/80 truncate">{f.operation || ""}</code>
+                  <code className="formula-code block p-2 rounded text-[11px] truncate">{f.operation || ""}</code>
                 </div>
               ))}
             </div>

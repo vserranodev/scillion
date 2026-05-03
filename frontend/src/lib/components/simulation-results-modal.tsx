@@ -388,6 +388,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, stocks = [
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({ stock: true, flow: true, parameter: true });
   const toggleSection = (type: string) => setOpenSections(prev => ({ ...prev, [type]: !prev[type] }));
   const [view, setView] = useState<'chart' | 'graph'>('chart');
+  const [openDescId, setOpenDescId] = useState<string | null>(null);
 
   const history = useMemo((): SimulationHistory | null => {
     if (isComparison) return simRun!.bulk!.runs[0].history as SimulationHistory;
@@ -873,11 +874,17 @@ export function SimulationResultsModal({ simulation, simRun, onClose, stocks = [
                           const desc = descriptionOf(s.name);
                           return (
                             <div key={s.name} className="flex items-center gap-3">
-                              <div className="w-28 flex-shrink-0 text-right relative group/desc">
-                                <span className="text-[10px] font-semibold truncate block cursor-default" style={{ color: typeColor(s.type) }} title={s.name}>{s.name}</span>
-                                {desc && (
-                                  <div className="absolute right-full top-1/2 -translate-y-1/2 mr-2 z-30 w-64 rounded-lg p-2.5 text-[10px] leading-relaxed shadow-xl pointer-events-none opacity-0 group-hover/desc:opacity-100 transition-opacity duration-150"
+                              <div className="w-28 flex-shrink-0 text-right relative">
+                                <span
+                                  className="text-[10px] font-semibold truncate block cursor-pointer"
+                                  style={{ color: typeColor(s.type) }}
+                                  title={s.name}
+                                  onClick={(e) => { e.stopPropagation(); setOpenDescId(openDescId === `bar-${s.name}` ? null : `bar-${s.name}`); }}
+                                >{s.name}</span>
+                                {desc && openDescId === `bar-${s.name}` && (
+                                  <div className="absolute right-full top-1/2 -translate-y-1/2 mr-2 z-30 w-64 rounded-lg p-2.5 text-[10px] leading-relaxed shadow-xl"
                                     style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.7)" }}>
+                                    <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenDescId(null); }} />
                                     <span className="font-semibold block mb-1" style={{ color: typeColor(s.type) }}>{s.name}</span>
                                     {desc}
                                   </div>
@@ -955,11 +962,15 @@ export function SimulationResultsModal({ simulation, simRun, onClose, stocks = [
                                     const desc = descriptionOf(s.name);
                                     return (
                                       <tr key={s.name} className="border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors">
-                                        <td className="py-1.5 px-3 font-bold whitespace-nowrap relative group/desc" style={{ color: typeColor(type) }}>
-                                          <span className="cursor-default">{s.name.length > 20 ? s.name.slice(0, 18) + "…" : s.name}</span>
-                                          {desc && (
-                                            <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 z-30 w-72 rounded-lg p-3 text-[10px] leading-relaxed shadow-xl pointer-events-none opacity-0 group-hover/desc:opacity-100 transition-opacity duration-150"
+                                        <td className="py-1.5 px-3 font-bold whitespace-nowrap relative" style={{ color: typeColor(type) }}>
+                                          <span
+                                            className="cursor-pointer"
+                                            onClick={(e) => { e.stopPropagation(); setOpenDescId(openDescId === `tbl-${s.name}` ? null : `tbl-${s.name}`); }}
+                                          >{s.name.length > 20 ? s.name.slice(0, 18) + "…" : s.name}</span>
+                                          {desc && openDescId === `tbl-${s.name}` && (
+                                            <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 z-30 w-72 rounded-lg p-3 text-[10px] leading-relaxed shadow-xl"
                                               style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.7)" }}>
+                                              <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenDescId(null); }} />
                                               <span className="font-semibold block mb-1" style={{ color: typeColor(type) }}>{s.name}</span>
                                               {desc}
                                             </div>

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, UserSettingsWidget, ConfirmModal, PatternsModal, useOnboarding, ExpandableText } from "@/lib/components";
+import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, UserSettingsWidget, ConfirmModal, PatternsModal, useOnboarding, ExpandableText, InfoButton } from "@/lib/components";
 import {
   getStates,
   deleteState,
@@ -29,24 +29,28 @@ function StateCard({
   onDelete,
   onDuplicate,
   onClick,
+  isDragging,
 }: {
   state: StateRead;
   onEdit: () => void;
   onDelete: () => void;
   onDuplicate: () => void;
   onClick: () => void;
+  isDragging?: boolean;
 }) {
   return (
     <div
-      className="group relative flex flex-col rounded-2xl p-5 cursor-pointer dv-fade-in"
+      className="group relative flex flex-col rounded-2xl p-5 cursor-pointer dv-fade-in min-h-[200px]"
       style={{
         background: "linear-gradient(180deg, rgba(255,255,255,0.022) 0%, rgba(255,255,255,0.008) 100%), var(--bg-raised)",
         border: "1px solid rgba(var(--fg-rgb),0.08)",
         boxShadow: "0 10px 30px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.02)",
-        transition: "transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease",
+        transition: "transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease, opacity 200ms ease",
+        opacity: isDragging ? 0.35 : 1,
       }}
       onClick={onClick}
       onMouseEnter={(e) => {
+        if (isDragging) return;
         e.currentTarget.style.transform = "translateY(-2px)";
         e.currentTarget.style.boxShadow = "0 16px 40px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.04)";
         e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.18)";
@@ -57,6 +61,19 @@ function StateCard({
         e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.08)";
       }}
     >
+      {/* Drag handle — top right, only visible on hover */}
+      <div
+        className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity cursor-grab z-10"
+        onClick={e => e.stopPropagation()}
+        style={{ color: "rgba(var(--fg-rgb),0.25)" }}
+      >
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/>
+          <circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/>
+          <circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/>
+        </svg>
+      </div>
+
       {/* Top row: icon + name + actions */}
       <div className="flex items-start justify-between gap-3 mb-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -115,18 +132,20 @@ function StateCard({
       </div>
 
       {/* Description */}
-      <ExpandableText
-        text={state.description || "No description"}
-        limit={200}
-        className="text-[13px] leading-relaxed flex-1"
-        style={{ color: "rgba(var(--fg-rgb),0.52)" }}
-      />
+      <div className="flex-1">
+        <ExpandableText
+          text={state.description || "No description"}
+          limit={130}
+          className="text-[13px] leading-relaxed"
+          style={{ color: "rgba(var(--fg-rgb),1)" }}
+        />
+      </div>
 
       {/* Bottom row: date + arrow */}
       <div className="mt-4 flex items-center justify-between">
         <span
           className="text-[11px] font-mono tabular-nums"
-          style={{ color: "rgba(var(--fg-rgb),0.62)" }}
+          style={{ color: "var(--fg-secondary)" }}
         >
           {formatCreatedAt(state.created_at)}
         </span>
@@ -156,6 +175,37 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // drag-to-reorder
+  const [cardOrder, setCardOrder] = useState<number[]>(() => {
+    try { return JSON.parse(localStorage.getItem("dv:card-order") ?? "[]") as number[]; } catch { return []; }
+  });
+  const dragId = useRef<number | null>(null);
+  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [dropBeforeId, setDropBeforeId] = useState<number | "end" | null>(null);
+
+  const orderedStates = [...states].sort((a, b) => {
+    const ai = cardOrder.indexOf(a.id), bi = cardOrder.indexOf(b.id);
+    if (ai === -1 && bi === -1) return 0;
+    if (ai === -1) return 1;
+    if (bi === -1) return -1;
+    return ai - bi;
+  });
+
+  function handleDrop() {
+    const srcId = dragId.current;
+    if (srcId === null || dropBeforeId === null) { setDropBeforeId(null); return; }
+    const ids = orderedStates.map(s => s.id).filter(id => id !== srcId);
+    if (dropBeforeId === "end") {
+      ids.push(srcId);
+    } else {
+      const to = ids.indexOf(dropBeforeId);
+      ids.splice(to, 0, srcId);
+    }
+    setCardOrder(ids);
+    localStorage.setItem("dv:card-order", JSON.stringify(ids));
+    setDropBeforeId(null);
+  }
+
   const [creatingState, setCreatingState] = useState(false);
   const [editingState, setEditingState] = useState<StateRead | null>(null);
   const [deletingStateId, setDeletingStateId] = useState<number | null>(null);
@@ -171,12 +221,6 @@ export default function DashboardPage() {
     </div>
   ) : null;
 
-
-  useEffect(() => {
-    const stateId = localStorage.getItem("lastAgentStateId");
-    const sessionId = localStorage.getItem("lastAgentSessionId");
-    if (stateId && sessionId) setAgentContext({ stateId: Number(stateId), sessionId });
-  }, []);
 
   async function loadStates() {
     if (!getAccessToken()) {
@@ -194,7 +238,20 @@ export default function DashboardPage() {
       setError("Unable to load states. Please log out and retry signing in again.");
       setStates([]);
     } else {
-      setStates(result.data ?? []);
+      const loaded = result.data ?? [];
+      setStates(loaded);
+      // Validate cached state ID — clear it if the model no longer exists
+      const cachedId = localStorage.getItem("lastAgentStateId");
+      const sessionId = localStorage.getItem("lastAgentSessionId");
+      if (cachedId && sessionId) {
+        const exists = loaded.some((s) => s.id === Number(cachedId));
+        if (exists) {
+          setAgentContext({ stateId: Number(cachedId), sessionId });
+        } else {
+          localStorage.removeItem("lastAgentStateId");
+          setAgentContext(null);
+        }
+      }
     }
     setIsLoading(false);
   }
@@ -228,7 +285,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className="min-h-screen" style={{ background: "var(--bg-base)" }}>
+    <main className="min-h-screen overflow-x-hidden" style={{ background: "var(--bg-base)" }}>
       <Navbar />
 
       <div className="mx-auto max-w-6xl px-6 pt-10 pb-20">
@@ -244,90 +301,41 @@ export default function DashboardPage() {
                 Models
               </h1>
               {/* Info tooltip */}
-              <div className="relative group/info flex-shrink-0 mt-0.5">
-                <div
-                  className="flex items-center justify-center w-5 h-5 rounded-full cursor-default"
-                  style={{
-                    background: "rgba(var(--fg-rgb),0.06)",
-                    border: "1px solid rgba(var(--fg-rgb),0.12)",
-                    color: "rgba(var(--fg-rgb),0.65)",
-                  }}
-                >
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10"/>
-                    <line x1="12" y1="16" x2="12" y2="12"/>
-                    <line x1="12" y1="8" x2="12.01" y2="8"/>
-                  </svg>
-                </div>
-                {/* Tooltip panel */}
-                <div
-                  className="absolute left-7 top-0 z-50 w-[300px] opacity-0 pointer-events-none group-hover/info:opacity-100 group-hover/info:pointer-events-auto"
-                  style={{ transition: "opacity 180ms ease" }}
-                >
-                  <div
-                    className="rounded-2xl overflow-hidden"
-                    style={{
-                      background: "var(--bg-overlay)",
-                      border: "1px solid rgba(var(--fg-rgb),0.09)",
-                      boxShadow: "0 24px 64px rgba(0,0,0,0.65), 0 0 0 1px rgba(var(--fg-rgb),0.03)",
-                    }}
-                  >
-                    {/* Header */}
-                    <div className="px-4 pt-4 pb-3" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
-                      <p className="text-[9px] font-bold uppercase tracking-widest mb-1" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>How it works</p>
-                      <p className="text-[13px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.88)", letterSpacing: "-0.02em" }}>Build and analyze</p>
+              <InfoButton align="left">
+                <div className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.09)", boxShadow: "0 24px 64px rgba(0,0,0,0.65)" }}>
+                  <div className="px-4 pt-4 pb-3" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
+                    <p className="text-[9px] font-bold uppercase tracking-widest mb-1" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>How it works</p>
+                    <p className="text-[13px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.95)", letterSpacing: "-0.02em" }}>Build and analyze</p>
+                  </div>
+                  <div className="p-3 space-y-1.5">
+                    <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
+                      <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.88)" }}>Define the model structure</p>
+                      <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>Set stocks (what accumulates), parameters (constants and rules), and flows (how they interact). See usage guide for more.</p>
                     </div>
-
-                    {/* Steps */}
-                    <div className="p-3 space-y-1.5">
-                      {/* Step 1 */}
-                      <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
-                        <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>Define the model structure</p>
-                        <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.62)" }}>Set stocks (what accumulates), parameters (constants and rules), and flows (how they interact). See usage guide for more.</p>
-                      </div>
-
-                      {/* Step 2 */}
-                      <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
-                        <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>Extract patterns from data</p>
-                        <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.62)" }}>Import a dataset and let the engine suggest stocks, parameters and flows automatically.</p>
-                      </div>
-
-                      {/* Step 3 — Playground */}
-                      <div className="p-2.5 rounded-xl" style={{ background: "rgba(99,200,180,0.04)", border: "1px solid rgba(99,200,180,0.1)" }}>
-                        <p className="text-[11px] font-semibold mb-1.5" style={{ color: "rgba(99,200,180,0.9)" }}>Explore and analyze the playground page </p>
-                          <div className="space-y-1">
-                            <div className="flex gap-1.5 items-start">
-                              <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.5)" }}>Simulate</span>
-                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Run the model forward in time and simulate Monte Carlo uncertainty for yourmodel.</p>
-                            </div>
-                            <div className="flex gap-1.5 items-start">
-                              <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.5)" }}>Predict</span>
-                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Train a neural network on simulation data to forecast future values of Stocks and Parameters.</p>
-                            </div>
-                            <div className="flex gap-1.5 items-start">
-                              <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.5)" }}>Optimize</span>
-                              <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Tune parameters automatically to hit a target stock value.</p>
-                            </div>
-                          </div>
+                    <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
+                      <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.88)" }}>Extract patterns from data</p>
+                      <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>Import a dataset and let the engine suggest stocks, parameters and flows automatically.</p>
+                    </div>
+                    <div className="p-2.5 rounded-xl" style={{ background: "rgba(99,200,180,0.04)", border: "1px solid rgba(99,200,180,0.1)" }}>
+                      <p className="text-[11px] font-semibold mb-1.5" style={{ color: "rgba(99,200,180,1)" }}>Explore and analyze the playground page</p>
+                      <div className="space-y-1">
+                        <div className="flex gap-1.5 items-start">
+                          <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.75)" }}>Simulate</span>
+                          <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>Run the model forward in time and simulate Monte Carlo uncertainty for your model.</p>
+                        </div>
+                        <div className="flex gap-1.5 items-start">
+                          <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.75)" }}>Predict</span>
+                          <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>Train a neural network on simulation data to forecast future values of Stocks and Parameters.</p>
+                        </div>
+                        <div className="flex gap-1.5 items-start">
+                          <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.75)" }}>Optimize</span>
+                          <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>Tune parameters automatically to hit a target stock value.</p>
+                        </div>
                       </div>
                     </div>
                   </div>
-
-                  {/* Arrow */}
-                  <div
-                    className="absolute top-3.5 -left-[5px]"
-                    style={{
-                      width: 10,
-                      height: 10,
-                      background: "var(--bg-overlay)",
-                      border: "1px solid rgba(var(--fg-rgb),0.09)",
-                      borderRight: "none",
-                      borderTop: "none",
-                      transform: "rotate(45deg)",
-                    }}
-                  />
                 </div>
-              </div>
+              </InfoButton>
             </div>
             {!isLoading && (
               <p className="mt-0.5 text-[13px]" style={{ color: "rgba(var(--fg-rgb),0.68)" }}>
@@ -481,15 +489,43 @@ export default function DashboardPage() {
 
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {states.map((state) => (
-              <StateCard
+            {orderedStates.map((state, i) => (
+              <div
                 key={state.id}
-                state={state}
-                onClick={() => router.push(`/dashboard/${state.id}`)}
-                onEdit={() => setEditingState(state)}
-                onDelete={() => setDeletingStateId(state.id)}
-                onDuplicate={() => void handleDuplicateState(state.id)}
-              />
+                draggable
+                className="relative"
+                style={{ overflow: "visible" }}
+                onDragStart={e => { dragId.current = state.id; setDraggingId(state.id); e.dataTransfer.effectAllowed = "move"; }}
+                onDragOver={e => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const isLeftHalf = e.clientX < rect.left + rect.width / 2;
+                  const next = orderedStates[i + 1];
+                  setDropBeforeId(isLeftHalf ? state.id : (next ? next.id : "end"));
+                }}
+                onDrop={handleDrop}
+                onDragEnd={() => { dragId.current = null; setDraggingId(null); setDropBeforeId(null); }}
+              >
+                {/* insertion line — before this card */}
+                {dropBeforeId === state.id && (
+                  <div className="absolute inset-y-0 -left-[9px] w-[2px] rounded-full z-20 pointer-events-none"
+                    style={{ background: "rgb(96,165,250)", boxShadow: "0 0 6px rgba(96,165,250,0.6)" }} />
+                )}
+                {/* insertion line — after the last card */}
+                {i === orderedStates.length - 1 && dropBeforeId === "end" && (
+                  <div className="absolute inset-y-0 -right-[9px] w-[2px] rounded-full z-20 pointer-events-none"
+                    style={{ background: "rgb(96,165,250)", boxShadow: "0 0 6px rgba(96,165,250,0.6)" }} />
+                )}
+                <StateCard
+                  state={state}
+                  isDragging={draggingId === state.id}
+                  onClick={() => { if (draggingId) return; router.push(`/dashboard/${state.id}`); }}
+                  onEdit={() => setEditingState(state)}
+                  onDelete={() => setDeletingStateId(state.id)}
+                  onDuplicate={() => void handleDuplicateState(state.id)}
+                />
+              </div>
             ))}
           </div>
         )}
