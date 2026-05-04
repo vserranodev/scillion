@@ -17,7 +17,7 @@ import {
   type FlowRead,
   type ChatRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession, formatNumber } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, formatNumber, compactNumber } from "@/lib/utils";
 import {
   Shell,
   Card,
@@ -183,7 +183,7 @@ export default function StateDetailPage() {
             } count={stocks.length} tooltip="Stocks are the accumulators of your system: they hold a value that changes over time. Think of them as the things you measure: cash, users, inventory. Each simulation step, flows move value in or out of them." />
             <div className="flex items-center px-2 mb-1">
               <span className="flex-1 text-[9px] font-bold uppercase tracking-widest text-white/40">Name</span>
-              <span className="w-20 text-right text-[9px] font-bold uppercase tracking-widest text-white/40 mr-12">Value</span>
+              <span className="w-16 text-left text-[9px] font-bold uppercase tracking-widest text-white/40 mr-12">Value</span>
             </div>
             <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
               {stocks.map((s) => (
@@ -197,8 +197,8 @@ export default function StateDetailPage() {
                     )}
                     <span className="truncate">{s.name}</span>
                   </span>
-                  <span className="w-20 text-right font-mono text-sm text-amber-500/90 shrink-0">{formatNumber(s.initial_value)}</span>
-                  <div className="flex w-12 justify-end opacity-0 group-hover/row:opacity-100 transition-opacity shrink-0">
+                  <span className="w-16 text-left font-mono text-sm text-amber-500/90 shrink-0" title={formatNumber(s.initial_value)}>{compactNumber(s.initial_value)}</span>
+                  <div className="flex w-12 justify-end shrink-0">
                     <EditBtn onClick={() => setEditingStock(s)} />
                     <DelBtn onClick={() => deleteStock({ path: { stock_id: s.id } }).then(load)} />
                   </div>
@@ -238,7 +238,7 @@ export default function StateDetailPage() {
                   <span className="w-20 text-right font-mono text-sm text-white/60 shrink-0">
                     {v.operation ? <span className="text-white/40">—</span> : formatNumber(v.value)}
                   </span>
-                  <div className="flex w-12 justify-end opacity-0 group-hover/row:opacity-100 transition-opacity shrink-0">
+                  <div className="flex w-12 justify-end shrink-0">
                     <EditBtn onClick={() => setEditingVar(v)} />
                     <DelBtn onClick={() => deleteAuxiliaryVariable({ path: { variable_id: v.id } }).then(load)} />
                   </div>

@@ -10,6 +10,15 @@ export function formatNumber(value: number): string {
   }).format(value);
 }
 
+export function compactNumber(value: number): string {
+  const abs = Math.abs(value);
+  const sign = value < 0 ? "-" : "";
+  if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(1)}B`;
+  if (abs >= 1_000_000)     return `${sign}${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 10_000)        return `${sign}${(abs / 1_000).toFixed(1)}K`;
+  return formatNumber(value);
+}
+
 export function parseInputNumber(input: string): number | undefined {
   if (!input) return undefined;
   const parsed = parseFloat(input.replace(/,/g, ""));

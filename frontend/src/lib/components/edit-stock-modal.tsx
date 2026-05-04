@@ -90,14 +90,18 @@ export function EditStockModal(props: Props) {
           </label>
           <textarea
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => setDescription(e.target.value.slice(0, 500))}
             placeholder="What this stock represents…"
             rows={2}
+            maxLength={500}
             className="w-full rounded-lg px-3 py-2 text-[12px] resize-none transition-all"
             style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(var(--fg-rgb),0.85)", outline: "none", fontFamily: "inherit" }}
             onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(var(--accent-rgb), 0.35)")}
             onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
           />
+          <p className="text-right text-[10px] mt-1 font-mono tabular-nums" style={{ color: description.length >= 450 ? "rgba(var(--c-neg-rgb),0.8)" : "rgba(var(--fg-rgb),0.55)" }}>
+            {500 - description.length} left
+          </p>
         </div>
 
         <div className="flex justify-end gap-2.5 pt-2">

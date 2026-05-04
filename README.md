@@ -1,12 +1,12 @@
 # Scillion
 
-Differentiable programming and system dynamics modeling engine.
+AI-powered system dynamics modeling platform. Build causal models, run simulations, optimize parameters, and explore your system with a conversational AI agent — all from a web interface.
 
 ## Brief summary
 
-Scillion is a framework that combines **automatic differentiation (autograd)** with **system dynamics** concepts. It allows building computational graphs, computing gradients via backpropagation, and modeling dynamic systems with stocks, flows and auxiliary variables.
+Scillion combines **automatic differentiation (autograd)** with **system dynamics** concepts. It allows building computational graphs, computing gradients via backpropagation, and modeling dynamic systems with stocks, flows and auxiliary variables — exposed through a full-stack web application with an AI chat agent, interactive simulation tools, and a neural-network playground.
 
-* Core components
+### Core modeling concepts
 
 - **`Element`** — Computational-graph node with autograd support (scalar/vector/matrix values via NumPy). Thanks @karpathy for the inspiration. Supports arithmetic operations (`+`, `-`, `*`, `/`, `**`) with automatic gradient computation via backpropagation.
   Element is just the mathematical layer from which the computations of the model are made. The intention is to not have to interact with this class, just interact with the "Business" classes (Aux.Variable, Stock, Flows and State) in order to make the model declaration logical from a Business perspective.
@@ -15,26 +15,80 @@ Scillion is a framework that combines **automatic differentiation (autograd)** w
 - **`Flow`** — Flow in system dynamics. Represents a rate of change with a formula using entity names (e.g., `population * birth_rate`). Operands are automatically resolved from formula names.
 - **`State`** — System state, made up of a set of stocks.
 
+## Platform overview
+
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js 16, React 19, Tailwind CSS 4, Plotly.js, D3 |
+| Backend | FastAPI, SQLAlchemy (async), PostgreSQL, Alembic |
+| AI agent | LangChain / LangGraph, Anthropic Claude (claude-sonnet-4-6) |
+| ML / Playground | PyTorch (ScillionNet, Serrana, EDMD) |
+| Auth | FastAPI Users, JWT |
+| Type gen | @hey-api/openapi-ts (SDK generated from OpenAPI spec) |
+
+### Key product features
+
+- **Simulate** — run the model forward in time and visualize trajectories for every variable, including multi-dimensional/scenario runs.
+- **Optimize** — gradient-descent over model parameters to maximize or minimize any target stock.
+- **Sensitivity analysis** — automatic differentiation computes `∂target/∂param` for every input; displayed as a bar chart of highest-leverage levers.
+- **Simulation influence graph** — interactive force-directed causal graph coloured by influence direction and weighted by Pearson correlation. Exportable as standalone HTML.
+- **Playground (ScillionNet)** — train a neural network (Serrana architecture, optional EDMD mode) on simulation data for instant inference and what-if exploration.
+- **AI chat agent** — LangGraph-based agent backed by Claude that reads model structure, runs simulations, creates entities, and renders rich visual blocks (charts, metric cards, tables) inline in the conversation. Chat history and blocks are persisted per model.
+
+## Running locally
+
+### Backend
+
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+# configure environment (DATABASE_URL, ANTHROPIC_API_KEY, SECRET_KEY, ...)
+cp .env.example .env
+
+alembic upgrade head
+uvicorn api.api:app --reload --port 8000
+```
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+
+# regenerate API SDK (backend must be running at :8000)
+npm run generate
+
+npm run dev
+```
+
 ## Project Structure
 
 ```text
 scillion/
 ├── backend/
 │   ├── api/
-│   │   ├── api.py                      # FastAPI entrypoint + router registration
+│   │   ├── api.py                      # FastAPI app + router registration
 │   │   └── routers/
 │   │       ├── user.py                 # custom auth endpoints + users routes
-│   │       ├── state.py
+│   │       ├── state.py                # model CRUD + external value loading
 │   │       ├── stock.py
 │   │       ├── auxiliary_variable.py
 │   │       ├── flow.py
-│   │       └── simulation.py
+│   │       ├── simulation.py           # run simulation + optimization
+│   │       ├── agent.py                # SSE chat endpoint
+│   │       ├── playground.py           # ScillionNet train + infer
+│   │       ├── blueprints.py / patterns.py / commands.py
+│   │       └── testing.py
 │   ├── backend/
+│   │   ├── engine.py                   # autograd + simulation runtime
+│   │   ├── agent.py                    # LangGraph agent graph + all tools
+│   │   ├── embeddings.py               # ScillionNet / Serrana / EDMD
 │   │   ├── auth_logic.py               # FastAPI Users config + JWT strategy
 │   │   ├── config.py                   # settings/env loading
 │   │   ├── database.py                 # SQLAlchemy async session/base
-│   │   ├── engine.py                   # autograd + simulation runtime
-│   │   └── visualizer.py
+│   │   └── visualizer.py               # simulation influence graph
 │   ├── models/
 │   │   ├── user.py
 │   │   ├── state.py
@@ -42,22 +96,17 @@ scillion/
 │   │   ├── auxiliary_variable.py
 │   │   ├── flow.py
 │   │   ├── simulation.py
+│   │   ├── agent.py                    # AgentMemory (chat history + blocks)
 │   │   └── crud/                       # async CRUD db layer
-│   │       ├── user.py
-│   │       ├── state.py
-│   │       ├── stock.py
-│   │       ├── auxiliary_variable.py
-│   │       ├── flow.py
-│   │       ├── simulation.py
+│   │       ├── user.py / state.py / stock.py
+│   │       ├── auxiliary_variable.py / flow.py / simulation.py
+│   │       ├── agent.py
 │   │       └── operations_parsing/
 │   │           └── operations.py       # safe AST operation parsing/building
 │   ├── schemas/
-│   │   ├── user.py
-│   │   ├── state.py
-│   │   ├── stock.py
-│   │   ├── auxiliary_variable.py
-│   │   ├── flow.py
-│   │   └── simulation.py
+│   │   ├── user.py / state.py / stock.py
+│   │   ├── auxiliary_variable.py / flow.py / simulation.py
+│   │   └── agent.py                    # ChatMessage + SSE payloads
 │   ├── tests/
 │   │   └── test.py
 │   ├── utils/
@@ -68,18 +117,86 @@ scillion/
 ├── frontend/
 │   ├── src/
 │   │   ├── app/
-│   │   │   ├── page.tsx
+│   │   │   ├── page.tsx                # landing / redirect
 │   │   │   ├── auth/page.tsx           # single auth screen (login/register toggle)
-│   │   │   └── dashboard/page.tsx
+│   │   │   └── dashboard/
+│   │   │       ├── page.tsx            # model list
+│   │   │       └── [stateId]/
+│   │   │           ├── page.tsx        # model detail + AI chat widget
+│   │   │           ├── playground/     # ScillionNet UI
+│   │   │           ├── stocks/[stockId]/
+│   │   │           ├── flows/[flowId]/
+│   │   │           └── parameters/[parameterId]/
 │   │   └── lib/
-│   │       ├── utils.ts                # token/auth helpers + client runtime config
-│   │       └── api/                    # Hey API generated SDK and TS types
+│   │       ├── api/                    # hey-api generated SDK and TS types
+│   │       ├── components/
+│   │       │   ├── ai-chat-widget.tsx  # full chat UI + SSE handling
+│   │       │   ├── rich-block-renderer.tsx
+│   │       │   ├── simulation-results.tsx
+│   │       │   ├── line-chart.tsx / bar-chart.tsx
+│   │       │   └── ui.tsx              # shared primitives (InfoButton, etc.)
+│   │       └── utils.ts                # token/auth helpers + client runtime config
 │   ├── package.json
 │   └── openapi-ts.config.ts
 ├── Makefile
-├── claude.md
 └── README.md
 ```
+
+## AI Chat Agent
+
+The agent is a LangGraph graph (`backend/backend/agent.py`) backed by Anthropic Claude. It runs over SSE and supports a full tool-calling loop.
+
+### Agent architecture
+
+The graph has two phases:
+1. **Fetch phase** (`fetch_context` node) — the agent reads the model state from the database using read-only tools. Controlled by `_FETCH_SYSTEM` prompt rules and `_READ_TOOL_ALLOWED_PARAMS`.
+2. **Answer phase** (`answer_from_reads` node) — the agent uses the collected context to answer the user, run simulations, create entities, or render visual blocks.
+
+Routing between phases is handled by `_route_fetch`: if the agent signals `needs_data` but the snapshot is empty, it retries fetch up to 2 times before proceeding.
+
+### Available tools
+
+| Tool | What it does |
+|---|---|
+| `get_stocks` / `get_auxiliary_variables` / `get_flows` | Read all model entities |
+| `get_stock` / `get_auxiliary_variable` / `get_flow` | Read a single entity |
+| `create_stock` / `create_auxiliary_variable` / `create_flow` | Create model entities |
+| `run_simulation` | Run a simulation and return history + gradients |
+| `render` | Emit a rich visual block (`chart`, `metric_cards`, or `table`) inline in the chat |
+
+### Rich blocks
+
+Tool call outputs flow through a `_block_sink` list passed via LangGraph `configurable`. After the agent finishes, `_build_rich_blocks()` assembles typed block payloads from the sink. These are stored in `ChatMessage.blocks` (JSONB) and returned in the SSE `done` event.
+
+Block types:
+- `simulation_chart` — line chart of stock trajectories
+- `metric_cards` — grid of cards with initial/final values and % change
+- `custom_chart` — agent-specified line chart with any series
+- `custom_metric_cards` — agent-specified cards with optional delta and unit
+- `custom_table` — agent-specified table with headers and rows
+
+### Chat history persistence
+
+Conversation history is stored in `AgentMemory` (one row per model, JSONB). Each message is a `ChatMessage` with `role`, `content`, and optional `blocks`. History is loaded on every request and trimmed to the last N messages to fit the context window.
+
+---
+
+## Playground (ScillionNet)
+
+The playground (`backend/api/routers/playground.py`, `backend/backend/embeddings.py`) trains a neural network on simulation trajectories for a given model.
+
+### Architecture
+
+**Serrana** is the core architecture: a lightweight MLP trained on `(parameters, step) → stock_values` mappings extracted from simulation runs. An optional **EDMD** (Extended Dynamic Mode Decomposition) mode applies a linear dynamical-systems prior before the neural layers, improving sample efficiency on regular dynamics.
+
+### Workflow
+
+1. Run at least one simulation for the model.
+2. Open the Playground tab on the model page.
+3. Click Train — the backend samples the simulation history, normalizes it, and trains Serrana for N epochs via PyTorch.
+4. Once trained, use the inference panel to explore what-if scenarios: adjust parameter values and get instant predictions without re-running the full simulation engine.
+
+---
 
 ## Simulation Influence Graph
 

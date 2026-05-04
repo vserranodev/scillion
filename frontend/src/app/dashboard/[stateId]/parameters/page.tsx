@@ -21,7 +21,6 @@ export default function ParametersPage() {
   const [editingVar, setEditingVar] = useState<AuxiliaryVariableRead | null>(null);
   const [creatingVar, setCreatingVar] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
-  const [openFormulaId, setOpenFormulaId] = useState<number | null>(null);
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -153,37 +152,33 @@ export default function ParametersPage() {
                     )}
                   </div>
 
-                  {/* Value / Formula with tooltip */}
+                  {/* Value / Formula with hover tooltip */}
                   <div className="min-w-0">
                     {isComputed ? (
-                      <div className="relative">
-                        <code
-                          className="text-[11px] font-mono text-blue-300/70 hover:text-blue-200/85 transition-colors truncate block leading-relaxed cursor-pointer"
-                          onClick={(e) => { e.stopPropagation(); setOpenFormulaId(openFormulaId === v.id ? null : v.id); }}
-                        >{v.operation}</code>
-                        {openFormulaId === v.id && (
-                          <div className="absolute left-0 top-full mt-2 z-[100]">
-                            <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenFormulaId(null); }} />
-                            <div className="px-3 py-2.5 rounded-xl border border-blue-500/25 shadow-2xl shadow-black/60 max-w-sm" style={{ background: "var(--bg-raised)" }}>
-                              <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/70 mb-1.5">Full formula</p>
-                              <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
-                                {tokenizeFormula(v.operation!, stocks, auxVars).map((t, i) => (
-                                  <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                      <div className="relative group/fml">
+                        <code className="text-[11px] font-mono text-blue-300/70 transition-colors truncate block leading-relaxed">
+                          {v.operation}
+                        </code>
+                        <div className="absolute left-0 top-full mt-2 z-[100] invisible opacity-0 group-hover/fml:visible group-hover/fml:opacity-100 transition-all pointer-events-none">
+                          <div className="px-3 py-2.5 rounded-xl border border-blue-500/25 shadow-2xl shadow-black/60 max-w-sm" style={{ background: "var(--bg-raised)" }}>
+                            <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/70 mb-1.5">Full formula</p>
+                            <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
+                              {tokenizeFormula(v.operation!, stocks, auxVars).map((t, i) => (
+                                <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                              ))}
+                            </code>
+                            {(referencedStocks.length > 0 || referencedVars.length > 0) && (
+                              <div className="flex flex-wrap gap-1 mt-2 pt-2 border-t border-white/[0.08]">
+                                {referencedStocks.map(s => (
+                                  <span key={s.id} className="text-[8px] px-1 py-0.5 rounded bg-amber-500/[0.12] text-amber-500 border border-amber-500/25">{s.name}</span>
                                 ))}
-                              </code>
-                              {(referencedStocks.length > 0 || referencedVars.length > 0) && (
-                                <div className="flex flex-wrap gap-1 mt-2 pt-2 border-t border-white/[0.08]">
-                                  {referencedStocks.map(s => (
-                                    <span key={s.id} className="text-[8px] px-1 py-0.5 rounded bg-amber-500/[0.12] text-amber-300/90 border border-amber-500/25">{s.name}</span>
-                                  ))}
-                                  {referencedVars.map(a => (
-                                    <span key={a.id} className="text-[8px] px-1 py-0.5 rounded bg-blue-500/[0.12] text-blue-300/90 border border-blue-500/25">{a.name}</span>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
+                                {referencedVars.map(a => (
+                                  <span key={a.id} className="text-[8px] px-1 py-0.5 rounded bg-blue-500/[0.12] text-blue-400 border border-blue-500/25">{a.name}</span>
+                                ))}
+                              </div>
+                            )}
                           </div>
-                        )}
+                        </div>
                       </div>
                     ) : (
                       <span className="text-[13px] font-mono font-semibold text-blue-300 tabular-nums">{formatNumber(v.value)}</span>

@@ -12,6 +12,7 @@ import {
 import type { Operand } from "./ui";
 import { Input, GoldBtn, Hint, M, extractOperandNamesFromFormula, InfoButton } from "./ui";
 import { OperandPicker } from "./operand-picker";
+import { FormulaInput } from "./formula-input";
 
 const OperationInfoContent = (
   <div className="px-3 py-3 space-y-2.5">
@@ -52,6 +53,7 @@ export function EditVariableModal(props: Props) {
   const [operands, setOperands] = useState<Operand[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [opFocused, setOpFocused] = useState(false);
 
   const variableId = props.mode === "edit" ? props.variable.id : null;
 
@@ -138,7 +140,7 @@ export function EditVariableModal(props: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center dv-overlay-in p-4 pt-16" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
         className="relative w-full max-w-md rounded-2xl p-6 dv-scale-in flex flex-col max-h-[88vh]"
@@ -186,19 +188,15 @@ export function EditVariableModal(props: Props) {
             <label className="text-[11px] font-semibold uppercase tracking-widest" style={{ color: "var(--fg)", opacity: 0.5 }}>Operation</label>
             <InfoButton align="center">{OperationInfoContent}</InfoButton>
           </div>
-          <input
-            type="text"
+          <FormulaInput
             value={operation}
-            onChange={(e) => setOperation(e.target.value)}
+            onChange={setOperation}
             placeholder="interest_rate * return_on_investment"
-            className="w-full h-10 rounded-lg px-3 text-[12px] font-mono transition-all"
-            style={{
-              background: "var(--bg-surface)",
-              border: "1px solid var(--border-subtle)",
-              color: "var(--accent)",
-            }}
-            onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(var(--accent-rgb), 0.35)")}
-            onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
+            stocks={stocks}
+            auxVars={auxVars}
+            focused={opFocused}
+            onFocus={() => setOpFocused(true)}
+            onBlur={() => setOpFocused(false)}
           />
         </div>
 
@@ -218,17 +216,17 @@ export function EditVariableModal(props: Props) {
           </label>
           <textarea
             value={description}
-            onChange={(e) => setDescription(e.target.value.slice(0, 300))}
+            onChange={(e) => setDescription(e.target.value.slice(0, 500))}
             placeholder="What this parameter represents…"
             rows={4}
-            maxLength={300}
+            maxLength={500}
             className="w-full rounded-lg px-3 py-2 text-[12px] resize-none transition-all"
             style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(var(--fg-rgb),0.85)", outline: "none", fontFamily: "inherit" }}
             onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(var(--accent-rgb), 0.35)")}
             onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
           />
-          <p className="text-right text-[10px] mt-1 font-mono tabular-nums" style={{ color: description.length >= 280 ? "rgba(var(--c-neg-rgb),0.8)" : "rgba(var(--fg-rgb),0.55)" }}>
-            {300 - description.length} left
+          <p className="text-right text-[10px] mt-1 font-mono tabular-nums" style={{ color: description.length >= 450 ? "rgba(var(--c-neg-rgb),0.8)" : "rgba(var(--fg-rgb),0.55)" }}>
+            {500 - description.length} left
           </p>
         </div>
 

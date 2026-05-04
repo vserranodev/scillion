@@ -24,6 +24,7 @@ export {
 export { NoticeToast } from "./notice-toast";
 
 export { OperandPicker } from "./operand-picker";
+export { FormulaInput } from "./formula-input";
 export { AuxVarPicker } from "./aux-var-picker";
 export { EditStateModal } from "./edit-state-modal";
 export { EditStockModal } from "./edit-stock-modal";

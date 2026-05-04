@@ -696,7 +696,7 @@ export function SimulationEngineCard({
                       <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                     </svg>
                   )}
-                  <span className="hidden sm:inline">Sync. data sources</span>
+                  <span className="hidden sm:inline">Sync data sources</span>
                 </button>
                 <div className="relative inline-flex">
                   <button
@@ -704,9 +704,9 @@ export function SimulationEngineCard({
                     onClick={() => setShowSyncInfo(v => !v)}
                     className="flex h-5 w-5 items-center justify-center rounded-full transition-all"
                     style={{
-                      background: showSyncInfo ? "rgba(var(--fg-rgb),0.12)" : "rgba(255,255,255,0.05)",
-                      border: `1px solid ${showSyncInfo ? "rgba(var(--fg-rgb),0.25)" : "rgba(255,255,255,0.10)"}`,
-                      color: showSyncInfo ? "rgba(var(--fg-rgb),0.8)" : "rgba(255,255,255,0.40)",
+                      background: showSyncInfo ? "rgba(var(--fg-rgb),0.12)" : "rgba(var(--fg-rgb),0.05)",
+                      border: `1px solid ${showSyncInfo ? "rgba(var(--fg-rgb),0.25)" : "rgba(var(--fg-rgb),0.10)"}`,
+                      color: showSyncInfo ? "rgba(var(--fg-rgb),0.8)" : "rgba(var(--fg-rgb),0.40)",
                     }}
                   >
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>

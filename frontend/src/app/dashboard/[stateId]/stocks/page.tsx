@@ -7,7 +7,7 @@ import {
   getState, getStocks, getFlows, deleteStock,
   type StateRead, type StockRead, type FlowRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession, formatNumber } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeFormula } from "@/lib/utils";
 import { Shell, EditStockModal, ConfirmModal, InfoButton } from "@/lib/components";
 
 export default function StocksPage() {
@@ -21,7 +21,6 @@ export default function StocksPage() {
   const [editingStock, setEditingStock] = useState<StockRead | null>(null);
   const [creatingStock, setCreatingStock] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
-  const [openFlowsId, setOpenFlowsId] = useState<number | null>(null);
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -127,7 +126,7 @@ export default function StocksPage() {
                   <span className="text-[13px] font-mono text-white/50 tabular-nums">±{Math.round((s.deviation ?? 0) * 100)}%</span>
 
                   {/* Flows */}
-                  <div className="hidden sm:flex flex-wrap gap-1.5 min-w-0 relative">
+                  <div className="hidden sm:flex flex-wrap gap-1.5 min-w-0 relative group/stflows">
                     {inflows.slice(0, 2).map(f => (
                       <span
                         key={f.id}
@@ -143,28 +142,24 @@ export default function StocksPage() {
                       >↓ {f.name}</span>
                     ))}
                     {relatedFlows.length > 4 && (
-                      <span
-                        className="text-[9px] text-white/40 self-center cursor-pointer hover:text-white/60"
-                        onClick={(e) => { e.stopPropagation(); setOpenFlowsId(openFlowsId === s.id ? null : s.id); }}
-                      >+{relatedFlows.length - 4}</span>
+                      <span className="text-[9px] text-white/40 self-center">+{relatedFlows.length - 4}</span>
                     )}
-                    {relatedFlows.length > 0 && relatedFlows.length <= 4 && (
-                      <span
-                        className="text-[9px] text-white/25 self-center cursor-pointer hover:text-white/50 leading-none"
-                        onClick={(e) => { e.stopPropagation(); setOpenFlowsId(openFlowsId === s.id ? null : s.id); }}
-                        title="Show all flows"
-                      >⋯</span>
-                    )}
-                    {openFlowsId === s.id && (
-                      <div className="absolute bottom-full left-0 mb-2 z-50">
-                        <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenFlowsId(null); }} />
-                        <div className="rounded-xl px-3 py-2.5 flex flex-col gap-1.5 min-w-[160px]" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
+                    {relatedFlows.length > 0 && (
+                      <div className="absolute top-full left-0 mt-2 z-50 invisible opacity-0 group-hover/stflows:visible group-hover/stflows:opacity-100 transition-all pointer-events-none">
+                        <div className="rounded-xl px-3 py-2.5 flex flex-col gap-2 min-w-[200px]" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
                           {relatedFlows.map(f => {
                             const isIn = !f.operation.trimStart().startsWith("-");
                             return (
-                              <div key={f.id} className="flex items-center gap-1.5">
-                                <span style={{ color: isIn ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-neg-rgb),1)" }}>{isIn ? "↑" : "↓"}</span>
-                                <span className="text-[11px] text-white/70 truncate">{f.name}</span>
+                              <div key={f.id} className="flex flex-col gap-0.5">
+                                <div className="flex items-center gap-1.5">
+                                  <span style={{ color: isIn ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-neg-rgb),1)" }}>{isIn ? "↑" : "↓"}</span>
+                                  <span className="text-[11px] text-white/70">{f.name}</span>
+                                </div>
+                                <code className="text-[10px] font-mono ml-4 leading-relaxed" style={{ color: isIn ? "rgba(var(--c-pos-rgb),0.55)" : "rgba(var(--c-neg-rgb),0.55)" }}>
+                                  {tokenizeFormula(f.operation, stocks, []).map((t, i) => (
+                                    <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                                  ))}
+                                </code>
                               </div>
                             );
                           })}

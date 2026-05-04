@@ -22,8 +22,6 @@ export default function FlowsPage() {
   const [editingFlow, setEditingFlow] = useState<FlowRead | null>(null);
   const [creatingFlow, setCreatingFlow] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
-  const [openFormulaId, setOpenFormulaId] = useState<number | null>(null);
-  const [openTargetsId, setOpenTargetsId] = useState<number | null>(null);
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -135,35 +133,31 @@ export default function FlowsPage() {
                     {f.description && <p className="text-[10px] truncate mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{f.description}</p>}
                   </div>
 
-                  {/* Formula with click tooltip */}
-                  <div className="relative min-w-0 hidden sm:block">
+                  {/* Formula with hover tooltip */}
+                  <div className="relative min-w-0 hidden sm:block group/fml">
                     <code
-                      className={`text-[11px] font-mono truncate block leading-relaxed transition-colors cursor-pointer ${isInflow ? "text-emerald-400/80 hover:text-emerald-300/95" : "text-red-400/80 hover:text-red-300/95"}`}
-                      onClick={(e) => { e.stopPropagation(); setOpenFormulaId(openFormulaId === f.id ? null : f.id); }}
+                      className={`text-[11px] font-mono truncate block leading-relaxed transition-colors ${isInflow ? "text-emerald-400/80" : "text-red-400/80"}`}
                     >
                       {tokenizeFormula(f.operation, stocks, auxVars).map((t, i) => (
                         <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                       ))}
                     </code>
-                    {openFormulaId === f.id && (
-                      <div className="absolute left-0 top-full mt-2 z-[100]">
-                        <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenFormulaId(null); }} />
-                        <div className="px-3 py-2.5 rounded-xl border shadow-2xl shadow-black/60 max-w-sm"
-                          style={{ background: "var(--bg-raised)", borderColor: isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)" }}>
-                          <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.7)" : "rgba(var(--c-neg-rgb),0.7)" }}>Full formula</p>
-                          <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
-                            {tokenizeFormula(f.operation, stocks, auxVars).map((t, i) => (
-                              <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
-                            ))}
-                          </code>
-                        </div>
+                    <div className="absolute left-0 top-full mt-2 z-[100] invisible opacity-0 group-hover/fml:visible group-hover/fml:opacity-100 transition-all pointer-events-none">
+                      <div className="px-3 py-2.5 rounded-xl border shadow-2xl shadow-black/60 max-w-sm"
+                        style={{ background: "var(--bg-raised)", borderColor: isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)" }}>
+                        <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.7)" : "rgba(var(--c-neg-rgb),0.7)" }}>Full formula</p>
+                        <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
+                          {tokenizeFormula(f.operation, stocks, auxVars).map((t, i) => (
+                            <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
+                          ))}
+                        </code>
                       </div>
-                    )}
+                    </div>
                   </div>
 
                   {/* Target stock(s) */}
                   <div className="hidden lg:flex items-center pl-1">
-                    <div className="relative flex items-center gap-1.5 min-w-0">
+                    <div className="relative flex items-center gap-1.5 min-w-0 group/tgt">
                       {targetStocks.slice(0, 2).map(s => (
                         <span
                           key={s.id}
@@ -174,21 +168,10 @@ export default function FlowsPage() {
                         </span>
                       ))}
                       {targetStocks.length > 2 && (
-                        <span
-                          className="text-[9px] text-white/45 shrink-0 cursor-pointer hover:text-white/70"
-                          onClick={(e) => { e.stopPropagation(); setOpenTargetsId(openTargetsId === f.id ? null : f.id); }}
-                        >+{targetStocks.length - 2}</span>
+                        <span className="text-[9px] text-white/45 shrink-0">+{targetStocks.length - 2}</span>
                       )}
-                      {targetStocks.length > 0 && targetStocks.length <= 2 && (
-                        <span
-                          className="text-[9px] text-white/25 shrink-0 cursor-pointer hover:text-white/50 leading-none"
-                          onClick={(e) => { e.stopPropagation(); setOpenTargetsId(openTargetsId === f.id ? null : f.id); }}
-                          title="Show all targets"
-                        >⋯</span>
-                      )}
-                      {openTargetsId === f.id && (
-                        <div className="absolute left-0 top-full mt-2 z-[100]">
-                          <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenTargetsId(null); }} />
+                      {targetStocks.length > 0 && (
+                        <div className="absolute left-0 top-full mt-2 z-[100] invisible opacity-0 group-hover/tgt:visible group-hover/tgt:opacity-100 transition-all pointer-events-none">
                           <div className="px-3 py-2.5 rounded-xl border border-amber-500/20 shadow-2xl shadow-black/60 min-w-[140px]" style={{ background: "var(--bg-raised)" }}>
                             <p className="text-[8px] font-bold uppercase tracking-widest text-amber-500/60 mb-2">Target stocks</p>
                             <div className="flex flex-col gap-1.5">

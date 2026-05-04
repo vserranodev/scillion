@@ -909,9 +909,9 @@ export default function UsagePage() {
             </div>
 
             <div>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Automatic refresh</h3>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Syncing values</h3>
               <p>
-                Values are refreshed automatically each time you open a model workspace. There is no manual "sync" step needed. If any fetch fails during the automatic refresh, an error panel is shown for each affected variable so you can diagnose and fix the issue before running a simulation.
+                When at least one variable has a data source configured, a <strong>Sync data sources</strong> button appears in the simulation panel. Clicking it fetches the latest value from every connected endpoint in one go and writes the results back into the model. A green toast summarises which variables were updated and what values they received. If any fetch fails, an error panel appears for each affected variable so you can diagnose the issue before running a simulation.
               </p>
             </div>
           </div>
