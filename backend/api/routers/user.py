@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, status
 from fastapi.routing import APIRoute
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+from sqlalchemy import update as _sql_update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 _limiter = Limiter(key_func=get_remote_address)
@@ -55,33 +56,6 @@ async def logout_endpoint(
     return {"message": "Logged out"}
 
 
-router.include_router(
-    fastapi_users.get_users_router(UserRead, UserUpdate),
-    prefix="/users",
-    tags=["users"],
-)
-
-
-@router.post(
-    "/auth/register",
-    response_model=UserRead,
-    status_code=status.HTTP_201_CREATED,
-    summary="register_user",
-    operation_id="register_user",
-)
-async def register_user_endpoint(
-    schema: UserCreate,
-    user_manager=Depends(get_user_manager),
-):
-    try:
-        return await user_manager.create(schema, safe=True)
-    except UserAlreadyExists as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="User already exists",
-        ) from exc
-
-
 @router.get(
     "/users/settings",
     response_model=UserSettings,
@@ -110,10 +84,40 @@ async def update_user_settings(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
-    current_user.settings = payload.model_dump()
+    await db_session.execute(
+        _sql_update(User)
+        .where(User.id == current_user.id)
+        .values(settings=payload.model_dump())
+    )
     await db_session.commit()
-    await db_session.refresh(current_user)
     return payload
+
+
+router.include_router(
+    fastapi_users.get_users_router(UserRead, UserUpdate),
+    prefix="/users",
+    tags=["users"],
+)
+
+
+@router.post(
+    "/auth/register",
+    response_model=UserRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="register_user",
+    operation_id="register_user",
+)
+async def register_user_endpoint(
+    schema: UserCreate,
+    user_manager=Depends(get_user_manager),
+):
+    try:
+        return await user_manager.create(schema, safe=True)
+    except UserAlreadyExists as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User already exists",
+        ) from exc
 
 
 def rename_user_routes(app: FastAPI, api_prefix: str = "/api/v1") -> None:

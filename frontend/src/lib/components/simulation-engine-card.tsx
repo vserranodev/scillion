@@ -2,7 +2,7 @@
 
 import { useState, useEffect, type FormEvent as ReactFormEvent } from "react";
 import { simulateState, simulateBulk, getStocks, getAuxiliaryVariables, type StockRead, type AuxiliaryVariableRead, type FlowRead, type StateRead, type SimulationExecutionRequest } from "@/lib/api";
-import { Card, CardHeader, Input, GoldBtn } from "./ui";
+import { Card, CardHeader, Input, GoldBtn, InfoButton } from "./ui";
 import { type SimRun } from "./simulation-results";
 import { NoticeToast } from "./notice-toast";
 import { ModelStructureGraph } from "./model-structure-graph";
@@ -116,6 +116,8 @@ export function SimulationEngineCard({
   const [simSteps, setSimSteps] = useState("10");
   const [simDt, setSimDt] = useState("1");
   const [simBusy, setSimBusy] = useState(false);
+  const [showStructure, setShowStructure] = useState(false);
+  const [structureOverrides, setStructureOverrides] = useState<Record<number, number>>({});
   const [bulkBusy, setBulkBusy] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [simConstraints, setSimConstraints] = useState<{
@@ -127,12 +129,8 @@ export function SimulationEngineCard({
     return defaults;
   });
 
-  // Structure graph modal + overrides
-  const [showStructure, setShowStructure] = useState(false);
-  const [structureOverrides, setStructureOverrides] = useState<Record<number, { kind: "stock" | "param"; value: number }>>({});
 
   // Info panels (click-toggle, mobile-safe)
-  const [showHeaderInfo, setShowHeaderInfo] = useState(false);
   const [showConstraintsInfo, setShowConstraintsInfo] = useState(false);
   const [showSyncInfo, setShowSyncInfo] = useState(false);
 
@@ -148,10 +146,24 @@ export function SimulationEngineCard({
   const currentStateName = availableStates.find(s => s.id === stateId)?.name ?? `State ${stateId}`;
   const allBulkIds = [stateId, ...bulkSelected];
   const canRunBulk = bulkSelected.length >= 1;
-  const currentVarCount = stocks.length + auxVars.filter(a => a.operation !== null).length;
+  const baseVarNames = new Set([
+    ...stocks.map(s => s.name),
+    ...auxVars.filter(a => a.operation !== null).map(a => a.name),
+  ]);
+
+  function hasMismatchWith(cv: { stocks: StockRead[]; auxVars: AuxiliaryVariableRead[] }) {
+    const otherNames = new Set([
+      ...cv.stocks.map(s => s.name),
+      ...cv.auxVars.filter(a => a.operation !== null).map(a => a.name),
+    ]);
+    if (otherNames.size !== baseVarNames.size) return true;
+    for (const n of baseVarNames) if (!otherNames.has(n)) return true;
+    return false;
+  }
+
   const anyMismatch = bulkSelected.some(id => {
     const cv = stateVarsCache[id];
-    return cv !== undefined && (cv.stocks.length + cv.auxVars.filter(a => a.operation !== null).length) !== currentVarCount;
+    return cv !== undefined && hasMismatchWith(cv);
   });
 
   // Silently load vars when models are selected so mismatch can be detected
@@ -231,16 +243,16 @@ export function SimulationEngineCard({
       simulationBody.constraints = constraintValues;
     }
 
-    // Inject structure overrides split by kind to avoid ID namespace collision
-    const overrideEntries = Object.entries(structureOverrides);
-    if (overrideEntries.length > 0) {
-      const stockEntries = overrideEntries.filter(([, o]) => o.kind === "stock");
-      const paramEntries = overrideEntries.filter(([, o]) => o.kind === "param");
-      if (stockEntries.length > 0)
-        simulationBody.stock_overrides = Object.fromEntries(stockEntries.map(([id, o]) => [Number(id), o.value]));
-      if (paramEntries.length > 0)
-        simulationBody.param_overrides = Object.fromEntries(paramEntries.map(([id, o]) => [Number(id), o.value]));
+    const stockIds = new Set(stocks.map(s => s.id));
+    const stockOverrides: Record<number, number> = {};
+    const paramOverrides: Record<number, number> = {};
+    for (const [idStr, val] of Object.entries(structureOverrides)) {
+      const id = Number(idStr);
+      if (stockIds.has(id)) stockOverrides[id] = val;
+      else paramOverrides[id] = val;
     }
+    if (Object.keys(stockOverrides).length > 0) simulationBody.stock_overrides = stockOverrides;
+    if (Object.keys(paramOverrides).length > 0) simulationBody.param_overrides = paramOverrides;
 
     const res = await simulateState({ body: simulationBody });
 
@@ -331,52 +343,36 @@ export function SimulationEngineCard({
       <div className="flex items-center justify-between pb-4 border-b border-white/5">
         <div className="flex items-center gap-1">
           <CardHeader label="Simulation Engine" icon="⏵" />
-          <div className="relative inline-flex ml-1">
-            <button
-              type="button"
-              onClick={() => setShowHeaderInfo(v => !v)}
-              className="flex h-5 w-5 items-center justify-center rounded-full transition-all"
-              style={{
-                background: showHeaderInfo ? "rgba(var(--fg-rgb),0.12)" : "rgba(255,255,255,0.05)",
-                border: `1px solid ${showHeaderInfo ? "rgba(var(--fg-rgb),0.25)" : "rgba(255,255,255,0.10)"}`,
-                color: showHeaderInfo ? "rgba(var(--fg-rgb),0.8)" : "rgba(255,255,255,0.40)",
-              }}
-            >
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-            </button>
-            {showHeaderInfo && (
-              <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-60 z-50">
-                <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
-                  {isBulkMode
-                    ? "Run multiple models in parallel to compare how they co-evolve over time. Best used with the same base model under different initial values or parameter tweaks — each model is an independent scenario. A yellow warning appears when a selected model has a different variable count from the base."
-                    : "Run your system dynamics model forward in time. Set the number of steps and time interval (Δt), apply value constraints to keep variables in range."}
-                </div>
-                <div className="mx-auto w-2 h-2 -mt-1 rotate-45" style={{ background: "var(--bg-overlay)", borderRight: "1px solid var(--border-default)", borderBottom: "1px solid var(--border-default)" }} />
-              </div>
-            )}
-          </div>
+          <InfoButton
+            text={isBulkMode
+              ? "Run multiple models in parallel to compare how they co-evolve over time. Best used with the same base model under different initial values or parameter tweaks — each model is an independent scenario. A yellow warning appears when a selected model has a different variable count from the base."
+              : "Run your system dynamics model forward in time. Set the number of steps and time interval (Δt), apply value constraints to keep variables in range."}
+          />
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* Model structure button */}
           <button
             type="button"
-            onClick={() => setShowStructure(true)}
-            className="flex items-center justify-center w-8 h-8 rounded-lg transition-colors relative"
-            style={{ background: Object.keys(structureOverrides).length > 0 ? "rgba(234,179,8,0.1)" : "rgba(var(--fg-rgb),0.05)", color: Object.keys(structureOverrides).length > 0 ? "rgba(234,179,8,0.8)" : "rgba(var(--fg-rgb),0.6)", border: Object.keys(structureOverrides).length > 0 ? "1px solid rgba(234,179,8,0.25)" : "1px solid transparent" }}
+            onClick={() => setShowStructure(v => !v)}
+            title="Model graph"
+            className="relative flex items-center justify-center w-8 h-8 rounded-lg transition-colors"
+            style={{
+              background: showStructure ? "rgba(167,139,250,0.15)" : "rgba(var(--fg-rgb),0.05)",
+              color: showStructure ? "rgba(167,139,250,0.9)" : "rgba(var(--fg-rgb),0.6)",
+              border: `1px solid ${showStructure ? "rgba(167,139,250,0.3)" : "transparent"}`,
+            }}
           >
+            {Object.keys(structureOverrides).length > 0 && (
+              <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full text-[7px] font-bold flex items-center justify-center"
+                style={{ background: "rgba(234,179,8,0.85)", color: "#000" }}>
+                {Object.keys(structureOverrides).length}
+              </span>
+            )}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
               <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
             </svg>
-            {Object.keys(structureOverrides).length > 0 && (
-              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full text-[7px] font-bold flex items-center justify-center"
-                style={{ background: "rgba(234,179,8,0.9)", color: "#000" }}>
-                {Object.keys(structureOverrides).length}
-              </span>
-            )}
           </button>
-
           {(simHistory.length > 0 || hasSavedSims) && (
             <button
               onClick={onShowHistory}
@@ -424,8 +420,7 @@ export function SimulationEngineCard({
                 const { stocks: varStocks, auxVars: varAux } = getVars(s.id);
                 const isLoadingVars = loadingVarsId === s.id;
                 const cachedVars = stateVarsCache[s.id];
-                const hasMismatch = !isAnchor && isSelected && cachedVars !== undefined &&
-                  (cachedVars.stocks.length + cachedVars.auxVars.filter(a => a.operation !== null).length) !== currentVarCount;
+                const hasMismatch = !isAnchor && isSelected && cachedVars !== undefined && hasMismatchWith(cachedVars);
 
                 return (
                   <div key={s.id} className="rounded-lg overflow-hidden transition-all" style={{ border: `1px solid ${isSelected ? "rgba(var(--fg-rgb),0.14)" : "rgba(var(--fg-rgb),0.06)"}` }}>
@@ -473,12 +468,12 @@ export function SimulationEngineCard({
                         )}
                       </span>
 
-                      {/* Mismatch dot */}
+                      {/* Mismatch warning */}
                       {hasMismatch && (
-                        <span
-                          className="flex-shrink-0 w-1.5 h-1.5 rounded-full"
-                          style={{ background: "rgba(234,179,8,0.8)" }}
-                        />
+                        <svg className="flex-shrink-0" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="rgba(234,179,8,0.8)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                          <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
                       )}
 
                       {/* Constraints toggle button */}
@@ -566,7 +561,7 @@ export function SimulationEngineCard({
                   <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
                   <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
                 </svg>
-                <p className="text-[10px] leading-relaxed" style={{ color: "rgba(234,179,8,0.7)" }}>
+                <p className="text-[10px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.7)" }}>
                   One or more selected models have a different variable structure than the base. The simulation will still run, but models with extra or missing variables will produce empty cells in the by-variable CSV. For cleanest results, compare models that share the same variable names.
                 </p>
               </div>
@@ -768,72 +763,67 @@ export function SimulationEngineCard({
         tone="loading"
       />
 
-      {/* ── Model structure modal ── */}
+      {/* Model graph modal */}
       {showStructure && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4" onClick={() => setShowStructure(false)}>
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }}
+          onClick={() => setShowStructure(false)}
+        >
           <div
-            className="relative rounded-2xl flex flex-col dv-scale-in"
-            style={{ width: "min(calc(100vw - 2rem), 680px)", maxHeight: "80vh", background: "var(--bg-raised)", border: "1px solid var(--border-default)", boxShadow: "0 24px 64px rgba(0,0,0,0.6)" }}
+            className="w-full max-w-3xl rounded-2xl flex flex-col overflow-hidden"
+            style={{
+              background: "var(--bg-raised)",
+              border: "1px solid rgba(var(--fg-rgb),0.1)",
+              boxShadow: "0 24px 80px rgba(0,0,0,0.6)",
+              maxHeight: "90vh",
+            }}
             onClick={e => e.stopPropagation()}
           >
-            {/* header */}
-            <div className="flex items-center justify-between px-5 py-3.5 border-b" style={{ borderColor: "var(--border-subtle)" }}>
-              <div className="flex items-center gap-2">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="rgba(var(--fg-rgb),0.5)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
-                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
-                </svg>
-                <span className="text-[13px] font-semibold" style={{ color: "var(--fg)" }}>Model structure</span>
-                <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>— click a stock or parameter to override its value for this simulation</span>
-              </div>
-              <div className="flex items-center gap-2">
+            {/* modal header */}
+            <div className="flex items-center justify-between px-5 py-3.5" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.07)" }}>
+              <div className="flex items-center gap-3">
+                <span className="text-[12px] font-bold tracking-tight" style={{ color: "var(--fg)" }}>Model graph</span>
                 {Object.keys(structureOverrides).length > 0 && (
-                  <>
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full" style={{ background: "rgba(234,179,8,0.12)", color: "rgba(234,179,8,0.8)", border: "1px solid rgba(234,179,8,0.2)" }}>
-                      {Object.keys(structureOverrides).length} override{Object.keys(structureOverrides).length !== 1 ? "s" : ""} active
-                    </span>
-                    <button type="button" onClick={() => setStructureOverrides({})}
-                      className="text-[9px] font-medium px-2 py-1 rounded-lg transition-all"
-                      style={{ color: "rgba(234,179,8,0.7)", background: "rgba(234,179,8,0.08)", border: "1px solid rgba(234,179,8,0.15)" }}>
-                      reset all
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => setStructureOverrides({})}
+                    className="text-[9px] font-medium px-2 py-0.5 rounded transition-colors"
+                    style={{ color: "rgba(234,179,8,0.7)", border: "1px solid rgba(234,179,8,0.2)", background: "rgba(234,179,8,0.05)" }}
+                  >
+                    Reset {Object.keys(structureOverrides).length} override{Object.keys(structureOverrides).length !== 1 ? "s" : ""}
+                  </button>
                 )}
-                <button type="button" onClick={() => setShowStructure(false)}
-                  className="text-[18px] leading-none transition-opacity"
-                  style={{ color: "var(--fg)", opacity: 0.4 }}
-                  onMouseEnter={e => (e.currentTarget.style.opacity = "1")}
-                  onMouseLeave={e => (e.currentTarget.style.opacity = "0.4")}>
-                  ×
-                </button>
               </div>
+              <button
+                type="button"
+                onClick={() => setShowStructure(false)}
+                className="w-7 h-7 flex items-center justify-center rounded-lg text-[14px] font-bold transition-colors hover:bg-white/10"
+                style={{ color: "rgba(var(--fg-rgb),0.4)" }}
+              >×</button>
             </div>
-
-            {/* graph */}
-            <div className="flex-1 overflow-auto px-2 py-2">
+            <p className="text-[9.5px] px-5 py-2.5 leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.35)", borderBottom: "1px solid rgba(var(--fg-rgb),0.04)" }}>
+              Click any stock or parameter node to temporarily override its initial value for this simulation run only.
+            </p>
+            <div className="flex-1 overflow-y-auto p-4">
               <ModelStructureGraph
                 stocks={stocks}
                 parameters={auxVars}
-                flows={flows ?? []}
-                overrides={Object.fromEntries(Object.entries(structureOverrides).map(([id, o]) => [Number(id), o.value]))}
+                flows={flows}
+                overrides={structureOverrides}
                 onOverride={(kind, id, value) => {
                   if (value === null) {
-                    setStructureOverrides(prev => { const n = { ...prev }; delete n[id]; return n; });
+                    setStructureOverrides(prev => { const next = { ...prev }; delete next[id]; return next; });
                   } else {
-                    setStructureOverrides(prev => ({ ...prev, [id]: { kind, value } }));
+                    setStructureOverrides(prev => ({ ...prev, [id]: value }));
                   }
                 }}
               />
             </div>
-
-            {/* footer */}
-            <div className="px-5 py-3 border-t text-[10px]" style={{ borderColor: "var(--border-subtle)", color: "rgba(var(--fg-rgb),0.4)" }}>
-              Overrides apply only to the next simulation run — they do not modify your saved model.
-            </div>
           </div>
         </div>
       )}
+
     </Card>
   );
 }

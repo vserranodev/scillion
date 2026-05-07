@@ -34,6 +34,7 @@ import {
   ExpandableText,
   InfoButton,
 } from "@/lib/components";
+import { ModelStructureGraph } from "@/lib/components/model-structure-graph";
 
 /* ═══════════════════════════════════════════════════
    PAGE
@@ -56,6 +57,9 @@ export default function StateDetailPage() {
   const [editingVar, setEditingVar] = useState<AuxiliaryVariableRead | null>(null);
   const [editingStock, setEditingStock] = useState<StockRead | null>(null);
   const [editingFlow, setEditingFlow] = useState<FlowRead | null>(null);
+
+  /* ── model graph ── */
+  const [showModelGraph, setShowModelGraph] = useState(false);
 
   /* ── creation modals ── */
   const [creatingStock, setCreatingStock] = useState(false);
@@ -118,7 +122,7 @@ export default function StateDetailPage() {
   if (!state) return <Shell><div className="py-20 text-center opacity-50 text-white">Initializing engine...</div></Shell>;
 
   return (
-    <Shell>
+    <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name }]}>
       <div className="mx-auto max-w-7xl px-4 sm:px-8 pt-8 sm:pt-12 pb-20 sm:pb-32">
 
         {/* ── Header ── */}
@@ -136,27 +140,74 @@ export default function StateDetailPage() {
             />
           </div>
 
-          {/* Playground CTA */}
-          <Link
-            href={`/dashboard/${stateId}/playground`}
-            data-onboarding="ob-playground-btn"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-semibold transition-all"
-            style={{
-              background: "rgba(var(--c-teal-rgb),0.10)",
-              border: "1px solid rgba(var(--c-teal-rgb),0.45)",
-              color: "rgba(var(--c-teal-rgb),0.95)",
-            }}
-            onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--c-teal-rgb),0.18)"; e.currentTarget.style.borderColor = "rgba(var(--c-teal-rgb),0.65)"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(var(--c-teal-rgb),0.10)"; e.currentTarget.style.borderColor = "rgba(var(--c-teal-rgb),0.45)"; }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 2L2 7l10 5 10-5-10-5z" />
-              <path d="M2 17l10 5 10-5" />
-              <path d="M2 12l10 5 10-5" />
-            </svg>
-            Playground
-          </Link>
+          <div className="flex items-center gap-2">
+            {/* Model graph */}
+            <button
+              type="button"
+              onClick={() => setShowModelGraph(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-semibold transition-all"
+              style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "rgba(var(--fg-rgb),0.6)" }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.09)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.85)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.05)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.6)"; }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+                <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+              </svg>
+              Graph
+            </button>
+
+            {/* Playground CTA */}
+            <Link
+              href={`/dashboard/${stateId}/playground`}
+              data-onboarding="ob-playground-btn"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-semibold transition-all"
+              style={{
+                background: "rgba(var(--c-teal-rgb),0.10)",
+                border: "1px solid rgba(var(--c-teal-rgb),0.45)",
+                color: "rgba(var(--c-teal-rgb),0.95)",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--c-teal-rgb),0.18)"; e.currentTarget.style.borderColor = "rgba(var(--c-teal-rgb),0.65)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(var(--c-teal-rgb),0.10)"; e.currentTarget.style.borderColor = "rgba(var(--c-teal-rgb),0.45)"; }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                <path d="M2 17l10 5 10-5" />
+                <path d="M2 12l10 5 10-5" />
+              </svg>
+              Playground
+            </Link>
+          </div>
         </header>
+
+        {/* ── Model graph modal ── */}
+        {showModelGraph && (
+          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4" onClick={() => setShowModelGraph(false)}>
+            <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
+            <div className="relative flex flex-col rounded-2xl w-full max-w-3xl" style={{ height: "70vh", background: "var(--bg-raised)", border: "1px solid var(--border-default)" }} onClick={e => e.stopPropagation()}>
+              <div className="flex items-center justify-between px-5 py-3.5 border-b" style={{ borderColor: "var(--border-subtle)" }}>
+                <span className="text-[13px] font-semibold" style={{ color: "var(--fg)" }}>Model graph</span>
+                <button type="button" onClick={() => setShowModelGraph(false)}
+                  className="text-[18px] leading-none transition-opacity"
+                  style={{ color: "var(--fg)", opacity: 0.4 }}
+                  onMouseEnter={e => (e.currentTarget.style.opacity = "1")}
+                  onMouseLeave={e => (e.currentTarget.style.opacity = "0.4")}>
+                  ×
+                </button>
+              </div>
+              <div className="flex-1 overflow-auto px-2 py-2">
+                <ModelStructureGraph
+                  stocks={stocks}
+                  parameters={auxVars}
+                  flows={flows}
+                  overrides={{}}
+                  onOverride={() => {}}
+                  readOnly
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ── Error ── */}
         {error && (

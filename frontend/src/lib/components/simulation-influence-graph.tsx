@@ -539,13 +539,14 @@ export function ModelInfluenceGraph({
     <div class="info">
       <div class="info-title">How to read this graph</div>
       <div class="info-grid">
-        <span class="info-label">Node shape</span><span class="info-desc">Each box is a model variable. Amber = stock (accumulates over time), blue = parameter (drives flows).</span>
-        <span class="info-label">Arrow direction</span><span class="info-desc">A → B means A appears in B's formula — either a flow equation (reaching a stock) or a derived parameter formula.</span>
-        <span class="info-label">Arrow colour</span><span class="info-desc">Green = positive influence (A growing makes B grow). Red = negative (A growing slows B).</span>
-        <span class="info-label">Arrow thickness</span><span class="info-desc">Proportional to |r| — the absolute Pearson correlation between the two variables over the simulation.</span>
-        <span class="info-label">r (in labels)</span><span class="info-desc">Pearson correlation coefficient. 100% = perfectly correlated, 0% = no linear relationship.</span>
-        <span class="info-label">% number</span><span class="info-desc">Percentage of the target stock's total incoming influence attributed to that source variable.</span>
-        <span class="info-label">Interact</span><span class="info-desc">Click any node to open a detail label. Drag labels to reposition. Resize from any edge. Ctrl+scroll or pinch to zoom.</span>
+        <span class="info-label">Node colour</span><span class="info-desc">Amber = stock (accumulates over time, e.g. AUM, headcount). Blue = parameter (drives flows, e.g. interest rate, churn rate).</span>
+        <span class="info-label">Arrow direction</span><span class="info-desc">A → B means A appears directly in B's formula. Follow arrows to trace how value propagates from parameters into flows and stocks.</span>
+        <span class="info-label">Arrow colour</span><span class="info-desc">Green = positive influence (A grows → B grows). Red = negative (A grows → B falls). Determined from the OLS slope across the full simulation run.</span>
+        <span class="info-label">Arrow thickness</span><span class="info-desc">Proportional to |Pearson r|. Thick = strong linear co-variation. Thin = weak or indirect relationship.</span>
+        <span class="info-label">% in labels</span><span class="info-desc">Share of total incoming influence on the target from this source — normalised across all inputs. Tells you which driver matters most.</span>
+        <span class="info-label">r in labels</span><span class="info-desc">Pearson correlation (0–100%). High r with low % means co-movement through a shared upstream cause, not a direct link.</span>
+        <span class="info-label">0% influence</span><span class="info-desc">Structurally connected but gradient was zero — common when a threshold or conditional branch was never triggered during this run.</span>
+        <span class="info-label">Interact</span><span class="info-desc">Click any node to pin a detail card. Drag to reposition, resize from any edge. Ctrl+scroll or pinch to zoom. ⊙ resets the view.</span>
       </div>
     </div>
     <div class="footer">scillion.com</div>
@@ -687,7 +688,7 @@ export function ModelInfluenceGraph({
       <div
         ref={canvasRef}
         className="relative rounded-lg overflow-hidden"
-        style={{ height: 440, border: "1px solid rgba(var(--fg-rgb),0.07)", background: "rgba(var(--fg-rgb),0.01)" }}
+        style={{ height: 420, border: "1px solid rgba(var(--fg-rgb),0.07)", background: "rgba(var(--fg-rgb),0.01)" }}
       >
         <svg ref={svgRef} width="100%" height="100%" style={{ display: "block", cursor: "grab" }}>
           <defs>
@@ -808,20 +809,32 @@ export function ModelInfluenceGraph({
                   style={{ color: "rgba(var(--fg-rgb),0.4)" }}
                 >×</button>
               </div>
-              <div className="flex flex-col gap-3">
+
+              {/* How influence is measured */}
+              <div className="rounded-xl p-3 mb-4" style={{ background: "rgba(var(--accent-rgb),0.04)", border: "1px solid rgba(var(--accent-rgb),0.12)" }}>
+                <p className="text-[9px] font-bold uppercase tracking-widest mb-2" style={{ color: "var(--accent)" }}>How influence is measured</p>
+                <p className="text-[11px] leading-relaxed mb-2" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
+                  The simulation engine is fully <strong style={{ color: "var(--fg)" }}>differentiable</strong>. Every formula — flows, computed parameters, stock updates — is evaluated as a node in a computational graph that tracks partial derivatives automatically, the same principle used in deep learning frameworks.
+                </p>
+                <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
+                  The engine performs a <strong style={{ color: "var(--fg)" }}>backward pass</strong> (reverse-mode autodiff) from each target variable back through the full formula graph. The result is the exact <strong style={{ color: "var(--fg)" }}>gradient</strong> — ∂(target)/∂(variable) — the rate at which a small change in any upstream variable propagates to the output. This is an analytic derivative, not a statistical estimate.
+                </p>
+              </div>
+
+              {/* Visual legend */}
+              <div className="flex flex-col gap-3.5">
                 {([
-                  ["Node colour", "Amber boxes are stocks — they accumulate value over time. Blue boxes are parameters — they drive the flow equations."],
-                  ["Arrow direction", "A → B means A appears in B's formula — either a flow equation (reaching a stock) or a derived parameter formula."],
-                  ["Arrow colour", "Green = positive influence: as A grows, B grows. Red = negative: as A grows, B slows down."],
-                  ["Arrow thickness", "Proportional to |r| — the absolute Pearson correlation between the two variables' time-series across the simulation run."],
-                  ["r (in labels)", "Pearson correlation coefficient. 100% = perfectly correlated, 0% = no linear relationship (or constant — never varied during the run)."],
-                  ["0% influence", "Structurally connected but inactive at this operating point — the gradient is exactly zero. Common for threshold/gate variables that were never triggered."],
-                  ["% number", "Shown in detail labels: the percentage of the target stock's total influence attributed to that specific source."],
-                  ["Click a node", "Opens a floating detail card with all connections and their influence percentages. Drag to reposition, resize from any edge."],
+                  ["Node colour", "Amber = stock (accumulates value over time, e.g. AUM, headcount). Blue = parameter (constant or derived — drives the flow equations, e.g. interest rate, churn rate)."],
+                  ["Arrow direction", "A → B means A appears directly in B's formula — either in a flow equation that updates a stock, or in a derived parameter's calculation. Follow the arrows to trace how a variable propagates through the model."],
+                  ["Arrow colour", "Green = positive gradient: increasing A increases B. Red = negative: increasing A decreases B. The sign comes from ∂B/∂A — the analytic derivative from the backward pass. Use this to distinguish drivers from drags."],
+                  ["Arrow thickness", "Proportional to |Pearson r| — how tightly the two variables co-vary over the full simulation horizon. Thick = strong linear co-movement. Thin = weak or indirect. High r with low gradient means co-movement through a shared upstream cause, not a direct link."],
+                  ["% in detail labels", "Share of the target's total incoming influence from this specific source — normalised across all inputs. 100% means sole driver. Use this to rank which parameters matter most for a given stock."],
+                  ["0% influence", "Structurally connected (A is in B's formula) but the gradient was zero during this run — common when a threshold, conditional, or gate was never triggered at this operating point."],
+                  ["Interact", "Click any node to pin a detail card showing all connections with their gradient share and Pearson r. Drag to reposition, resize from any edge. Ctrl+scroll or pinch to zoom. ⊙ resets the view."],
                 ] as [string, string][]).map(([label, desc]) => (
                   <div key={label} className="flex flex-col gap-0.5">
-                    <span className="text-[10px] font-bold" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{label}</span>
-                    <span className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>{desc}</span>
+                    <span className="text-[10px] font-bold" style={{ color: "rgba(var(--fg-rgb),0.7)" }}>{label}</span>
+                    <span className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.42)" }}>{desc}</span>
                   </div>
                 ))}
               </div>
@@ -1011,9 +1024,9 @@ export function ModelInfluenceGraph({
       <div className="flex items-center flex-wrap gap-3 px-1">
         <Dot color="rgba(var(--c-amber-rgb),0.8)" label="stock" square />
         <Dot color="rgba(var(--c-blue-rgb),0.8)" label="parameter" square />
-        <Dot color="rgba(52,211,153,0.7)" label="inflow" />
-        <Dot color="rgba(248,113,113,0.7)" label="outflow" />
-        <span className="text-[9px]" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>
+        <ArrowDot color="rgba(52,211,153,0.75)" label="positive" />
+        <ArrowDot color="rgba(248,113,113,0.75)" label="negative" />
+        <span className="text-[8px]" style={{ color: "rgba(var(--fg-rgb),0.25)" }}>
           drag to pan · +/− to zoom
         </span>
         <button
@@ -1032,7 +1045,7 @@ export function ModelInfluenceGraph({
         <div className="ml-auto flex items-center gap-1.5">
           <button
             onClick={downloadHTML}
-            className="flex items-center gap-1 px-2 py-1 rounded text-[9px] font-semibold transition-all"
+            className="flex items-center gap-1 px-2 py-0.5 rounded text-[8px] font-semibold transition-all"
             style={{
               background: "rgba(var(--fg-rgb),0.06)",
               border: "1px solid rgba(var(--fg-rgb),0.12)",
@@ -1045,7 +1058,7 @@ export function ModelInfluenceGraph({
           <button
             onClick={downloadPDF}
             disabled={downloading}
-            className="flex items-center gap-1 px-2 py-1 rounded text-[9px] font-semibold transition-all"
+            className="flex items-center gap-1 px-2 py-0.5 rounded text-[8px] font-semibold transition-all"
             style={{
               background: "rgba(var(--fg-rgb),0.06)",
               border: "1px solid rgba(var(--fg-rgb),0.12)",
@@ -1062,14 +1075,23 @@ export function ModelInfluenceGraph({
   );
 }
 
-function Dot({ color, label, square }: { color: string; label: string; square?: boolean }) {
+function Dot({ color, label }: { color: string; label: string; square?: boolean }) {
   return (
     <div className="flex items-center gap-1">
-      {square
-        ? <span className="inline-block w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: color }} />
-        : <span className="inline-block w-4 h-[2px] rounded flex-shrink-0" style={{ background: color }} />
-      }
-      <span className="text-[9px] uppercase tracking-wider" style={{ color: "rgba(var(--fg-rgb),0.38)" }}>{label}</span>
+      <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
+      <span className="text-[8px] font-medium capitalize" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>{label}</span>
+    </div>
+  );
+}
+
+function ArrowDot({ color, label }: { color: string; label: string }) {
+  return (
+    <div className="flex items-center gap-1">
+      <svg width="14" height="8" viewBox="0 0 14 8" fill="none">
+        <line x1="1" y1="4" x2="10" y2="4" stroke={color} strokeWidth="1.5" />
+        <path d="M8,1 L13,4 L8,7 Z" fill={color} />
+      </svg>
+      <span className="text-[8px] font-medium capitalize" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>{label}</span>
     </div>
   );
 }

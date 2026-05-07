@@ -301,36 +301,27 @@ export default function DashboardPage() {
                 Models
               </h1>
               {/* Info tooltip */}
-              <InfoButton align="left">
+              <InfoButton align="left" panelWidth="w-[440px]">
                 <div className="rounded-2xl overflow-hidden" style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.09)", boxShadow: "0 24px 64px rgba(0,0,0,0.65)" }}>
-                  <div className="px-4 pt-4 pb-3" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
-                    <p className="text-[9px] font-bold uppercase tracking-widest mb-1" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>How it works</p>
+                  <div className="px-4 pt-3.5 pb-3" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
+                    <p className="text-[9px] font-bold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>How it works</p>
                     <p className="text-[13px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.95)", letterSpacing: "-0.02em" }}>Build and analyze</p>
                   </div>
-                  <div className="p-3 space-y-1.5">
+                  <div className="p-3 grid grid-cols-3 gap-1.5">
                     <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
-                      <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.88)" }}>Define the model structure</p>
-                      <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>Set stocks (what accumulates), parameters (constants and rules), and flows (how they interact). See usage guide for more.</p>
+                      <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.88)" }}>Model structure</p>
+                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>Stocks, parameters, and flows. Wire them to describe how your system works.</p>
                     </div>
                     <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
-                      <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.88)" }}>Extract patterns from data</p>
-                      <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>Import a dataset and let the engine suggest stocks, parameters and flows automatically.</p>
+                      <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.88)" }}>Patterns from data</p>
+                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>Import a dataset and let the engine suggest model elements automatically.</p>
                     </div>
-                    <div className="p-2.5 rounded-xl" style={{ background: "rgba(99,200,180,0.04)", border: "1px solid rgba(99,200,180,0.1)" }}>
-                      <p className="text-[11px] font-semibold mb-1.5" style={{ color: "rgba(99,200,180,1)" }}>Explore and analyze the playground page</p>
-                      <div className="space-y-1">
-                        <div className="flex gap-1.5 items-start">
-                          <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.75)" }}>Simulate</span>
-                          <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>Run the model forward in time and simulate Monte Carlo uncertainty for your model.</p>
-                        </div>
-                        <div className="flex gap-1.5 items-start">
-                          <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.75)" }}>Predict</span>
-                          <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>Train a neural network on simulation data to forecast future values of Stocks and Parameters.</p>
-                        </div>
-                        <div className="flex gap-1.5 items-start">
-                          <span className="text-[9px] font-bold uppercase tracking-widest shrink-0 mt-0.5" style={{ color: "rgba(99,200,180,0.75)" }}>Optimize</span>
-                          <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>Tune parameters automatically to hit a target stock value.</p>
-                        </div>
+                    <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
+                      <p className="text-[11px] font-semibold mb-1" style={{ color: "rgba(var(--fg-rgb),0.88)" }}>Playground</p>
+                      <div className="space-y-0.5">
+                        <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}><span className="font-semibold" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Simulate</span> — run scenarios and Monte Carlo paths.</p>
+                        <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}><span className="font-semibold" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Predict</span> — train a model to forecast future values.</p>
+                        <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}><span className="font-semibold" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Optimize</span> — tune parameters to hit a target.</p>
                       </div>
                     </div>
                   </div>

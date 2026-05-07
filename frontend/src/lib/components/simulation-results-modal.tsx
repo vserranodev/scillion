@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { SimulationRead, StockRead, AuxiliaryVariableRead, FlowRead } from "@/lib/api";
 import { LineChart, type Series } from "./line-chart";
 import { formatNumber } from "@/lib/utils";
+import { InfoButton } from "./ui";
 import { ModelInfluenceGraph } from "./simulation-influence-graph";
 import type { SimRun } from "./simulation-results";
 import type { BulkSimulationResponse } from "@/lib/api";
@@ -533,6 +534,25 @@ export function SimulationResultsModal({ simulation, simRun, onClose, stocks = [
               <h2 className="text-[14px] font-semibold flex-shrink-0" style={{ color: "var(--fg)" }}>
                 {isComparison ? "Model comparison" : "Simulation results"}
               </h2>
+              <InfoButton align="left">
+                <div className="px-3.5 py-3 flex flex-col gap-2.5">
+                  <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.7)" }}>
+                    {isComparison
+                      ? "Each colour represents a different model variant run in parallel. Cards show the final value for every stock and parameter — useful for side-by-side scenario comparison."
+                      : "Each card shows how a stock or parameter evolved over the simulation. The chart overlays all Monte Carlo realisations; the band width reflects uncertainty from your deviation settings."}
+                  </p>
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-start gap-2">
+                      <code className="text-[9px] font-mono px-1 py-0.5 rounded flex-shrink-0" style={{ background: "rgba(var(--fg-rgb),0.07)", color: "rgba(var(--fg-rgb),0.6)" }}>±value</code>
+                      <span className="text-[9.5px]" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Half the spread across Monte Carlo paths — a proxy for output uncertainty.</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <code className="text-[9px] font-mono px-1 py-0.5 rounded flex-shrink-0" style={{ background: "rgba(var(--fg-rgb),0.07)", color: "rgba(var(--fg-rgb),0.6)" }}>Chart / Graph</code>
+                      <span className="text-[9.5px]" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Switch between time-series charts and the causal influence graph view.</span>
+                    </div>
+                  </div>
+                </div>
+              </InfoButton>
               {isComparison && simRun?.bulk && (
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {simRun.bulk.runs.map((r, i) => (

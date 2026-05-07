@@ -132,6 +132,9 @@ class Element:
         output.backpropagation = backward
         return output
 
+    def __rtruediv__(self, other):
+        return Element(other) / self
+
     def __pow__(self, other):
         other = other if isinstance(other, Element) else Element(other)
         output = Element(

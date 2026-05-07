@@ -27,16 +27,28 @@ export type Series = {
    CONSTANTS
    ═══════════════════════════════════════════════════ */
 
-const COLOR_PALETTE = [
-  "#34d399", // emerald  (--success)
-  "#818cf8", // indigo   (--info)
-  "#d4a843", // gold     (--accent)
-  "#f87171", // red      (--error)
+const COLOR_PALETTE_DARK = [
+  "#34d399", // emerald
+  "#818cf8", // indigo
+  "#d4a843", // gold
+  "#f87171", // red
   "#38bdf8", // sky
   "#a78bfa", // purple
   "#fb923c", // orange
   "#2dd4bf", // teal
 ];
+
+const COLOR_PALETTE_LIGHT = [
+  "#059669", // emerald  — darker
+  "#4338ca", // indigo   — darker
+  "#92650a", // gold     — darker
+  "#dc2626", // red      — darker
+  "#0284c7", // sky      — darker
+  "#7c3aed", // purple   — darker
+  "#c2410c", // orange   — darker
+  "#0f766e", // teal     — darker
+];
+
 
 const DARK_LAYOUT = {
   paper_bgcolor: "transparent",
@@ -160,7 +172,7 @@ export function LineChart({
     type: "scatter" as const,
     mode: "lines" as const,
     line: {
-      color: color || COLOR_PALETTE[index % COLOR_PALETTE.length],
+      color: color || (isLight ? COLOR_PALETTE_LIGHT : COLOR_PALETTE_DARK)[index % COLOR_PALETTE_DARK.length],
       width: 1.5,
     },
     hovertemplate: `%{customdata}<extra>${single_series.name}</extra>`,
@@ -251,7 +263,7 @@ export function BarChart({
     customdata: items.map((i) => formatNumber(i.value)),
     type: "bar" as const,
     orientation: "h" as const,
-    marker: { color: items.map((_, i) => COLOR_PALETTE[i % COLOR_PALETTE.length]), opacity: 0.82 },
+    marker: { color: items.map((_, i) => (isLight ? COLOR_PALETTE_LIGHT : COLOR_PALETTE_DARK)[i % COLOR_PALETTE_DARK.length]), opacity: 0.82 },
     hovertemplate: "%{customdata}<extra></extra>",
   }];
 

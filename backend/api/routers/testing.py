@@ -2,25 +2,199 @@ import logging
 import math
 
 import torch
-from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.authentication import current_active_user
+from backend.blueprints import BlueprintMapper
 from backend.config import settings
 from backend.database import get_db
+from backend.engine import (
+    AuxiliaryVariable as engine_auxiliary_variable,
+    Flow as engine_flow,
+    State as engine_state,
+    Stock as engine_stock,
+    display_value,
+)
 from backend.embeddings import Serrana, TrainingResult
 from models.user import User
+from schemas.auxiliary_variable import AuxiliaryVariableRead
+from schemas.flow import FlowRead
+from schemas.simulation import SimulationExecutionResponse
+from schemas.stock import StockRead
 from schemas.testing import (
     ScillionTrainRequest,
     ScillionTrainResponse,
     ScillionPredictRequest,
     ScillionPredictResponse,
 )
-from api.routers.simulation import _build_state_from_db
+from api.routers.simulation import _build_state_from_db, _wrap_named_operation
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/testing", tags=["testing"])
+router = APIRouter(prefix="/demo", tags=["demo"])
+
+
+def _build_state_from_blueprint(blueprint, dimensionality: int = 10):
+    stocks_by_name: dict[str, engine_stock] = {
+        s.name: engine_stock(name=s.name, value=s.initial_value, flows=[])
+        for s in blueprint.stocks
+    }
+
+    vars_by_name: dict[str, engine_auxiliary_variable] = {}
+    av_by_name = {a.name: a for a in blueprint.auxiliary_variables}
+    pending = set(av_by_name.keys())
+
+    while pending:
+        built = False
+        for name in list(pending):
+            av = av_by_name[name]
+            if av.operation is None:
+                vars_by_name[name] = engine_auxiliary_variable(
+                    name=av.name, operands=[av.value], operation=None
+                )
+                pending.remove(name)
+                built = True
+                continue
+
+            sorted_ops = sorted(av.operands, key=lambda o: o.position)
+            operand_objs, deps_ok = [], True
+            for op in sorted_ops:
+                if op.stock_name:
+                    s = stocks_by_name.get(op.stock_name)
+                    if s is None:
+                        raise ValueError(f"Aux '{name}' references unknown stock '{op.stock_name}'")
+                    operand_objs.append(s)
+                else:
+                    dep = vars_by_name.get(op.aux_name)
+                    if dep is None:
+                        deps_ok = False
+                        break
+                    operand_objs.append(dep)
+
+            if not deps_ok:
+                continue
+
+            vars_by_name[name] = engine_auxiliary_variable(
+                name=av.name,
+                operands=operand_objs,
+                operation=_wrap_named_operation(av.operation, operand_objs),
+            )
+            pending.remove(name)
+            built = True
+
+        if not built:
+            raise ValueError(f"Circular dependency or missing operands: {pending}")
+
+    for flow in blueprint.flows:
+        sorted_ops = sorted(flow.operands, key=lambda o: o.position)
+        operand_objs = []
+        for op in sorted_ops:
+            operand_objs.append(
+                stocks_by_name[op.stock_name] if op.stock_name else vars_by_name[op.aux_name]
+            )
+        eng_flow = engine_flow(
+            name=flow.name,
+            operation=_wrap_named_operation(flow.operation, operand_objs),
+            operands=operand_objs,
+        )
+        stocks_by_name[flow.stock_name].flows.append(eng_flow)
+
+    deviations: dict[str, float] = {s.name: s.deviation for s in blueprint.stocks}
+    deviations.update(
+        {a.name: a.deviation for a in blueprint.auxiliary_variables if a.operation is None}
+    )
+
+    sim_state = engine_state(
+        stocks=list(stocks_by_name.values()),
+        auxiliary_variables=list(vars_by_name.values()),
+        dimensionality=dimensionality,
+        deviations=deviations,
+    )
+    return sim_state, stocks_by_name, vars_by_name
+
+
+@router.get(
+    "/simulate/{blueprint_id}",
+    response_model=SimulationExecutionResponse,
+    summary="demo_simulate",
+    operation_id="demo_simulate",
+)
+async def demo_simulate(
+    blueprint_id: str,
+    steps: int = Query(default=20, ge=1, le=60),
+    dt: float = Query(default=1.0, gt=0),
+    dimensionality: int = Query(default=20, ge=1, le=50),
+):
+    bp = BlueprintMapper.load_blueprint(blueprint_id)
+    if bp is None:
+        raise HTTPException(status_code=404, detail=f"Blueprint '{blueprint_id}' not found")
+
+    try:
+        sim_state, stocks_by_name, _ = _build_state_from_blueprint(bp, dimensionality)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    try:
+        history = sim_state.simulate(steps=steps, dt=dt)
+    except Exception as exc:
+        logger.error(f"Demo simulation failed for '{blueprint_id}': {exc}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Simulation failed") from exc
+
+    return SimulationExecutionResponse(
+        state_id=0,
+        final_stocks={n: display_value(s.value.value) for n, s in stocks_by_name.items()},
+        history=history,
+        gradients={},
+        gradient_matrix={},
+    )
+
+
+class BlueprintStructureResponse(BaseModel):
+    stocks: list[StockRead]
+    parameters: list[AuxiliaryVariableRead]
+    flows: list[FlowRead]
+
+
+@router.get(
+    "/blueprint/{blueprint_id}",
+    response_model=BlueprintStructureResponse,
+    summary="demo_blueprint",
+    operation_id="demo_blueprint",
+)
+async def demo_blueprint(blueprint_id: str):
+    bp = BlueprintMapper.load_blueprint(blueprint_id)
+    if bp is None:
+        raise HTTPException(status_code=404, detail=f"Blueprint '{blueprint_id}' not found")
+
+    stock_id_map = {s.name: i + 1 for i, s in enumerate(bp.stocks)}
+
+    stocks = [
+        StockRead(
+            id=stock_id_map[s.name], state_id=0, name=s.name,
+            initial_value=s.initial_value, deviation=s.deviation,
+            description=s.description, created_at=None,
+        )
+        for s in bp.stocks
+    ]
+    parameters = [
+        AuxiliaryVariableRead(
+            id=1000 + i, state_id=0, name=a.name,
+            value=a.value, deviation=a.deviation,
+            operation=a.operation, description=a.description, created_at=None,
+        )
+        for i, a in enumerate(bp.auxiliary_variables)
+    ]
+    flows = [
+        FlowRead(
+            id=i + 1, state_id=0, name=f.name,
+            operation=f.operation, description=f.description, created_at=None,
+            stock_ids=[stock_id_map[f.stock_name]],
+        )
+        for i, f in enumerate(bp.flows)
+    ]
+    return BlueprintStructureResponse(stocks=stocks, parameters=parameters, flows=flows)
 
 
 def _guard(user: User) -> None:

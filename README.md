@@ -1,15 +1,15 @@
 # Scillion
 
-AI-powered system dynamics modeling platform. Build causal models, run simulations, optimize parameters, and explore your system with a conversational AI agent — all from a web interface.
+System dynamics modeling platform. Build causal models, run simulations, optimize parameters, and explore your system with a conversational AI agent — all from a web interface.
 
 ## Brief summary
 
-Scillion combines **automatic differentiation (autograd)** with **system dynamics** concepts. It allows building computational graphs, computing gradients via backpropagation, and modeling dynamic systems with stocks, flows and auxiliary variables — exposed through a full-stack web application with an AI chat agent, interactive simulation tools, and a neural-network playground.
+Scillion combines **automatic differentiation (autograd)** with **system dynamics** concepts. It lets you build computational graphs, compute gradients via backpropagation, and model dynamic systems with stocks, flows and auxiliary variables — exposed through a full-stack web application with an AI chat agent, interactive simulation tools, and a neural-network playground.
 
 ### Core modeling concepts
 
 - **`Element`** — Computational-graph node with autograd support (scalar/vector/matrix values via NumPy). Thanks @karpathy for the inspiration. Supports arithmetic operations (`+`, `-`, `*`, `/`, `**`) with automatic gradient computation via backpropagation.
-  Element is just the mathematical layer from which the computations of the model are made. The intention is to not have to interact with this class, just interact with the "Business" classes (Aux.Variable, Stock, Flows and State) in order to make the model declaration logical from a Business perspective.
+  `Element` is the pure mathematical layer; you generally don't interact with it directly. The intended API is the higher-level business classes — `AuxiliaryVariable`, `Stock`, `Flow`, and `State` — which keep the model declaration readable from a domain perspective.
 - **`AuxiliaryVariable`** — Auxiliary variable in system dynamics. Wraps an operation over operands and updates dynamically.
 - **`Stock`** — Stock in system dynamics. Represents an accumulated quantity that changes through flows.
 - **`Flow`** — Flow in system dynamics. Represents a rate of change with a formula using entity names (e.g., `population * birth_rate`). Operands are automatically resolved from formula names.
@@ -32,6 +32,8 @@ Scillion combines **automatic differentiation (autograd)** with **system dynamic
 - **Optimize** — gradient-descent over model parameters to maximize or minimize any target stock.
 - **Sensitivity analysis** — automatic differentiation computes `∂target/∂param` for every input; displayed as a bar chart of highest-leverage levers.
 - **Simulation influence graph** — interactive force-directed causal graph coloured by influence direction and weighted by Pearson correlation. Exportable as standalone HTML.
+- **Blueprints** — pre-built model templates (finance, operations, growth, …) that can be loaded with one click and simulated immediately; showcased on the public landing page with live results.
+- **External data sources** — wire any stock or parameter to an HTTP endpoint; Scillion fetches the latest value before each run and seeds the model automatically. Bearer token and API-key-in-query-param auth supported; secrets are AES-128 encrypted at rest.
 - **Playground (ScillionNet)** — train a neural network (Serrana architecture, optional EDMD mode) on simulation data for instant inference and what-if exploration.
 - **AI chat agent** — LangGraph-based agent backed by Claude that reads model structure, runs simulations, creates entities, and renders rich visual blocks (charts, metric cards, tables) inline in the conversation. Chat history and blocks are persisted per model.
 

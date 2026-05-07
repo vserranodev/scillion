@@ -59,20 +59,9 @@ export default function ParametersPage() {
   const computed = auxVars.filter(v => !!v.operation).length;
 
   return (
-    <Shell>
+    <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Parameters" }]}>
       <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-4xl px-4 sm:px-8 pt-8 pb-24">
-
-          {/* Back */}
-          <Link
-            href={`/dashboard/${stateId}`}
-            className="inline-flex items-center gap-1.5 text-[11px] text-white/50 hover:text-white/70 transition-colors mb-10"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M12 19l-7-7 7-7" />
-            </svg>
-            {state.name}
-          </Link>
 
           {/* Header */}
           <div className="flex items-end justify-between mb-8">
@@ -156,7 +145,7 @@ export default function ParametersPage() {
                   <div className="min-w-0">
                     {isComputed ? (
                       <div className="relative group/fml">
-                        <code className="text-[11px] font-mono text-blue-300/70 transition-colors truncate block leading-relaxed">
+                        <code className="text-[11px] font-mono text-blue-400 transition-colors truncate block leading-relaxed">
                           {v.operation}
                         </code>
                         <div className="absolute left-0 top-full mt-2 z-[100] invisible opacity-0 group-hover/fml:visible group-hover/fml:opacity-100 transition-all pointer-events-none">

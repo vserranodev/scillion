@@ -1237,7 +1237,7 @@ export default function PlaygroundPage() {
   if (!state) return <Shell><div className="py-20 text-center opacity-50 text-white">Loading playground...</div></Shell>;
 
   return (
-    <Shell>
+    <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Playground" }]}>
       <NoticeToast message={notice} onClose={() => setNotice(null)} tone="success" autoCloseMs={5000} />
 
       {/* Source sync toasts — success + per-variable errors */}
@@ -1282,10 +1282,6 @@ export default function PlaygroundPage() {
         {/* ── Header ── */}
         <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b pb-8" style={{ borderColor: "rgba(var(--fg-rgb),0.07)" }}>
           <div className="space-y-1">
-            <Link href={`/dashboard/${stateId}`} className="text-[11px] transition-colors flex items-center gap-1.5 mb-2" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
-              {state.name}
-            </Link>
             <div className="flex items-center gap-2.5">
               <h1 className="text-2xl sm:text-4xl font-bold tracking-tight" style={{ color: "var(--fg)" }}>Playground</h1>
               <div className="relative mt-1">

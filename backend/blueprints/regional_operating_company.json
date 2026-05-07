@@ -130,6 +130,12 @@
       "initial_value": 0.04,
       "deviation": 0.008,
       "description": "MACRO L1 \u2014 Annual rate of competitive price erosion in core product lines (4%). Low-cost competitors, private-label displacement, or commodity substitution erodes realized prices over time. The company must continuously invest in product differentiation (R&D spend \u2192 product_competitiveness_score) to offset this. If R&D investment falls and competitor_pricing_pressure continues at 4%/year, the company's price premium erodes and margin compresses even at stable volumes."
+    },
+    {
+      "name": "product_competitiveness_score",
+      "initial_value": 0.68,
+      "deviation": 0.05,
+      "description": "DEVELOPMENT \u2014 Relative product quality and feature positioning vs. competition (0\u20131). Improves with R&D investment (14-month lag). Degrades passively as competitors advance. Directly multiplies order_win_rate \u2014 a 10-point competitiveness drop reduces win rate by ~6\u20138 percentage points. In industrial B2B, product competitiveness also supports price premium: companies above 0.75 competitiveness can charge 8\u201312% above market; below 0.55, they must discount to compete."
     }
   ],
   "auxiliary_variables": [
@@ -252,12 +258,6 @@
       "value": 14,
       "deviation": 0,
       "description": "DEVELOPMENT [DELAY PARAMETER] \u2014 Months from R&D investment to market-ready product improvement (14 months). Long lag reflects: development cycles (6\u20139 months), testing and certification (4\u20136 months for industrial products requiring CE/ISO marks), market launch and ramp (3\u20136 months for B2B with long evaluation cycles). This is why cutting R&D during a cash crisis looks costless \u2014 the market only notices 14 months later, long after the decision was made and potentially irreversible."
-    },
-    {
-      "name": "product_competitiveness_score",
-      "value": 0.68,
-      "deviation": 0.05,
-      "description": "DEVELOPMENT \u2014 Relative product quality and feature positioning vs. competition (0\u20131). Improves with R&D investment (14-month lag). Degrades passively as competitors advance. Directly multiplies order_win_rate \u2014 a 10-point competitiveness drop reduces win rate by ~6\u20138 percentage points. In industrial B2B, product competitiveness also supports price premium: companies above 0.75 competitiveness can charge 8\u201312% above market; below 0.55, they must discount to compete."
     },
     {
       "name": "capex_monthly_budget",

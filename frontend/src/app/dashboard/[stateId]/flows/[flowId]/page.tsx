@@ -125,20 +125,9 @@ export default function FlowDetailPage() {
   const referencedVars = auxVars.filter(v => flow.operation.includes(v.name));
 
   return (
-    <Shell>
+    <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Flows", href: `/dashboard/${stateId}/flows` }, { label: flow.name }]}>
       <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-2xl px-4 sm:px-8 pt-8 pb-24">
-
-          {/* Back */}
-          <Link
-            href={`/dashboard/${stateId}/flows`}
-            className="inline-flex items-center gap-1.5 text-[11px] text-white/50 hover:text-white/70 transition-colors mb-8"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M12 19l-7-7 7-7" />
-            </svg>
-            Flows
-          </Link>
 
           {/* Header */}
           <div className="flex items-start justify-between mb-6">
@@ -237,7 +226,7 @@ export default function FlowDetailPage() {
             </p>
             <code
               className="text-[12px] font-mono leading-relaxed whitespace-pre-wrap break-all"
-              style={{ color: isInflow ? "rgba(110,231,183,0.92)" : "rgba(252,165,165,0.88)" }}
+              style={{ color: isInflow ? "rgba(52,211,153,1)" : "rgba(248,113,113,1)" }}
             >
               {tokenizeFormula(flow.operation, stocks, auxVars).map((t, i) => (
                 <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>

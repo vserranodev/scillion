@@ -1,280 +1,124 @@
-"use client";
-
-import { useState } from "react";
 import Link from "next/link";
+import { unstable_cache } from "next/cache";
 import { Navbar } from "@/lib/components";
+import { demoSimulate, demoBlueprint, type SimulationExecutionResponse } from "@/lib/api";
+import { getApiBaseUrl } from "@/lib/utils";
+import { DemoSimCards } from "@/lib/components/demo-cards";
 
-/* ── Shared number formatter (mirrors playground) ───── */
+export const dynamic = "force-dynamic";
 
-function fmtVal(v: number): string {
-  if (Math.abs(v) >= 1_000_000) return (v / 1_000_000).toFixed(2) + "M";
-  if (Math.abs(v) >= 1_000) return (v / 1_000).toFixed(1) + "k";
-  if (Math.abs(v) >= 0.1) return v.toFixed(2);
-  if (Math.abs(v) >= 0.001) return v.toFixed(4);
-  return v.toExponential(2);
-}
+/* ── Demo config ─────────────────────────────────────── */
+const DEMO_CONFIGS = [
+  { id: "investment_portfolio_agency",      name: "Investment Portfolio Agency"    },
+  { id: "personal_investor_financial_plan", name: "Personal Financial Plan"        },
+  { id: "regional_operating_company",       name: "Regional Operating Company"     },
+  { id: "psychological_behaviour",          name: "Big Five Personality Dynamics"  },
+];
 
-/* ── Blueprint data ──────────────────────────────────── */
-
-type Metric = { name: string; unit: string; values: number[]; color: string };
-
-const BLUEPRINTS = [
+/* ── Feature pillars ─────────────────────────────────── */
+const FEATURES = [
   {
-    id: "investment_portfolio_agency",
-    name: "Investment Portfolio Agency",
-    description: "Asset management firm where interest rate, inflation, and GDP drive equity/bond indices, portfolio returns, and client satisfaction.",
-    category: "business", catBg: "rgba(96,165,250,0.12)", catText: "rgb(147,197,253)",
-    stocks: 7, flows: 20, params: 17,
-    insight: "Portfolio assets grow 27% over 10 steps despite mid-cycle volatility. Client satisfaction lags returns by ~2 steps.",
-    primary: { name: "Portfolio Assets", unit: "M$", color: "rgba(251,191,36,0.85)", values: [1000, 1048, 1112, 1078, 1145, 1198, 1174, 1235, 1274, 1270] } as Metric,
-    secondary: [
-      { name: "Client Satisfaction", unit: "%", color: "rgba(96,165,250,0.8)", values: [75, 74, 76, 72, 78, 80, 79, 82, 85, 84] },
-      { name: "Monthly Returns", unit: "%", color: "rgba(var(--c-pos-rgb),0.8)", values: [5, 6, 8, 4, 7, 9, 7, 10, 11, 9] },
-    ] as Metric[],
+    icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/></svg>,
+    title: "System Dynamics",
+    desc: "Build causal models with stocks, flows, and parameters. Wire feedback loops and time delays the way real systems actually work.",
   },
   {
-    id: "workforce_dynamics",
-    name: "Workforce Planning Model",
-    description: "HR pipeline with hiring, onboarding, promotion, and turnover. Losing senior staff drains knowledge faster than hiring can rebuild it.",
-    category: "operations", catBg: "rgba(167,139,250,0.12)", catText: "rgb(196,181,253)",
-    stocks: 5, flows: 11, params: 11,
-    insight: "Institutional knowledge dips 8 pts before recovering — a classic experience-curve delay as headcount grows 38%.",
-    primary: { name: "Institutional Knowledge", unit: "%", color: "rgba(167,139,250,0.85)", values: [80, 78, 76, 74, 75, 77, 79, 81, 82, 83] } as Metric,
-    secondary: [
-      { name: "Total Headcount", unit: "", color: "rgba(251,191,36,0.8)", values: [100, 108, 115, 112, 120, 128, 125, 132, 138, 138] },
-      { name: "Turnover Rate", unit: "%", color: "rgba(var(--c-neg-rgb),0.8)", values: [10, 11, 12, 13, 12, 11, 10, 9, 9, 8] },
-    ] as Metric[],
+    icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>,
+    title: "Monte Carlo",
+    desc: "Run thousands of stochastic scenarios in seconds. Quantify uncertainty — see the full distribution of outcomes, not just a single forecast.",
   },
   {
-    id: "manufacturing_operations",
-    name: "Manufacturing Operations",
-    description: "Three interconnected loops: production throughput, workforce & fatigue dynamics, and quality control with rework feedback.",
-    category: "industry", catBg: "rgba(var(--c-pos-rgb),0.12)", catText: "rgb(110,231,183)",
-    stocks: 9, flows: 16, params: 14,
-    insight: "Production climbs 22% while equipment health erodes 9 pts — quality holds through rework until maintenance kicks in.",
-    primary: { name: "Production Rate", unit: " u/h", color: "rgba(var(--c-pos-rgb),0.85)", values: [500, 520, 548, 538, 558, 582, 572, 601, 618, 608] } as Metric,
-    secondary: [
-      { name: "Quality Index", unit: "%", color: "rgba(251,191,36,0.8)", values: [90, 88, 85, 83, 85, 87, 89, 90, 91, 92] },
-      { name: "Equipment Health", unit: "%", color: "rgba(var(--c-neg-rgb),0.8)", values: [100, 98, 96, 94, 93, 92, 91, 92, 93, 94] },
-    ] as Metric[],
+    icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 12h3m12 0h3M12 3v3m0 12v3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6 2.1-2.1"/></svg>,
+    title: "Influence Graph",
+    desc: "Reverse-mode autodiff over every simulation step. Know exactly which parameters drive your outcome — and by how much.",
+  },
+  {
+    icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/></svg>,
+    title: "AI Copilot",
+    desc: "Describe your system in plain language. The agent builds the model, tunes parameters, runs sensitivity analysis, and explains what it found.",
   },
 ];
 
-/* ── BlueprintChart — mirrors playground ForecastChart ─ */
+const fetchDemo = unstable_cache(
+  async (blueprintId: string) => {
+    try {
+      const { data, error } = await demoSimulate({
+        baseUrl: getApiBaseUrl(),
+        path: { blueprint_id: blueprintId },
+        query: { steps: 20, dimensionality: 1 },
+      });
+      return data && !error ? data : null;
+    } catch {
+      return null;
+    }
+  },
+  ["demo-simulate"],
+  { revalidate: 86400 },
+);
 
-function BlueprintChart({ metric }: { metric: Metric }) {
-  const { name, values, color } = metric;
-  const [hover, setHover] = useState<{ xi: number; yi: number; val: number; step: number } | null>(null);
-  if (values.length < 2) return null;
+const fetchBlueprint = unstable_cache(
+  async (blueprintId: string) => {
+    try {
+      const { data, error } = await demoBlueprint({
+        baseUrl: getApiBaseUrl(),
+        path: { blueprint_id: blueprintId },
+      });
+      return data && !error ? data : null;
+    } catch {
+      return null;
+    }
+  },
+  ["demo-blueprint"],
+  { revalidate: 3600 },
+);
 
-  const VB_W = 300, VB_H = 88;
-  const PAD = { top: 8, right: 8, bottom: 26, left: 44 };
-  const cW = VB_W - PAD.left - PAD.right;
-  const cH = VB_H - PAD.top - PAD.bottom;
-  const minV = Math.min(...values), maxV = Math.max(...values);
-  const isFlat = minV === maxV;
-  const range = isFlat ? 1 : maxV - minV;
-  const toX = (i: number) => PAD.left + (i / (values.length - 1)) * cW;
-  const toY = (v: number) => isFlat ? PAD.top + cH / 2 : PAD.top + cH - ((v - minV) / range) * cH;
-  const pts = values.map((v, i) => [toX(i), toY(v)] as [number, number]);
-  const linePath = pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const areaPath = `${linePath} L${pts[pts.length - 1][0].toFixed(1)},${(PAD.top + cH).toFixed(1)} L${PAD.left},${(PAD.top + cH).toFixed(1)} Z`;
-  const gradId = `bc-${name.replace(/\W/g, "")}`;
-
-  function onMouseMove(e: React.MouseEvent<SVGSVGElement>) {
-    const r = e.currentTarget.getBoundingClientRect();
-    const mx = ((e.clientX - r.left) / r.width) * VB_W;
-    const idx = Math.max(0, Math.min(values.length - 1, Math.round((mx - PAD.left) / cW * (values.length - 1))));
-    setHover({ xi: pts[idx][0], yi: pts[idx][1], val: values[idx], step: idx });
-  }
-
-  return (
-    <div className="relative w-full">
-      <svg
-        viewBox={`0 0 ${VB_W} ${VB_H}`}
-        width="100%"
-        className="cursor-crosshair overflow-visible"
-        onMouseMove={onMouseMove}
-        onMouseLeave={() => setHover(null)}
-      >
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity="0.2" />
-            <stop offset="100%" stopColor={color} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-
-        {/* Axes */}
-        <line x1={PAD.left} y1={PAD.top} x2={PAD.left} y2={PAD.top + cH} style={{ stroke: "rgba(var(--fg-rgb),0.12)" }} strokeWidth="0.8" />
-        <line x1={PAD.left} y1={PAD.top + cH} x2={PAD.left + cW} y2={PAD.top + cH} style={{ stroke: "rgba(var(--fg-rgb),0.12)" }} strokeWidth="0.8" />
-
-        {/* Y gridlines + labels */}
-        {(isFlat ? [minV] : [minV, (minV + maxV) / 2, maxV]).map((v, i) => (
-          <g key={i}>
-            <line x1={PAD.left} y1={toY(v)} x2={PAD.left + cW} y2={toY(v)} style={{ stroke: "rgba(var(--fg-rgb),0.07)" }} strokeWidth="0.6" strokeDasharray="3,3" />
-            <text x={PAD.left - 4} y={toY(v) + 3.5} textAnchor="end" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.60)" }} fontFamily="monospace">{fmtVal(v)}</text>
-          </g>
-        ))}
-
-        {/* X labels */}
-        <text x={PAD.left} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.55)" }} fontFamily="monospace">0</text>
-        <text x={PAD.left + cW / 2} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.55)" }} fontFamily="monospace">{Math.round((values.length - 1) / 2)}</text>
-        <text x={PAD.left + cW} y={VB_H - 10} textAnchor="middle" fontSize="7" style={{ fill: "rgba(var(--fg-rgb),0.55)" }} fontFamily="monospace">{values.length - 1}</text>
-        <text x={PAD.left + cW / 2} y={VB_H - 1} textAnchor="middle" fontSize="6" style={{ fill: "rgba(var(--fg-rgb),0.55)" }} fontFamily="monospace" fontStyle="italic">time step →</text>
-        <text x={6} y={PAD.top + cH / 2} textAnchor="middle" fontSize="6" style={{ fill: "rgba(var(--fg-rgb),0.55)" }} fontFamily="monospace" fontStyle="italic" transform={`rotate(-90,6,${PAD.top + cH / 2})`}>value</text>
-
-        {/* Area + line */}
-        <path d={areaPath} fill={`url(#${gradId})`} />
-        <path d={linePath} fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
-
-        {/* End dot */}
-        <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="2.5" fill={color} />
-
-        {/* Hover */}
-        {hover && (
-          <>
-            <line x1={hover.xi} y1={PAD.top} x2={hover.xi} y2={PAD.top + cH} stroke={color} strokeWidth="0.8" strokeDasharray="2,2" opacity="0.5" />
-            <circle cx={hover.xi} cy={hover.yi} r="3.5" fill={color} stroke="rgba(0,0,0,0.7)" strokeWidth="1.2" />
-          </>
-        )}
-      </svg>
-
-      {/* Hover bubble */}
-      {hover && (
-        <div
-          className="pointer-events-none absolute text-[9px] font-mono px-2 py-1 rounded-lg whitespace-nowrap z-20 flex flex-col gap-0.5"
-          style={{
-            top: 0,
-            left: `${(hover.xi / VB_W) * 100}%`,
-            transform: hover.xi > VB_W * 0.65 ? "translateX(-110%)" : "translateX(8px)",
-            background: "var(--bg-overlay)",
-            border: `1px solid ${color}40`,
-            boxShadow: "0 4px 16px rgba(0,0,0,0.5)",
-          }}
-        >
-          <span style={{ color }}>{fmtVal(hover.val)}{metric.unit}</span>
-          <span style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Step {hover.step}</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/* ── MiniSparkline — secondary metrics ───────────────── */
-
-function MiniSparkline({ metric }: { metric: Metric }) {
-  const { name, values, color } = metric;
-  if (values.length < 2) return null;
-  const W = 60, H = 22, PL = 2, PR = 2, PT = 2, PB = 2;
-  const iW = W - PL - PR, iH = H - PT - PB;
-  const mn = Math.min(...values), mx = Math.max(...values);
-  const rng = mx - mn || 1;
-  const n = values.length;
-  const px = (i: number) => PL + (i / (n - 1)) * iW;
-  const py = (v: number) => PT + iH - ((v - mn) / rng) * iH;
-  const pts = values.map((v, i) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`);
-  const gradId = `ms-${name.replace(/\W/g, "")}`;
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: "block", flexShrink: 0 }}>
-      <defs>
-        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.18" />
-          <stop offset="100%" stopColor={color} stopOpacity="0.01" />
-        </linearGradient>
-      </defs>
-      <path d={`M${px(0).toFixed(1)},${PT + iH} ${pts.join(" ")} L${px(n - 1).toFixed(1)},${PT + iH} Z`} fill={`url(#${gradId})`} />
-      <path d={`M${pts.join("L")}`} fill="none" stroke={color} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={px(n - 1)} cy={py(values[n - 1])} r="1.8" fill={color} />
-    </svg>
-  );
-}
-
-/* ── Pill ─────────────────────────────────────────────── */
-
-function Pill({ label }: { label: string }) {
-  return <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{label}</span>;
-}
-
-/* ── Page ─────────────────────────────────────────────── */
-
-export default function HomePage() {
-  const [simulating, setSimulating] = useState<string | null>(null);
-  const [simDone, setSimDone] = useState<Set<string>>(new Set());
-
-  async function runSim(id: string) {
-    setSimulating(id);
-    await new Promise((r) => setTimeout(r, 2400));
-    setSimulating(null);
-    setSimDone((prev) => new Set(prev).add(id));
-  }
+export default async function HomePage() {
+  const [results, structures] = await Promise.all([
+    Promise.all(DEMO_CONFIGS.map((c) => fetchDemo(c.id))),
+    Promise.all(DEMO_CONFIGS.map((c) => fetchBlueprint(c.id))),
+  ]);
+  const hasAnyResult = results.some(Boolean);
 
   return (
     <main className="min-h-screen overflow-x-hidden" style={{ background: "var(--bg-base)" }}>
       <Navbar
-        rightSlot={(
-          <Link
-            href="/auth"
-            className="rounded-full px-5 py-1.5 text-[13px] font-semibold hover:brightness-110 transition-all duration-200"
-            style={{ background: "var(--accent)", color: "var(--bg-base)" }}
-          >
+        rightSlot={
+          <Link href="/auth" className="rounded-full px-5 py-1.5 text-[13px] font-semibold hover:brightness-110 transition-all duration-200"
+            style={{ background: "var(--accent)", color: "var(--bg-base)" }}>
             Sign in
           </Link>
-        )}
+        }
       />
 
       {/* ── Hero ── */}
       <section className="relative overflow-hidden min-h-[calc(100vh-52px)] flex items-center">
-        <div
-          className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-[600px] w-[800px] opacity-[0.07] blur-[120px]"
-          style={{ background: "radial-gradient(circle, var(--accent), transparent 70%)" }}
-        />
+        <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 h-[600px] w-[800px] opacity-[0.07] blur-[120px]"
+          style={{ background: "radial-gradient(circle, var(--accent), transparent 70%)" }} />
         <div className="relative mx-auto w-full max-w-3xl px-6 py-24 text-center">
-
-          {/* Eyebrow — spans full container width */}
           <div className="flex items-center justify-between w-full mb-10">
             {(["Model", "Simulate", "Optimize"] as const).map((verb, i) => (
               <span key={verb} className="flex items-center gap-1.5">
-                <span
-                  className="font-bold uppercase tracking-[0.12em] text-[11px] sm:text-[13px] md:text-[15px] lg:text-[17px]"
-                  style={{ color: "var(--accent)" }}
-                >
-                  {verb}
-                </span>
-                {i < 2 && (
-                  <span className="text-[10px]" style={{ color: "rgba(var(--accent-rgb),0.35)" }}>·</span>
-                )}
+                <span className="accent-text font-bold uppercase tracking-[0.12em] text-[11px] sm:text-[13px] md:text-[15px] lg:text-[17px]">{verb}</span>
+                {i < 2 && <span className="text-[10px]" style={{ color: "rgba(var(--accent-rgb),0.35)" }}>·</span>}
               </span>
             ))}
           </div>
-
-          {/* Headline — naturally narrower, centred below */}
-          <h1
-            className="whitespace-nowrap font-bold leading-[1.04] tracking-[-0.035em] text-center w-full"
-            style={{ fontSize: "clamp(1.6rem, 4vw, 3.25rem)", color: "var(--fg)" }}
-          >
+          <h1 className="whitespace-nowrap font-bold leading-[1.04] tracking-[-0.035em] text-center w-full"
+            style={{ fontSize: "clamp(1.6rem, 4vw, 3.25rem)", color: "var(--fg)" }}>
             Decision intelligence engine
           </h1>
-
-          {/* Take the lead */}
-          <h2 className="mt-6 mx-auto max-w-[420px] text-[clamp(1.1rem,2.2vw,1.5rem)] font-bold tracking-tight leading-tight text-center" style={{ color: "var(--fg)" }}>
+          <h2 className="mt-6 mx-auto max-w-[420px] text-[clamp(1.1rem,2.2vw,1.5rem)] font-bold tracking-tight leading-tight text-center"
+            style={{ color: "var(--fg)" }}>
             Take the lead on spotting<br />
             <span style={{ color: "var(--accent)" }}>causal & explainable relations</span>
           </h2>
-
-          {/* Subtitle */}
-          <p
-            className="mx-auto mt-4 max-w-[240px] text-[13px] font-medium leading-relaxed text-center"
-            style={{ color: "rgba(var(--fg-rgb),0.55)" }}
-          >
+          <p className="mx-auto mt-4 max-w-[240px] text-[13px] font-medium leading-relaxed text-center"
+            style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
             Build causal models, run simulations and optimize with AI.
           </p>
-
           <div className="mt-10 flex items-center justify-center gap-3">
-            <Link
-              href="/auth"
-              className="rounded-full px-7 py-2.5 text-[13px] font-semibold hover:brightness-110 transition-all duration-200"
-              style={{ background: "var(--accent)", color: "var(--bg-base)" }}
-            >
+            <Link href="/auth" className="rounded-full px-7 py-2.5 text-[13px] font-semibold hover:brightness-110 transition-all duration-200"
+              style={{ background: "var(--accent)", color: "var(--bg-base)" }}>
               Get started
             </Link>
           </div>
@@ -282,172 +126,78 @@ export default function HomePage() {
       </section>
 
 
-      {/* ── Blueprints ── */}
-      <section className="mx-auto max-w-5xl px-6 py-20">
-        <div className="mb-10 text-center">
-          <p className="text-[10px] font-bold uppercase tracking-widest mb-3" style={{ color: "var(--accent)", opacity: 0.7 }}>
-            Ready-to-run models
-          </p>
-          <h2 className="text-[clamp(1.5rem,3vw,2.25rem)] font-bold tracking-tight" style={{ color: "var(--fg)" }}>
-            Explore blueprints
-          </h2>
-          <p className="mt-3 text-[14px]" style={{ color: "rgba(var(--fg-rgb),0.68)" }}>
-            Pre-built system dynamics models you can load, simulate, and customize instantly.
-          </p>
-        </div>
+      {/* ── Live simulation results ── */}
+      {hasAnyResult && (
+        <section className="mx-auto max-w-6xl px-6 py-24">
+          <div className="text-center mb-12">
+            <p className="text-[10px] font-bold uppercase tracking-widest mb-3" style={{ color: "var(--accent)", opacity: 0.7 }}>Plug-and-play blueprints</p>
+            <h2 className="text-[clamp(1.5rem,3vw,2.25rem)] font-bold tracking-tight" style={{ color: "var(--fg)" }}>
+              Load a model. Run it instantly.
+            </h2>
+            <p className="mt-3 text-[14px] max-w-lg mx-auto leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>
+              Pre-built blueprints for finance, operations and growth. Computed live on our engine every time you load this page. Pick one, adjust parameters and simulate in seconds.
+            </p>
+            
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
-          {BLUEPRINTS.map((bp) => {
-            const isRunning = simulating === bp.id;
-            const isDone = simDone.has(bp.id);
-            const anyRunning = simulating !== null;
-            const lastPrimary = bp.primary.values[bp.primary.values.length - 1];
-
-            return (
-              <div
-                key={bp.id}
-                className="flex flex-col rounded-2xl p-5"
-                style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
-              >
-                {/* Header */}
-                <div className="flex items-center justify-between mb-3">
-                  <span
-                    className="text-[8px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full"
-                    style={{ background: bp.catBg, color: bp.catText }}
-                  >
-                    {bp.category}
-                  </span>
-                  <div className="flex items-center gap-3">
-                    <Pill label={`${bp.stocks} stocks`} />
-                    <Pill label={`${bp.flows} flows`} />
-                    <Pill label={`${bp.params} params`} />
-                  </div>
-                </div>
-
-                <h3 className="text-[13px] font-semibold mb-1.5 leading-snug" style={{ color: "var(--fg)" }}>{bp.name}</h3>
-                <p className="text-[11px] leading-relaxed mb-4" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
-                  {bp.description}
-                </p>
-
-                {/* Run button */}
-                {!isDone && (
-                  <button
-                    onClick={() => { if (!anyRunning) runSim(bp.id); }}
-                    disabled={anyRunning}
-                    className="w-full rounded-lg py-2 text-[12px] font-semibold transition-all duration-200 flex items-center justify-center gap-2 mb-3"
-                    style={{
-                      background: isRunning ? "rgba(var(--accent-rgb),0.06)" : "rgba(var(--accent-rgb),0.10)",
-                      color: anyRunning && !isRunning ? "rgba(var(--fg-rgb),0.18)" : "var(--accent)",
-                      border: `1px solid ${isRunning ? "rgba(var(--accent-rgb),0.25)" : "rgba(var(--accent-rgb),0.18)"}`,
-                      cursor: anyRunning && !isRunning ? "default" : "pointer",
-                    }}
-                  >
-                    {isRunning ? (
-                      <>
-                        <span className="relative flex h-2 w-2">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75" style={{ background: "var(--accent)" }} />
-                          <span className="relative inline-flex rounded-full h-2 w-2" style={{ background: "var(--accent)" }} />
-                        </span>
-                        Simulating…
-                      </>
-                    ) : (
-                      <>
-                        <svg width="9" height="10" viewBox="0 0 9 10" fill="currentColor"><path d="M0 0l9 5-9 5V0z" /></svg>
-                        Run simulation
-                      </>
-                    )}
-                  </button>
-                )}
-
-                {/* Results */}
-                {isDone && (
-                  <div>
-                    {/* Primary metric header */}
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[9px] font-mono font-semibold" style={{ color: bp.primary.color }}>{bp.primary.name}</span>
-                      <span className="text-[11px] font-mono font-bold tabular-nums" style={{ color: bp.primary.color }}>
-                        {fmtVal(lastPrimary)}{bp.primary.unit}
-                      </span>
-                    </div>
-
-                    {/* Primary chart */}
-                    <div className="mb-3">
-                      <BlueprintChart metric={bp.primary} />
-                    </div>
-
-                    {/* Secondary metrics */}
-                    <div
-                      className="rounded-xl mb-3 divide-y divide-white/[0.04]"
-                      style={{ border: "1px solid rgba(var(--fg-rgb),0.06)" }}
-                    >
-                      {bp.secondary.map((m) => (
-                        <div key={m.name} className="flex items-center gap-3 px-3 py-2">
-                          <span className="text-[9px] font-mono flex-1 truncate" style={{ color: "rgba(var(--fg-rgb),0.62)" }}>{m.name}</span>
-                          <MiniSparkline metric={m} />
-                          <span className="text-[9px] font-mono tabular-nums w-12 text-right shrink-0" style={{ color: m.color }}>
-                            {fmtVal(m.values[m.values.length - 1])}{m.unit}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Insight */}
-                    <p className="text-[10px] leading-relaxed mb-3" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>
-                      <span className="font-semibold" style={{ color: "var(--accent)", opacity: 0.75 }}>Insight — </span>
-                      {bp.insight}
-                    </p>
-
-                    {/* CTAs */}
-                    <div className="flex gap-2">
-                      <Link
-                        href="/auth"
-                        className="flex-1 rounded-lg py-1.5 text-center text-[11px] font-semibold transition-all duration-200"
-                        style={{ background: "rgba(var(--accent-rgb),0.10)", color: "var(--accent)", border: "1px solid rgba(var(--accent-rgb),0.18)" }}
-                        onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "rgba(var(--accent-rgb),0.18)"; }}
-                        onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "rgba(var(--accent-rgb),0.10)"; }}
-                      >
-                        Sign in to use
-                      </Link>
-                      <button
-                        onClick={() => setSimDone((prev) => { const n = new Set(prev); n.delete(bp.id); return n; })}
-                        className="px-3 rounded-lg text-[13px] transition-all"
-                        style={{ color: "rgba(var(--fg-rgb),0.55)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
-                        onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"; }}
-                        onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"; }}
-                      >
-                        ↺
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Sign in link (pre-sim) */}
-                {!isDone && (
-                  <Link
-                    href="/auth"
-                    className="w-full rounded-lg py-2 text-center text-[11px] font-medium transition-all duration-200"
-                    style={{ color: "rgba(var(--fg-rgb),0.55)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.5)"; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.55)"; }}
-                  >
-                    Sign in to use
-                  </Link>
-                )}
+            {/* ── Feature pillars ── */}
+      <section className="mx-auto max-w-5xl px-6 pb-24">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px"
+          style={{ background: "rgba(var(--fg-rgb),0.07)", borderRadius: "16px", overflow: "hidden" }}>
+          {FEATURES.map(f => (
+            <div key={f.title} className="flex flex-col gap-5 p-6"
+              style={{ background: "var(--bg-raised)" }}>
+              <div style={{ color: "var(--accent)", opacity: 0.75 }}>{f.icon}</div>
+              <div className="flex flex-col gap-2">
+                <h3 className="text-[13px] font-semibold tracking-tight" style={{ color: "var(--fg)" }}>{f.title}</h3>
+                <p className="text-[11.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{f.desc}</p>
               </div>
-            );
-          })}
+            </div>
+          ))}
+        </div>
+      </section>
+          <DemoSimCards
+            names={DEMO_CONFIGS.map((c) => c.name)}
+            results={results.filter(Boolean) as SimulationExecutionResponse[]}
+            structures={structures}
+          />
+        </section>
+      )}
+
+      {/* ── Divider ── */}
+      <div className="mx-auto max-w-5xl px-6">
+        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(var(--fg-rgb),0.1) 30%, rgba(var(--fg-rgb),0.1) 70%, transparent)" }} />
+      </div>
+
+      {/* ── CTA ── */}
+      <section className="relative overflow-hidden">
+        <div className="pointer-events-none absolute inset-0 opacity-[0.04]"
+          style={{ background: "radial-gradient(ellipse 80% 50% at 50% 100%, var(--accent), transparent)" }} />
+        <div className="relative mx-auto max-w-3xl px-6 py-28 text-center">
+          <p className="text-[10px] font-bold uppercase tracking-widest mb-4" style={{ color: "var(--accent)", opacity: 0.65 }}>Get started</p>
+          <h2 className="text-[clamp(1.8rem,4vw,2.75rem)] font-bold tracking-tight leading-tight mb-5" style={{ color: "var(--fg)" }}>
+            Ready to model<br />your world?
+          </h2>
+          <p className="text-[14px] max-w-sm mx-auto mb-10 leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
+            Sign in, load your blueprint, adjust parameters and simulate in under a minute.
+          </p>
+          <Link href="/auth" className="inline-flex items-center gap-2 rounded-full px-8 py-3 text-[14px] font-semibold hover:brightness-110 transition-all duration-200"
+            style={{ background: "var(--accent)", color: "var(--bg-base)" }}>
+            Get started free
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+          </Link>
         </div>
       </section>
 
       {/* ── Divider ── */}
-      <div className="mx-auto max-w-6xl px-6">
-        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(var(--fg-rgb),0.10) 30%, rgba(var(--fg-rgb),0.10) 70%, transparent)" }} />
+      <div className="mx-auto max-w-5xl px-6">
+        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(var(--fg-rgb),0.1) 30%, rgba(var(--fg-rgb),0.1) 70%, transparent)" }} />
       </div>
 
       {/* ── Footer ── */}
       <footer className="pb-10">
-        <div className="mx-auto max-w-6xl px-6">
-          <p className="pt-6 text-center text-[12px]" style={{ color: "var(--fg)", opacity: 0.4 }}>
+        <div className="mx-auto max-w-5xl px-6">
+          <p className="pt-6 text-center text-[12px]" style={{ color: "var(--fg)", opacity: 0.35 }}>
             © {new Date().getFullYear()} Scillion
           </p>
         </div>

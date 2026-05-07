@@ -129,7 +129,7 @@ export default function StockDetailPage() {
   );
 
   return (
-    <Shell>
+    <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Stocks", href: `/dashboard/${stateId}/stocks` }, { label: stock.name }]}>
       <NoticeToast
         message={syncToast?.message ?? null}
         tone={syncToast?.tone ?? "success"}
@@ -138,17 +138,6 @@ export default function StockDetailPage() {
       />
       <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-2xl px-4 sm:px-8 pt-8 pb-24">
-
-          {/* Back */}
-          <Link
-            href={`/dashboard/${stateId}/stocks`}
-            className="inline-flex items-center gap-1.5 text-[11px] text-white/50 hover:text-white/70 transition-colors mb-8"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M12 19l-7-7 7-7" />
-            </svg>
-            Stocks
-          </Link>
 
           {/* Header */}
           <div className="flex items-start justify-between mb-6">
@@ -325,7 +314,7 @@ export default function StockDetailPage() {
                       <span className="text-[13px] font-medium text-white/65 group-hover:text-white transition-colors truncate">{f.name}</span>
                       <div className="relative min-w-0">
                         <code
-                          className={`text-[10px] font-mono truncate block leading-relaxed transition-colors cursor-pointer ${isInflow ? "text-emerald-400/85 hover:text-emerald-300/100" : "text-red-400/85 hover:text-red-300/100"}`}
+                          className={`text-[10px] font-mono truncate block leading-relaxed transition-colors cursor-pointer ${isInflow ? "text-emerald-400 hover:text-emerald-300" : "text-red-400 hover:text-red-300"}`}
                           onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpenFormulaId(openFormulaId === f.id ? null : f.id); }}
                         >
                           {tokenizeFormula(f.operation, allStocks, auxVars).map((t, i) => (

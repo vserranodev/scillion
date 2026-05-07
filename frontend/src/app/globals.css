@@ -245,6 +245,10 @@ body {
   color: #fff;
 }
  
+/* ── accent text — readable on both themes ── */
+.accent-text { color: var(--accent); }
+[data-theme="light"] .accent-text { color: #7a4f08; }
+
 /* ── scrollbar ── */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }

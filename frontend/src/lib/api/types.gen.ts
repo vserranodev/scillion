@@ -275,6 +275,24 @@ export type AuxiliaryVariableUpdate = {
 };
 
 /**
+ * BlueprintStructureResponse
+ */
+export type BlueprintStructureResponse = {
+    /**
+     * Stocks
+     */
+    stocks: Array<StockRead>;
+    /**
+     * Parameters
+     */
+    parameters: Array<AuxiliaryVariableRead>;
+    /**
+     * Flows
+     */
+    flows: Array<FlowRead>;
+};
+
+/**
  * BlueprintSummary
  *
  * Lightweight representation returned by the list endpoint.
@@ -1783,6 +1801,47 @@ export type LogoutResponses = {
     200: unknown;
 };
 
+export type GetUserSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/settings';
+};
+
+export type GetUserSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserSettings;
+};
+
+export type GetUserSettingsResponse = GetUserSettingsResponses[keyof GetUserSettingsResponses];
+
+export type UpdateUserSettingsData = {
+    body: UserSettings;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/settings';
+};
+
+export type UpdateUserSettingsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateUserSettingsError = UpdateUserSettingsErrors[keyof UpdateUserSettingsErrors];
+
+export type UpdateUserSettingsResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserSettings;
+};
+
+export type UpdateUserSettingsResponse = UpdateUserSettingsResponses[keyof UpdateUserSettingsResponses];
+
 export type GetCurrentUserData = {
     body?: never;
     path?: never;
@@ -1993,47 +2052,6 @@ export type RegisterUserResponses = {
 };
 
 export type RegisterUserResponse = RegisterUserResponses[keyof RegisterUserResponses];
-
-export type GetUserSettingsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/users/settings';
-};
-
-export type GetUserSettingsResponses = {
-    /**
-     * Successful Response
-     */
-    200: UserSettings;
-};
-
-export type GetUserSettingsResponse = GetUserSettingsResponses[keyof GetUserSettingsResponses];
-
-export type UpdateUserSettingsData = {
-    body: UserSettings;
-    path?: never;
-    query?: never;
-    url: '/api/v1/users/settings';
-};
-
-export type UpdateUserSettingsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type UpdateUserSettingsError = UpdateUserSettingsErrors[keyof UpdateUserSettingsErrors];
-
-export type UpdateUserSettingsResponses = {
-    /**
-     * Successful Response
-     */
-    200: UserSettings;
-};
-
-export type UpdateUserSettingsResponse = UpdateUserSettingsResponses[keyof UpdateUserSettingsResponses];
 
 export type AgentChatData = {
     body: AgentChatRequest;
@@ -3666,11 +3684,84 @@ export type UpdatePredictiveModelResponses = {
 
 export type UpdatePredictiveModelResponse = UpdatePredictiveModelResponses[keyof UpdatePredictiveModelResponses];
 
+export type DemoSimulateData = {
+    body?: never;
+    path: {
+        /**
+         * Blueprint Id
+         */
+        blueprint_id: string;
+    };
+    query?: {
+        /**
+         * Steps
+         */
+        steps?: number;
+        /**
+         * Dt
+         */
+        dt?: number;
+        /**
+         * Dimensionality
+         */
+        dimensionality?: number;
+    };
+    url: '/api/v1/demo/simulate/{blueprint_id}';
+};
+
+export type DemoSimulateErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DemoSimulateError = DemoSimulateErrors[keyof DemoSimulateErrors];
+
+export type DemoSimulateResponses = {
+    /**
+     * Successful Response
+     */
+    200: SimulationExecutionResponse;
+};
+
+export type DemoSimulateResponse = DemoSimulateResponses[keyof DemoSimulateResponses];
+
+export type DemoBlueprintData = {
+    body?: never;
+    path: {
+        /**
+         * Blueprint Id
+         */
+        blueprint_id: string;
+    };
+    query?: never;
+    url: '/api/v1/demo/blueprint/{blueprint_id}';
+};
+
+export type DemoBlueprintErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DemoBlueprintError = DemoBlueprintErrors[keyof DemoBlueprintErrors];
+
+export type DemoBlueprintResponses = {
+    /**
+     * Successful Response
+     */
+    200: BlueprintStructureResponse;
+};
+
+export type DemoBlueprintResponse = DemoBlueprintResponses[keyof DemoBlueprintResponses];
+
 export type TrainScillionData = {
     body: ScillionTrainRequest;
     path?: never;
     query?: never;
-    url: '/api/v1/testing/train';
+    url: '/api/v1/demo/train';
 };
 
 export type TrainScillionErrors = {
@@ -3695,7 +3786,7 @@ export type PredictScillionData = {
     body: ScillionPredictRequest;
     path?: never;
     query?: never;
-    url: '/api/v1/testing/predict';
+    url: '/api/v1/demo/predict';
 };
 
 export type PredictScillionErrors = {

@@ -50,20 +50,9 @@ export default function StocksPage() {
   );
 
   return (
-    <Shell>
+    <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Stocks" }]}>
       <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-5xl px-4 sm:px-8 pt-8 pb-24">
-
-          {/* Back */}
-          <Link
-            href={`/dashboard/${stateId}`}
-            className="inline-flex items-center gap-1.5 text-[11px] text-white/50 hover:text-white/70 transition-colors mb-10"
-          >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M19 12H5M12 19l-7-7 7-7" />
-            </svg>
-            {state.name}
-          </Link>
 
           {/* Header */}
           <div className="flex items-end justify-between mb-8">
@@ -155,7 +144,7 @@ export default function StocksPage() {
                                   <span style={{ color: isIn ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-neg-rgb),1)" }}>{isIn ? "↑" : "↓"}</span>
                                   <span className="text-[11px] text-white/70">{f.name}</span>
                                 </div>
-                                <code className="text-[10px] font-mono ml-4 leading-relaxed" style={{ color: isIn ? "rgba(var(--c-pos-rgb),0.55)" : "rgba(var(--c-neg-rgb),0.55)" }}>
+                                <code className="text-[10px] font-mono ml-4 leading-relaxed" style={{ color: isIn ? "rgba(var(--c-pos-rgb),0.85)" : "rgba(var(--c-neg-rgb),0.85)" }}>
                                   {tokenizeFormula(f.operation, stocks, []).map((t, i) => (
                                     <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                                   ))}

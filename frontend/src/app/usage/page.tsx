@@ -109,19 +109,19 @@ export default function UsagePage() {
             </p>
 
             <p>
-              Scillion looks forward to operating on the next principles: transparency and interpretability. Every relationship in your model is explicit and visible. The rules are defined, equations are visible, and everything can be <i>understandable</i> to clarify why your system behaves the way it does. Strategic decisions require justifiable assumptions.
+              Scillion is built on two core principles: transparency and interpretability. Every relationship in your model is explicit and visible — the rules are defined, equations are readable, and the behaviour of your system is always traceable. Strategic decisions should rest on justifiable assumptions, not black boxes.
             </p>
 
             <p>
-              The engine powering scillion is built on differentiable equations. Every relationship in your model is structured mathematically, enabling advanced computational capabilities. While classical system dynamics models are powerful for understanding behavior, they're often hard to optimize. Scillion adresses this matter by making its models <strong><i>autodifferentiable</i></strong>. This means we can automatically compute sensitivity gradients, showing exactly how changing each assumption propagates through your entire system. Want to know which relations push forward some output? The engine computes it instantly. This combines the clarity and interpretability of classical system dynamics with modern AI optimization techniques, achieving both understanding and deep-tech power.
+              The engine is built on differentiable equations. Every relationship in your model is structured mathematically, enabling capabilities that go beyond standard simulation. While classical system dynamics models excel at describing behaviour, they are typically hard to optimize. Scillion addresses this by making every model <strong><i>autodifferentiable</i></strong>: sensitivity gradients are computed automatically, showing exactly how each assumption propagates through the system. Want to know which inputs drive a given outcome? The engine computes it in a single backward pass. The result is the interpretability of classical system dynamics combined with the computational power of modern automatic differentiation.
             </p>
 
             <p>
-              This approach is particularly valuable when you have domain knowledge but limited historical data. You might not have years of customer transaction data for deep learning to work with, but you understand your business deeply. You know your sales cycle, your cost structure, your team dynamics. Scillion lets you capture that knowledge as explicit models, then simulate and test out different outcomes, <i>playing</i> around with confidence because every assumption is visible and justifiable.
+              This is particularly useful when you have domain knowledge but limited historical data. You may not have years of transaction records for deep learning to work from, but you understand your business deeply — the sales cycle, the cost structure, the team dynamics. Scillion lets you encode that understanding as an explicit model, then simulate and stress-test different scenarios with confidence, because every assumption remains visible and editable.
             </p>
 
              <p>
-              Moreover, you can learn patterns from your historical TIME-SERIES FORMAT data, using it to estimate parameters or validate behavior. This hybrid approach combines the best of both worlds: you can build models based on your understanding of the system and/or then refine them with data to improve accuracy and confidence, or viceversa.
+              You can also learn from historical time-series data, using it to estimate parameters or validate model behaviour. This hybrid approach lets you build from your understanding of the system and refine it with data — or start from the data and layer in domain knowledge from there.
             </p>
             </div>
           )}
@@ -230,7 +230,7 @@ export default function UsagePage() {
           {expandedSections.elements && (
           <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              In scillion, everything you create, whether its Stocks, Parameters and/or Flows, is fundamentally an <strong>Element</strong>. This unified perspective is core to how the system operates mathematically. Each element is a computational unit that can be referenced, composed, and operated on within equations. Understanding this will help you think about your model more powerfully.
+              In Scillion, everything you create, whether it's stocks, parameters or flows, is fundamentally an <strong>Element</strong>. This unified perspective is core to how the system operates mathematically. Each element is a computational unit that can be referenced, composed, and operated on within equations. Understanding this will help you think about your model more powerfully.
             </p>
             <p>
               When you write an equation, you're composing elements together. A flow that references a stock and two parameters is combining three elements into a computation. A parameter that depends on another parameter is a composition of elements. This composability is what gives scillion its flexibility and power—you can build arbitrarily complex models by combining simple elements.
@@ -417,7 +417,7 @@ export default function UsagePage() {
             style={{ background: expandedSections.structure_graph ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
             <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
-              Structure Graph and scenario overrides
+              Model graph and scenario overrides
             </h2>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
               style={{ color: "rgba(var(--fg-rgb),0.68)", transform: expandedSections.structure_graph ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.3s ease" }}>
@@ -428,7 +428,10 @@ export default function UsagePage() {
           <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
 
             <p>
-              The <strong style={{ color: "var(--fg)" }}>Structure Graph</strong> is a live diagram of your model that lives on the model workspace. It shows every stock, parameter, and flow as a node, with arrows indicating which elements feed into which formulas. Unlike the post-simulation Influence Graph, the Structure Graph reflects your model's current definition — it updates as you add or remove elements. Use it to visualize architecture, spot missing connections, and run targeted what-if scenarios without changing your saved model.
+              The <strong style={{ color: "var(--fg)" }}>Model graph</strong> is a live diagram of your model's structure. It shows every stock, parameter, and formula dependency as a node, with arrows indicating which elements feed into which formulas. Unlike the post-simulation Influence Graph, the Model graph reflects your model's current definition — it updates as you add or remove elements.
+            </p>
+            <p>
+              It appears in two places: a <strong style={{ color: "var(--fg)" }}>read-only view</strong> on the model main page (click the graph icon next to Playground), useful for reviewing structure at a glance; and an <strong style={{ color: "var(--fg)" }}>interactive view</strong> inside the Simulation Engine card (click the graph icon in its header), where you can override values before running a simulation.
             </p>
 
             <div style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "10px", padding: "20px" }}>
@@ -455,13 +458,18 @@ export default function UsagePage() {
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Setting scenario overrides</h3>
-              <p className="mb-3">Click any stock or parameter node to open a small popup directly on the graph. The popup shows the element's current saved value and a number input where you can type your override value. Press <strong style={{ color: "var(--fg)" }}>Enter</strong> or click <strong style={{ color: "var(--fg)" }}>Set</strong> to confirm. The node turns amber and an override badge appears on the <strong style={{ color: "var(--fg)" }}>Run Simulation</strong> button showing how many overrides are active.</p>
-              <p>Overrides are temporary — they apply only to the next simulation run and do not modify the saved model. The overridden element starts from your custom value, and the simulation evolves from there under the normal equations. This is the fastest way to stress-test assumptions: set an override, run, inspect results, clear, repeat.</p>
+              <p className="mb-3">Open the interactive graph from the Simulation Engine card and click any stock or parameter node. A small popup appears showing the element's current value and a number input — type your override, then press <strong style={{ color: "var(--fg)" }}>Enter</strong> or click <strong style={{ color: "var(--fg)" }}>Set</strong>. The node turns amber. A count badge on the graph button shows how many overrides are active, and a <strong style={{ color: "var(--fg)" }}>Reset N overrides</strong> button appears at the top of the graph modal.</p>
+              <p>Overrides are temporary — they apply only to the next simulation run and do not modify the saved model. This is the fastest way to stress-test assumptions: set an override, run, inspect results, clear, repeat.</p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Clearing overrides</h3>
-              <p>Each active override shows as a small amber badge beneath the graph. Click the <strong style={{ color: "var(--fg)" }}>×</strong> on any badge to clear that specific override. The <strong style={{ color: "var(--fg)" }}>Clear all</strong> option resets everything. You can also click the node again and delete the value in the popup.</p>
+              <p>Click the amber <strong style={{ color: "var(--fg)" }}>×</strong> badge on any overridden node to clear that specific override. To reset all at once, use the <strong style={{ color: "var(--fg)" }}>Reset N overrides</strong> button in the modal header.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Focusing connections</h3>
+              <p>Click any node to highlight it and all its direct dependencies — connected arrows brighten and the rest of the graph dims, making it easy to trace which variables feed into which. Click an arrow directly to focus just that connection and its two endpoint nodes. Click the same element again, or click elsewhere, to return to the normal view.</p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
@@ -501,6 +509,19 @@ export default function UsagePage() {
             <p>
               After running a simulation, Scillion builds an <strong style={{ color: "var(--fg)" }}>Influence Graph</strong> — a causal map of your model. Every stock, flow, and parameter appears as a node. Every arrow shows that one variable appears in another variable's formula, meaning it directly drives its behaviour. The graph is computed from real simulation data: edge direction comes from formula structure, edge colour from the measured influence direction, and edge thickness from the Pearson correlation between the two time-series.
             </p>
+
+            <div style={{ background: "rgba(var(--accent-rgb),0.04)", border: "1px solid rgba(var(--accent-rgb),0.12)", borderRadius: "10px", padding: "20px" }}>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)", fontSize: "13px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How influence is measured</h3>
+              <p className="mb-3">
+                Scillion's simulation engine is fully <strong style={{ color: "var(--fg)" }}>differentiable</strong>. Every formula you write — flows, computed parameters, stock updates — is evaluated as a node in a computational graph where every operation tracks its partial derivatives automatically. This is the same principle behind modern deep learning frameworks, applied directly to your system dynamics model.
+              </p>
+              <p className="mb-3">
+                When the influence graph is built, the engine performs a <strong style={{ color: "var(--fg)" }}>backward pass</strong> (reverse-mode automatic differentiation) from each target variable back through the entire formula graph. The result for each upstream variable is its <strong style={{ color: "var(--fg)" }}>gradient</strong> — ∂(target) / ∂(variable) — the exact rate at which a small change in that variable propagates to the output at each simulation step. This is not a statistical estimate: it is an analytic derivative computed directly from your equations.
+              </p>
+              <p>
+                Arrow <strong style={{ color: "var(--fg)" }}>colour</strong> reflects the sign of this gradient — blue means the derivative is positive (the two variables move together), red means negative (they move in opposition). Arrow <strong style={{ color: "var(--fg)" }}>thickness</strong> reflects the absolute Pearson correlation between the two variables' full time-series, capturing how strongly they co-vary over the entire simulation horizon. Together these two signals let you distinguish between a variable that <em>drives</em> an outcome (high gradient) and one that merely <em>tracks</em> it (high correlation but low gradient).
+              </p>
+            </div>
 
             <div style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "10px", padding: "20px" }}>
               <h3 className="font-semibold mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How to read the graph</h3>
@@ -814,7 +835,7 @@ export default function UsagePage() {
             </div>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Scenario analysis and structural overrides</h3>
-              <p className="mb-3">The fastest way to explore scenarios is the <strong style={{ color: "var(--fg)" }}>Structure Graph</strong> — the visual representation of your model shown on the model workspace. Click any stock or parameter node to open a small popup where you can type a temporary override value. Overrides are highlighted in amber and shown in a counter badge on the Run Simulation button. When you run the simulation, every overridden element starts from your custom value instead of the saved one — the model itself is never modified.</p>
+              <p className="mb-3">The fastest way to explore scenarios is the <strong style={{ color: "var(--fg)" }}>Model graph</strong> — open it from the graph icon in the Simulation Engine card header. Click any stock or parameter node to type a temporary override value. Overrides are highlighted in amber and a count badge appears on the graph icon. When you run the simulation, every overridden element starts from your custom value instead of the saved one — the model itself is never modified.</p>
               <p>This makes it trivial to ask questions like "what happens to cash if we start with 10× the capital?" or "what if our acquisition rate was half?" without touching the model definition. Compare multiple runs side-by-side in the simulation history strip to see the divergence clearly. Clear overrides with the × button on each badge, or reset all at once.</p>
             </div>
             <div>

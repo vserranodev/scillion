@@ -72,7 +72,7 @@ def _wrap_named_operation(formula: str, operands: list):
 
     # Build formula with numbered placeholders instead of display names
     # Sort by length descending to avoid partial replacements (longest names first)
-    normalized_formula = formula
+    normalized_formula = formula.replace(" ", " ")
     name_to_placeholder = {}
     sorted_names_with_idx = sorted(enumerate(var_names), key=lambda x: len(x[1]), reverse=True)
 

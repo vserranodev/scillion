@@ -151,7 +151,7 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
             <div className="flex items-center justify-between">
               <div className="flex flex-col gap-0.5">
                 <h2 className="text-[15px] font-semibold" style={{ color: "var(--fg)" }}>
-                  Train ScillionNet
+                  Train the Scillion network
                 </h2>
                 <div className="flex items-center gap-1.5">
                   <p className="text-[11px]" style={{ color: "rgba(var(--c-teal-rgb),0.5)" }}>

@@ -68,7 +68,16 @@ async def duplicate_state_endpoint(state_id: int, db_session: AsyncSession = Dep
     parameters = (await db_session.execute(select(AuxiliaryVariable).where(AuxiliaryVariable.state_id == state_id).options(selectinload(AuxiliaryVariable.output_operand_links)))).scalars().all()
     flows  = (await db_session.execute(select(Flow).where(Flow.state_id == state_id).options(selectinload(Flow.targets), selectinload(Flow.operands)))).scalars().all()
 
-    new_state = State(name=f"{src.name} (2)", description=src.description, dimensionality=src.dimensionality, user_id=current_user.id)
+    existing_names = set((await db_session.execute(
+        select(State.name).where(State.user_id == current_user.id)
+    )).scalars().all())
+    n = 1
+    candidate = f"{src.name} (+{n})"
+    while candidate in existing_names:
+        n += 1
+        candidate = f"{src.name} (+{n})"
+
+    new_state = State(name=candidate, description=src.description, dimensionality=src.dimensionality, user_id=current_user.id)
     db_session.add(new_state)
     await db_session.flush()
 

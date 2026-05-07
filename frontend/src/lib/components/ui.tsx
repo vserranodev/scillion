@@ -27,7 +27,7 @@ export function extractOperandNamesFromFormula(formula: string): string[] {
    ═══════════════════════════════════════════════════ */
 
 /** Page shell with nav */
-export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
+export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; centerSlot?: ReactNode }) {
   const router = useRouter();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showBlueprints, setShowBlueprints] = useState(false);
@@ -64,7 +64,7 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
   return (
     <>
       <nav
-        className="sticky top-0 z-[300] backdrop-blur-xl"
+        className="sticky top-0 z-[300] backdrop-blur-xl relative"
         style={{
           background: "rgba(var(--bg-base-rgb), 0.92)",
           borderBottom: "1px solid var(--border-subtle)",
@@ -78,6 +78,11 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
           >
             <span style={{ color: "var(--accent)" }}>*</span>scillion
           </Link>
+          {centerSlot && (
+            <div className="absolute left-1/2 -translate-x-1/2 items-center select-none hidden md:flex">
+              {centerSlot}
+            </div>
+          )}
 
           <div className="flex items-center gap-6">
             {rightSlot}
@@ -139,14 +144,46 @@ export function Navbar({ rightSlot }: { rightSlot?: ReactNode }) {
 }
 
 /** Page shell */
-export function Shell({ children }: { children: ReactNode }) {
+type Crumb = { label: string; href?: string };
+
+function BreadcrumbRow({ crumbs, size }: { crumbs: Crumb[]; size: "sm" | "md" }) {
+  const fs = size === "sm" ? "text-[10px]" : "text-[11px]";
+  const sepColor = size === "sm" ? "rgba(var(--fg-rgb),0.18)" : "rgba(var(--fg-rgb),0.2)";
+  return (
+    <div className={`flex items-center gap-1.5 ${fs}`}>
+      {crumbs.map((c, i) => {
+        const isLast = i === crumbs.length - 1;
+        return (
+          <React.Fragment key={i}>
+            {i > 0 && <span style={{ color: sepColor }}>/</span>}
+            {c.href
+              ? <Link href={c.href} className="transition-colors hover:opacity-80 truncate max-w-[140px]"
+                  style={{ color: isLast ? "rgba(var(--fg-rgb),0.55)" : "rgba(var(--fg-rgb),0.38)" }}>{c.label}</Link>
+              : <span className={isLast ? "font-medium truncate max-w-[200px]" : "truncate max-w-[140px]"}
+                  style={{ color: isLast ? "rgba(var(--fg-rgb),0.55)" : "rgba(var(--fg-rgb),0.38)" }}>{c.label}</span>
+            }
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Shell({ children, crumbs, title }: { children: ReactNode; crumbs?: Crumb[]; title?: string }) {
+  const activeCrumbs: Crumb[] = crumbs ?? (title ? [{ label: "Models", href: "/dashboard" }, { label: title }] : []);
+
   return (
     <main
       className="h-screen flex flex-col overflow-hidden"
       style={{ background: "var(--bg-base)" }}
     >
       <style>{`@keyframes shellFadeIn { from { opacity: 0 } to { opacity: 1 } }`}</style>
-      <Navbar />
+      <Navbar centerSlot={activeCrumbs.length ? <BreadcrumbRow crumbs={activeCrumbs} size="sm" /> : undefined} />
+      {activeCrumbs.length > 0 && (
+        <div className="md:hidden flex items-center gap-1.5 px-4 py-2" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
+          <BreadcrumbRow crumbs={activeCrumbs} size="md" />
+        </div>
+      )}
       {/* Using flex-1 and overflow-hidden here is key.
          It ensures the ChatInterface takes up the rest of the screen
          without pushing the Navbar off the top.
@@ -406,23 +443,41 @@ export function ResultDivider() {
 }
 
 /** Info icon with click-toggle panel. `children` for rich content, `text` for a plain string. */
-export function InfoButton({ text, children, align = "left" }: { text?: string; children?: React.ReactNode; align?: "left" | "right" | "center" }) {
+export function InfoButton({ text, children, align = "left", panelWidth = "w-64" }: { text?: string; children?: React.ReactNode; align?: "left" | "right" | "center"; panelWidth?: string }) {
   const [open, setOpen] = useState(false);
+  const [panelPos, setPanelPos] = useState<{ top: number; left: number } | null>(null);
   const ref = useRef<HTMLSpanElement>(null);
+  const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setPanelPos(null); return; }
     function handler(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener("mousedown", handler);
+    if (ref.current) {
+      const rect = ref.current.getBoundingClientRect();
+      setPanelPos({ top: rect.bottom + 8, left: rect.left });
+    }
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
-  const panelPos = align === "right" ? "right-0" : align === "center" ? "left-1/2 -translate-x-1/2" : "left-0";
+
+  const desktopPos = align === "right" ? "right-0" : align === "center" ? "left-1/2 -translate-x-1/2" : "left-0";
+
+  const panelContent = (
+    <div
+      style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}
+      className="rounded-xl z-[999]"
+    >
+      {children ?? <p className="px-3.5 py-3 text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{text}</p>}
+    </div>
+  );
+
   return (
     <span ref={ref} className="relative inline-flex items-center">
       <button
         type="button"
-        onClick={() => setOpen(v => !v)}
+        onClick={(e) => { e.stopPropagation(); setOpen(v => !v); }}
         className="flex h-4 w-4 items-center justify-center rounded-full transition-all"
         style={{
           color: open ? "rgba(var(--fg-rgb),0.8)" : "rgba(var(--fg-rgb),0.45)",
@@ -434,12 +489,22 @@ export function InfoButton({ text, children, align = "left" }: { text?: string; 
           <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
         </svg>
       </button>
-      {open && (
-        <div className={`absolute ${panelPos} top-full mt-2 w-64 rounded-xl z-50`}
-          style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
-          {children ?? <p className="px-3.5 py-3 text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{text}</p>}
-        </div>
-      )}
+      {open && panelPos && isMobile
+        ? createPortal(
+            <div style={{ position: "fixed", top: panelPos.top, left: 0, right: 0, display: "flex", justifyContent: "center", padding: "0 1rem", zIndex: 999, pointerEvents: "none" }}>
+              <div style={{ pointerEvents: "auto", maxWidth: "360px", width: "100%" }}>
+                {panelContent}
+              </div>
+            </div>,
+            document.body
+          )
+        : open && (
+            <div className={`absolute top-full mt-2 rounded-xl z-50 ${panelWidth} ${desktopPos}`}
+              style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
+              {children ?? <p className="px-3.5 py-3 text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{text}</p>}
+            </div>
+          )
+      }
     </span>
   );
 }

@@ -60,7 +60,7 @@ async def get_state_snapshot_tool(db_session: AsyncSession, state_id: int, user_
     aux_vars = await get_auxiliary_variables_by_state(db_session, state_id=state_id, user_id=user_id)
     flows = await get_flows_by_state(db_session, state_id=state_id, user_id=user_id)
     return {
-        "state": {"id": db_state.id, "name": db_state.name},
+        "state": {"id": db_state.id, "name": db_state.name, "description": db_state.description},
         "counts": {"stocks": len(stocks), "aux_variables": len(aux_vars), "flows": len(flows)},
     }
 
