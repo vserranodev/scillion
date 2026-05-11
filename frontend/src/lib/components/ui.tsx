@@ -457,7 +457,12 @@ export function InfoButton({ text, children, align = "left", panelWidth = "w-64"
     document.addEventListener("mousedown", handler);
     if (ref.current) {
       const rect = ref.current.getBoundingClientRect();
-      setPanelPos({ top: rect.bottom + 8, left: rect.left });
+      const PANEL_H_ESTIMATE = 360;
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const top = spaceBelow >= PANEL_H_ESTIMATE
+        ? rect.bottom + 8
+        : Math.max(52 + 8, rect.top - PANEL_H_ESTIMATE - 8);
+      setPanelPos({ top, left: rect.left });
     }
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
@@ -492,7 +497,7 @@ export function InfoButton({ text, children, align = "left", panelWidth = "w-64"
       {open && panelPos && isMobile
         ? createPortal(
             <div style={{ position: "fixed", top: panelPos.top, left: 0, right: 0, display: "flex", justifyContent: "center", padding: "0 1rem", zIndex: 999, pointerEvents: "none" }}>
-              <div style={{ pointerEvents: "auto", maxWidth: "360px", width: "100%" }}>
+              <div style={{ pointerEvents: "auto", maxWidth: "360px", width: "100%", maxHeight: `calc(100vh - ${panelPos.top}px - 16px)`, overflowY: "auto" }}>
                 {panelContent}
               </div>
             </div>,

@@ -3,8 +3,8 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.authentication import current_active_user
-from backend.blueprints import BlueprintMapper
+from services.authentication.authentication import current_active_user
+from services.blueprints.blueprints import BlueprintMapper
 from backend.database import get_db
 from models.user import User
 from schemas.blueprint import BlueprintSummary

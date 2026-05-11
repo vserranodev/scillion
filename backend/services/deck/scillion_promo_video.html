@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Scillion — Decision Intelligence Engine</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#e8e8ed;-webkit-font-smoothing:antialiased;font-family:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif}
+
+#wrap{width:100vw;height:100vh;display:flex;align-items:center;justify-content:center;background:#e8e8ed}
+
+#stage{
+  position:relative;overflow:hidden;
+  width:min(900px,100vw);
+  height:min(506px,calc(100vw * 9/16));
+  background:linear-gradient(160deg,#f8f8fc 0%,#f4f4f9 100%);
+  cursor:pointer;user-select:none;-webkit-user-select:none;
+  box-shadow:0 8px 64px rgba(0,0,0,.18),0 2px 12px rgba(0,0,0,.08);
+  border-radius:2px;
+}
+#stage::after{
+  content:'';position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:radial-gradient(ellipse 400px 300px at 85% 10%,rgba(200,146,42,.04),transparent);
+}
+@media(max-height:520px),(max-width:640px){
+  #stage{width:100vw;height:100vh;max-width:none;max-height:none;border-radius:0;box-shadow:none;}
+  #wrap{background:linear-gradient(160deg,#f8f8fc 0%,#f4f4f9 100%)}
+}
+
+#bg{position:absolute;inset:0;z-index:0;}
+
+/* ── Scenes ── */
+.sc{
+  position:absolute;inset:0;z-index:2;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:clamp(18px,3.5%,36px);
+  will-change:opacity,transform,filter;
+}
+
+/* ── Scene transitions ── */
+.sc-out    {animation:scOut   .65s cubic-bezier(.4,0,1,1)    forwards}
+.sc-in     {animation:scIn    .75s cubic-bezier(.16,1,.3,1)  forwards}
+.sc-out-r  {animation:scOutR  .65s cubic-bezier(.4,0,1,1)    forwards}
+.sc-in-r   {animation:scInR   .75s cubic-bezier(.16,1,.3,1)  forwards}
+.sc-gone   {opacity:0;pointer-events:none;transform:translateY(16px)}
+
+@keyframes scOut  {from{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}to{opacity:0;transform:translate3d(0,-20px,0) scale(1.02);filter:blur(5px)}}
+@keyframes scIn   {from{opacity:0;transform:translate3d(0,22px,0) scale(.98);filter:blur(5px)}to{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}}
+@keyframes scOutR {from{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}to{opacity:0;transform:translate3d(0,20px,0) scale(1.02);filter:blur(5px)}}
+@keyframes scInR  {from{opacity:0;transform:translate3d(0,-22px,0) scale(.98);filter:blur(5px)}to{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}}
+
+/* ── Typography ── */
+.eyebrow{
+  font-size:clamp(8px,.9vw,9.5px);font-weight:700;letter-spacing:.22em;text-transform:uppercase;
+  color:#c8922a;margin-bottom:clamp(6px,1.2%,12px);
+  display:flex;align-items:center;gap:6px;
+}
+.eyebrow::before{content:'';display:block;width:16px;height:1.5px;background:currentColor;opacity:.7}
+.headline{
+  font-size:clamp(19px,2.8vw,28px);font-weight:800;text-align:center;
+  line-height:1.18;letter-spacing:-.5px;color:#111118;
+}
+.headline b{color:#c8922a}
+.headline em{color:#059669;font-style:normal}
+.sub{font-size:clamp(10px,1.2vw,12.5px);color:#7b7e8c;text-align:center;line-height:1.7;margin-top:8px;max-width:460px}
+
+/* ── Logo ── */
+.logo{font-size:clamp(42px,6.5vw,62px);font-weight:900;letter-spacing:clamp(-3px,-.4vw,-4px);color:#111118}
+.logo .a{color:#c8922a}
+.logo-sub{font-size:clamp(11px,1.3vw,13px);color:#9094a4;margin-top:14px;text-align:center;line-height:1.85;max-width:340px}
+.logo-sub em{color:#c8922a;font-style:normal}
+
+/* ── Pills ── */
+.pills{display:flex;gap:5px;margin-top:18px;flex-wrap:wrap;justify-content:center}
+.pill{
+  font-size:clamp(8.5px,.95vw,10px);font-weight:600;padding:4px 11px;border-radius:100px;
+  border:1px solid rgba(200,146,42,.2);color:#a87520;background:rgba(200,146,42,.07);letter-spacing:.02em;
+}
+
+/* ── SVG containers ── */
+.hero{width:100%;max-width:560px;margin-top:clamp(8px,1.4%,14px);flex-shrink:0}
+
+/* ── Chat ── */
+.chat-wrap{width:100%;max-width:500px;margin-top:10px;display:flex;flex-direction:column;gap:7px}
+.cmsg{display:flex;gap:8px;align-items:flex-start}
+.cmsg.u{flex-direction:row-reverse}
+.cbub{
+  font-size:clamp(9.5px,1.15vw,11.5px);line-height:1.58;padding:8px 13px;border-radius:10px;max-width:340px;
+}
+.cmsg.u .cbub{background:rgba(200,146,42,.09);color:#8a6010;border:1px solid rgba(200,146,42,.18)}
+.cmsg.ag .cbub{background:#fff;color:#3a3d4e;border:1px solid rgba(0,0,0,.08);box-shadow:0 1px 4px rgba(0,0,0,.05)}
+.av{
+  width:22px;height:22px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;
+  justify-content:center;font-size:8px;font-weight:700;border:1px solid rgba(0,0,0,.1);
+  background:#f0f0f4;color:#8a8da0;
+}
+.av.s{background:rgba(200,146,42,.12);border-color:rgba(200,146,42,.25);color:#a87520}
+
+/* ── Proposals ── */
+.proposals{width:100%;max-width:500px;margin-top:6px;display:flex;flex-direction:column;gap:4px}
+.prop-row{
+  display:flex;align-items:center;gap:8px;padding:7px 11px;border-radius:8px;
+  background:#fff;border:1px solid rgba(0,0,0,.07);
+  box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 12px rgba(0,0,0,.04);
+  opacity:0;transform:translateY(8px);
+  transition:opacity .55s,transform .55s;
+}
+.prop-row.vis{opacity:1;transform:translateY(0)}
+.prop-name{font-size:clamp(9px,1.05vw,11px);font-family:'SF Mono','Fira Code',monospace;color:#3a3d4e;flex:1}
+.prop-vals{font-size:clamp(9px,1.05vw,11px);color:#7b7e8c;white-space:nowrap}
+.prop-delta{font-size:clamp(9px,1.05vw,10.5px);font-weight:700;white-space:nowrap;min-width:38px;text-align:right}
+.prop-dots{display:flex;gap:2px;flex-shrink:0}
+.prop-dot{width:5px;height:5px;border-radius:50%}
+.apply-btn{
+  align-self:flex-end;margin-top:6px;font-size:11px;font-weight:700;padding:7px 17px;border-radius:8px;
+  background:#059669;color:#fff;border:none;cursor:pointer;letter-spacing:.01em;
+  box-shadow:0 2px 12px rgba(5,150,105,.28);opacity:0;transition:opacity .4s;
+}
+
+/* ── Influence Bars ── */
+.infl-wrap{width:100%;max-width:500px;margin-top:10px;display:flex;flex-direction:column;gap:5px}
+.infl-row{
+  display:flex;align-items:center;gap:8px;padding:7px 11px;border-radius:8px;
+  background:#fff;border:1px solid rgba(0,0,0,.07);
+  box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 12px rgba(0,0,0,.04);
+  opacity:0;transform:translateY(8px);
+  transition:opacity .45s,transform .45s;
+}
+.infl-row.vis{opacity:1;transform:translateY(0)}
+.infl-name{font-size:clamp(8.5px,.95vw,10px);font-family:'SF Mono','Fira Code',monospace;color:#3a3d4e;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.infl-bar-track{width:130px;height:6px;border-radius:3px;background:rgba(0,0,0,.06);flex-shrink:0;overflow:hidden}
+.infl-bar-fill{height:100%;border-radius:3px;transform-origin:left center;transform:scaleX(0);transition:transform 1.1s cubic-bezier(.16,1,.3,1)}
+.infl-pct{font-size:clamp(9px,1vw,10.5px);font-weight:700;font-variant-numeric:tabular-nums;min-width:34px;text-align:right;color:#3a3d4e}
+.infl-badge{font-size:7.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:2px 6px;border-radius:100px;min-width:30px;text-align:center}
+.infl-badge.HIGH{background:rgba(220,38,38,.1);color:#dc2626}
+.infl-badge.MED {background:rgba(245,158,11,.1);color:#d97706}
+.infl-badge.LOW {background:rgba(5,150,105,.1); color:#059669}
+
+/* ── Predict chart ── */
+.predict-wrap{width:100%;max-width:560px;margin-top:10px;flex-shrink:0}
+
+/* ── Result ── */
+.res-row{display:flex;align-items:center;gap:clamp(14px,2.5vw,30px);margin-top:18px}
+.res-card{text-align:center;padding:clamp(12px,2vw,20px) clamp(18px,3vw,30px);border-radius:14px}
+.res-card.B{background:rgba(220,38,38,.05);border:1px solid rgba(220,38,38,.18)}
+.res-card.A{background:rgba(5,150,105,.05);border:1px solid rgba(5,150,105,.18)}
+.res-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:#9094a4;margin-bottom:6px}
+.res-val{font-size:clamp(26px,4vw,36px);font-weight:900;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}
+.res-val.r{color:#dc2626}.res-val.g{color:#059669}
+.res-sub{font-size:9px;color:#bbbec8;margin-top:3px}
+
+/* ── Loading spinner ── */
+.loader{
+  width:28px;height:28px;border-radius:50%;
+  border:2.5px solid rgba(200,146,42,.15);
+  border-top-color:#c8922a;
+  animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.load-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;opacity:0;transition:opacity .4s}
+.load-wrap.vis{opacity:1}
+.load-lbl{font-size:11px;color:#9094a4;letter-spacing:.04em}
+
+/* ── Stat chips ── */
+.stat-chips{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+.stat-chip{
+  text-align:center;padding:8px 14px;border-radius:10px;
+  background:#fff;border:1px solid rgba(0,0,0,.07);
+  box-shadow:0 1px 3px rgba(0,0,0,.06),0 4px 12px rgba(0,0,0,.04);
+  min-width:88px;
+}
+.stat-chip-lbl{font-size:8.5px;text-transform:uppercase;letter-spacing:.08em;color:#9094a4;margin-bottom:4px}
+.stat-chip-val{font-size:clamp(14px,2.2vw,20px);font-weight:800;font-variant-numeric:tabular-nums;color:#111118}
+
+/* ── CTA ── */
+.cta-btn{
+  display:inline-flex;align-items:center;gap:8px;margin-top:22px;
+  font-size:clamp(12px,1.5vw,14px);font-weight:700;padding:10px 26px;border-radius:10px;
+  background:#c8922a;color:#fff;text-decoration:none;letter-spacing:.02em;
+  box-shadow:0 4px 24px rgba(200,146,42,.35);
+  transition:box-shadow .2s,transform .2s;
+}
+.cta-btn:hover{box-shadow:0 6px 32px rgba(200,146,42,.45);transform:translateY(-1px)}
+
+/* ── Nav controls ── */
+#nav-prev,#nav-next{
+  position:absolute;top:50%;transform:translateY(-50%);
+  z-index:200;width:32px;height:32px;border-radius:50%;
+  background:rgba(255,255,255,.75);border:1px solid rgba(0,0,0,.09);
+  box-shadow:0 2px 8px rgba(0,0,0,.1);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  transition:background .15s,opacity .15s,transform .15s;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+#nav-prev{left:10px}
+#nav-next{right:10px}
+#nav-prev:hover{background:rgba(255,255,255,.95);transform:translateY(-50%) scale(1.08)}
+#nav-next:hover{background:rgba(255,255,255,.95);transform:translateY(-50%) scale(1.08)}
+#nav-prev svg,#nav-next svg{color:#3a3d4e;flex-shrink:0}
+
+/* ── Bottom bar ── */
+#bottom-bar{
+  position:absolute;bottom:0;left:0;right:0;z-index:150;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 14px 8px;
+}
+#progress-track{position:absolute;bottom:0;left:0;right:0;height:2px;background:rgba(0,0,0,.06)}
+#progress-fill{height:100%;background:linear-gradient(90deg,#c8922a,rgba(200,146,42,.45));width:0%;transition:width .08s linear;position:relative}
+#progress-dot{
+  position:absolute;right:-3px;top:50%;transform:translateY(-50%);
+  width:6px;height:6px;border-radius:50%;background:#c8922a;
+  box-shadow:0 0 6px 2px rgba(200,146,42,.45);
+  transition:opacity .15s;
+}
+#scene-dots{display:flex;gap:5px;align-items:center;position:relative;z-index:1;padding-bottom:3px}
+.sdot{
+  width:5px;height:5px;border-radius:50%;background:rgba(0,0,0,.15);
+  transition:background .3s,transform .3s,box-shadow .3s;cursor:pointer;
+}
+.sdot.active{background:#c8922a;transform:scale(1.35);box-shadow:0 0 0 3px rgba(200,146,42,.15)}
+#hint-txt{font-size:8.5px;color:rgba(0,0,0,.22);letter-spacing:.04em;position:relative;z-index:1;padding-bottom:3px}
+
+/* ── Pause button ── */
+#pause-btn{
+  position:relative;z-index:1;padding-bottom:3px;
+  background:none;border:none;cursor:pointer;
+  display:flex;align-items:center;gap:4px;
+  font-size:8.5px;color:rgba(0,0,0,.28);letter-spacing:.04em;
+  transition:color .15s;padding:0 0 3px;
+}
+#pause-btn:hover{color:rgba(0,0,0,.55)}
+#pause-btn svg{flex-shrink:0}
+
+/* ── Pause overlay ── */
+#pause-overlay{
+  position:absolute;inset:0;z-index:90;
+  display:flex;align-items:center;justify-content:center;
+  pointer-events:none;opacity:0;transition:opacity .25s;
+}
+#pause-overlay.vis{opacity:1}
+#pause-icon-big{
+  width:44px;height:44px;border-radius:50%;
+  background:rgba(255,255,255,.8);backdrop-filter:blur(8px);
+  border:1px solid rgba(0,0,0,.08);
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 4px 20px rgba(0,0,0,.1);
+}
+
+/* ── Click layer ── */
+#cl{position:absolute;inset:0;z-index:100}
+
+/* ── Keyframes ── */
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes pop{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
+@keyframes strokeDraw{from{stroke-dashoffset:800}to{stroke-dashoffset:0}}
+@keyframes barGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes glow{0%,100%{opacity:.3}50%{opacity:.8}}
+@keyframes pulseRing{0%,100%{transform:scale(1);opacity:.3}50%{transform:scale(1.06);opacity:.7}}
+@keyframes slideIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
+@keyframes countPop{0%{transform:scale(1)}30%{transform:scale(1.12)}100%{transform:scale(1)}}
+</style>
+</head>
+<body>
+<div id="wrap">
+<div id="stage">
+
+<canvas id="bg"></canvas>
+
+<!-- ─── S0 · INTRO ─── -->
+<div class="sc" id="s0">
+  <div class="eyebrow" style="animation:fadeIn .5s .1s both">introducing</div>
+  <div class="logo" style="animation:fadeUp .9s cubic-bezier(.16,1,.3,1) .3s both">
+    scilli<span class="a">on</span>
+  </div>
+  <div class="logo-sub" style="animation:fadeUp .8s cubic-bezier(.22,1,.36,1) .8s both">
+    The decision intelligence engine that understands<br>
+    <em>why</em> your system behaves the way it does.
+  </div>
+  <div class="pills" style="animation:fadeUp .7s cubic-bezier(.34,1.56,.64,1) 1.1s both">
+    <span class="pill">System Dynamics</span>
+    <span class="pill">Monte Carlo Simulation</span>
+    <span class="pill">Autodiff Engine</span>
+    <span class="pill">AI Copilot</span>
+    <span class="pill">Reality Calibration</span>
+  </div>
+</div>
+
+<!-- ─── S1 · CAUSAL GRAPH ─── -->
+<div class="sc sc-gone" id="s1">
+  <div class="eyebrow">Causal Structure</div>
+  <div class="headline">Every relationship — <b>explicit.</b><br>Every equation — transparent and editable.</div>
+  <svg class="hero" id="gsvg" viewBox="0 0 560 218" style="max-height:218px">
+    <defs>
+      <filter id="gf" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="5" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="gf2" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="3" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <marker id="ap" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+        <path d="M0,1.5 L7,4 L0,6.5Z" fill="rgba(124,58,237,.5)"/>
+      </marker>
+      <marker id="ag" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+        <path d="M0,1.5 L7,4 L0,6.5Z" fill="rgba(5,150,105,.55)"/>
+      </marker>
+      <marker id="aa" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+        <path d="M0,1.5 L7,4 L0,6.5Z" fill="rgba(200,146,42,.6)"/>
+      </marker>
+      <marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+        <path d="M0,1.5 L7,4 L0,6.5Z" fill="rgba(220,38,38,.5)"/>
+      </marker>
+    </defs>
+    <g id="gedges"></g>
+    <g id="gnodes"></g>
+    <g id="glabels"></g>
+  </svg>
+  <div class="sub" id="s1sb" style="opacity:0;margin-top:6px;font-size:11px">
+    Not a spreadsheet — a <span style="color:#c8922a;font-weight:600">living causal model</span> with feedback loops, time delays, and stochastic uncertainty.
+  </div>
+</div>
+
+<!-- ─── S2 · SIMULATION ─── -->
+<div class="sc sc-gone" id="s2">
+  <div class="eyebrow">Monte Carlo Simulation</div>
+  <div class="headline">Run <b>100s of scenarios</b> in seconds.<br>See the full distribution of outcomes.</div>
+  <div id="s2-loader" class="load-wrap" style="margin-top:14px">
+    <div class="loader"></div>
+    <div class="load-lbl">Simulating 100 stochastic scenarios…</div>
+  </div>
+  <svg class="hero" id="msvg" viewBox="0 0 540 140" style="max-height:148px;margin-top:10px;opacity:0;transition:opacity .5s">
+    <defs>
+      <linearGradient id="bandGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="rgba(200,146,42,.12)"/>
+        <stop offset="100%" stop-color="rgba(200,146,42,.02)"/>
+      </linearGradient>
+    </defs>
+    <g id="mc-band"></g>
+    <g id="mc-lines"></g>
+    <line x1="36" y1="8" x2="36" y2="132" stroke="rgba(0,0,0,.08)" stroke-width="1"/>
+    <line x1="36" y1="132" x2="530" y2="132" stroke="rgba(0,0,0,.08)" stroke-width="1"/>
+    <text x="34" y="138" fill="rgba(0,0,0,.22)" font-size="8.5" text-anchor="end">Q0</text>
+    <text x="530" y="138" fill="rgba(0,0,0,.22)" font-size="8.5" text-anchor="end">Q8</text>
+    <text x="36" y="16" fill="rgba(0,0,0,.18)" font-size="8">↑ Portfolio Value (€M)</text>
+  </svg>
+  <div class="stat-chips" id="s2-chips" style="opacity:0;transition:opacity .5s">
+    <div class="stat-chip">
+      <div class="stat-chip-lbl">Annual Return</div>
+      <div class="stat-chip-val" id="sv1" style="color:#059669">0.0%</div>
+    </div>
+    <div class="stat-chip">
+      <div class="stat-chip-lbl">Max Drawdown</div>
+      <div class="stat-chip-val" id="sv2" style="color:#dc2626">0.0%</div>
+    </div>
+    <div class="stat-chip">
+      <div class="stat-chip-lbl">Sharpe Ratio</div>
+      <div class="stat-chip-val" id="sv3" style="color:#7c3aed">0.00</div>
+    </div>
+    <div class="stat-chip">
+      <div class="stat-chip-lbl">VaR (95%)</div>
+      <div class="stat-chip-val" id="sv4" style="color:#dc2626">0.0%</div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── S3 · CALIBRATION ─── -->
+<div class="sc sc-gone" id="s3">
+  <div class="eyebrow">Reality Calibration</div>
+  <div class="headline">Model diverged from reported results.<br>The engine <b>identifies the root cause.</b></div>
+  <div id="s3-loader" class="load-wrap" style="margin-top:14px">
+    <div class="loader"></div>
+    <div class="load-lbl">Comparing simulation trajectory against observed data…</div>
+  </div>
+  <svg class="hero" id="csvg" viewBox="0 0 540 210" style="max-height:215px;margin-top:8px;opacity:0;transition:opacity .5s">
+    <defs>
+      <linearGradient id="gapGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="rgba(220,38,38,.2)"/>
+        <stop offset="100%" stop-color="rgba(220,38,38,.01)"/>
+      </linearGradient>
+    </defs>
+    <g id="cchart"></g>
+  </svg>
+</div>
+
+<!-- ─── S4 · AI COPILOT ─── -->
+<div class="sc sc-gone" id="s4">
+  <div class="eyebrow">AI Copilot</div>
+  <div class="headline" style="font-size:clamp(16px,2.2vw,22px);margin-bottom:4px">
+    Or simply describe what you observed.
+  </div>
+  <div class="chat-wrap" id="chat-wrap">
+    <div class="cmsg u" id="cu1" style="opacity:0">
+      <div class="cbub">Quarterly revenue came in at €6.1M. Our simulation forecast was €8.4M — a 27.3% shortfall. What is driving this divergence?</div>
+      <div class="av">U</div>
+    </div>
+    <div class="cmsg ag" id="ca1" style="opacity:0">
+      <div class="av s">S</div>
+      <div class="cbub" id="ct1"></div>
+    </div>
+    <div id="proposals-wrap" style="opacity:0;transition:opacity .4s">
+      <div class="proposals" id="proposals"></div>
+    </div>
+    <div class="cmsg u" id="cu2" style="opacity:0">
+      <div class="cbub">What would the revised 12-month forecast look like after applying these two adjustments?</div>
+      <div class="av">U</div>
+    </div>
+    <div class="cmsg ag" id="ca2" style="opacity:0">
+      <div class="av s">S</div>
+      <div class="cbub" id="ct2"></div>
+    </div>
+    <button class="apply-btn" id="apply-btn">Apply calibration &amp; re-simulate →</button>
+  </div>
+</div>
+
+<!-- ─── S5 · INFLUENCE ANALYSIS ─── -->
+<div class="sc sc-gone" id="s5">
+  <div class="eyebrow">Influence Analysis · Reverse-Mode Autodiff</div>
+  <div class="headline">Know exactly which variables <b>drive your outcome.</b></div>
+  <div class="sub" style="margin-bottom:10px">Computed in real-time via reverse-mode automatic differentiation — no approximations, no sampling.</div>
+  <div class="infl-wrap" id="infl-wrap"></div>
+</div>
+
+<!-- ─── S6 · PREDICTIVE MODEL ─── -->
+<div class="sc sc-gone" id="s6">
+  <div class="eyebrow">Predictive Engine · Serrana EDMD</div>
+  <div class="headline">The model learns <b>system dynamics</b> and forecasts future states.</div>
+  <div class="sub" style="margin-bottom:8px">Extended Dynamic Mode Decomposition with neural spectral correction. Trained on simulation trajectories.</div>
+  <div class="predict-wrap">
+    <svg id="psvg" viewBox="0 0 540 160" style="width:100%;max-height:160px">
+      <defs>
+        <linearGradient id="confGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="rgba(124,58,237,.12)"/>
+          <stop offset="100%" stop-color="rgba(124,58,237,.02)"/>
+        </linearGradient>
+      </defs>
+      <g id="pchart"></g>
+    </svg>
+  </div>
+  <div class="stat-chips" id="s6-chips" style="opacity:0;transition:opacity .6s;margin-top:8px">
+    <div class="stat-chip">
+      <div class="stat-chip-lbl">Spectral Modes</div>
+      <div class="stat-chip-val" id="p-modes" style="color:#7c3aed">0</div>
+    </div>
+    <div class="stat-chip">
+      <div class="stat-chip-lbl">Forecast Horizon</div>
+      <div class="stat-chip-val" id="p-horizon" style="color:#c8922a">—</div>
+    </div>
+    <div class="stat-chip">
+      <div class="stat-chip-lbl">Model R²</div>
+      <div class="stat-chip-val" id="p-r2" style="color:#059669">0.00</div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── S7 · RESULT ─── -->
+<div class="sc sc-gone" id="s7">
+  <div class="eyebrow">Self-Improving Accuracy</div>
+  <div class="headline">Calibration applied. Model resimulated.<br>Drift reduced by <em>78%.</em></div>
+  <div class="res-row" id="res-row" style="opacity:0">
+    <div class="res-card B">
+      <div class="res-lbl">Before Calibration</div>
+      <div class="res-val r">18.4%</div>
+      <div class="res-sub">model–reality drift</div>
+    </div>
+    <svg width="72" height="72" viewBox="0 0 72 72" style="flex-shrink:0">
+      <circle cx="36" cy="36" r="28" fill="none" stroke="rgba(0,0,0,.06)" stroke-width="7"/>
+      <circle id="ring" cx="36" cy="36" r="28" fill="none" stroke="#059669" stroke-width="7"
+        stroke-dasharray="176" stroke-dashoffset="176" stroke-linecap="round"
+        transform="rotate(-90 36 36)" style="transition:stroke-dashoffset 1.6s cubic-bezier(.16,1,.3,1) .4s"/>
+      <text x="36" y="41" text-anchor="middle" fill="#059669" font-size="11.5" font-weight="800">−78%</text>
+    </svg>
+    <div class="res-card A">
+      <div class="res-lbl">After Calibration</div>
+      <div class="res-val g">4.0%</div>
+      <div class="res-sub">model–reality drift</div>
+    </div>
+  </div>
+  <div class="sub" id="s7-sub" style="opacity:0;margin-top:16px">
+    The engine learns from every calibration cycle.<br>
+    <span style="color:#c8922a;font-weight:600">Accuracy compounds over time — without rebuilding the model.</span>
+  </div>
+</div>
+
+<!-- ─── S8 · OUTRO ─── -->
+<div class="sc sc-gone" id="s8">
+  <div class="logo" id="outro-logo" style="opacity:0">scilli<span class="a">on</span></div>
+  <div class="logo-sub" id="outro-sub" style="opacity:0">
+    Build causal models. Run stochastic simulations.<br>
+    Calibrate to reality with <em>AI-guided precision.</em>
+  </div>
+  <a href="https://scillion.com" target="_blank" rel="noopener" class="cta-btn" id="cta-link" style="opacity:0">
+    Request Early Access
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+  </a>
+</div>
+
+<!-- ── Pause overlay ── -->
+<div id="pause-overlay">
+  <div id="pause-icon-big">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3a3d4e" stroke-width="2.5" stroke-linecap="round"><line x1="6" y1="4" x2="6" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/></svg>
+  </div>
+</div>
+
+<!-- ── Bottom bar ── -->
+<div id="bottom-bar">
+  <div id="scene-dots"></div>
+  <button id="pause-btn" title="Pause / Resume (Space)">
+    <svg id="pause-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+      <line x1="6" y1="4" x2="6" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/>
+    </svg>
+    <span id="pause-lbl">pause</span>
+  </button>
+  <div id="hint-txt">click to advance · ← →</div>
+</div>
+<div id="progress-track"><div id="progress-fill"><div id="progress-dot"></div></div></div>
+
+<!-- ── Nav arrows ── -->
+<button id="nav-prev" title="Previous">
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+</button>
+<button id="nav-next" title="Next">
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+</button>
+
+<!-- ── Click layer ── -->
+<div id="cl"></div>
+
+</div><!-- #stage -->
+</div><!-- #wrap -->
+
+<script>
+/* ══════════════════════════════════════════
+   CONFIG
+══════════════════════════════════════════ */
+const SCENE_IDS = ['s0','s1','s2','s3','s4','s5','s6','s7','s8'];
+const DURATIONS = [5700, 6750, 7020, 7020, 16000, 7500, 7500, 6075, 10800];
+let cur = 0, timer = null, transitioning = false;
+let paused = false, sceneStartTime = 0, pauseRemaining = 0;
+
+const scenes    = SCENE_IDS.map(id => document.getElementById(id));
+const pfill     = document.getElementById('progress-fill');
+const dotsEl    = document.getElementById('scene-dots');
+const pauseBtn  = document.getElementById('pause-btn');
+const pauseIcon = document.getElementById('pause-icon');
+const pauseLbl  = document.getElementById('pause-lbl');
+const pauseOverlay = document.getElementById('pause-overlay');
+const pauseIconBig = document.getElementById('pause-icon-big');
+
+/* ══════════════════════════════════════════
+   PARTICLES / CANVAS BG
+══════════════════════════════════════════ */
+(function initBg() {
+  const canvas = document.getElementById('bg');
+  const ctx = canvas.getContext('2d');
+  const stage = document.getElementById('stage');
+  let W, H, pts;
+  // sparkle state: frames remaining bright for each particle
+  let sparkle = [];
+
+  function resize() {
+    W = canvas.width  = stage.offsetWidth;
+    H = canvas.height = stage.offsetHeight;
+    pts = Array.from({ length: 32 }, () => ({
+      x: Math.random() * W, y: Math.random() * H,
+      vx: (Math.random() - .5) * .18, vy: (Math.random() - .5) * .18,
+      r: Math.random() * 1.2 + .4,
+    }));
+    sparkle = new Array(32).fill(0);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    // Subtle grid
+    ctx.fillStyle = 'rgba(200,146,42,.018)';
+    for (let x = 0; x < W; x += 48) for (let y = 0; y < H; y += 48) {
+      ctx.beginPath(); ctx.arc(x, y, .9, 0, Math.PI*2); ctx.fill();
+    }
+    // Floating particles
+    pts.forEach((p, pi) => {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0) p.x = W; if (p.x > W) p.x = 0;
+      if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
+      // Sparkle: random chance to briefly brighten
+      if (sparkle[pi] > 0) {
+        sparkle[pi]--;
+      } else if (Math.random() < 1/300) {
+        sparkle[pi] = 2;
+      }
+      const opacity = sparkle[pi] > 0 ? .6 : .16;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(200,146,42,${opacity})`; ctx.fill();
+    });
+    // Connections
+    for (let i = 0; i < pts.length; i++) for (let j = i+1; j < pts.length; j++) {
+      const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y;
+      const d = Math.sqrt(dx*dx + dy*dy);
+      if (d < 100) {
+        ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y);
+        ctx.strokeStyle = `rgba(200,146,42,${(.04*(1-d/100)).toFixed(3)})`;
+        ctx.lineWidth = .5; ctx.stroke();
+      }
+    }
+    // Vignette (light theme — subtle white center, slightly gray edges)
+    const vg = ctx.createRadialGradient(W*.5, H*.5, H*.1, W*.5, H*.5, H*.8);
+    vg.addColorStop(0, 'rgba(248,248,252,0)');
+    vg.addColorStop(1, 'rgba(235,235,242,.5)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    requestAnimationFrame(draw);
+  }
+
+  resize(); window.addEventListener('resize', resize); draw();
+})();
+
+/* ══════════════════════════════════════════
+   SCENE DOTS
+══════════════════════════════════════════ */
+SCENE_IDS.forEach((_, i) => {
+  const d = document.createElement('div');
+  d.className = 'sdot' + (i === 0 ? ' active' : '');
+  d.addEventListener('click', e => { e.stopPropagation(); goScene(i, i > cur ? 'fwd' : 'bwd'); });
+  dotsEl.appendChild(d);
+});
+function updateDots() {
+  dotsEl.querySelectorAll('.sdot').forEach((d, i) => {
+    d.classList.toggle('active', i === cur);
+  });
+}
+
+/* ══════════════════════════════════════════
+   SCENE SYSTEM
+══════════════════════════════════════════ */
+function goScene(idx, dir) {
+  if (transitioning || idx === cur) return;
+  transitioning = true;
+  clearTimeout(timer);
+
+  const direction = dir || (idx > cur ? 'fwd' : 'bwd');
+  const old = scenes[cur];
+  const neo = scenes[idx];
+  cur = idx;
+
+  // Reset any ongoing animations on old scene
+  old.classList.remove('sc-in','sc-in-r');
+  old.classList.add(direction === 'fwd' ? 'sc-out' : 'sc-out-r');
+  old.addEventListener('animationend', () => {
+    old.classList.remove('sc-out','sc-out-r');
+    old.classList.add('sc-gone');
+  }, { once: true });
+
+  neo.classList.remove('sc-gone','sc-out','sc-out-r');
+  neo.classList.add(direction === 'fwd' ? 'sc-in' : 'sc-in-r');
+  neo.addEventListener('animationend', () => {
+    neo.classList.remove('sc-in','sc-in-r');
+    transitioning = false;
+    onEnter(idx);
+  }, { once: true });
+
+  // Progress bar
+  pfill.style.transition = 'none';
+  pfill.style.width = '0%';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    pfill.style.transition = 'width ' + DURATIONS[idx] + 'ms linear';
+    pfill.style.width = '100%';
+  }));
+
+  sceneStartTime = Date.now();
+  pauseRemaining = DURATIONS[idx];
+  // On the outro slide let clicks reach the CTA link directly
+  document.getElementById('cl').style.pointerEvents = idx === 8 ? 'none' : '';
+  updateDots();
+  if (!paused) timer = setTimeout(() => advance('fwd'), DURATIONS[idx]);
+}
+
+function advance(dir) {
+  const next = dir === 'bwd'
+    ? (cur - 1 + SCENE_IDS.length) % SCENE_IDS.length
+    : (cur + 1) % SCENE_IDS.length;
+  goScene(next, dir);
+}
+
+/* ══════════════════════════════════════════
+   PAUSE / RESUME
+══════════════════════════════════════════ */
+function togglePause() {
+  paused = !paused;
+
+  if (paused) {
+    clearTimeout(timer);
+    // Calculate how much time remains in current scene
+    pauseRemaining = Math.max(0, DURATIONS[cur] - (Date.now() - sceneStartTime));
+    // Freeze progress bar at current position
+    const track = document.getElementById('progress-track');
+    const currentPct = parseFloat(getComputedStyle(pfill).width) / track.offsetWidth * 100;
+    pfill.style.transition = 'none';
+    pfill.style.width = currentPct + '%';
+    // Show overlay briefly
+    pauseOverlay.classList.add('vis');
+  } else {
+    pauseOverlay.classList.remove('vis');
+    // Resume progress bar with remaining time
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      pfill.style.transition = 'width ' + pauseRemaining + 'ms linear';
+      pfill.style.width = '100%';
+    }));
+    sceneStartTime = Date.now() - (DURATIONS[cur] - pauseRemaining);
+    timer = setTimeout(() => advance('fwd'), pauseRemaining);
+  }
+
+  // Update button UI
+  const isPauseIcon = `<line x1="6" y1="4" x2="6" y2="20"/><line x1="18" y1="4" x2="18" y2="20"/>`;
+  const isPlayIcon  = `<polygon points="5 3 19 12 5 21 5 3"/>`;
+  pauseIcon.innerHTML = paused ? isPlayIcon : isPauseIcon;
+  pauseIconBig.querySelector('svg').innerHTML = paused ? isPlayIcon : isPauseIcon;
+  pauseLbl.textContent = paused ? 'resume' : 'pause';
+}
+
+// Click layer: right 55% = forward, left 45% = backward
+document.getElementById('cl').addEventListener('click', function(e) {
+  if (paused) { togglePause(); return; }
+  const rect = this.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  advance(x / rect.width < .42 ? 'bwd' : 'fwd');
+});
+document.getElementById('nav-next').addEventListener('click', e => { e.stopPropagation(); if (!paused) advance('fwd'); });
+document.getElementById('nav-prev').addEventListener('click', e => { e.stopPropagation(); if (!paused) advance('bwd'); });
+pauseBtn.addEventListener('click', e => { e.stopPropagation(); togglePause(); });
+document.addEventListener('keydown', e => {
+  if (e.key === ' ') { e.preventDefault(); togglePause(); }
+  if (e.key === 'ArrowRight' && !paused) { e.preventDefault(); advance('fwd'); }
+  if (e.key === 'ArrowLeft'  && !paused) { e.preventDefault(); advance('bwd'); }
+});
+document.getElementById('cta-link').addEventListener('click', e => e.stopPropagation());
+
+/* ══════════════════════════════════════════
+   SCENE ENTER HOOKS
+══════════════════════════════════════════ */
+function onEnter(idx) {
+  if (idx === 1) buildGraph();
+  if (idx === 2) buildSim();
+  if (idx === 3) buildCalib();
+  if (idx === 4) buildAI();
+  if (idx === 5) buildInfluence();
+  if (idx === 6) buildPredict();
+  if (idx === 7) buildResult();
+  if (idx === 8) buildOutro();
+}
+
+/* ══════════════════════════════════════════
+   S1 · CAUSAL GRAPH (Investment Portfolio)
+══════════════════════════════════════════ */
+function buildGraph() {
+  const edgesG = document.getElementById('gedges');
+  const nodesG = document.getElementById('gnodes');
+  const labsG  = document.getElementById('glabels');
+  edgesG.innerHTML = ''; nodesG.innerHTML = ''; labsG.innerHTML = '';
+
+  // Nodes: type = 'param' (purple), 'stock' (amber), 'flow' (green), 'aux' (blue-gray)
+  const NODES = [
+    // Row 1 — inputs / parameters (y≈22)
+    { id:'mr',  cx: 80,  cy:22,  w:108, h:24, lbl:'market_return_rate',    type:'param' },
+    { id:'rc',  cx:215,  cy:22,  w:100, h:24, lbl:'risk_coefficient',       type:'param' },
+    { id:'mf',  cx:340,  cy:22,  w:104, h:24, lbl:'management_fee_rate',    type:'param' },
+    { id:'rt',  cx:468,  cy:22,  w:112, h:24, lbl:'rebalancing_threshold',  type:'param' },
+    // Row 2 — derived / auxiliary (y≈82)
+    { id:'ey',  cx:138,  cy:82,  w:106, h:24, lbl:'expected_annual_yield',  type:'aux'   },
+    { id:'de',  cx:290,  cy:82,  w:112, h:24, lbl:'drawdown_exposure',      type:'aux'   },
+    { id:'fac', cx:450,  cy:82,  w:92,  h:24, lbl:'fee_accrual',            type:'aux'   },
+    // Row 3 — stocks (y≈148)
+    { id:'pv',  cx:160,  cy:148, w:114, h:28, lbl:'portfolio_value',        type:'stock' },
+    { id:'cr',  cx:380,  cy:148, w:106, h:28, lbl:'capital_reserve',        type:'stock' },
+  ];
+
+  const EDGES = [
+    { from:'mr',  to:'ey',  m:'ap', neg:false },
+    { from:'rc',  to:'de',  m:'ap', neg:false },
+    { from:'mf',  to:'fac', m:'ap', neg:false },
+    { from:'ey',  to:'pv',  m:'aa', neg:false },
+    { from:'de',  to:'pv',  m:'ar', neg:true  },
+    { from:'fac', to:'cr',  m:'ar', neg:true  },
+    { from:'rt',  to:'cr',  m:'aa', neg:false },
+    { from:'pv',  to:'cr',  m:'ag', neg:false, feedback:true },
+    { from:'cr',  to:'pv',  m:'ag', neg:false, feedback:true },
+    { from:'rc',  to:'pv',  m:'ap', neg:false },
+  ];
+
+  const nodeMap = {};
+  NODES.forEach(n => { nodeMap[n.id] = n; });
+
+  const colors = {
+    param: { bg:'rgba(124,58,237,.07)', border:'rgba(124,58,237,.25)', text:'#6d28d9', glow: false },
+    stock: { bg:'rgba(200,146,42,.1)',  border:'rgba(200,146,42,.35)', text:'#a87520', glow: true  },
+    aux:   { bg:'rgba(59,130,246,.07)', border:'rgba(59,130,246,.22)', text:'#2563eb', glow: false },
+    flow:  { bg:'rgba(5,150,105,.08)',  border:'rgba(5,150,105,.25)',  text:'#047857', glow: false },
+  };
+
+  const mkrColors = { ap:'rgba(124,58,237,.45)', ag:'rgba(5,150,105,.55)', aa:'rgba(200,146,42,.55)', ar:'rgba(220,38,38,.5)' };
+
+  // Draw edges
+  EDGES.forEach((e, i) => {
+    const a = nodeMap[e.from], b = nodeMap[e.to];
+    let x1 = a.cx, y1 = a.cy + a.h/2;
+    let x2 = b.cx, y2 = b.cy - b.h/2;
+    let d;
+    if (e.feedback) {
+      // Curved feedback arc outside the main flow
+      const mx = (x1 + x2) / 2;
+      const my = e.from === 'pv' ? (y1 + y2)/2 + 30 : (y1 + y2)/2 - 30;
+      d = `M ${x1} ${y1} Q ${mx} ${my}, ${x2} ${y2}`;
+    } else {
+      const mid = (y1 + y2) / 2;
+      d = `M ${x1} ${y1} C ${x1} ${mid}, ${x2} ${mid}, ${x2} ${y2}`;
+    }
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', d);
+    path.setAttribute('fill','none');
+    const mc = mkrColors[e.m] || 'rgba(150,150,150,.4)';
+    path.setAttribute('stroke', mc);
+    path.setAttribute('stroke-width', e.feedback ? '1' : '1.3');
+    path.setAttribute('stroke-dasharray', e.neg ? '4 3' : 'none');
+    path.setAttribute('marker-end', `url(#${e.m})`);
+    path.setAttribute('stroke-dasharray', '600');
+    path.setAttribute('stroke-dashoffset', '600');
+    path.style.animation = `strokeDraw 1s cubic-bezier(.16,1,.3,1) ${600 + i*130}ms both`;
+    edgesG.appendChild(path);
+  });
+
+  // Edge labels for feedback loops
+  const feedbackLabel = (text, x, y, delay) => {
+    const lbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+    lbl.setAttribute('x', x); lbl.setAttribute('y', y);
+    lbl.setAttribute('text-anchor','middle');
+    lbl.setAttribute('fill','rgba(5,150,105,.5)');
+    lbl.setAttribute('font-size','7.5');
+    lbl.setAttribute('font-weight','600');
+    lbl.setAttribute('letter-spacing','.04em');
+    lbl.textContent = text;
+    lbl.style.animation = `fadeIn .5s ${delay}ms both`;
+    labsG.appendChild(lbl);
+  };
+  feedbackLabel('⟳ feedback', 272, 172, 2200);
+
+  // Draw nodes
+  NODES.forEach((n, i) => {
+    const c = colors[n.type];
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.style.animation = `pop .7s cubic-bezier(.16,1,.3,1) ${320 + i*120}ms both`;
+
+    const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    rect.setAttribute('x', n.cx - n.w/2); rect.setAttribute('y', n.cy - n.h/2);
+    rect.setAttribute('width', n.w); rect.setAttribute('height', n.h);
+    rect.setAttribute('rx', '7'); rect.setAttribute('fill', c.bg);
+    rect.setAttribute('stroke', c.border); rect.setAttribute('stroke-width', n.type==='stock'?'1.5':'1');
+    if (c.glow) rect.setAttribute('filter','url(#gf2)');
+
+    const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+    txt.setAttribute('x', n.cx); txt.setAttribute('y', n.cy + 4.5);
+    txt.setAttribute('text-anchor','middle');
+    txt.setAttribute('fill', c.text);
+    txt.setAttribute('font-size', n.type==='stock'?'10':'9.5');
+    txt.setAttribute('font-weight', n.type==='stock'?'700':'600');
+    txt.setAttribute('font-family','SF Mono,Fira Code,Consolas,monospace');
+    txt.textContent = n.lbl;
+
+    g.appendChild(rect); g.appendChild(txt);
+    nodesG.appendChild(g);
+  });
+
+  // Legend
+  [['Parameter','rgba(124,58,237,.07)','rgba(124,58,237,.3)','#6d28d9'],
+   ['Derived Variable','rgba(59,130,246,.07)','rgba(59,130,246,.25)','#2563eb'],
+   ['Stock (State)','rgba(200,146,42,.1)','rgba(200,146,42,.38)','#a87520']].forEach(([lbl,bg,border,txt],i) => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.style.animation = `fadeIn .4s ${2000+i*120}ms both`;
+    const lx = 8 + i * 130, ly = 204;
+    const r = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    r.setAttribute('x',lx); r.setAttribute('y',ly); r.setAttribute('width','56'); r.setAttribute('height','10');
+    r.setAttribute('rx','3'); r.setAttribute('fill',bg); r.setAttribute('stroke',border); r.setAttribute('stroke-width','1');
+    const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x',lx+60); t.setAttribute('y',ly+8);
+    t.setAttribute('fill','rgba(0,0,0,.35)'); t.setAttribute('font-size','8');
+    t.textContent = lbl;
+    g.appendChild(r); g.appendChild(t); labsG.appendChild(g);
+  });
+
+  setTimeout(() => {
+    const el = document.getElementById('s1sb');
+    el.style.transition = 'opacity .8s'; el.style.opacity = '1';
+  }, 4800);
+}
+
+/* ══════════════════════════════════════════
+   S2 · MONTE CARLO
+══════════════════════════════════════════ */
+function seededRng(seed) {
+  let s = seed;
+  return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 0xffffffff; };
+}
+
+function buildSim() {
+  const loader   = document.getElementById('s2-loader');
+  const msvg     = document.getElementById('msvg');
+  const chipsEl  = document.getElementById('s2-chips');
+  const linesG   = document.getElementById('mc-lines');
+  const bandG    = document.getElementById('mc-band');
+  loader.classList.add('vis');
+  msvg.style.opacity = '0';
+  chipsEl.style.opacity = '0';
+  linesG.innerHTML = ''; bandG.innerHTML = '';
+
+  setTimeout(() => {
+    loader.classList.remove('vis');
+    msvg.style.opacity = '1';
+
+    const W = 494, H = 112, ox = 36, oy = 12;
+    const steps = 24;
+    const PALETTES = [
+      '#dc2626','#dc2626','#dc2626',
+      '#f59e0b','#f59e0b',
+      '#059669','#059669','#059669','#059669',
+      '#7c3aed','#7c3aed',
+      '#3b82f6','#3b82f6','#3b82f6',
+      '#dc2626','#059669','#f59e0b','#7c3aed','#3b82f6','#dc2626','#059669',
+    ];
+
+    // Confidence band (min/max envelope)
+    const allPaths = [];
+    for (let i = 0; i < 22; i++) {
+      const rng = seededRng(i * 113 + 17);
+      const drift = (rng() - .48) * 1.8;
+      let y = H * .5;
+      const pts = [y];
+      for (let t = 1; t <= steps; t++) {
+        y = Math.max(6, Math.min(H - 6, y + (rng() - .5) * 11 + drift * .4));
+        pts.push(y);
+      }
+      allPaths.push(pts);
+    }
+    // Band: p10–p90 envelope
+    const bandTop = [], bandBot = [];
+    for (let t = 0; t <= steps; t++) {
+      const col = allPaths.map(p => p[t]).sort((a,b)=>a-b);
+      bandTop.push(col[Math.floor(col.length*.9)]);
+      bandBot.push(col[Math.floor(col.length*.1)]);
+    }
+    const bandPts = [
+      ...bandTop.map((y,t) => `${ox + (W-ox*2)*t/steps},${oy+y}`),
+      ...[...bandBot].reverse().map((y,t) => `${ox + (W-ox*2)*(steps-t)/steps},${oy+y}`)
+    ].join(' ');
+    const bandPoly = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+    bandPoly.setAttribute('points', bandPts);
+    bandPoly.setAttribute('fill', 'url(#bandGrad)');
+    bandG.appendChild(bandPoly);
+
+    // Individual paths
+    allPaths.forEach((pts, i) => {
+      let d = pts.map((y,t) => `${t===0?'M':'L'} ${ox + (W-ox*2)*t/steps} ${oy+y}`).join(' ');
+      const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d', d);
+      path.setAttribute('fill','none');
+      path.setAttribute('stroke', PALETTES[i % PALETTES.length]);
+      path.setAttribute('stroke-width','1.1');
+      path.setAttribute('stroke-opacity','.38');
+      path.setAttribute('stroke-linecap','round');
+      path.setAttribute('stroke-dasharray','700');
+      path.setAttribute('stroke-dashoffset','700');
+      path.style.animation = `strokeDraw 1.3s cubic-bezier(.16,1,.3,1) ${i*65}ms both`;
+      linesG.appendChild(path);
+    });
+
+    // Stats count-up
+    setTimeout(() => {
+      chipsEl.style.opacity = '1';
+      let t = 0;
+      const iv = setInterval(() => {
+        t += 60;
+        const p = Math.min(t / 2400, 1);
+        const ease = p < .5 ? 2*p*p : 1 - Math.pow(-2*p+2,2)/2;
+        document.getElementById('sv1').textContent = (8.4 * ease).toFixed(1) + '%';
+        document.getElementById('sv2').textContent = '−' + (12.7 * ease).toFixed(1) + '%';
+        document.getElementById('sv3').textContent = (1.42 * ease).toFixed(2);
+        document.getElementById('sv4').textContent = '−' + (9.3 * ease).toFixed(1) + '%';
+        if (t >= 2400) clearInterval(iv);
+      }, 60);
+    }, 600);
+  }, 850);
+}
+
+/* ══════════════════════════════════════════
+   S3 · CALIBRATION
+══════════════════════════════════════════ */
+function buildCalib() {
+  const loader = document.getElementById('s3-loader');
+  const csvg   = document.getElementById('csvg');
+  const g      = document.getElementById('cchart');
+  loader.classList.add('vis');
+  csvg.style.opacity = '0';
+  g.innerHTML = '';
+
+  setTimeout(() => {
+    loader.classList.remove('vis');
+    csvg.style.opacity = '1';
+
+    const W = 500, H = 96, ox = 34, oy = 10;
+    const months = 12;
+    const pred = [100,97,94,90,88,85,83,81,80,79,78,77];
+    const act  = [100,96,90,79,65,48,31,15, -4,-22,-38,-56];
+    const MLBLS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+    const scaleY = v => oy + H - (v - (-60)) / (100 - (-60)) * H;
+    const scaleX = i => ox + (W - ox*2) * i / (months-1);
+
+    // Grid
+    [100, 50, 0, -50].forEach(v => {
+      const y = scaleY(v);
+      const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('x1',ox); line.setAttribute('x2',W-ox);
+      line.setAttribute('y1',y); line.setAttribute('y2',y);
+      line.setAttribute('stroke','rgba(0,0,0,.05)'); line.setAttribute('stroke-width','1');
+      if (v === 0) { line.setAttribute('stroke','rgba(0,0,0,.12)'); line.setAttribute('stroke-dasharray','3 3'); }
+      g.appendChild(line);
+      const lbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+      lbl.setAttribute('x',ox-5); lbl.setAttribute('y',y+4);
+      lbl.setAttribute('text-anchor','end'); lbl.setAttribute('fill','rgba(0,0,0,.25)'); lbl.setAttribute('font-size','8');
+      lbl.textContent = v + (v===0?'':' ');
+      g.appendChild(lbl);
+    });
+
+    // Month labels (every 2)
+    MLBLS.forEach((m,i) => {
+      if (i % 2 !== 0) return;
+      const lbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+      lbl.setAttribute('x', scaleX(i)); lbl.setAttribute('y', oy + H + 13);
+      lbl.setAttribute('text-anchor','middle'); lbl.setAttribute('fill','rgba(0,0,0,.25)'); lbl.setAttribute('font-size','8');
+      lbl.textContent = m;
+      g.appendChild(lbl);
+    });
+
+    // Axis title
+    const axT = document.createElementNS('http://www.w3.org/2000/svg','text');
+    axT.setAttribute('x',ox); axT.setAttribute('y',oy-2);
+    axT.setAttribute('fill','rgba(0,0,0,.22)'); axT.setAttribute('font-size','8'); axT.setAttribute('font-weight','600');
+    axT.textContent = 'Portfolio Value (Index, Base 100)';
+    g.appendChild(axT);
+
+    // Gap fill
+    const gapPts = [
+      ...pred.map((_,i) => `${scaleX(i)},${scaleY(pred[i])}`),
+      ...[...act].reverse().map((_,i) => `${scaleX(months-1-i)},${scaleY(act[months-1-i])}`),
+    ].join(' ');
+    const gapPoly = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+    gapPoly.setAttribute('points', gapPts);
+    gapPoly.setAttribute('fill', 'url(#gapGrad)');
+    gapPoly.style.opacity = '0'; gapPoly.style.transition = 'opacity .8s .7s';
+    g.appendChild(gapPoly);
+
+    // Predicted path
+    const mkPath = (arr, color, delay) => {
+      const d = arr.map((v,i) => `${i===0?'M':'L'} ${scaleX(i)} ${scaleY(v)}`).join(' ');
+      const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+      path.setAttribute('d',d); path.setAttribute('fill','none');
+      path.setAttribute('stroke',color); path.setAttribute('stroke-width','2.2');
+      path.setAttribute('stroke-dasharray','700'); path.setAttribute('stroke-dashoffset','700');
+      path.setAttribute('stroke-linecap','round');
+      path.style.animation = `strokeDraw 1s cubic-bezier(.16,1,.3,1) ${delay}ms both`;
+      g.appendChild(path);
+      return path;
+    };
+    mkPath(pred,'#c8922a',100);
+    mkPath(act,'#dc2626',380);
+
+    // Dot markers on actual line at key divergence points
+    [5,8,11].forEach((i,j) => {
+      const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      circle.setAttribute('cx', scaleX(i)); circle.setAttribute('cy', scaleY(act[i]));
+      circle.setAttribute('r','3.5'); circle.setAttribute('fill','#dc2626'); circle.setAttribute('opacity','.8');
+      circle.style.animation = `pop .4s cubic-bezier(.16,1,.3,1) ${1200+j*150}ms both`;
+      g.appendChild(circle);
+    });
+
+    // Legend
+    [['Simulation Forecast','#c8922a'], ['Observed Data','#dc2626']].forEach(([lbl,c],i) => {
+      const ly = oy + H + 24 + i*13;
+      const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+      rect.setAttribute('x',W-120); rect.setAttribute('y',ly-5);
+      rect.setAttribute('width','16'); rect.setAttribute('height','3');
+      rect.setAttribute('rx','1.5'); rect.setAttribute('fill',c);
+      const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+      txt.setAttribute('x',W-100); txt.setAttribute('y',ly);
+      txt.setAttribute('fill','rgba(0,0,0,.35)'); txt.setAttribute('font-size','8.5');
+      txt.textContent = lbl;
+      g.appendChild(rect); g.appendChild(txt);
+    });
+
+    // Drift bars
+    const DRIFTS = [
+      { lbl:'portfolio_value',    pct:100, color:'#dc2626', display:'+156%' },
+      { lbl:'revenue_growth_rate',pct:62,  color:'#f59e0b', display:'+97%'  },
+      { lbl:'drawdown_exposure',  pct:38,  color:'#f59e0b', display:'+58%'  },
+      { lbl:'management_fee_rate',pct:8,   color:'#059669', display:'+11%'  },
+    ];
+    const barStartY = oy + H + 44;
+    DRIFTS.forEach((d,i) => {
+      const by = barStartY + i * 19;
+      const lbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+      lbl.setAttribute('x',ox+2); lbl.setAttribute('y',by+5);
+      lbl.setAttribute('fill','rgba(0,0,0,.4)'); lbl.setAttribute('font-size','8.5');
+      lbl.setAttribute('font-family','SF Mono,Fira Code,monospace');
+      lbl.textContent = d.lbl;
+      g.appendChild(lbl);
+
+      const bx = ox + 122, bw = W - bx - ox - 32;
+      const bg2 = document.createElementNS('http://www.w3.org/2000/svg','rect');
+      bg2.setAttribute('x',bx); bg2.setAttribute('y',by-1); bg2.setAttribute('width',bw); bg2.setAttribute('height','5');
+      bg2.setAttribute('rx','2.5'); bg2.setAttribute('fill','rgba(0,0,0,.05)');
+      g.appendChild(bg2);
+
+      const fill = document.createElementNS('http://www.w3.org/2000/svg','rect');
+      fill.setAttribute('x',bx); fill.setAttribute('y',by-1);
+      fill.setAttribute('width', bw*d.pct/100); fill.setAttribute('height','5');
+      fill.setAttribute('rx','2.5'); fill.setAttribute('fill',d.color); fill.setAttribute('opacity','.75');
+      fill.style.transformOrigin = `${bx}px ${by}px`;
+      fill.style.transform = 'scaleX(0)';
+      fill.style.transition = `transform 1.1s cubic-bezier(.16,1,.3,1) ${1.0+i*.16}s`;
+      g.appendChild(fill);
+
+      const pctT = document.createElementNS('http://www.w3.org/2000/svg','text');
+      pctT.setAttribute('x',W-ox+2); pctT.setAttribute('y',by+5);
+      pctT.setAttribute('fill',d.color); pctT.setAttribute('font-size','8.5'); pctT.setAttribute('font-weight','700');
+      pctT.textContent = d.display;
+      g.appendChild(pctT);
+
+      setTimeout(() => { fill.style.transform = 'scaleX(1)'; gapPoly.style.opacity='1'; }, 80);
+    });
+  }, 900);
+}
+
+/* ══════════════════════════════════════════
+   S4 · AI COPILOT
+══════════════════════════════════════════ */
+function buildAI() {
+  // Reset
+  ['cu1','ca1','cu2','ca2'].forEach(id => {
+    document.getElementById(id).style.opacity = '0';
+    document.getElementById(id).style.transform = 'translateY(6px)';
+    document.getElementById(id).style.transition = '';
+  });
+  document.getElementById('ct1').textContent = '';
+  document.getElementById('ct2').textContent = '';
+  document.getElementById('proposals-wrap').style.opacity = '0';
+  document.getElementById('apply-btn').style.opacity = '0';
+  document.getElementById('proposals').innerHTML = '';
+
+  const RESP1 = 'Analysis complete. The 27.3% shortfall traces to two primary variables — demand_cycle_index (influence weight: 61.4%, contributing −€1.7M) and revenue_growth_rate (influence weight: 28.8%, contributing −€0.6M). I recommend the following parameter adjustments:';
+
+  const PROPOSALS = [
+    { name:'demand_cycle_index',   from:'1.000', to:'0.872', delta:'−12.8%', dots:4, color:'#dc2626' },
+    { name:'revenue_growth_rate',  from:'0.082', to:'0.061', delta:'−25.6%', dots:3, color:'#f59e0b' },
+    { name:'customer_churn_rate',  from:'0.118', to:'0.103', delta:'−12.7%', dots:2, color:'#f59e0b' },
+  ];
+
+  const RESP2 = 'After applying all three calibrations, the revised 12-month forecast shows quarterly revenue of €7.9M (±€0.4M) — representing a 76.3% reduction in model–reality drift, from 27.3% down to 6.5%. The model confidence interval narrows by 41%.';
+
+  function show(el, delay, t='opacity .65s, transform .65s') {
+    setTimeout(() => {
+      el.style.transition = t;
+      el.style.opacity = '1';
+      el.style.transform = 'translateY(0)';
+    }, delay);
+  }
+
+  function typeText(el, text, startDelay, onDone) {
+    setTimeout(() => {
+      let i = 0;
+      const iv = setInterval(() => {
+        el.textContent = text.slice(0, ++i);
+        if (i >= text.length) { clearInterval(iv); if (onDone) onDone(); }
+      }, 28);
+    }, startDelay);
+  }
+
+  // Message 1 — user question
+  show(document.getElementById('cu1'), 500);
+
+  // Message 2 — agent analysis typing (starts 1.4s after user message)
+  setTimeout(() => {
+    const ca1 = document.getElementById('ca1');
+    ca1.style.transition = 'opacity .65s, transform .65s';
+    ca1.style.opacity = '1'; ca1.style.transform = 'translateY(0)';
+    // RESP1 ≈ 178 chars × 28ms ≈ 5s typing
+    typeText(document.getElementById('ct1'), RESP1, 400, () => {
+      // Proposals appear after a short breath once typing finishes
+      setTimeout(() => {
+        const pw = document.getElementById('proposals-wrap');
+        const pr = document.getElementById('proposals');
+        pw.style.opacity = '1';
+        PROPOSALS.forEach((p, i) => {
+          const row = document.createElement('div');
+          row.className = 'prop-row';
+          const dotHtml = Array.from({length:5},(_, di) => {
+            const on = di < p.dots;
+            return `<div class="prop-dot" style="background:${on ? p.color : 'rgba(0,0,0,.1)'}"></div>`;
+          }).join('');
+          row.innerHTML = `
+            <span class="prop-name">${p.name}</span>
+            <span class="prop-vals">${p.from} → <strong>${p.to}</strong></span>
+            <span class="prop-delta" style="color:${p.color}">${p.delta}</span>
+            <div class="prop-dots">${dotHtml}</div>`;
+          pr.appendChild(row);
+          setTimeout(() => row.classList.add('vis'), 200 + i * 300);
+        });
+      }, 400);
+    });
+  }, 1400);
+
+  // Message 3 — user follow-up (appears ~2s after proposals finish)
+  // proposals finish at ~1400 + 400 + 5000 + 400 + 3×300 ≈ 8100ms → cu2 at 9000ms
+  show(document.getElementById('cu2'), 9000);
+
+  // Message 4 — agent revised forecast
+  setTimeout(() => {
+    const ca2 = document.getElementById('ca2');
+    ca2.style.transition = 'opacity .65s, transform .65s';
+    ca2.style.opacity = '1'; ca2.style.transform = 'translateY(0)';
+    // RESP2 ≈ 185 chars × 28ms ≈ 5.2s typing → apply btn at ~10600 + 5200 = 15800ms
+    typeText(document.getElementById('ct2'), RESP2, 400, () => {
+      document.getElementById('apply-btn').style.opacity = '1';
+    });
+  }, 10200);
+}
+
+/* ══════════════════════════════════════════
+   S5 · INFLUENCE ANALYSIS
+══════════════════════════════════════════ */
+function buildInfluence() {
+  const wrap = document.getElementById('infl-wrap');
+  wrap.innerHTML = '';
+
+  const VARS = [
+    { name:'market_return_rate',    pct:84.2, badge:'HIGH', color:'#dc2626' },
+    { name:'risk_coefficient',      pct:62.7, badge:'HIGH', color:'#f59e0b' },
+    { name:'rebalancing_threshold', pct:44.1, badge:'MED',  color:'#f59e0b' },
+    { name:'management_fee_rate',   pct:31.8, badge:'MED',  color:'#c8922a' },
+    { name:'drawdown_exposure',     pct:18.3, badge:'LOW',  color:'#059669' },
+    { name:'fee_accrual',           pct: 9.6, badge:'LOW',  color:'#059669' },
+    { name:'expected_annual_yield', pct: 4.8, badge:'LOW',  color:'#059669' },
+  ];
+
+  VARS.forEach((v, i) => {
+    const row = document.createElement('div');
+    row.className = 'infl-row';
+
+    const fill = document.createElement('div');
+    fill.className = 'infl-bar-fill';
+    fill.style.background = v.color;
+    fill.style.width = v.pct + '%';
+    // Delay bar grow after row appears
+    fill.style.transitionDelay = (150 * i + 320) + 'ms';
+
+    row.innerHTML = `
+      <span class="infl-name">${v.name}</span>
+      <div class="infl-bar-track"></div>
+      <span class="infl-pct">${v.pct.toFixed(1)}%</span>
+      <span class="infl-badge ${v.badge}">${v.badge}</span>`;
+
+    // Insert fill into track
+    wrap.appendChild(row);
+    row.querySelector('.infl-bar-track').appendChild(fill);
+
+    // Stagger row entrance
+    setTimeout(() => {
+      row.classList.add('vis');
+      // Trigger bar grow slightly after row appears
+      setTimeout(() => { fill.style.transform = 'scaleX(1)'; }, 80);
+    }, 150 * i + 200);
+  });
+}
+
+/* ══════════════════════════════════════════
+   S6 · PREDICTIVE MODEL
+══════════════════════════════════════════ */
+function buildPredict() {
+  const g = document.getElementById('pchart');
+  g.innerHTML = '';
+  const chipsEl = document.getElementById('s6-chips');
+  chipsEl.style.opacity = '0';
+  document.getElementById('p-modes').textContent = '0';
+  document.getElementById('p-horizon').textContent = '—';
+  document.getElementById('p-r2').textContent = '0.00';
+
+  // Chart dimensions
+  const W = 520, H = 130, ox = 26, oy = 10;
+  const histVals = [72, 78, 84, 80, 88, 92, 97, 103]; // Q1-Q8
+  const fcstVals = [109, 114, 118, 121];               // Q9-Q12
+  const bandDelta = 8;
+  const allQs = 12;
+  const histCount = 8;
+  const minV = 40, maxV = 140;
+
+  const scaleX = i => ox + (W - ox*2) * i / (allQs - 1);
+  const scaleY = v => oy + H - (v - minV) / (maxV - minV) * H;
+
+  // X-axis
+  const xLine = document.createElementNS('http://www.w3.org/2000/svg','line');
+  xLine.setAttribute('x1',ox); xLine.setAttribute('x2',W-ox);
+  xLine.setAttribute('y1',oy+H); xLine.setAttribute('y2',oy+H);
+  xLine.setAttribute('stroke','rgba(0,0,0,.08)'); xLine.setAttribute('stroke-width','1');
+  g.appendChild(xLine);
+
+  // Y-axis
+  const yLine = document.createElementNS('http://www.w3.org/2000/svg','line');
+  yLine.setAttribute('x1',ox); yLine.setAttribute('x2',ox);
+  yLine.setAttribute('y1',oy); yLine.setAttribute('y2',oy+H);
+  yLine.setAttribute('stroke','rgba(0,0,0,.08)'); yLine.setAttribute('stroke-width','1');
+  g.appendChild(yLine);
+
+  // Horizontal grid lines
+  [60, 80, 100, 120].forEach(v => {
+    const y = scaleY(v);
+    const gl = document.createElementNS('http://www.w3.org/2000/svg','line');
+    gl.setAttribute('x1',ox); gl.setAttribute('x2',W-ox);
+    gl.setAttribute('y1',y); gl.setAttribute('y2',y);
+    gl.setAttribute('stroke','rgba(0,0,0,.05)'); gl.setAttribute('stroke-width','1');
+    g.appendChild(gl);
+    const lt = document.createElementNS('http://www.w3.org/2000/svg','text');
+    lt.setAttribute('x',ox-3); lt.setAttribute('y',y+3);
+    lt.setAttribute('text-anchor','end'); lt.setAttribute('fill','rgba(0,0,0,.22)'); lt.setAttribute('font-size','7.5');
+    lt.textContent = v;
+    g.appendChild(lt);
+  });
+
+  // Q labels
+  for (let q = 0; q < allQs; q++) {
+    const ql = document.createElementNS('http://www.w3.org/2000/svg','text');
+    ql.setAttribute('x', scaleX(q)); ql.setAttribute('y', oy+H+12);
+    ql.setAttribute('text-anchor','middle'); ql.setAttribute('fill','rgba(0,0,0,.25)'); ql.setAttribute('font-size','7.5');
+    ql.textContent = 'Q'+(q+1);
+    g.appendChild(ql);
+  }
+
+  // Vertical dashed separator at Q8 (index 7 = after Q8, before Q9)
+  const sepX = (scaleX(7) + scaleX(8)) / 2;
+  const sepLine = document.createElementNS('http://www.w3.org/2000/svg','line');
+  sepLine.setAttribute('x1',sepX); sepLine.setAttribute('x2',sepX);
+  sepLine.setAttribute('y1',oy-4); sepLine.setAttribute('y2',oy+H+4);
+  sepLine.setAttribute('stroke','rgba(124,58,237,.3)'); sepLine.setAttribute('stroke-width','1');
+  sepLine.setAttribute('stroke-dasharray','4 3');
+  g.appendChild(sepLine);
+
+  // Separator label
+  const sepLbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+  sepLbl.setAttribute('x', sepX+3); sepLbl.setAttribute('y', oy+6);
+  sepLbl.setAttribute('fill','rgba(124,58,237,.5)'); sepLbl.setAttribute('font-size','7'); sepLbl.setAttribute('font-weight','600');
+  sepLbl.textContent = 'forecast horizon';
+  sepLbl.style.animation = 'fadeIn .5s 1600ms both';
+  g.appendChild(sepLbl);
+
+  // Confidence band (Q8–Q12, indices 7–11)
+  const bandPts = [];
+  // top edge
+  for (let i = 0; i < fcstVals.length; i++) {
+    const qi = histCount - 1 + i; // 7,8,9,10
+    bandPts.push(`${scaleX(qi)},${scaleY(fcstVals[i] + bandDelta)}`);
+  }
+  // add anchor point at Q8 top
+  bandPts.unshift(`${scaleX(histCount-1)},${scaleY(histVals[histCount-1] + bandDelta)}`);
+  // bottom edge reversed
+  const bandBotPts = [];
+  for (let i = fcstVals.length - 1; i >= 0; i--) {
+    const qi = histCount - 1 + i;
+    bandBotPts.push(`${scaleX(qi)},${scaleY(fcstVals[i] - bandDelta)}`);
+  }
+  bandBotPts.push(`${scaleX(histCount-1)},${scaleY(histVals[histCount-1] - bandDelta)}`);
+  const bandEl = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  bandEl.setAttribute('points', [...bandPts,...bandBotPts].join(' '));
+  bandEl.setAttribute('fill','rgba(124,58,237,.08)');
+  bandEl.style.opacity = '0'; bandEl.style.transition = 'opacity .7s 1600ms';
+  g.appendChild(bandEl);
+
+  // Historical line path (Q1-Q8)
+  const histD = histVals.map((v,i) => `${i===0?'M':'L'} ${scaleX(i)} ${scaleY(v)}`).join(' ');
+  const histPath = document.createElementNS('http://www.w3.org/2000/svg','path');
+  histPath.setAttribute('d', histD);
+  histPath.setAttribute('fill','none'); histPath.setAttribute('stroke','#c8922a'); histPath.setAttribute('stroke-width','2');
+  histPath.setAttribute('stroke-linecap','round'); histPath.setAttribute('stroke-linejoin','round');
+  histPath.setAttribute('stroke-dasharray','800'); histPath.setAttribute('stroke-dashoffset','800');
+  histPath.style.animation = 'strokeDraw 1s cubic-bezier(.16,1,.3,1) 200ms both';
+  g.appendChild(histPath);
+
+  // Forecast line path (Q8-Q12, starts at last historical point)
+  const fcstStartX = scaleX(histCount-1), fcstStartY = scaleY(histVals[histCount-1]);
+  let fcstD = `M ${fcstStartX} ${fcstStartY}`;
+  fcstVals.forEach((v,i) => { fcstD += ` L ${scaleX(histCount+i)} ${scaleY(v)}`; });
+  const fcstPath = document.createElementNS('http://www.w3.org/2000/svg','path');
+  fcstPath.setAttribute('d', fcstD);
+  fcstPath.setAttribute('fill','none'); fcstPath.setAttribute('stroke','#7c3aed'); fcstPath.setAttribute('stroke-width','2');
+  fcstPath.setAttribute('stroke-linecap','round'); fcstPath.setAttribute('stroke-linejoin','round');
+  fcstPath.setAttribute('stroke-dasharray','4 3');
+  fcstPath.setAttribute('stroke-dasharray','800'); fcstPath.setAttribute('stroke-dashoffset','800');
+  fcstPath.style.animation = 'strokeDraw .8s cubic-bezier(.16,1,.3,1) 1400ms both';
+  g.appendChild(fcstPath);
+
+  // Historical dots
+  histVals.forEach((v,i) => {
+    const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx', scaleX(i)); c.setAttribute('cy', scaleY(v));
+    c.setAttribute('r','3.5'); c.setAttribute('fill','#c8922a');
+    c.style.animation = `pop .35s cubic-bezier(.16,1,.3,1) ${1250+i*60}ms both`;
+    g.appendChild(c);
+  });
+
+  // Forecast dots
+  fcstVals.forEach((v,i) => {
+    const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx', scaleX(histCount+i)); c.setAttribute('cy', scaleY(v));
+    c.setAttribute('r','4.5'); c.setAttribute('fill','#7c3aed'); c.setAttribute('opacity','.85');
+    c.style.animation = `pop .35s cubic-bezier(.16,1,.3,1) ${2200+i*80}ms both`;
+    g.appendChild(c);
+  });
+
+  // Reveal confidence band
+  setTimeout(() => { bandEl.style.opacity = '1'; }, 1700);
+
+  // Chips count-up
+  setTimeout(() => {
+    chipsEl.style.opacity = '1';
+    document.getElementById('p-horizon').textContent = 'Q12';
+    let t = 0;
+    const iv = setInterval(() => {
+      t += 50;
+      const p = Math.min(t / 1800, 1);
+      const ease = p < .5 ? 2*p*p : 1 - Math.pow(-2*p+2,2)/2;
+      document.getElementById('p-modes').textContent = Math.round(12 * ease);
+      document.getElementById('p-r2').textContent = (0.94 * ease).toFixed(2);
+      if (t >= 1800) { clearInterval(iv); document.getElementById('p-modes').textContent = '12'; document.getElementById('p-r2').textContent = '0.94'; }
+    }, 50);
+  }, 2400);
+}
+
+/* ══════════════════════════════════════════
+   S7 · RESULT
+══════════════════════════════════════════ */
+function buildResult() {
+  const resRow = document.getElementById('res-row');
+  const ring   = document.getElementById('ring');
+  const sub    = document.getElementById('s7-sub');
+  resRow.style.opacity = '0'; sub.style.opacity = '0';
+  ring.style.strokeDashoffset = '176';
+
+  setTimeout(() => {
+    resRow.style.transition = 'opacity .7s'; resRow.style.opacity = '1';
+    // 176 = full circle. 78% filled → offset = 176 * (1 - .78) ≈ 38.7
+    setTimeout(() => { ring.style.strokeDashoffset = String((176 * (1 - .78)).toFixed(1)); }, 300);
+  }, 400);
+
+  setTimeout(() => {
+    sub.style.transition = 'opacity .6s'; sub.style.opacity = '1';
+  }, 1800);
+}
+
+/* ══════════════════════════════════════════
+   S8 · OUTRO
+══════════════════════════════════════════ */
+function buildOutro() {
+  const logo = document.getElementById('outro-logo');
+  const sub  = document.getElementById('outro-sub');
+  const cta  = document.getElementById('cta-link');
+  [logo, sub, cta].forEach(el => { el.style.opacity = '0'; el.style.transform = 'translateY(16px)'; el.style.transition = ''; });
+
+  const show = (el, delay) => setTimeout(() => {
+    el.style.transition = 'opacity .8s cubic-bezier(.16,1,.3,1), transform .8s cubic-bezier(.16,1,.3,1)';
+    el.style.opacity = '1'; el.style.transform = 'translateY(0)';
+  }, delay);
+  show(logo, 150); show(sub, 650); show(cta, 1150);
+}
+
+/* ══════════════════════════════════════════
+   BOOT
+══════════════════════════════════════════ */
+scenes.forEach((s, i) => { if (i !== 0) s.classList.add('sc-gone'); });
+pfill.style.transition = 'width ' + DURATIONS[0] + 'ms linear';
+pfill.style.width = '100%';
+timer = setTimeout(() => advance('fwd'), DURATIONS[0]);
+</script>
+</body>
+</html>

@@ -291,11 +291,25 @@ input:focus, select:focus, textarea:focus {
   to   { opacity: 1; }
 }
 
+@keyframes dv-bar-grow {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+
 .dv-fade-in     { animation: dv-fade-in     0.22s ease-out both; }
 .dv-slide-up    { animation: dv-slide-up    0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .dv-slide-right { animation: dv-slide-right 0.30s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .dv-scale-in    { animation: dv-scale-in    0.24s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .dv-overlay-in  { animation: dv-overlay-in  0.18s ease-out both; }
+.dv-bar-grow    { animation: dv-bar-grow    0.5s cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: left center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-fade-in, .dv-slide-up, .dv-slide-right, .dv-scale-in, .dv-overlay-in, .dv-bar-grow {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
 
 /* ── formula code blocks ── always dark so coloured operands are readable ── */
 .formula-code {

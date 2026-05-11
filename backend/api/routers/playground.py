@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.responses import Response
 import json
 
-from backend.authentication import current_active_user
+from services.authentication.authentication import current_active_user
 from backend.database import get_db
 from backend.embeddings import Embedding, Serrana, SerranaAnalyticEDMD
 from api.routers.simulation import _build_state_from_db

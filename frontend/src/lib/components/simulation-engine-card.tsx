@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, type FormEvent as ReactFormEvent } from "react";
+import { useState, useEffect, useRef, type FormEvent as ReactFormEvent } from "react";
+import { createPortal } from "react-dom";
 import { simulateState, simulateBulk, getStocks, getAuxiliaryVariables, type StockRead, type AuxiliaryVariableRead, type FlowRead, type StateRead, type SimulationExecutionRequest } from "@/lib/api";
 import { Card, CardHeader, Input, GoldBtn, InfoButton } from "./ui";
 import { type SimRun } from "./simulation-results";
@@ -117,6 +118,10 @@ export function SimulationEngineCard({
   const [simDt, setSimDt] = useState("1");
   const [simBusy, setSimBusy] = useState(false);
   const [showStructure, setShowStructure] = useState(false);
+  const [graphMinimized, setGraphMinimized] = useState(false);
+  const [graphPos, setGraphPos] = useState<{ x: number; y: number } | null>(null);
+  const [graphInteracting, setGraphInteracting] = useState(false);
+  const graphDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const [structureOverrides, setStructureOverrides] = useState<Record<number, number>>({});
   const [bulkBusy, setBulkBusy] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
@@ -334,6 +339,32 @@ export function SimulationEngineCard({
 
   const busy = simBusy || bulkBusy;
 
+  const onGraphDragStart = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    const W = 720, NAVBAR_H = 52;
+    const vW = Math.min(W, window.innerWidth - 16);
+    const resolved = graphPos ?? { x: Math.max(8, (window.innerWidth - vW) / 2), y: NAVBAR_H + 8 };
+    graphDragRef.current = { startX: e.clientX, startY: e.clientY, origX: resolved.x, origY: resolved.y };
+    setGraphInteracting(true);
+    const onMove = (ev: MouseEvent) => {
+      if (!graphDragRef.current) return;
+      const w = Math.min(W, window.innerWidth - 16);
+      setGraphPos({
+        x: Math.max(8, Math.min(graphDragRef.current.origX + ev.clientX - graphDragRef.current.startX, window.innerWidth - w)),
+        y: Math.max(NAVBAR_H, graphDragRef.current.origY + ev.clientY - graphDragRef.current.startY),
+      });
+    };
+    const onUp = () => {
+      graphDragRef.current = null;
+      setGraphInteracting(false);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
   return (
     <Card
       accentBorder="emerald"
@@ -379,8 +410,8 @@ export function SimulationEngineCard({
               className="flex items-center justify-center w-8 h-8 rounded-lg transition-colors"
               style={{ background: "rgba(var(--fg-rgb),0.05)", color: "rgba(var(--fg-rgb),0.6)" }}
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
               </svg>
             </button>
           )}
@@ -763,65 +794,80 @@ export function SimulationEngineCard({
         tone="loading"
       />
 
-      {/* Model graph modal */}
-      {showStructure && (
+      {/* Model graph floating panel */}
+      {showStructure && typeof document !== "undefined" && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }}
-          onClick={() => setShowStructure(false)}
+          className="flex flex-col overflow-hidden dv-scale-in"
+          style={{
+            position: "fixed",
+            left: (() => { const w = Math.min(720, window.innerWidth - 16); return graphPos?.x ?? Math.max(8, (window.innerWidth - w) / 2); })(),
+            top: graphPos?.y ?? 60,
+            zIndex: 200,
+            width: Math.min(720, window.innerWidth - 16),
+            height: graphMinimized ? 44 : "70vh",
+            maxHeight: "calc(100vh - 52px)",
+            borderRadius: 16,
+            background: "var(--bg-raised)",
+            border: "1px solid rgba(var(--fg-rgb),0.09)",
+            boxShadow: "0 24px 80px rgba(0,0,0,0.28)",
+            transition: graphInteracting ? "none" : "height 0.2s cubic-bezier(0.16,1,0.3,1)",
+          }}
         >
+          {/* drag handle header */}
           <div
-            className="w-full max-w-3xl rounded-2xl flex flex-col overflow-hidden"
-            style={{
-              background: "var(--bg-raised)",
-              border: "1px solid rgba(var(--fg-rgb),0.1)",
-              boxShadow: "0 24px 80px rgba(0,0,0,0.6)",
-              maxHeight: "90vh",
-            }}
-            onClick={e => e.stopPropagation()}
+            onMouseDown={onGraphDragStart}
+            className="flex items-center justify-between px-4 flex-shrink-0"
+            style={{ height: 44, borderBottom: graphMinimized ? "none" : "1px solid rgba(var(--fg-rgb),0.07)", cursor: "grab", userSelect: "none" }}
           >
-            {/* modal header */}
-            <div className="flex items-center justify-between px-5 py-3.5" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.07)" }}>
-              <div className="flex items-center gap-3">
-                <span className="text-[12px] font-bold tracking-tight" style={{ color: "var(--fg)" }}>Model graph</span>
-                {Object.keys(structureOverrides).length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setStructureOverrides({})}
-                    className="text-[9px] font-medium px-2 py-0.5 rounded transition-colors"
-                    style={{ color: "rgba(234,179,8,0.7)", border: "1px solid rgba(234,179,8,0.2)", background: "rgba(234,179,8,0.05)" }}
-                  >
-                    Reset {Object.keys(structureOverrides).length} override{Object.keys(structureOverrides).length !== 1 ? "s" : ""}
-                  </button>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowStructure(false)}
-                className="w-7 h-7 flex items-center justify-center rounded-lg text-[14px] font-bold transition-colors hover:bg-white/10"
-                style={{ color: "rgba(var(--fg-rgb),0.4)" }}
-              >×</button>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "rgba(var(--fg-rgb),0.35)", flexShrink: 0 }}>
+                <circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
+              </svg>
+              <span className="text-[12px] font-bold tracking-tight truncate" style={{ color: "var(--fg)" }}>Model graph</span>
+              {Object.keys(structureOverrides).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setStructureOverrides({})}
+                  className="text-[9px] font-medium px-2 py-0.5 rounded transition-colors flex-shrink-0"
+                  style={{ color: "rgba(234,179,8,0.7)", border: "1px solid rgba(234,179,8,0.2)", background: "rgba(234,179,8,0.05)" }}
+                >
+                  Reset {Object.keys(structureOverrides).length} override{Object.keys(structureOverrides).length !== 1 ? "s" : ""}
+                </button>
+              )}
             </div>
-            <p className="text-[9.5px] px-5 py-2.5 leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.35)", borderBottom: "1px solid rgba(var(--fg-rgb),0.04)" }}>
-              Click any stock or parameter node to temporarily override its initial value for this simulation run only.
-            </p>
-            <div className="flex-1 overflow-y-auto p-4">
-              <ModelStructureGraph
-                stocks={stocks}
-                parameters={auxVars}
-                flows={flows}
-                overrides={structureOverrides}
-                onOverride={(kind, id, value) => {
-                  if (value === null) {
-                    setStructureOverrides(prev => { const next = { ...prev }; delete next[id]; return next; });
-                  } else {
-                    setStructureOverrides(prev => ({ ...prev, [id]: value }));
-                  }
-                }}
-              />
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <button type="button" onClick={() => setGraphMinimized(v => !v)} className="w-6 h-6 flex items-center justify-center rounded opacity-40 hover:opacity-90 transition-opacity" style={{ color: "var(--fg)" }}>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  {graphMinimized ? <polyline points="18 15 12 9 6 15"/> : <polyline points="6 9 12 15 18 9"/>}
+                </svg>
+              </button>
+              <button type="button" onClick={() => { setShowStructure(false); setGraphMinimized(false); setGraphPos(null); }} className="w-6 h-6 flex items-center justify-center rounded text-[16px] leading-none opacity-40 hover:opacity-90 transition-opacity" style={{ color: "var(--fg)" }}>×</button>
             </div>
           </div>
-        </div>
+          {!graphMinimized && (
+            <>
+              <p className="text-[9.5px] px-5 py-2 leading-relaxed flex-shrink-0" style={{ color: "rgba(var(--fg-rgb),0.35)", borderBottom: "1px solid rgba(var(--fg-rgb),0.04)" }}>
+                Click any stock or parameter node to temporarily override its initial value for this simulation run only.
+              </p>
+              <div className="flex-1 overflow-y-auto p-4">
+                <ModelStructureGraph
+                  stocks={stocks}
+                  parameters={auxVars}
+                  flows={flows}
+                  overrides={structureOverrides}
+                  onOverride={(kind, id, value) => {
+                    if (value === null) {
+                      setStructureOverrides(prev => { const next = { ...prev }; delete next[id]; return next; });
+                    } else {
+                      setStructureOverrides(prev => ({ ...prev, [id]: value }));
+                    }
+                  }}
+                />
+              </div>
+            </>
+          )}
+        </div>,
+        document.body
       )}
 
     </Card>

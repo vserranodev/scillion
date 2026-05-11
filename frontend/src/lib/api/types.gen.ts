@@ -5,6 +5,40 @@ export type ClientOptions = {
 };
 
 /**
+ * AdjustmentSuggestion
+ */
+export type AdjustmentSuggestion = {
+    /**
+     * Variable Name
+     */
+    variable_name: string;
+    /**
+     * Variable Id
+     */
+    variable_id: number;
+    /**
+     * Kind
+     */
+    kind: 'stock' | 'auxiliary_variable';
+    /**
+     * Current Value
+     */
+    current_value: number;
+    /**
+     * Suggested Value
+     */
+    suggested_value: number;
+    /**
+     * Impact Score
+     */
+    impact_score: number;
+    /**
+     * Impact Label
+     */
+    impact_label: 'high' | 'medium' | 'low';
+};
+
+/**
  * AgentAction
  */
 export type AgentAction = {
@@ -128,6 +162,30 @@ export type AgentChatResponse = {
      * Llm Status Reason
      */
     llm_status_reason: string;
+};
+
+/**
+ * ApplyCalibrationRequest
+ */
+export type ApplyCalibrationRequest = {
+    /**
+     * Updates
+     */
+    updates: Array<VariableUpdate>;
+    /**
+     * Calibration Id
+     */
+    calibration_id?: number | null;
+};
+
+/**
+ * ApplyCalibrationResponse
+ */
+export type ApplyCalibrationResponse = {
+    /**
+     * Applied
+     */
+    applied: number;
 };
 
 /**
@@ -347,7 +405,7 @@ export type BulkSimulationRequest = {
     /**
      * Constraints
      *
-     * Per-state constraints keyed by state_id: {state_id: {'Stock Name': {'min': 0, 'max': 1000}}}
+     * Per-state constraints keyed by state_id: {state_id: {'Variable name': {'min': 0, 'max': 1000}}}
      */
     constraints?: {
         [key: string]: {
@@ -386,6 +444,108 @@ export type BulkSimulationResponse = {
     errors?: {
         [key: string]: string;
     } | null;
+};
+
+/**
+ * CalibrationRecord
+ */
+export type CalibrationRecord = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * State Id
+     */
+    state_id: number;
+    /**
+     * Simulation Id
+     */
+    simulation_id?: number | null;
+    /**
+     * Overall Drift Pct
+     */
+    overall_drift_pct: number;
+    /**
+     * Variable Drifts
+     */
+    variable_drifts?: Array<unknown> | null;
+    /**
+     * Suggestions
+     */
+    suggestions?: Array<unknown> | null;
+    /**
+     * Applied Updates
+     */
+    applied_updates?: Array<unknown> | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * CalibrationRequest
+ */
+export type CalibrationRequest = {
+    /**
+     * Simulation Id
+     */
+    simulation_id: number;
+    /**
+     * Observed
+     */
+    observed: {
+        [key: string]: ObservedPoint;
+    };
+    /**
+     * N Iterations
+     */
+    n_iterations?: number;
+    /**
+     * Damping
+     */
+    damping?: number;
+};
+
+/**
+ * CalibrationResponse
+ */
+export type CalibrationResponse = {
+    /**
+     * Calibration Id
+     */
+    calibration_id?: number | null;
+    /**
+     * Simulation Id
+     */
+    simulation_id: number;
+    /**
+     * Predicted
+     */
+    predicted: {
+        [key: string]: Array<number>;
+    };
+    /**
+     * Overall Drift Pct
+     */
+    overall_drift_pct: number;
+    /**
+     * Variable Drifts
+     */
+    variable_drifts: Array<VariableDrift>;
+    /**
+     * Suggestions
+     */
+    suggestions: Array<AdjustmentSuggestion>;
+    /**
+     * Missing Equation Hint
+     */
+    missing_equation_hint?: string | null;
+    /**
+     * Iteration History
+     */
+    iteration_history?: Array<number> | null;
 };
 
 /**
@@ -486,6 +646,32 @@ export type ChatRead = {
      * Updated At
      */
     updated_at: string;
+};
+
+/**
+ * ComponentDrift
+ */
+export type ComponentDrift = {
+    /**
+     * Component Index
+     */
+    component_index: number;
+    /**
+     * Component Label
+     */
+    component_label?: string | null;
+    /**
+     * Predicted Final
+     */
+    predicted_final: number;
+    /**
+     * Observed Final
+     */
+    observed_final: number;
+    /**
+     * Drift Pct
+     */
+    drift_pct: number;
 };
 
 /**
@@ -718,6 +904,20 @@ export type LoginTokenResponse = {
      * Token Type
      */
     token_type?: string;
+};
+
+/**
+ * ObservedPoint
+ */
+export type ObservedPoint = {
+    /**
+     * Value
+     */
+    value: number;
+    /**
+     * Step
+     */
+    step?: number | null;
 };
 
 /**
@@ -1277,7 +1477,7 @@ export type SimulationExecutionRequest = {
     /**
      * Constraints
      *
-     * Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}
+     * Value constraints: {'Variable name': {'min': 0, 'max': 1000000}}
      */
     constraints?: {
         [key: string]: {
@@ -1760,6 +1960,46 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * VariableDrift
+ */
+export type VariableDrift = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Kind
+     */
+    kind: 'stock' | 'auxiliary_variable';
+    /**
+     * Rms Drift Pct
+     */
+    rms_drift_pct: number;
+    /**
+     * Components
+     */
+    components: Array<ComponentDrift>;
+};
+
+/**
+ * VariableUpdate
+ */
+export type VariableUpdate = {
+    /**
+     * Variable Id
+     */
+    variable_id: number;
+    /**
+     * Kind
+     */
+    kind: 'stock' | 'auxiliary_variable';
+    /**
+     * New Value
+     */
+    new_value: number;
 };
 
 export type LoginData = {
@@ -3806,3 +4046,129 @@ export type PredictScillionResponses = {
 };
 
 export type PredictScillionResponse = PredictScillionResponses[keyof PredictScillionResponses];
+
+export type CalibrateFromSimulationData = {
+    body: CalibrationRequest;
+    path: {
+        /**
+         * State Id
+         */
+        state_id: number;
+    };
+    query?: never;
+    url: '/api/v1/states/{state_id}/calibrate';
+};
+
+export type CalibrateFromSimulationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CalibrateFromSimulationError = CalibrateFromSimulationErrors[keyof CalibrateFromSimulationErrors];
+
+export type CalibrateFromSimulationResponses = {
+    /**
+     * Successful Response
+     */
+    200: CalibrationResponse;
+};
+
+export type CalibrateFromSimulationResponse = CalibrateFromSimulationResponses[keyof CalibrateFromSimulationResponses];
+
+export type ApplyCalibrationData = {
+    body: ApplyCalibrationRequest;
+    path: {
+        /**
+         * State Id
+         */
+        state_id: number;
+    };
+    query?: never;
+    url: '/api/v1/states/{state_id}/apply_calibration';
+};
+
+export type ApplyCalibrationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ApplyCalibrationError = ApplyCalibrationErrors[keyof ApplyCalibrationErrors];
+
+export type ApplyCalibrationResponses = {
+    /**
+     * Successful Response
+     */
+    200: ApplyCalibrationResponse;
+};
+
+export type ApplyCalibrationResponse2 = ApplyCalibrationResponses[keyof ApplyCalibrationResponses];
+
+export type ListCalibrationsData = {
+    body?: never;
+    path: {
+        /**
+         * State Id
+         */
+        state_id: number;
+    };
+    query?: never;
+    url: '/api/v1/states/{state_id}/calibrations';
+};
+
+export type ListCalibrationsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ListCalibrationsError = ListCalibrationsErrors[keyof ListCalibrationsErrors];
+
+export type ListCalibrationsResponses = {
+    /**
+     * Response List Calibrations
+     *
+     * Successful Response
+     */
+    200: Array<CalibrationRecord>;
+};
+
+export type ListCalibrationsResponse = ListCalibrationsResponses[keyof ListCalibrationsResponses];
+
+export type DeleteCalibrationData = {
+    body?: never;
+    path: {
+        /**
+         * State Id
+         */
+        state_id: number;
+        /**
+         * Calibration Id
+         */
+        calibration_id: number;
+    };
+    query?: never;
+    url: '/api/v1/states/{state_id}/calibrations/{calibration_id}';
+};
+
+export type DeleteCalibrationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteCalibrationError = DeleteCalibrationErrors[keyof DeleteCalibrationErrors];
+
+export type DeleteCalibrationResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteCalibrationResponse = DeleteCalibrationResponses[keyof DeleteCalibrationResponses];

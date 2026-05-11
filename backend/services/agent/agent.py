@@ -51,6 +51,7 @@ from models.crud.agent import (
     get_operands_by_auxiliary_variable_tool,
     get_operands_by_flow_tool,
     get_last_simulation_tool,
+    list_simulations_tool,
     get_state_snapshot_tool,
     get_states_tool,
     get_stock_tool,
@@ -110,7 +111,7 @@ def _latest_user_message(messages: list) -> str:
 
 _MAX_PENDING_ACTIONS = 10
 _MAX_PLANNED_ACTIONS = 10
-_PENDING_ACTIONS_TTL_MINUTES = 5
+_PENDING_ACTIONS_TTL_MINUTES = 30
 _SAFE_ERROR_MESSAGE = "Request could not be completed. Please review input values and try again."
 
 # Write tools: validated by Pydantic schema (type coercion + constraints).
@@ -141,8 +142,10 @@ _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "get_auxiliary_variable": {"variable_id"},
     "get_operands_by_flow": {"flow_id"},
     "get_operands_by_auxiliary_variable": {"auxiliary_variable_id"},
-    "run_simulation": {"steps", "dt", "constraints", "overrides", "show_table"},
-    "render":         {"format", "title", "series", "x_label", "y_label", "cards", "headers", "rows"},
+    "run_simulation":  {"steps", "dt", "constraints", "overrides", "show_table"},
+    "list_simulations": set(),
+    "run_calibration":  {"observed", "simulation_id"},
+    "render":          {"format", "title", "series", "x_label", "y_label", "cards", "headers", "rows"},
 }
 
 _WRITE_TOOLS = set(_WRITE_TOOL_SCHEMAS.keys())
@@ -257,6 +260,16 @@ def _agg_history(raw: dict) -> dict[str, list[float]]:
 # Action helpers
 # ---------------------------------------------------------------------------
 
+def _msg_text(resp: "AIMessage") -> str:
+    """Extract plain text from an AIMessage — handles both str and list[ContentPart] content."""
+    content = resp.content
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return " ".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type") == "text")
+    return ""
+
+
 def _action(tool_name: str, write_action: bool, parameters: dict[str, Any]) -> AgentAction:
     return AgentAction(
         action_id=uuid4().hex[:10],
@@ -305,6 +318,11 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     {"type": "function", "function": {
         "name": "get_last_simulation",
         "description": "Get a summary of the most recent completed simulation: per-variable initial, final, min, and max values. Use when the user references simulation results or asks for behaviour-based suggestions.",
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    }},
+    {"type": "function", "function": {
+        "name": "list_simulations",
+        "description": "List all saved simulations for the current model with their ID, name, step count, and timestamp. Use this to find a specific simulation the user references by name or date before calling run_calibration with a simulation_id.",
         "parameters": {"type": "object", "properties": {}, "required": []},
     }},
     {"type": "function", "function": {
@@ -404,6 +422,50 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                 },
             },
             "required": [],
+        },
+    }},
+    {"type": "function", "function": {
+        "name": "run_calibration",
+        "description": (
+            "Compare observed real-world values against a saved simulation and return: "
+            "overall drift %, per-variable drift, and a ranked list of suggested parameter adjustments "
+            "ordered by their share of the total gradient-weighted influence signal. "
+            "Call this when the user provides real measurements and wants to know why the simulation "
+            "diverges, or which variables to adjust to close the gap. "
+            "If the user references a specific simulation (by name, date, or ID), pass simulation_id. "
+            "Otherwise omit it and the most recent completed simulation is used. "
+            "Do NOT invent adjustment values — always surface the suggestions returned by this tool."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "observed": {
+                    "type": "object",
+                    "description": (
+                        "Observed real-world values by variable name, compared against the last step "
+                        "of the target simulation. E.g. {\"revenue\": 128000, \"customers\": 572}. "
+                        "Use the exact snake_case names the variables have in the model."
+                    ),
+                    "additionalProperties": {"type": "number"},
+                },
+                "step": {
+                    "type": "integer",
+                    "description": (
+                        "The simulation step index to compare against. "
+                        "Use the step number the user mentions — e.g. 'at step 4', 'month 12', 'year 3'. "
+                        "Omit to compare against the last step of the simulation."
+                    ),
+                },
+                "simulation_id": {
+                    "type": "integer",
+                    "description": (
+                        "ID of the specific simulation to calibrate against. "
+                        "Omit to use the most recent completed simulation. "
+                        "The simulation_id is returned by run_simulation and get_last_simulation."
+                    ),
+                },
+            },
+            "required": ["observed"],
         },
     }},
     {"type": "function", "function": {
@@ -535,6 +597,7 @@ These apply to every message you send, regardless of the topic:
 - No emojis. No decorative symbols. A causal arrow (→) is acceptable; anything celebratory or decorative is not.
 - No filler openers. Never start with "Great!", "Sure!", "Of course!", "Absolutely!" or similar. Begin with the substance.
 - Tone: clear, direct, and collegial. Not casual, not corporate. Write as a knowledgeable colleague would.
+- **Never generate XML tags, `<function_calls>`, `<invoke>`, or any tool-call markup in your text.** Tools are invoked automatically by the system — do not narrate, simulate, or show tool calls in your response text.
 
 ### Entity name colouring — mandatory
 
@@ -565,6 +628,8 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 
 **Read tools** (call when you need fresh data or an ID):
 - `get_last_simulation` — per-variable summary of the most recent run (initial, final, min, max). Use when the user asks about results or simulation behaviour.
+- `list_simulations` — list all saved simulations for the current model (ID, name, steps, timestamp). Use to find a specific simulation by name or date before calling `run_calibration` with a `simulation_id`.
+- `run_calibration` — compare observed real-world values against a saved simulation; returns drift % per variable and ranked adjustment suggestions. Use when the user provides measurements and wants to close the gap between model and reality.
 - `get_state_snapshot` — model overview (counts, name).
 - `get_stocks` / `get_flows` / `get_auxiliary_variables` — full entity lists.
 - `get_stock` / `get_flow` / `get_auxiliary_variable` — single entity by ID.
@@ -575,6 +640,8 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 **Critical rule — never simulate from memory.** If `run_simulation` returns an error, report the error message verbatim and stop. Do NOT reason about what the results "would be", reconstruct trajectories from first principles, or produce any simulated numbers. The engine result is the only valid source of simulation data.
 
 **Simulation overrides — prefer for what-if scenarios.** `run_simulation` accepts an `overrides` map that temporarily replaces stock initial values or parameter values for that run only — the saved model is untouched. When the user wants to explore a scenario, stress-test an assumption, compare a baseline vs. an altered condition, or "see what happens if X were different", reach for `overrides` first. Only use `propose_changes` when the user clearly wants to permanently update the model.
+
+**Calibration — closing the gap between model and reality.** When the user provides real-world measurements and wants to know why the simulation diverges, call `run_calibration` directly with the observed values — do NOT call `get_last_simulation` first. `run_calibration` fetches the simulation internally and will tell you if one is missing. It returns overall drift %, which variables diverged, and a ranked list of suggested adjustments ordered by their share of the influence signal. Do NOT invent or estimate adjustment values — surface the suggestions exactly as returned. If the user wants to apply them, use `propose_changes` to update the corresponding parameters or stock initial values. Only call `run_simulation` first if the user explicitly asks to re-run before calibrating.
 
 Use the conversation history. Only call read tools for fresh DB data (IDs, current values, existing wiring) — not to re-confirm things already established in the chat.
 
@@ -790,7 +857,7 @@ async def _run_read_tool_call(
 
 
 _READ_TOOL_SCHEMAS = _TOOL_SCHEMAS[:-1]
-_PROPOSE_SCHEMA    = [_TOOL_SCHEMAS[-1]]
+_PROPOSE_SCHEMA    = [_TOOL_SCHEMAS[-2], _TOOL_SCHEMAS[-1]]   # render + propose_changes
 _MAX_PLAN_ITERATIONS  = 6
 
 # Cached model instances — built once at startup, reused across all requests.
@@ -811,9 +878,10 @@ _CLASSIFY_PROMPT = (
     "Reply with exactly one word.\n\n"
     "  answer  — conceptual or platform question with no model changes needed (e.g. 'what is a stock?', 'explain this formula', 'what would happen if…')\n"
     "  read    — user wants to inspect, describe, or query existing model data without changing anything, OR wants to run/simulate the model (e.g. 'show me the flows', 'what variables do I have?', 'run a simulation', 'simulate for 50 steps', 'run with a population cap')\n"
-    "  write   — user wants to create, update, or modify model elements, OR is giving a short confirmation/instruction that implies a change ('yes', 'go ahead', 'create them', 'do it', 'ok proceed', 'great', 'build it')\n\n"
-    "When in doubt between 'answer' and 'write', choose 'answer'. "
-    "Short affirmative messages ('ok', 'yes', 'create it', 'sure') almost normally mean 'write'."
+    "  write   — user wants to create, update, or modify model elements, OR is giving a short confirmation/instruction that implies a change, OR wants to calibrate the model / run calibration / compare observed values against simulation results and apply adjustments ('yes', 'go ahead', 'create them', 'do it', 'ok proceed', 'great', 'build it', 'calibrate this', 'run calibration', 'I observed X at step N, calibrate that')\n\n"
+    "When in doubt between 'answer' and anything else, choose 'read'. "
+    "Short affirmative messages ('ok', 'yes', 'create it', 'sure') almost always mean 'write'. "
+    "If the user provides ANY numerical observed values, mentions calibration, or gives real-world measurements → ALWAYS 'write'."
 )
 
 
@@ -884,7 +952,7 @@ async def _node_answer_directly(state: AgentState, config: RunnableConfig) -> di
         SystemMessage(content=system_prompt),
         *state.get("messages", []),
     ])
-    return {"messages": [resp], "direct_answer": resp.content or ""}
+    return {"messages": [resp], "direct_answer": _msg_text(resp)}
 
 
 # ── Node: fetch ──────────────────────────────────────────────────
@@ -901,7 +969,8 @@ _FETCH_SYSTEM = (
     "- User asks to wire operands to an existing flow/variable → also call get_operands_by_flow or get_operands_by_auxiliary_variable.\n"
     "- User asks to view, show, present, display, visualise, or describe the model structure, graph, components, variables, or entities → call get_stocks + get_flows + get_auxiliary_variables.\n"
     "- User asks a conceptual question or gives a short confirmation ('yes', 'go ahead', 'create them') → fetch nothing, respond with NO tool calls.\n"
-    "- User asks to run, simulate, or execute the model (with or without steps, constraints, or overrides) → call run_simulation directly. Do NOT fetch get_stocks or get_auxiliary_variables first.\n\n"
+    "- User asks to run, simulate, or execute the model (with or without steps, constraints, or overrides) → call run_simulation directly. Do NOT fetch get_stocks or get_auxiliary_variables first.\n"
+    "- User asks to calibrate, run calibration, or provides observed real-world values and asks to compare against the simulation → call run_calibration directly with the observed variable names and values extracted from the conversation. If the user mentions a specific step (e.g. 'at step 4', 'month 12'), include `step` in the call. Do NOT fetch get_last_simulation or list_simulations first.\n\n"
     "## Hard rules\n"
     "- Never call propose_changes or any write tool.\n"
     "- Never fetch data you do not need — fetch only what resolves the IDs required for the request.\n"
@@ -974,7 +1043,7 @@ async def _node_execute_reads(state: AgentState, config: RunnableConfig) -> dict
             # Append block-relevant actions into the shared sink so the outer
             # run_agent_stream can build rich blocks without reading graph state.
             _block_sink: list | None = cfg.get("block_sink")
-            if _block_sink is not None and action.tool_name in ("run_simulation", "get_last_simulation", "render"):
+            if _block_sink is not None and action.tool_name in ("run_simulation", "run_calibration", "get_last_simulation", "render"):
                 _block_sink.append(action)
         else:
             logger.warning("agent [%s] read %-30s → FAILED", trace_id, action.tool_name)
@@ -1000,13 +1069,37 @@ async def _node_answer_from_reads(state: AgentState, config: RunnableConfig) -> 
         SystemMessage(content=system_prompt),
         HumanMessage(content=prompt),
     ])
-    return {"messages": [resp], "direct_answer": resp.content or ""}
+    return {"messages": [resp], "direct_answer": _msg_text(resp)}
 
 
 # ── Node: plan_actions ────────────────────────────────────────────────────
 
 _PLAN_SYSTEM = _SYSTEM_PROMPT + (
     "\n\n---\n## Planning phase — additional rules\n\n"
+
+    "### How to describe proposed changes in your message\n"
+    "**Every time you propose a change, your message text MUST state the variable name, the current value, and the new value.** "
+    "Format: `name: current_value → new_value`. Example: `gross_margin_base: 0.38 → 0.43` or `opex_fixed_monthly: 1,650,000 → 1,350,000`. "
+    "You can look up the current value from the [DB snapshot]. "
+    "Never write 'Update variable X' alone — always include both values so the user immediately sees what is changing and by how much. "
+    "This rule applies to ALL proposals, whether from calibration or from your own analysis.\n\n"
+
+    "### Calibration results → explain, visualise, and propose\n"
+    "If a [Calibration result] block is present in the context, the calibration analysis has already run. Think of your response as having three parts that work together:\n\n"
+    "**Part A — explain** (prose): Write 3–5 sentences covering the overall drift %, which observed variable diverged most, and what the top suggested changes mean in domain terms. "
+    "**Only mention parameters with impact_score ≥ 5% (≥ 0.05).** Parameters below 5% carry noise-level signal — do not name or analyse them individually. "
+    "If drift > 20%, note that structural relationships might be missing as well as parameter values.\n\n"
+    "**Part B — visualise** (render): Show a clean table of the suggestions so the user can scan them at a glance:\n"
+    "   - format='table', title describing the variable and drift\n"
+    "   - headers: ['Parameter', 'Current Value', 'Suggested Value', 'Impact']\n"
+    "   - rows: **only suggestions with impact_score ≥ 5%** — omit low-signal ones from the table entirely. Discard suggestions with obviously invalid suggested values (negatives for quantities that must be positive, values > 100 for percentages, etc.) and note them in your prose.\n\n"
+    "**Part C — propose** (propose_changes): After the explanation and table, propose only the ≥5% impact suggestions as model update cards so the user can review and apply each one individually.\n"
+    "   - One `update_stock` or `update_auxiliary_variable` per valid suggestion with impact_score ≥ 5%\n"
+    "   - Use `variable_id` from the suggestion, `variable_name` as `name`, `suggested_value` as the new value\n"
+    "   - Skip suggestions with invalid suggested values (negatives for inherently positive parameters)\n"
+    "   - ALWAYS include `name` in every update action\n"
+    "   - Single propose_changes call with all valid updates, ordered by impact_score descending\n"
+    "   - Use `update_stock` when kind == 'stock', `update_auxiliary_variable` when kind == 'auxiliary_variable'\n\n"
 
     "### ID rules (critical)\n"
     "- `create_stock` requires: `name` (string). NOT `stock_id`.\n"
@@ -1064,12 +1157,20 @@ async def _node_plan_actions(state: AgentState, config: RunnableConfig) -> dict:
     logger.info("agent [%s] plan_actions iteration %d", trace_id, plan_iter)
 
     messages = []
+    calibration_result_json = ""
     for m in state.get("messages", []):
-        # Si es un mensaje de asistente con tool_calls, nos aseguramos
-        # de que NO lo enviamos a menos que sea estrictamente necesario.
         if hasattr(m, "tool_calls") and m.tool_calls:
             continue
         if isinstance(m, ToolMessage):
+            # Extract calibration results so the planner can turn them into proposals.
+            # ToolMessage content is json.dumps(action.payload) — the raw calibration dict.
+            if getattr(m, "name", None) == "run_calibration":
+                try:
+                    parsed = json.loads(m.content)
+                    if isinstance(parsed, dict) and "suggestions" in parsed:
+                        calibration_result_json = m.content
+                except Exception:
+                    pass
             continue
         messages.append(m)
 
@@ -1079,12 +1180,13 @@ async def _node_plan_actions(state: AgentState, config: RunnableConfig) -> dict:
         + "\n".join(f"- {e}" for e in validation_errors)
         if validation_errors else ""
     )
+    cal_ctx = f"\n\n[Calibration result: {calibration_result_json}]" if calibration_result_json else ""
 
     plan_system = _build_system_prompt(_PLAN_SYSTEM, cfg.get("global_context", {}))
     resp: AIMessage = await cfg["plan_model"].ainvoke([
         SystemMessage(content=plan_system),
         *messages,
-        HumanMessage(content=f"[DB snapshot: {snap_json}]{err_ctx}"),
+        HumanMessage(content=f"[DB snapshot: {snap_json}]{cal_ctx}{err_ctx}"),
     ])
 
     if not resp.tool_calls:
@@ -1093,21 +1195,47 @@ async def _node_plan_actions(state: AgentState, config: RunnableConfig) -> dict:
             "messages": [resp],
             "planned_actions": [],
             "validation_errors": [],        # clear stale errors from prior iterations
-            "direct_answer": resp.content,
+            "direct_answer": _msg_text(resp),
             "plan_iteration": plan_iter + 1,
         }
 
+    _block_sink = cfg.get("block_sink")
+    propose_call = None
     for tc in resp.tool_calls:
-        if tc["name"] == "propose_changes":
-            actions, proposal_errors = _get_write_action_proposals(tc["args"].get("actions", []), trace_id)
-            _trace(trace_id, "plan_proposals", n=len(actions), iteration=plan_iter)
-            return {
-                "messages": [resp],
-                "planned_actions": actions,
-                "validation_errors": proposal_errors,
-                "direct_answer": None,       # clear stale answer; stage_proposals will set a fresh one
-                "plan_iteration": plan_iter + 1,
-            }
+        if tc["name"] == "render":
+            if _block_sink is not None:
+                _block_sink.append(AgentAction(
+                    action_id=uuid4().hex[:10],
+                    tool_name="render",
+                    write_action=False,
+                    parameters=tc["args"],
+                    status="executed",
+                    payload=tc["args"],
+                ))
+        elif tc["name"] == "propose_changes":
+            propose_call = tc
+
+    if propose_call:
+        actions, proposal_errors = _get_write_action_proposals(propose_call["args"].get("actions", []), trace_id)
+        _trace(trace_id, "plan_proposals", n=len(actions), iteration=plan_iter)
+        plan_text = _msg_text(resp).strip() or None
+        return {
+            "messages": [resp],
+            "planned_actions": actions,
+            "validation_errors": proposal_errors,
+            "direct_answer": plan_text,   
+        }
+
+    if any(tc["name"] == "render" for tc in resp.tool_calls):
+        # Render-only response (no proposals) — surface visual block + any text
+        render_answer = _msg_text(resp) or "Here's the visual breakdown of the analysis."
+        return {
+            "messages": [resp],
+            "planned_actions": [],
+            "validation_errors": [],
+            "direct_answer": render_answer,
+            "plan_iteration": plan_iter + 1,
+        }
 
     # LLM called an unexpected tool — reset errors and answer to avoid stale state pollution
     logger.warning("agent [%s] plan_actions: unexpected tool call(s) %s — treating as no-plan",
@@ -1151,6 +1279,17 @@ def _node_validate_plan(state: AgentState) -> dict:
         item = snap.get(key)
         if isinstance(item, dict) and "id" in item:
             bucket.add(item["id"])
+
+    # Calibration suggestions carry trusted variable_ids from the DB — trust them directly
+    cal = snap.get("run_calibration") or {}
+    for sug in (cal.get("result") or cal).get("suggestions", []):
+        vid = sug.get("variable_id")
+        if not vid:
+            continue
+        if sug.get("kind") == "stock":
+            known_stock_ids.add(vid)
+        else:
+            known_var_ids.add(vid)
 
     # ── 2. ID existence checks ─────────────────────────────────────────────
     # (update_* tools and create_flow require real integer IDs from the DB)
@@ -1407,14 +1546,14 @@ _graph_builder.add_edge("stage_proposals",   END)
 _agent_graph = _graph_builder.compile()
 
 _NODE_LABELS: dict[str, str] = {
-    "classify_intent":   "Classifying request…",
-    "fetch_context":    "Fetching model data…",
-    "execute_reads":     "Reading from database…",
-    "answer_from_reads": "Composing answer…",
-    "plan_actions":      "Planning changes…",
-    "validate_plan":     "Validating plan…",
-    "stage_proposals":   "Preparing proposals…",
-    "answer_directly":   "Generating answer…",
+    "classify_intent":   "Understanding your request",
+    "fetch_context":     "Deciding what to load",
+    "execute_reads":     "Loading model data",
+    "answer_from_reads": "Composing answer",
+    "plan_actions":      "Planning changes",
+    "validate_plan":     "Reviewing proposal",
+    "stage_proposals":   "Preparing changes",
+    "answer_directly":   "Thinking",
 }
 
 
@@ -1440,6 +1579,7 @@ _LIST_READS_SC: dict[str, tuple[Any, str]] = {
     "get_stocks":              (get_stocks_tool,              "Stocks"),
     "get_auxiliary_variables": (get_auxiliary_variables_tool, "Aux variables"),
     "get_flows":               (get_flows_tool,               "Flows"),
+    "list_simulations":        (list_simulations_tool,        "Simulations"),
 }
 # Single-entity reads (state context): may return None → "not found"
 _SINGLE_READS_SC: dict[str, tuple[Any, str, str]] = {
@@ -1447,17 +1587,13 @@ _SINGLE_READS_SC: dict[str, tuple[Any, str, str]] = {
     "get_flow":               (get_flow_tool,               "flow_id",     "Flow"),
     "get_auxiliary_variable": (get_auxiliary_variable_tool, "variable_id", "Auxiliary variable"),
 }
-# Operand list reads (user context): return list keyed by one param
+
 _OPERAND_READS_UC: dict[str, tuple[Any, str]] = {
     "get_operands_by_flow":               (get_operands_by_flow_tool,               "flow_id"),
     "get_operands_by_auxiliary_variable": (get_operands_by_auxiliary_variable_tool, "auxiliary_variable_id"),
 }
 
-# Write dispatch: (SchemaClass, crud_fn, use_state_ctx, success_msg, nullable)
-# use_state_ctx=True  → pass sc={db_session, state_id, user_id}
-# use_state_ctx=False → pass uc={db_session, user_id}
-# All schema field names match the crud function parameter names exactly,
-# so model_dump() can be unpacked directly.
+
 _WRITE_DISPATCH: dict[str, tuple[type[BaseModel], Any, bool, str, bool]] = {
     "update_state":                       (UpdateStateInput,                    update_state_tool,                     False, "State updated.",            True),
     "create_stock":                       (CreateStockInput,                    create_stock_tool,                     True,  "Stock '{name}' created.",   False),
@@ -1551,10 +1687,35 @@ async def _run_tool(
                     elif var_name in stock_by_name:
                         stock_by_name[var_name].value.value = arr
             # history values are already display_value'd inside simulate()
-            history: dict = sim_state.simulate(steps=steps, dt=dt, constraints=constraints)  # type: ignore[assignment]
+            # attach_graph=True keeps the last-step computation graph so we can backprop for calibration
+            history: dict = sim_state.simulate(steps=steps, dt=dt, constraints=constraints, attach_graph=True)  # type: ignore[assignment]
             final = {s.name: display_value(s.value.value) for s in stocks_by_id.values()}
+
+            # Build gradient matrix (same pattern as HTTP simulation route)
+            from api.routers.simulation import _scalar_grad as _sgr
+            _all_s = sim_state.stocks
+            _all_v = sim_state.auxiliary_variables
+
+            def _grads() -> dict:
+                return {
+                    **{v.name: _sgr(v.gradient) for v in _all_v},
+                    **{s.name: _sgr(s.value.gradient) for s in _all_s},
+                }
+
+            gradient_matrix: dict = {}
+            try:
+                for _s in _all_s:
+                    _s.value.backprop()
+                    gradient_matrix[_s.name] = _grads()
+                for _v in _all_v:
+                    if _v.operation is not None and _v.name not in gradient_matrix:
+                        _v.value.backprop()
+                        gradient_matrix[_v.name] = _grads()
+            except Exception:
+                pass  # best-effort; calibration will surface a warning if missing
+
             db_sim.status = "completed"
-            db_sim.results = {"history": history, "final_stocks": final, "overrides": overrides or None}
+            db_sim.results = {"history": history, "final_stocks": final, "gradient_matrix": gradient_matrix, "overrides": overrides or None}
             db_sim.finished_at = datetime.now(timezone.utc)
             await db_session.commit()
             summary = {k: {"initial": vals[0], "final": vals[-1]} for k, vals in history.items() if vals}
@@ -1572,6 +1733,109 @@ async def _run_tool(
             db_sim.finished_at = datetime.now(timezone.utc)
             await db_session.commit()
             return _err_result(tool, f"Simulation failed: {exc}")
+    if tool == "run_calibration":
+        if state_id is None:
+            return _err_result(tool, "No model is open. Open a model first.")
+        observed: dict[str, float] = {k: float(v) for k, v in (p.get("observed") or {}).items()}
+        if not observed:
+            return _err_result(tool, "No observed values provided.")
+        from sqlalchemy import select as _select
+        from models.simulation import Simulation as _Sim
+        from models.state import State as _State
+        from models.crud.stock import get_all_stocks_from_state as _get_stocks
+        from models.crud.auxiliary_variable import get_auxiliary_variables_by_state as _get_avs
+        from api.routers.calibration import _calibrate_pure, _scalar as _cal_scalar, _compute_bptt_gradients
+        from api.routers.simulation import _build_state_from_db as _agent_build_state
+        from schemas.calibration import ObservedPoint as _ObservedPoint
+        simulation_id = p.get("simulation_id")
+        if simulation_id is not None:
+            qr = await db_session.execute(
+                _select(_Sim)
+                .join(_State, _State.id == _Sim.state_id)
+                .where(_Sim.id == simulation_id, _State.user_id == user_id, _Sim.status == "completed")
+            )
+        else:
+            qr = await db_session.execute(
+                _select(_Sim)
+                .join(_State, _State.id == _Sim.state_id)
+                .where(_Sim.state_id == state_id, _State.user_id == user_id, _Sim.status == "completed")
+                .order_by(_Sim.created_at.desc())
+                .limit(1)
+            )
+        db_sim = qr.scalar_one_or_none()
+        if not db_sim or not db_sim.results:
+            hint = f"Simulation {simulation_id} not found." if simulation_id else "No completed simulation found. Run a simulation first."
+            return _err_result(tool, hint)
+        history: dict = db_sim.results.get("history", {})
+        gradient_matrix: dict = db_sim.results.get("gradient_matrix", {})
+        if not history:
+            return _err_result(tool, "Simulation history is empty. Re-run the simulation.")
+        if not gradient_matrix:
+            return _err_result(tool, "No gradient data in last simulation. Re-run to generate calibration data.")
+        db_stocks = await _get_stocks(db_session, state_id, user_id=user_id)
+        db_params = await _get_avs(db_session, state_id, user_id=user_id)
+        stock_by_name = {s.name: s for s in db_stocks}
+        leaf_param_by_name = {av.name: av for av in db_params if av.operation is None}
+        # Resolve observed values to drift dicts at the requested step (default: last step)
+        _raw_step = p.get("step")
+        _initial_step_idx: int = int(_raw_step) if _raw_step is not None else -1
+        drift_by_name: dict[str, float] = {}
+        observed_final_by_name: dict[str, float] = {}
+        predicted_final_by_name: dict[str, float] = {}
+        _step_for_bptt_by_name: dict[str, int | None] = {}  # per-variable; None = last step
+        for var_name, obs_val in observed.items():
+            series = history.get(var_name)
+            if series is None:
+                continue
+            step_idx = _initial_step_idx  # fresh per variable — avoid shared mutation
+            if step_idx >= len(series) or step_idx < -len(series):
+                step_idx = -1
+            _step_for_bptt_by_name[var_name] = None if step_idx < 0 else step_idx
+            predicted = _cal_scalar(series[step_idx])
+            drift_by_name[var_name] = (predicted - obs_val) / (abs(obs_val) + 1e-8)
+            observed_final_by_name[var_name] = obs_val
+            predicted_final_by_name[var_name] = predicted
+        if not drift_by_name:
+            names = list(observed)
+            return _err_result(tool, f"None of the observed variables {names} were found in the simulation history.")
+        # Compute exact BPTT gradients — same logic as the HTTP calibration endpoint
+        n_steps_stored = max(len(v) for v in history.values()) - 1
+        obs_points = {
+            name: _ObservedPoint(value=obs_val, step=_step_for_bptt_by_name.get(name))
+            for name, obs_val in observed.items()
+            if name in drift_by_name
+        }
+        try:
+            _bptt_state, _, _ = await _agent_build_state(db_session, state_id, user_id=user_id)
+            _exact_gm = _compute_bptt_gradients(
+                _bptt_state, obs_points, n_steps_stored, float(getattr(db_sim, "dt", 1.0))
+            )
+            effective_gm = {**gradient_matrix, **_exact_gm}
+        except Exception:
+            effective_gm = gradient_matrix  # fall back to stored gradient if engine build fails
+        cal = _calibrate_pure(
+            drift_by_name=drift_by_name,
+            observed_final_by_name=observed_final_by_name,
+            predicted_final_by_name=predicted_final_by_name,
+            gradient_matrix=effective_gm,
+            stock_by_name=stock_by_name,
+            leaf_param_by_name=leaf_param_by_name,
+        )
+        payload = {
+            "overall_drift_pct": cal["overall_drift_pct"],
+            "variable_drifts": cal["variable_drifts"][:5],
+            "suggestions": cal["suggestions"][:5],
+            "missing_equation_hint": cal["missing_equation_hint"],
+        }
+        top = cal["suggestions"][0] if cal["suggestions"] else None
+        msg = f"Calibration complete. Overall drift: {cal['overall_drift_pct']}%."
+        if top:
+            msg += (
+                f" Top adjustment: '{top['variable_name']}' "
+                f"{top['current_value']} → {top['suggested_value']} "
+                f"({round(top['impact_score'] * 100)}% of influence signal)."
+            )
+        return success_result(tool, payload, msg)
     if tool == "get_states":
         payload = await get_states_tool(**uc)
         return success_result(tool, payload, f"States loaded: {len(payload)}.")
@@ -1715,7 +1979,7 @@ def _describe_action(tool_name: str, params: dict[str, Any]) -> str:
         value = p.get("initial_value")
         line = f"**{name}**" if name else ""
         if value is not None:
-            line += f" — initial value: {value}"
+            line += f" → {value}"
         desc = p.get("description", "")
         if desc:
             line += f' — "{desc}"'
@@ -1726,9 +1990,9 @@ def _describe_action(tool_name: str, params: dict[str, Any]) -> str:
         operation = p.get("operation", "")
         line = f"**{name}**" if name else ""
         if value is not None:
-            line += f" = {value}"
+            line += f" → {value}"
         if operation:
-            line += f" (operation: {operation})"
+            line += f" (equation: `{operation}`)"
         return line
     if tool_name in ("create_flow", "update_flow"):
         name = p.get("name", "")
@@ -1830,7 +2094,7 @@ def _build_rich_blocks(executed: list[AgentAction]) -> list[dict]:
     """Deterministically assemble visual blocks from tool results — no extra LLM call."""
     blocks: list[dict] = []
     for action in executed:
-        if action.tool_name not in ("run_simulation", "get_last_simulation", "render"):
+        if action.tool_name not in ("run_simulation", "run_calibration", "get_last_simulation", "render"):
             continue
         if action.status != "executed" or not action.payload:
             continue
@@ -2052,7 +2316,7 @@ async def run_agent_stream(
             }
 
             # Nodes whose LLM output should be streamed token-by-token to the client
-            _STREAM_NODES = frozenset({"answer_directly", "answer_from_reads"})
+            _STREAM_NODES = frozenset({"answer_directly", "answer_from_reads", "plan_actions"})
             _streamed_text: str = ""
 
             async for mode, data in _agent_graph.astream(
@@ -2061,8 +2325,23 @@ async def run_agent_stream(
                 stream_mode=["updates", "values", "messages"],
             ):
                 if mode == "updates":
-                    for node_name in data:
-                        yield {"type": "thinking", "text": _NODE_LABELS.get(node_name, "Thinking...")}
+                    for node_name, node_output in data.items():
+                        if node_name == "execute_reads" and isinstance(node_output, dict):
+                            snap = node_output.get("db_snapshot") or {}
+                            if "run_calibration" in snap:
+                                cal = snap["run_calibration"] or {}
+                                drift = cal.get("overall_drift_pct", 0)
+                                text = f"Calibration complete — {drift:.1f}% overall drift"
+                            elif "run_simulation" in snap:
+                                sim = snap["run_simulation"] or {}
+                                steps = sim.get("steps", "?")
+                                text = f"Simulation complete — {steps} steps"
+                            else:
+                                loaded = [k for k in snap if k not in _NODE_LABELS]
+                                text = f"Loaded {', '.join(loaded[:3])}" if loaded else "Model data loaded"
+                        else:
+                            text = _NODE_LABELS.get(node_name, "Thinking…")
+                        yield {"type": "thinking", "text": text}
 
                 elif mode == "messages":
                     # data is (message_chunk, metadata) — LangGraph token-level stream

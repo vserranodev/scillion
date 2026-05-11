@@ -2,7 +2,7 @@ from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
-from backend.crypto import encrypt_token
+from services.cryptography.crypto import encrypt_token
 from models.state import State
 from models.stock import Stock
 from models.auxiliary_variable import AuxiliaryVariable

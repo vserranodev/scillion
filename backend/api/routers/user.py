@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 _limiter = Limiter(key_func=get_remote_address)
 from fastapi_users.exceptions import UserAlreadyExists
-from backend.authentication import (
+from services.authentication.authentication import (
     current_active_user,
     fastapi_users,
     get_jwt_strategy,

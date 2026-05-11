@@ -1,7 +1,52 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { LineChart } from "./line-chart";
 import { formatNumber } from "@/lib/utils";
+
+// Shimmer keyframe injected once into the page
+const _shimmerStyleId = "dv-block-shimmer";
+if (typeof document !== "undefined" && !document.getElementById(_shimmerStyleId)) {
+  const s = document.createElement("style");
+  s.id = _shimmerStyleId;
+  s.textContent = `
+    @keyframes dvBlockShimmer {
+      0%   { background-position: 200% 0 }
+      100% { background-position: -200% 0 }
+    }
+    @keyframes dvBlockFadeIn {
+      from { opacity: 0; transform: translateY(5px) }
+      to   { opacity: 1; transform: translateY(0)   }
+    }
+  `;
+  document.head.appendChild(s);
+}
+
+const SKELETON_MS = 2300;   // how long the shimmer placeholder lasts
+const ROW_STAGGER_MS = 90;  // delay between each row appearing
+
+/** Returns true after `delayMs` from first render — drives the reveal sequence. */
+function useReveal(delayMs: number): boolean {
+  const [revealed, setRevealed] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setRevealed(true), delayMs);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return revealed;
+}
+
+function ShimmerCell({ widthPct = 60 }: { widthPct?: number }) {
+  return (
+    <div style={{
+      height: 11,
+      width: `${widthPct}%`,
+      borderRadius: 3,
+      background: "linear-gradient(90deg, rgba(var(--fg-rgb),0.05) 0%, rgba(var(--fg-rgb),0.1) 50%, rgba(var(--fg-rgb),0.05) 100%)",
+      backgroundSize: "200% 100%",
+      animation: "dvBlockShimmer 1.6s ease-in-out infinite",
+    }} />
+  );
+}
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -73,32 +118,64 @@ function ChartContainer({ title, children }: { title: string; children: React.Re
 // ── Sub-renderers ─────────────────────────────────────────────────────────────
 
 function SimulationChartBlock({ block }: { block: SimulationChartBlock }) {
+  const revealed = useReveal(SKELETON_MS);
   const series = Object.entries(block.history)
     .filter(([, vals]) => vals.length > 0)
     .map(([name, values]) => ({ name, values }));
   if (!series.length) return null;
+
+  if (!revealed) {
+    return (
+      <div className="mt-2.5 rounded-xl overflow-hidden"
+        style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.10)", minHeight: 210 }}>
+        <BlockHeader title={`Simulation · ${block.steps} steps`} />
+        <div className="px-3 pb-3 space-y-2 pt-1">
+          {[70, 50, 80, 60, 45].map((w, i) => <ShimmerCell key={i} widthPct={w} />)}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <ChartContainer title={`Simulation · ${block.steps} steps`}>
-      <LineChart series={series} x_label="Step" height={180} />
-    </ChartContainer>
+    <div style={{ animation: `dvBlockFadeIn 0.4s ease both` }}>
+      <ChartContainer title={`Simulation · ${block.steps} steps`}>
+        <LineChart series={series} x_label="Step" height={180} />
+      </ChartContainer>
+    </div>
   );
 }
 
 function MetricCardsBlock({ block }: { block: MetricCardsBlock }) {
+  const revealed = useReveal(SKELETON_MS);
   const entries = Object.entries(block.summary);
   if (!entries.length) return null;
+
+  if (!revealed) {
+    return (
+      <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+        {entries.map((_, i) => (
+          <div key={i} className="rounded-xl px-3 py-3"
+            style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.10)", minHeight: 60 }}>
+            <ShimmerCell widthPct={50} />
+            <div className="mt-2"><ShimmerCell widthPct={35} /></div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return (
-    <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-      {entries.map(([name, v]) => {
+    <div className="mt-2.5 grid grid-cols-2 gap-1.5" style={{ animation: `dvBlockFadeIn 0.4s ease both` }}>
+      {entries.map(([name, v], i) => {
         const delta = v.final - v.initial;
         const pct = v.initial !== 0 ? ((delta / Math.abs(v.initial)) * 100) : null;
         const isUp = delta >= 0;
         return (
-          <div
-            key={name}
-            className="rounded-xl px-3 py-2"
-            style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.10)" }}
-          >
+          <div key={name} className="rounded-xl px-3 py-2"
+            style={{
+              background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.10)",
+              animation: `dvBlockFadeIn ${ROW_STAGGER_MS * 1.5}ms ${i * ROW_STAGGER_MS}ms ease both`,
+            }}>
             <p className="text-[9px] font-mono truncate mb-1" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{name}</p>
             <p className="text-[13px] font-semibold font-mono leading-none" style={{ color: "rgba(var(--fg-rgb),0.9)" }}>
               {formatNumber(v.final)}
@@ -116,29 +193,64 @@ function MetricCardsBlock({ block }: { block: MetricCardsBlock }) {
 }
 
 function CustomChartBlock({ block }: { block: CustomChartBlock }) {
+  const revealed = useReveal(SKELETON_MS);
   const series = block.series.filter((s) => s.values.length > 0);
   if (!series.length) return null;
+
+  if (!revealed) {
+    return (
+      <div className="mt-2.5 rounded-xl overflow-hidden"
+        style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.10)", minHeight: 210 }}>
+        <BlockHeader title={block.title} />
+        <div className="px-3 pb-3 space-y-2 pt-1">
+          {[65, 55, 75, 50, 60].map((w, i) => <ShimmerCell key={i} widthPct={w} />)}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <ChartContainer title={block.title}>
-      <LineChart series={series} x_label={block.x_label} y_label={block.y_label} height={180} />
-    </ChartContainer>
+    <div style={{ animation: `dvBlockFadeIn 0.4s ease both` }}>
+      <ChartContainer title={block.title}>
+        <LineChart series={series} x_label={block.x_label} y_label={block.y_label} height={180} />
+      </ChartContainer>
+    </div>
   );
 }
 
 function CustomMetricCardsBlock({ block }: { block: CustomMetricCardsBlock }) {
+  const revealed = useReveal(SKELETON_MS);
   if (!block.cards.length) return null;
+
+  if (!revealed) {
+    return (
+      <div className="mt-2.5">
+        <BlockHeader title={block.title} />
+        <div className="grid grid-cols-2 gap-1.5 mt-1">
+          {block.cards.map((_, i) => (
+            <div key={i} className="rounded-xl px-3 py-3"
+              style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.10)", minHeight: 60 }}>
+              <ShimmerCell widthPct={50} />
+              <div className="mt-2"><ShimmerCell widthPct={35} /></div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="mt-2.5">
+    <div className="mt-2.5" style={{ animation: `dvBlockFadeIn 0.4s ease both` }}>
       <BlockHeader title={block.title} />
       <div className="grid grid-cols-2 gap-1.5 mt-1">
         {block.cards.map((card, i) => {
           const isUp = (card.delta ?? 0) >= 0;
           return (
-            <div
-              key={i}
-              className="rounded-xl px-3 py-2"
-              style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.10)" }}
-            >
+            <div key={i} className="rounded-xl px-3 py-2"
+              style={{
+                background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.10)",
+                animation: `dvBlockFadeIn ${ROW_STAGGER_MS * 1.5}ms ${i * ROW_STAGGER_MS}ms ease both`,
+              }}>
               <p className="text-[9px] font-mono truncate mb-1" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{card.label}</p>
               <p className="text-[13px] font-semibold font-mono leading-none" style={{ color: "rgba(var(--fg-rgb),0.9)" }}>
                 {formatNumber(card.value)}{card.unit ? <span className="text-[10px] ml-0.5" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{card.unit}</span> : null}
@@ -156,9 +268,27 @@ function CustomMetricCardsBlock({ block }: { block: CustomMetricCardsBlock }) {
   );
 }
 
+// Column widths used for shimmer placeholder cells (cycles through predictable values)
+const SHIMMER_WIDTHS = [55, 38, 40, 32, 28, 45, 36, 50];
+
 function CustomTableBlock({ block }: { block: CustomTableBlock }) {
+  const skeletonDone = useReveal(SKELETON_MS);
+  const [visibleRows, setVisibleRows] = useState(0);
+
+  useEffect(() => {
+    if (!skeletonDone) return;
+    let i = 0;
+    function next() {
+      i++;
+      setVisibleRows(i);
+      if (i < block.rows.length) setTimeout(next, ROW_STAGGER_MS);
+    }
+    next();
+  }, [skeletonDone, block.rows.length]);
+
   if (!block.rows.length) return null;
-  return (
+
+  const container = (
     <div
       className="mt-2.5 rounded-xl overflow-hidden"
       style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.10)" }}
@@ -170,39 +300,50 @@ function CustomTableBlock({ block }: { block: CustomTableBlock }) {
             <thead>
               <tr style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.08)" }}>
                 {block.headers.map((h, i) => (
-                  <th
-                    key={i}
-                    className="px-2 sm:px-3 py-1.5 text-left font-medium font-mono"
-                    style={{ color: "rgba(var(--fg-rgb),0.45)" }}
-                  >
-                    {h}
+                  <th key={i} className="px-2 sm:px-3 py-1.5 text-left font-medium font-mono"
+                    style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+                    {skeletonDone ? h : <ShimmerCell widthPct={SHIMMER_WIDTHS[i % SHIMMER_WIDTHS.length] + 15} />}
                   </th>
                 ))}
               </tr>
             </thead>
           )}
           <tbody>
-            {block.rows.map((row, ri) => (
-              <tr
-                key={ri}
-                style={{ borderBottom: ri < block.rows.length - 1 ? "1px solid rgba(var(--fg-rgb),0.05)" : "none" }}
-              >
-                {row.map((cell, ci) => (
-                  <td
-                    key={ci}
-                    className="px-2 sm:px-3 py-1.5 font-mono"
-                    style={{ color: ci === 0 ? "rgba(var(--fg-rgb),0.8)" : "rgba(var(--fg-rgb),0.6)" }}
-                  >
-                    {typeof cell === "number" ? formatNumber(cell) : cell}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {!skeletonDone
+              // Shimmer skeleton rows
+              ? block.rows.map((_, ri) => (
+                  <tr key={ri} style={{ borderBottom: ri < block.rows.length - 1 ? "1px solid rgba(var(--fg-rgb),0.05)" : "none" }}>
+                    {block.headers.map((_, ci) => (
+                      <td key={ci} className="px-2 sm:px-3 py-2">
+                        <ShimmerCell widthPct={SHIMMER_WIDTHS[(ri + ci) % SHIMMER_WIDTHS.length]} />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              // Real rows revealed one by one
+              : block.rows.map((row, ri) => (
+                  <tr key={ri}
+                    style={{
+                      borderBottom: ri < block.rows.length - 1 ? "1px solid rgba(var(--fg-rgb),0.05)" : "none",
+                      opacity: ri < visibleRows ? 1 : 0,
+                      animation: ri < visibleRows ? `dvBlockFadeIn ${ROW_STAGGER_MS * 1.5}ms ease both` : "none",
+                    }}>
+                    {row.map((cell, ci) => (
+                      <td key={ci} className="px-2 sm:px-3 py-1.5 font-mono"
+                        style={{ color: ci === 0 ? "rgba(var(--fg-rgb),0.8)" : "rgba(var(--fg-rgb),0.6)" }}>
+                        {typeof cell === "number" ? formatNumber(cell) : cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+            }
           </tbody>
         </table>
       </div>
     </div>
   );
+
+  return container;
 }
 
 // ── Renderer ──────────────────────────────────────────────────────────────────

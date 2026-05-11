@@ -5,10 +5,10 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
-from backend.agent import run_agent, run_agent_stream
+from services.agent.agent import run_agent, run_agent_stream
 from models.crud.agent import get_memory_tool, get_chat, create_chat, list_chats, get_memory_by_chat_id
 from models.agent import AgentMemory
-from backend.authentication import current_active_user
+from services.authentication.authentication import current_active_user
 from backend.database import get_db
 from models.user import User
 from schemas.agent import AgentChatRequest, AgentChatResponse, ChatCreate, ChatRead

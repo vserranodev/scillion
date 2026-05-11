@@ -46,3 +46,5 @@ export { BlueprintPickerModal } from "./blueprint-picker-modal";
 export { OnboardingProvider, useOnboarding } from "./onboarding";
 export { ThemeToggle } from "./theme-toggle";
 export { ConnectSourceModal } from "./connect-source-modal";
+export { CalibrationAnalyzeAnimation } from "./calibration-analyze-animation";
+export { CalibrationHistoryPanel } from "./calibration-history-panel";

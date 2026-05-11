@@ -376,22 +376,14 @@ class Serrana(nn.Module):
     @classmethod
     def from_base64(cls, b64: str, n_vars: int) -> Serrana:
         loaded_state = torch.load(io.BytesIO(base64.b64decode(b64)), weights_only=True)
-        # Dispatch to EDMD subclass when the bundle contains k-space buffers.
-        # Older EDMD bundles (full-space B_flat, no B_k) load as plain Serrana
-        # using only their A_full back-projection — safe and stable.
+        if "B_structural" in loaded_state:
+            return SerranaStructural.from_base64(b64, n_vars)
         if "B_k" in loaded_state:
             return SerranaAnalyticEDMD.from_base64(b64, n_vars)
         network = cls(n_vars=n_vars)
-        # strict=False tolerates models serialised before const_mask was introduced,
-        # and models that still carry the legacy x_mean buffer.
         network.load_state_dict(loaded_state, strict=False)
         network.eval()
         return network
-
-    # ── Eigenvalue stability ──────────────────────────────────────────────────
-
-    @staticmethod
-
 
     # ── KDE mode extraction ───────────────────────────────────────────────────
 
@@ -618,6 +610,223 @@ class SerranaAnalyticEDMD(Serrana):
                 predictions.append({"step": step + 1, "prediction": prediction.tolist()})
 
         return predictions
+
+
+# ── SerranaStructural ─────────────────────────────────────────────────────────
+
+class SerranaStructural(Serrana):
+    """
+    Structural Koopman: linear DMD backbone + sparse bilinear residual correction.
+
+    Mathematics
+    -----------
+    x(t+1) = A_full @ x(t)  +  B_s @ φ(x(t))  +  bias
+
+      A_full  — rank-k back-projected DMD matrix (PCA ridge, identical to Serrana)
+      B_s     — [n_vars, P] matrix fitted on the *residuals* of A_full
+      φ_p     — x_j * x_k  for each (j, k) in the caller-supplied mult_pairs
+
+    Key properties
+    --------------
+    * B_s is fitted on residuals only → its magnitude is bounded by the actual
+      nonlinear content of the data; it cannot inflate the linear part.
+    * P ≪ k*(k+1)/2 for typical business graphs (5–30 pairs vs 300+ for full EDMD)
+      → always well-conditioned regardless of training size.
+    * mult_pairs = [] → identical to plain Serrana (pure DMD, no overhead).
+    * Serialises/deserialises transparently via Serrana.from_base64 dispatch.
+    """
+
+    # Inherited from Serrana — re-declared here so Pylance resolves them as Tensor
+    A_flat: torch.Tensor
+    bias:   torch.Tensor
+
+    B_structural:        torch.Tensor  # [n_vars, P]
+    pair_indices:        torch.Tensor  # [P, 2]  long, variable-space indices
+    max_train_step_ratio: torch.Tensor  # scalar — explosion guard
+    min_train_step_ratio: torch.Tensor  # scalar — collapse guard
+
+    def __init__(self, n_vars: int) -> None:
+        super().__init__(n_vars)
+        self.register_buffer("B_structural",         torch.zeros(n_vars, 0))
+        self.register_buffer("pair_indices",          torch.zeros(0, 2, dtype=torch.long))
+        self.register_buffer("max_train_step_ratio", torch.tensor(float("inf")))
+        self.register_buffer("min_train_step_ratio", torch.tensor(0.0))
+
+    # ── Fit ───────────────────────────────────────────────────────────────────
+
+    def fit(
+        self,
+        embedding:  Embedding | list[Embedding],
+        mult_pairs: list[tuple[int, int]] | None = None,
+    ) -> Serrana.TrainingResult:
+        """
+        Parameters
+        ----------
+        mult_pairs : list of (j, k) int pairs, 0-indexed in variable space.
+            Each pair means φ = x_j * x_k is a relevant bilinear feature
+            (typically derived from multiplication terms in the flow formulas).
+            Pass [] or None for pure DMD with no nonlinear correction.
+        """
+        embeddings: list[Embedding] = (
+            [embedding] if isinstance(embedding, Embedding) else list(embedding)
+        )
+
+        # ── Phase 1: linear DMD backbone (reuses Serrana pipeline exactly) ───
+        trajectories, rms_scale, pca_basis = self._preprocess(embeddings)
+        Z_t, Z_t1                          = self._build_state_pairs(trajectories, rms_scale, pca_basis)
+        A_k, bias_k                        = self._regress_dynamics(Z_t, Z_t1)
+        result                             = self._finalize(A_k, bias_k, pca_basis, Z_t, Z_t1)
+        # self.A_flat and self.bias are now set.
+
+        # ── Phase 2: sparse bilinear correction on residuals ──────────────────
+        if not mult_pairs:
+            self.register_buffer("B_structural", torch.zeros(self.n_vars, 0))
+            self.register_buffer("pair_indices",  torch.zeros(0, 2, dtype=torch.long))
+            return result
+
+        X_t  = torch.cat([t[:-1] for t in trajectories]) / rms_scale  # [T, n]
+        X_t1 = torch.cat([t[1:]  for t in trajectories]) / rms_scale  # [T, n]
+
+        # Residual after linear prediction
+        R = X_t1 - (X_t @ self.A_flat.T + self.bias)  # [T, n]
+
+        # Velocity weighting on residuals (same convention as _regress_dynamics)
+        vel    = R.norm(dim=1).clamp(min=1e-4)
+        sqrt_w = (vel / vel.mean()).clamp(max=10.0).sqrt().unsqueeze(1)  # [T, 1]
+
+        # Selected bilinear features φ_p = x_j * x_k  [T, P]
+        pair_idx = torch.tensor(mult_pairs, dtype=torch.long)        # [P, 2]
+        Phi      = X_t[:, pair_idx[:, 0]] * X_t[:, pair_idx[:, 1]]  # [T, P]
+        P        = Phi.shape[1]
+
+        # Ridge regression: B → 0 prior (no quadratic unless data supports it)
+        lam     = self.RIDGE_LAMBDA ** 0.5
+        Phi_aug = torch.cat([Phi * sqrt_w, lam * torch.eye(P)])
+        R_aug   = torch.cat([R   * sqrt_w, torch.zeros(P, self.n_vars)])
+
+        B = torch.nan_to_num(torch.linalg.lstsq(Phi_aug, R_aug).solution).T  # [n, P]
+
+        logger.info(
+            f"[SERRANA-STRUCT] P={P} pairs, T={X_t.shape[0]}, "
+            f"B norm={B.norm():.4f}, "
+            f"residual_before={R.norm():.4f}, "
+            f"residual_after={(R - Phi @ B.T).norm():.4f}"
+        )
+
+        # Explosion / collapse guard: track max and min ‖x[t+1]‖/‖x[t]‖ seen in training.
+        x_norms              = X_t.norm(dim=1).clamp(min=1e-8)
+        step_ratios          = X_t1.norm(dim=1) / x_norms
+        max_train_step_ratio = step_ratios.max() * self.DMD_FALLBACK_MARGIN
+        min_train_step_ratio = step_ratios.min() / self.DMD_FALLBACK_MARGIN
+
+        self.register_buffer("B_structural",         B)
+        self.register_buffer("pair_indices",          pair_idx)
+        self.register_buffer("max_train_step_ratio", max_train_step_ratio)
+        self.register_buffer("min_train_step_ratio", min_train_step_ratio)
+        return result
+
+    # ── Predict ───────────────────────────────────────────────────────────────
+
+    def predict_n_steps(
+        self,
+        input_vector:    torch.Tensor,
+        n_steps:         int,
+        x_range:         torch.Tensor,
+        variable_bounds: list[list[float | None]] | None = None,
+    ) -> list[dict]:
+        rms_scale              = x_range.clamp(min=1e-6)
+        lower_bounds, upper_bounds = self._parse_bounds(variable_bounds)
+        current                = input_vector / rms_scale
+        initial                = current.clone()
+        P                      = self.pair_indices.shape[0]
+
+        predictions: list[dict] = []
+        use_dmd = False  # latches True permanently once structural term diverges
+        with torch.no_grad():
+            for step in range(n_steps):
+                # Linear DMD step (always computed — also the fallback)
+                linear_next = self.A_flat @ current + self.bias
+
+                # Structural bilinear correction φ_p = x_j * x_k
+                if P > 0 and not use_dmd:
+                    phi        = current[self.pair_indices[:, 0]] * current[self.pair_indices[:, 1]]
+                    struct_next = linear_next + self.B_structural @ phi
+
+                    # Explosion / collapse guard in variable space
+                    x_norm   = current.norm().clamp(min=1e-8)
+                    s_norm   = struct_next.norm()
+                    if s_norm > self.max_train_step_ratio * x_norm:
+                        use_dmd = True
+                        logger.info(f"[SERRANA-STRUCT] DMD fallback (explosion) at step {step + 1}")
+                        next_state = linear_next
+                    elif self.min_train_step_ratio.item() > 0 and s_norm < self.min_train_step_ratio * x_norm:
+                        use_dmd = True
+                        logger.info(f"[SERRANA-STRUCT] DMD fallback (collapse) at step {step + 1}")
+                        next_state = linear_next
+                    else:
+                        next_state = struct_next
+                else:
+                    next_state = linear_next
+
+                next_state[self.const_mask] = initial[self.const_mask]
+                current    = next_state
+
+                prediction = current * rms_scale
+                if lower_bounds is not None:
+                    prediction = torch.maximum(prediction, lower_bounds)
+                if upper_bounds is not None:
+                    prediction = torch.minimum(prediction, upper_bounds)
+
+                predictions.append({"step": step + 1, "prediction": prediction.tolist()})
+
+        return predictions
+
+    # ── Deserialisation ───────────────────────────────────────────────────────
+
+    @classmethod
+    def from_base64(cls, b64: str, n_vars: int) -> SerranaStructural:
+        loaded_state = torch.load(io.BytesIO(base64.b64decode(b64)), weights_only=True)
+        network = cls(n_vars=n_vars)
+        network.load_state_dict(loaded_state, strict=False)
+        network.eval()
+        return network
+
+
+# ── Structural graph utilities ─────────────────────────────────────────────────
+
+def extract_multiplicative_pairs(
+    variable_names: list[str],
+    formulas:       list[str],
+) -> list[tuple[int, int]]:
+    """
+    Parse simulation formulas (flow operations, parameter formulas) to find
+    all multiplicative variable pairs.
+
+    Scans for `var_a * var_b` tokens in each formula string.  Returns a
+    deduplicated, sorted list of (j, k) 0-indexed pairs in canonical order
+    (j < k), restricted to variables present in `variable_names`.
+
+    Example
+    -------
+    variable_names = ["price", "units", "cost", "revenue"]
+    formulas       = ["price * units", "units * cost - revenue"]
+    → [(0, 1), (1, 2)]   # (price,units) and (units,cost)
+    """
+    import re
+    name_to_idx = {n: i for i, n in enumerate(variable_names)}
+    pairs: set[tuple[int, int]] = set()
+    pattern = re.compile(r'\b([A-Za-z_]\w*)\s*\*\s*([A-Za-z_]\w*)\b')
+
+    for formula in formulas:
+        if not formula:
+            continue
+        for m in pattern.finditer(formula):
+            i = name_to_idx.get(m.group(1))
+            j = name_to_idx.get(m.group(2))
+            if i is not None and j is not None and i != j:
+                pairs.add((min(i, j), max(i, j)))
+
+    return sorted(pairs)
 
 
 # ── Module alias for backward compatibility ───────────────────────────────────

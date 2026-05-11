@@ -53,7 +53,7 @@ interface Props {
   readOnly?: boolean;
 }
 
-interface EditState { nodeId: string; value: string; x: number; y: number }
+interface EditState { nodeId: string; value: string; originalValue: number; x: number; y: number }
 interface InfoState { nodeId: string; x: number; y: number }
 
 export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOverride, readOnly }: Props) {
@@ -165,7 +165,9 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
     const node = gnodes.find(n => n.id === edit.nodeId);
     if (!node) { setEdit(null); return; }
     const parsed = parseFloat(edit.value);
-    if (!isNaN(parsed)) onOverride(node.kind === "stock" ? "stock" : "param", node.entityId, parsed);
+    if (!isNaN(parsed) && parsed !== edit.originalValue) {
+      onOverride(node.kind === "stock" ? "stock" : "param", node.entityId, parsed);
+    }
     setEdit(null);
   }
 
@@ -264,6 +266,7 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
                     setEdit({
                       nodeId: node.id,
                       value: String(displayVal),
+                      originalValue: displayVal,
                       x: e.clientX - rect.left,
                       y: e.clientY - rect.top,
                     });
@@ -436,11 +439,23 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
                   {node.formula ?? "—"}
                 </code>
               ) : (
-                <div className="flex items-baseline gap-2">
-                  <span className="text-[9px] uppercase tracking-widest font-bold" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>value</span>
-                  <span className="text-[13px] font-bold tabular-nums font-mono" style={{ color: kindMeta.color }}>
-                    {displayVal}
-                  </span>
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-[9px] uppercase tracking-widest font-bold" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+                      {isOverridden ? "override" : "value"}
+                    </span>
+                    <span className="text-[13px] font-bold tabular-nums font-mono" style={{ color: isOverridden ? "rgba(234,179,8,0.9)" : kindMeta.color }}>
+                      {displayVal}
+                    </span>
+                  </div>
+                  {isOverridden && (
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-[9px] uppercase tracking-widest font-bold" style={{ color: "rgba(var(--fg-rgb),0.25)" }}>original</span>
+                      <span className="text-[11px] tabular-nums font-mono line-through" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+                        {node.value}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

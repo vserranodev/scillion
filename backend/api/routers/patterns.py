@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.authentication import current_active_user
-from backend.agent import SimulationContext, analyze_simulation_context
+from services.authentication.authentication import current_active_user
+from services.agent.agent import SimulationContext, analyze_simulation_context
 from backend.database import get_db
 from backend.engine import Model as EngineModel, Patterns as EnginePatterns, PolynomialLibrary, STLSQ
 from models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model, AuxiliaryVariableOperand as aux_operand_model

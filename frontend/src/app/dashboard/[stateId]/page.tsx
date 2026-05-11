@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -60,6 +61,10 @@ export default function StateDetailPage() {
 
   /* ── model graph ── */
   const [showModelGraph, setShowModelGraph] = useState(false);
+  const [graphMinimized, setGraphMinimized] = useState(false);
+  const [graphPos, setGraphPos] = useState<{ x: number; y: number } | null>(null);
+  const [graphInteracting, setGraphInteracting] = useState(false);
+  const graphDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
 
   /* ── creation modals ── */
   const [creatingStock, setCreatingStock] = useState(false);
@@ -121,6 +126,32 @@ export default function StateDetailPage() {
   }
   if (!state) return <Shell><div className="py-20 text-center opacity-50 text-white">Initializing engine...</div></Shell>;
 
+  const onGraphDragStart = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    const W = 720, NAVBAR_H = 52;
+    const vW = Math.min(W, window.innerWidth - 16);
+    const resolved = graphPos ?? { x: Math.max(8, (window.innerWidth - vW) / 2), y: NAVBAR_H + 16 };
+    graphDragRef.current = { startX: e.clientX, startY: e.clientY, origX: resolved.x, origY: resolved.y };
+    setGraphInteracting(true);
+    const onMove = (ev: MouseEvent) => {
+      if (!graphDragRef.current) return;
+      const w = Math.min(W, window.innerWidth - 16);
+      setGraphPos({
+        x: Math.max(8, Math.min(graphDragRef.current.origX + ev.clientX - graphDragRef.current.startX, window.innerWidth - w)),
+        y: Math.max(NAVBAR_H, graphDragRef.current.origY + ev.clientY - graphDragRef.current.startY),
+      });
+    };
+    const onUp = () => {
+      graphDragRef.current = null;
+      setGraphInteracting(false);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
   return (
     <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name }]}>
       <div className="mx-auto max-w-7xl px-4 sm:px-8 pt-8 sm:pt-12 pb-20 sm:pb-32">
@@ -177,36 +208,89 @@ export default function StateDetailPage() {
               </svg>
               Playground
             </Link>
+
+            {/* Calibration CTA */}
+            <Link
+              href={`/dashboard/${stateId}/calibration`}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-semibold transition-all"
+              style={{
+                background: "rgba(var(--c-amber-rgb),0.10)",
+                border: "1px solid rgba(var(--c-amber-rgb),0.40)",
+                color: "rgba(var(--c-amber-rgb),0.95)",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--c-amber-rgb),0.18)"; e.currentTarget.style.borderColor = "rgba(var(--c-amber-rgb),0.65)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(var(--c-amber-rgb),0.10)"; e.currentTarget.style.borderColor = "rgba(var(--c-amber-rgb),0.40)"; }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>
+                <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/>
+                <line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+              </svg>
+              Calibration
+            </Link>
           </div>
         </header>
 
-        {/* ── Model graph modal ── */}
-        {showModelGraph && (
-          <div className="fixed inset-0 z-[200] flex items-center justify-center p-4" onClick={() => setShowModelGraph(false)}>
-            <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
-            <div className="relative flex flex-col rounded-2xl w-full max-w-3xl" style={{ height: "70vh", background: "var(--bg-raised)", border: "1px solid var(--border-default)" }} onClick={e => e.stopPropagation()}>
-              <div className="flex items-center justify-between px-5 py-3.5 border-b" style={{ borderColor: "var(--border-subtle)" }}>
-                <span className="text-[13px] font-semibold" style={{ color: "var(--fg)" }}>Model graph</span>
-                <button type="button" onClick={() => setShowModelGraph(false)}
-                  className="text-[18px] leading-none transition-opacity"
-                  style={{ color: "var(--fg)", opacity: 0.4 }}
-                  onMouseEnter={e => (e.currentTarget.style.opacity = "1")}
-                  onMouseLeave={e => (e.currentTarget.style.opacity = "0.4")}>
-                  ×
+        {/* ── Model graph floating panel ── */}
+        {showModelGraph && typeof document !== "undefined" && createPortal(
+          <div
+            className="flex flex-col overflow-hidden dv-scale-in"
+            style={{
+              position: "fixed",
+              left: (() => { const w = Math.min(720, window.innerWidth - 16); return graphPos?.x ?? Math.max(8, (window.innerWidth - w) / 2); })(),
+              top: graphPos?.y ?? 68,
+              zIndex: 200,
+              width: Math.min(720, window.innerWidth - 16),
+              height: graphMinimized ? 44 : "70vh",
+              maxHeight: "calc(100vh - 52px)",
+              borderRadius: 16,
+              background: "var(--bg-raised)",
+              border: "1px solid rgba(var(--fg-rgb),0.09)",
+              boxShadow: "0 24px 80px rgba(0,0,0,0.28)",
+              transition: graphInteracting ? "none" : "height 0.2s cubic-bezier(0.16,1,0.3,1)",
+            }}
+          >
+            <div
+              onMouseDown={onGraphDragStart}
+              className="flex items-center justify-between px-4 flex-shrink-0"
+              style={{ height: 44, borderBottom: graphMinimized ? "none" : "1px solid rgba(var(--fg-rgb),0.07)", cursor: "grab", userSelect: "none" }}
+            >
+              <div className="flex items-center gap-2">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+                  <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                </svg>
+                <span className="text-[12px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>Model graph</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button type="button" title={graphMinimized ? "Expand" : "Minimize"} onClick={() => setGraphMinimized(v => !v)}
+                  className="h-6 w-6 flex items-center justify-center rounded transition-colors"
+                  style={{ color: "rgba(var(--fg-rgb),0.3)" }}
+                  onMouseEnter={e => (e.currentTarget.style.color = "rgba(var(--fg-rgb),0.7)")}
+                  onMouseLeave={e => (e.currentTarget.style.color = "rgba(var(--fg-rgb),0.3)")}>
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+                    style={{ transform: graphMinimized ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
+                <button type="button" title="Close" onClick={() => setShowModelGraph(false)}
+                  className="h-6 w-6 flex items-center justify-center rounded transition-colors"
+                  style={{ color: "rgba(var(--fg-rgb),0.3)" }}
+                  onMouseEnter={e => (e.currentTarget.style.color = "rgba(var(--fg-rgb),0.7)")}
+                  onMouseLeave={e => (e.currentTarget.style.color = "rgba(var(--fg-rgb),0.3)")}>
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                  </svg>
                 </button>
               </div>
-              <div className="flex-1 overflow-auto px-2 py-2">
-                <ModelStructureGraph
-                  stocks={stocks}
-                  parameters={auxVars}
-                  flows={flows}
-                  overrides={{}}
-                  onOverride={() => {}}
-                  readOnly
-                />
-              </div>
             </div>
-          </div>
+            {!graphMinimized && (
+              <div className="flex-1 overflow-auto px-2 py-2">
+                <ModelStructureGraph stocks={stocks} parameters={auxVars} flows={flows} overrides={{}} onOverride={() => {}} readOnly />
+              </div>
+            )}
+          </div>,
+          document.body
         )}
 
         {/* ── Error ── */}

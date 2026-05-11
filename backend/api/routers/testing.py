@@ -6,8 +6,8 @@ from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.authentication import current_active_user
-from backend.blueprints import BlueprintMapper
+from services.authentication.authentication import current_active_user
+from services.blueprints.blueprints import BlueprintMapper
 from backend.config import settings
 from backend.database import get_db
 from backend.engine import (

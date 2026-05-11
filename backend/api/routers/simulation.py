@@ -11,9 +11,9 @@ from sqlalchemy.orm import selectinload
 
 logger = logging.getLogger(__name__)
 
-from backend.authentication import current_active_user
+from services.authentication.authentication import current_active_user
 from backend.database import Session as db_session_factory
-from backend.agent import (
+from services.agent.agent import (
     SimulationContext,
     analyze_simulation_context,
 )

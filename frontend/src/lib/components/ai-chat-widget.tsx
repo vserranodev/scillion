@@ -175,121 +175,141 @@ function ActionCard({
     localStatus === "rejected" ? "rgba(var(--fg-rgb),0.07)" :
     "linear-gradient(90deg,rgba(var(--accent-rgb),0.7),rgba(var(--accent-rgb),0.2))";
 
+  // For update actions show current → new value inline if value param exists
+  const valueParam = params.find(p => p.label.toLowerCase() === "value" || p.label.toLowerCase() === "initial value");
+  const otherParams = params.filter(p => p !== valueParam);
+
   return (
     <div
-      className="rounded-2xl overflow-hidden transition-all duration-300"
+      className="rounded-xl overflow-hidden transition-all"
       style={{
-        background: localStatus === "accepted" ? "rgba(var(--c-pos-rgb),0.04)" : localStatus === "rejected" ? "rgba(var(--fg-rgb),0.04)" : "rgba(var(--fg-rgb),0.03)",
-        border: `1px solid ${localStatus === "accepted" ? "rgba(var(--c-pos-rgb),0.18)" : localStatus === "rejected" ? "rgba(var(--fg-rgb),0.04)" : "rgba(var(--fg-rgb),0.09)"}`,
-        opacity: isRejected ? 0.38 : 1,
+        background: localStatus === "accepted"
+          ? "rgba(var(--c-pos-rgb),0.035)"
+          : localStatus === "rejected"
+            ? "rgba(var(--fg-rgb),0.02)"
+            : "rgba(var(--fg-rgb),0.025)",
+        border: `1px solid ${
+          localStatus === "accepted"
+            ? "rgba(var(--c-pos-rgb),0.14)"
+            : localStatus === "rejected"
+              ? "rgba(var(--fg-rgb),0.04)"
+              : "rgba(var(--fg-rgb),0.07)"}`,
+        opacity: isRejected ? 0.35 : 1,
+        transition: "opacity 0.2s, border-color 0.2s, background 0.2s",
       }}
     >
-      {/* Status stripe */}
-      <div className="h-[2.5px]" style={{ background: statusStripe }} />
+      {/* Left accent bar */}
+      <div className="flex">
+        <div className="w-[3px] flex-shrink-0 rounded-l-xl"
+          style={{ background: statusStripe, minHeight: "100%" }} />
 
-      <div className="px-4 pt-3 pb-3.5">
-        {/* Type + name */}
-        <div className="flex items-start justify-between gap-3 mb-2.5">
-          <div className="min-w-0">
-            <span
-              className="inline-block text-[8.5px] font-bold uppercase tracking-[0.12em] px-1.5 py-0.5 rounded-md mb-1.5"
-              style={{
-                background: isCreate ? "rgba(var(--accent-rgb),0.12)" : "rgba(var(--fg-rgb),0.06)",
-                color: isCreate ? "rgba(var(--accent-rgb),0.85)" : "rgba(var(--fg-rgb),0.65)",
-              }}
-            >
-              {isCreate ? "＋ New" : "⟳ Update"} {entityLabel}
-            </span>
-            <div
-              className="text-[14px] font-semibold leading-snug truncate"
-              style={{
-                color: isRejected ? "rgba(var(--fg-rgb),0.55)" : "rgba(var(--fg-rgb),0.93)",
-                textDecoration: isRejected ? "line-through" : "none",
-              }}
-            >
-              {name ?? action.tool_name.replace(/_/g, " ")}
-            </div>
-          </div>
-          {localStatus === "accepted" && (
-            <div className="flex-shrink-0 h-6 w-6 rounded-full flex items-center justify-center text-[11px]"
-              style={{ background: "rgba(var(--c-pos-rgb),0.15)", color: "rgba(var(--c-pos-rgb),0.95)" }}>
-              ✓
-            </div>
-          )}
-        </div>
-
-        {/* Parameters */}
-        {params.length > 0 && !isRejected && (
-          <div className="space-y-2 mb-3.5 pl-0.5">
-            {params.map((param, i) => (
-              <div key={i} className="flex items-start gap-2.5">
-                <span className="text-[8.5px] font-semibold uppercase tracking-[0.1em] flex-shrink-0 pt-0.5 min-w-[56px]"
-                  style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                  {param.label}
-                </span>
-                {param.code ? (
-                  <code className="text-[10.5px] font-mono rounded-lg px-2 py-1 leading-snug flex-1 min-w-0 break-all"
-                    style={{ background: "rgba(var(--accent-rgb),0.08)", color: "rgba(var(--accent-rgb),0.92)", border: "1px solid rgba(var(--accent-rgb),0.15)" }}>
-                    {param.value}
-                  </code>
-                ) : (
-                  <span className="text-[12px] leading-snug flex-1" style={{ color: "rgba(var(--fg-rgb),0.78)" }}>
-                    {param.value}
-                  </span>
-                )}
+        <div className="flex-1 px-3.5 pt-3 pb-3">
+          {/* Type label + name row */}
+          <div className="flex items-start justify-between gap-2 mb-2">
+            <div className="min-w-0 flex-1">
+              <div className="text-[8px] font-semibold uppercase tracking-[0.13em] mb-1"
+                style={{ color: isCreate ? "rgba(var(--accent-rgb),0.6)" : "rgba(var(--fg-rgb),0.38)" }}>
+                {isCreate ? "+" : "↗"} {entityLabel}
               </div>
-            ))}
-          </div>
-        )}
-
-        {/* Action buttons */}
-        <div className="flex items-center gap-1.5 mt-0.5">
-          {localStatus !== "rejected" ? (
-            <>
-              {/* Accept — equal flex with Reject */}
-              <button type="button" onClick={onAccept}
-                className="flex-1 h-[26px] rounded-lg text-[10px] font-medium transition-all duration-150"
+              <div className="text-[13px] font-semibold leading-tight truncate font-mono"
                 style={{
-                  background: localStatus === "accepted" ? "rgba(var(--c-pos-rgb),0.15)" : "rgba(var(--c-pos-rgb),0.05)",
-                  color: localStatus === "accepted" ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-pos-rgb),0.55)",
-                  border: `1px solid ${localStatus === "accepted" ? "rgba(var(--c-pos-rgb),0.32)" : "rgba(var(--c-pos-rgb),0.13)"}`,
-                }}
-                onMouseEnter={e => { if (localStatus !== "accepted") { e.currentTarget.style.background = "rgba(var(--c-pos-rgb),0.1)"; e.currentTarget.style.color = "rgba(var(--c-pos-rgb),0.85)"; } }}
-                onMouseLeave={e => { if (localStatus !== "accepted") { e.currentTarget.style.background = "rgba(var(--c-pos-rgb),0.05)"; e.currentTarget.style.color = "rgba(var(--c-pos-rgb),0.55)"; } }}>
-                {localStatus === "accepted" ? "✓ Accepted" : "Accept"}
-              </button>
-              {/* Reject — same flex-1 as Accept */}
-              <button type="button" onClick={onReject}
-                className="flex-1 h-[26px] rounded-lg text-[10px] font-medium transition-all duration-150"
-                style={{ color: "rgba(255,80,80,0.4)", border: "1px solid rgba(255,80,80,0.1)", background: "transparent" }}
-                onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,80,80,0.85)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.28)"; e.currentTarget.style.background = "rgba(255,80,80,0.04)"; }}
-                onMouseLeave={e => { e.currentTarget.style.color = "rgba(255,80,80,0.4)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.1)"; e.currentTarget.style.background = "transparent"; }}>
-                Reject
-              </button>
-              {/* Edit — compact icon-only button */}
-              {canEdit && (
-                <button type="button" onClick={onEdit}
-                  className="h-[26px] w-[26px] flex-shrink-0 rounded-lg flex items-center justify-center transition-all duration-150"
-                  style={{ color: "rgba(var(--fg-rgb),0.55)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
-                  onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.14)"; }}
-                  onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.07)"; }}
-                  title="Edit">
-                  <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                  </svg>
-                </button>
-              )}
-            </>
-          ) : (
-            <button type="button" onClick={onAccept}
-              className="h-[26px] px-3 rounded-lg text-[10px] font-medium transition-all duration-150 flex items-center gap-1"
-              style={{ color: "rgba(var(--fg-rgb),0.58)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
-              onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.14)"; }}
-              onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.58)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.07)"; }}>
-              ↩ Undo
-            </button>
+                  color: isRejected ? "rgba(var(--fg-rgb),0.4)" : "rgba(var(--fg-rgb),0.88)",
+                  textDecoration: isRejected ? "line-through" : "none",
+                }}>
+                {name ?? action.tool_name.replace(/_/g, " ")}
+              </div>
+            </div>
+            {localStatus === "accepted" && (
+              <div className="flex-shrink-0 h-5 w-5 rounded-full flex items-center justify-center"
+                style={{ background: "rgba(var(--c-pos-rgb),0.12)", color: "rgba(var(--c-pos-rgb),0.9)" }}>
+                <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+              </div>
+            )}
+          </div>
+
+          {/* Value highlight for updates */}
+          {!isRejected && valueParam && !isCreate && (
+            <div className="flex items-center gap-1.5 mb-2.5 px-2.5 py-1.5 rounded-lg"
+              style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.05)" }}>
+              <span className="text-[11px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+                {/* show old value if available, else just new */}
+                {valueParam.value}
+              </span>
+            </div>
           )}
+
+          {/* Other parameters */}
+          {!isRejected && otherParams.length > 0 && (
+            <div className="space-y-1.5 mb-2.5">
+              {otherParams.map((param, i) => (
+                <div key={i} className="flex items-start gap-2">
+                  <span className="text-[8px] font-semibold uppercase tracking-[0.1em] flex-shrink-0 pt-0.5 min-w-[48px]"
+                    style={{ color: "rgba(var(--fg-rgb),0.38)" }}>
+                    {param.label}
+                  </span>
+                  {param.code ? (
+                    <code className="text-[10px] font-mono rounded-md px-2 py-0.5 leading-snug flex-1 min-w-0 break-all"
+                      style={{ background: "rgba(var(--accent-rgb),0.07)", color: "rgba(var(--accent-rgb),0.85)", border: "1px solid rgba(var(--accent-rgb),0.12)" }}>
+                      {param.value}
+                    </code>
+                  ) : (
+                    <span className="text-[11px] leading-snug flex-1 font-mono" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>
+                      {param.value}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Action buttons */}
+          <div className="flex items-center gap-1.5">
+            {localStatus !== "rejected" ? (
+              <>
+                <button type="button" onClick={onAccept}
+                  className="flex-1 h-[24px] rounded-lg text-[10px] font-medium transition-all duration-150"
+                  style={{
+                    background: localStatus === "accepted" ? "rgba(var(--c-pos-rgb),0.12)" : "rgba(var(--c-pos-rgb),0.06)",
+                    color: localStatus === "accepted" ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-pos-rgb),0.6)",
+                    border: `1px solid ${localStatus === "accepted" ? "rgba(var(--c-pos-rgb),0.28)" : "rgba(var(--c-pos-rgb),0.12)"}`,
+                  }}
+                  onMouseEnter={e => { if (localStatus !== "accepted") { e.currentTarget.style.background = "rgba(var(--c-pos-rgb),0.1)"; e.currentTarget.style.color = "rgba(var(--c-pos-rgb),0.9)"; } }}
+                  onMouseLeave={e => { if (localStatus !== "accepted") { e.currentTarget.style.background = "rgba(var(--c-pos-rgb),0.06)"; e.currentTarget.style.color = "rgba(var(--c-pos-rgb),0.6)"; } }}>
+                  {localStatus === "accepted" ? "Accepted" : "Accept"}
+                </button>
+                <button type="button" onClick={onReject}
+                  className="h-[24px] px-3 rounded-lg text-[10px] transition-all duration-150"
+                  style={{ color: "rgba(var(--fg-rgb),0.28)", border: "1px solid rgba(var(--fg-rgb),0.07)", background: "transparent" }}
+                  onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,80,80,0.65)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.2)"; }}
+                  onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.28)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.07)"; }}>
+                  Reject
+                </button>
+                {canEdit && (
+                  <button type="button" onClick={onEdit}
+                    className="h-[24px] w-[24px] flex-shrink-0 rounded-lg flex items-center justify-center transition-all duration-150"
+                    style={{ color: "rgba(var(--fg-rgb),0.35)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}
+                    onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.6)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.12)"; }}
+                    onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.35)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.06)"; }}
+                    title="Edit">
+                    <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                    </svg>
+                  </button>
+                )}
+              </>
+            ) : (
+              <button type="button" onClick={onAccept}
+                className="h-[24px] px-3 rounded-lg text-[9.5px] font-medium transition-all duration-150"
+                style={{ color: "rgba(var(--fg-rgb),0.45)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
+                onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.7)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.14)"; }}
+                onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.45)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.07)"; }}>
+                Undo
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -507,7 +527,7 @@ const COMMANDS_MAP = {
 
 type QuickAction = {
   id: string;
-  icon: string;
+  icon: ReactNode;
   label: string;
   description: string;
   prompt?: string;
@@ -518,7 +538,11 @@ type QuickAction = {
 const QUICK_ACTIONS: QuickAction[] = [
   {
     id: "build",
-    icon: "✦",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+      </svg>
+    ),
     label: "Build a model",
     description: "Design a system from scratch with AI guidance",
     prompt: "I want to build a new system dynamics model from scratch. Start by asking me what kind of system I want to model — give me 4–5 concrete domain examples to choose from.",
@@ -526,15 +550,37 @@ const QUICK_ACTIONS: QuickAction[] = [
   },
   {
     id: "simulate",
-    icon: "◈",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M8 5v14l11-7z"/>
+      </svg>
+    ),
     label: "Run simulation",
     description: "Execute and analyse your current model",
     prompt: "Run a simulation of my model and give me a concise analysis of the results.",
     immediate: true,
   },
   {
+    id: "calibrate",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+        <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>
+        <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/>
+        <line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+      </svg>
+    ),
+    label: "Calibrate model",
+    description: "Close the gap between simulation and reality",
+    prompt: "I want to calibrate my model against real observed data. Ask me which variables I have measurements for and what values they show, then run a calibration and tell me which parameters to adjust and by how much.",
+    immediate: true,
+  },
+  {
     id: "explain",
-    icon: "◎",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
+    ),
     label: "Explain my model",
     description: "Get a plain-language summary of your structure",
     prompt: "Explain my current model: what each stock represents, how the flows connect them, and what the key parameters drive. Keep it concise and accessible.",
@@ -542,21 +588,28 @@ const QUICK_ACTIONS: QuickAction[] = [
   },
   {
     id: "stock",
-    icon: "▣",
+    icon: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
+        <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>
+        <line x1="12" y1="12" x2="12" y2="17"/>
+        <line x1="9" y1="14.5" x2="15" y2="14.5"/>
+      </svg>
+    ),
     label: "Add stock",
     description: "New accumulator variable",
     cmd: "create_stock",
   },
   {
     id: "flow",
-    icon: "⇢",
+    icon: <span style={{ fontSize: 15, lineHeight: 1 }}>⇄</span>,
     label: "Add flow",
     description: "New rate of change",
     cmd: "create_flow",
   },
   {
     id: "param",
-    icon: "⊛",
+    icon: <span style={{ fontSize: 15, lineHeight: 1, fontStyle: "italic" }}>ƒ</span>,
     label: "Add parameter",
     description: "Constant or formula",
     cmd: "create_parameter",
@@ -600,9 +653,9 @@ function WelcomeScreen({ onAction }: { onAction: (a: QuickAction) => void }) {
               e.currentTarget.style.boxShadow = "none";
             }}
           >
-            <span className="text-[18px] leading-none mb-2 block" style={{ color: "var(--accent)", opacity: 0.8 }}>
+            <div className="mb-2 flex items-center" style={{ color: "var(--accent)", opacity: 0.8, height: 20 }}>
               {action.icon}
-            </span>
+            </div>
             <div className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
               {action.label}
             </div>
@@ -654,7 +707,7 @@ function QuickChips({ onAction }: { onAction: (a: QuickAction) => void }) {
               e.currentTarget.style.color = "rgba(var(--fg-rgb),0.5)";
             }}
           >
-            <span style={{ fontSize: "11px", opacity: 0.75 }}>{action.icon}</span>
+            <span className="flex items-center flex-shrink-0" style={{ opacity: 0.75 }}>{action.icon}</span>
             {action.label}
           </button>
         </div>
@@ -734,44 +787,57 @@ function ToolCallSteps({ blocks }: { blocks: string[] }) {
 function ThinkingSteps({ thinking, isStreaming }: { thinking: string[]; isStreaming: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const lastStep = thinking[thinking.length - 1] ?? "Thinking…";
-
-  if (isStreaming) {
-    return (
-      <div className="mb-3 flex items-center gap-2.5">
-        <div className="relative flex-shrink-0 h-3.5 w-3.5">
-          <div className="absolute inset-0 rounded-full" style={{ border: "1.5px solid rgba(var(--accent-rgb),0.2)" }} />
-          <div className="absolute inset-[3px] rounded-full" style={{ background: "var(--accent)", animation: "dvThinkPulse 0.85s ease-in-out infinite" }} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <span className="text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{lastStep}</span>
-          <div className="mt-1 h-[2px] w-24 rounded-full overflow-hidden" style={{ background: "rgba(var(--fg-rgb),0.05)" }}>
-            <div className="h-full w-10 rounded-full" style={{ background: "linear-gradient(90deg,transparent,var(--accent),transparent)", animation: "dvScan 1.5s ease-in-out infinite" }} />
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const doneSteps = isStreaming ? thinking.slice(0, -1) : thinking;
 
   return (
-    <div className="mb-2.5">
-      <button type="button" onClick={() => setExpanded(v => !v)}
-        className="flex items-center gap-1.5 transition-opacity hover:opacity-70">
-        <span className="text-[9px] uppercase tracking-[0.1em]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-          {thinking.length} {thinking.length === 1 ? "step" : "steps"}
+    <div className="mb-3">
+      {/* Header row — always clickable to expand */}
+      <button
+        type="button"
+        onClick={() => setExpanded(v => !v)}
+        className="flex items-center gap-2 transition-opacity hover:opacity-80"
+      >
+        {isStreaming ? (
+          <div className="relative flex-shrink-0 h-3 w-3">
+            <div className="absolute inset-0 rounded-full" style={{ border: "1.5px solid rgba(var(--accent-rgb),0.2)" }} />
+            <div className="absolute inset-[3px] rounded-full" style={{ background: "var(--accent)", animation: "dvThinkPulse 0.85s ease-in-out infinite" }} />
+          </div>
+        ) : (
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+            style={{ color: "rgba(var(--fg-rgb),0.25)", flexShrink: 0 }}>
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        )}
+        <span className="text-[11px]" style={{ color: isStreaming ? "rgba(var(--fg-rgb),0.5)" : "rgba(var(--fg-rgb),0.3)" }}>
+          {isStreaming ? lastStep : `${thinking.length} ${thinking.length === 1 ? "step" : "steps"}`}
         </span>
-        <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-          style={{ color: "rgba(var(--fg-rgb),0.15)", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
+        <svg width="6" height="6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+          style={{ color: "rgba(var(--fg-rgb),0.15)", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }}>
           <polyline points="9 18 15 12 9 6" />
         </svg>
       </button>
+
+      {/* Expandable step list — works both during streaming and after */}
       {expanded && (
-        <div className="mt-1.5 pl-3 space-y-0.5" style={{ borderLeft: "1px solid rgba(var(--fg-rgb),0.05)" }}>
-          {thinking.map((line, i) => (
-            <div key={i} className="dv-think-line flex items-center gap-1.5">
-              <span className="flex-shrink-0 h-0.5 w-0.5 rounded-full" style={{ background: "rgba(var(--fg-rgb),0.1)" }} />
-              <span className="text-[9px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.18)" }}>{line}</span>
+        <div className="mt-2 pl-3 space-y-1.5" style={{ borderLeft: "1px solid rgba(var(--fg-rgb),0.06)" }}>
+          {doneSteps.map((step, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+                style={{ color: "rgba(var(--fg-rgb),0.22)", flexShrink: 0 }}>
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+              <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>{step}</span>
             </div>
           ))}
+          {isStreaming && (
+            <div className="flex items-center gap-2">
+              <div className="relative flex-shrink-0 h-2 w-2">
+                <div className="absolute inset-0 rounded-full" style={{ border: "1px solid rgba(var(--accent-rgb),0.3)" }} />
+                <div className="absolute inset-[2px] rounded-full" style={{ background: "var(--accent)", animation: "dvThinkPulse 0.85s ease-in-out infinite" }} />
+              </div>
+              <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{lastStep}</span>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -988,62 +1054,87 @@ function ProposalPanel({
   onCancel: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setRevealed(true), 1400);
+    return () => clearTimeout(t);
+  }, []);
   const visibleActions = pendingActions.filter(a => !a.tool_name.endsWith("_operand"));
   const acceptedCount = pendingActions.filter(a => actionStatuses[a.action_id] === "accepted").length;
   const allAccepted = visibleActions.every(a => actionStatuses[a.action_id] === "accepted");
   const hasNonRejected = pendingActions.some(a => actionStatuses[a.action_id] !== "rejected");
 
+  if (!revealed) {
+    return (
+      <div
+        className="flex-shrink-0 mx-3 mb-2 rounded-xl overflow-hidden"
+        style={{ background: "rgba(var(--fg-rgb),0.025)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
+      >
+        <div className="flex items-center gap-2 px-3 py-2">
+          <div className="h-[10px] w-[52px] rounded-md" style={{ background: "rgba(var(--fg-rgb),0.06)", animation: "dvBlockShimmer 1.6s ease-in-out infinite", backgroundSize: "200% 100%", backgroundImage: "linear-gradient(90deg,rgba(var(--fg-rgb),0.04) 0%,rgba(var(--fg-rgb),0.09) 50%,rgba(var(--fg-rgb),0.04) 100%)" }} />
+          <div className="h-[14px] w-[18px] rounded-md" style={{ background: "rgba(var(--fg-rgb),0.05)" }} />
+        </div>
+        <div className="px-2.5 pb-2.5 space-y-1.5" style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.05)" }}>
+          {visibleActions.map((_, i) => (
+            <div key={i} className="rounded-xl px-3 py-3 mt-2" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.05)", minHeight: 64 }}>
+              <div className="h-[8px] w-[40px] rounded mb-2" style={{ background: "rgba(var(--fg-rgb),0.06)", animation: "dvBlockShimmer 1.6s ease-in-out infinite", backgroundSize: "200% 100%", backgroundImage: "linear-gradient(90deg,rgba(var(--fg-rgb),0.04) 0%,rgba(var(--fg-rgb),0.09) 50%,rgba(var(--fg-rgb),0.04) 100%)" }} />
+              <div className="h-[11px] w-[70%] rounded" style={{ background: "rgba(var(--fg-rgb),0.06)", animation: "dvBlockShimmer 1.6s ease-in-out infinite", backgroundSize: "200% 100%", backgroundImage: "linear-gradient(90deg,rgba(var(--fg-rgb),0.04) 0%,rgba(var(--fg-rgb),0.09) 50%,rgba(var(--fg-rgb),0.04) 100%)" }} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
-      className="flex-shrink-0 mx-3 mb-2 rounded-2xl overflow-hidden"
+      className="flex-shrink-0 mx-3 mb-2 rounded-xl overflow-hidden"
       style={{
-        background: "var(--bg-overlay)",
-        border: "1px solid rgba(var(--accent-rgb),0.18)",
-        boxShadow: "0 -2px 24px rgba(0,0,0,0.18), inset 0 1px 0 rgba(var(--accent-rgb),0.06)",
+        background: "rgba(var(--fg-rgb),0.025)",
+        border: "1px solid rgba(var(--fg-rgb),0.08)",
+        animation: "dvBlockFadeIn 0.4s ease both",
       }}
     >
-      {/* Top accent bar */}
-      <div className="h-[2px]" style={{ background: "linear-gradient(90deg,rgba(var(--accent-rgb),0.7),rgba(var(--accent-rgb),0.15),transparent)" }} />
-
       {/* Header row */}
-      <div className="flex items-center gap-2.5 px-3.5 py-2.5">
-        {/* Pulse dot + count */}
-        <div className="flex items-center gap-1.5 flex-1 min-w-0">
-          <span className="h-1.5 w-1.5 rounded-full flex-shrink-0"
-            style={{ background: "rgba(var(--accent-rgb),0.8)", boxShadow: "0 0 5px rgba(var(--accent-rgb),0.4)", animation: "dvThinkPulse 2s ease-in-out infinite" }} />
-          <span className="text-[11px] font-semibold flex-shrink-0" style={{ color: "rgba(var(--accent-rgb),0.85)" }}>
-            {visibleActions.length} proposed change{visibleActions.length !== 1 ? "s" : ""}
+      <div className="flex items-center gap-2 px-3 py-2">
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <span className="text-[9px] font-semibold uppercase tracking-[0.14em] flex-shrink-0"
+            style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+            Proposed
           </span>
-          {!collapsed && (
-            <span className="text-[9px] truncate" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-              · review &amp; apply
+          <span className="h-[14px] px-1.5 rounded-md text-[9px] font-semibold font-mono flex items-center flex-shrink-0"
+            style={{ background: "rgba(var(--fg-rgb),0.06)", color: "rgba(var(--fg-rgb),0.55)" }}>
+            {visibleActions.length}
+          </span>
+          {!collapsed && acceptedCount > 0 && (
+            <span className="text-[9px] flex-shrink-0" style={{ color: "rgba(var(--c-pos-rgb),0.6)" }}>
+              {acceptedCount} accepted
             </span>
           )}
         </div>
 
-        {/* Accept all — compact pill */}
-        {!collapsed && !allAccepted && (
+        {/* Accept all */}
+        {!collapsed && !allAccepted && visibleActions.length > 1 && (
           <button
             type="button"
             onClick={onAcceptAll}
-            className="flex-shrink-0 flex items-center gap-1 h-[22px] px-2.5 rounded-full text-[9px] font-medium transition-all duration-150"
-            style={{ color: "rgba(var(--c-pos-rgb),0.65)", border: "1px solid rgba(var(--c-pos-rgb),0.16)", background: "rgba(var(--c-pos-rgb),0.04)" }}
-            onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--c-pos-rgb),1)"; e.currentTarget.style.borderColor = "rgba(var(--c-pos-rgb),0.38)"; e.currentTarget.style.background = "rgba(var(--c-pos-rgb),0.08)"; }}
-            onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--c-pos-rgb),0.65)"; e.currentTarget.style.borderColor = "rgba(var(--c-pos-rgb),0.16)"; e.currentTarget.style.background = "rgba(var(--c-pos-rgb),0.04)"; }}
+            className="flex-shrink-0 text-[9px] font-medium transition-colors duration-150"
+            style={{ color: "rgba(var(--c-pos-rgb),0.5)" }}
+            onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--c-pos-rgb),0.85)"; }}
+            onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--c-pos-rgb),0.5)"; }}
           >
-            <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>
             Accept all
           </button>
         )}
 
-        {/* Collapse / expand chevron */}
+        {/* Collapse chevron */}
         <button
           type="button"
           onClick={() => setCollapsed(v => !v)}
-          className="flex-shrink-0 h-[22px] w-[22px] rounded-lg flex items-center justify-center transition-all duration-200"
-          style={{ color: "rgba(var(--fg-rgb),0.55)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
-          onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.6)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.14)"; }}
-          onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.07)"; }}
+          className="flex-shrink-0 w-5 h-5 rounded-md flex items-center justify-center transition-colors duration-150"
+          style={{ color: "rgba(var(--fg-rgb),0.3)" }}
+          onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.6)"; }}
+          onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.3)"; }}
           title={collapsed ? "Expand" : "Collapse"}
         >
           <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
@@ -1057,11 +1148,11 @@ function ProposalPanel({
       {!collapsed && (
         <>
           {/* Cards */}
-          <div className="px-3 space-y-2 max-h-52 overflow-y-auto custom-scrollbar pb-2.5"
-            style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.04)" }}>
-            <div className="pt-2.5">
+          <div className="px-2.5 space-y-1.5 max-h-56 overflow-y-auto custom-scrollbar pb-2.5"
+            style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.05)" }}>
+            <div className="pt-2">
               {visibleActions.map(action => (
-                <div key={action.action_id} className="mb-2 last:mb-0">
+                <div key={action.action_id} className="mb-1.5 last:mb-0">
                   <ActionCard
                     action={action}
                     localStatus={actionStatuses[action.action_id] ?? "pending"}
@@ -1081,34 +1172,40 @@ function ProposalPanel({
           {/* Footer */}
           {hasNonRejected && (
             <div
-              className="flex items-center gap-2 px-3.5 py-2.5"
-              style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.04)" }}
+              className="flex items-center gap-2 px-2.5 py-2"
+              style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.05)" }}
             >
-              {/* Discard */}
               <button
                 type="button"
                 onClick={onCancel}
-                className="h-7 px-3 rounded-xl text-[10px] font-medium transition-all duration-150 flex-shrink-0"
-                style={{ color: "rgba(255,80,80,0.38)", border: "1px solid rgba(255,80,80,0.1)" }}
-                onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,80,80,0.8)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.26)"; }}
-                onMouseLeave={e => { e.currentTarget.style.color = "rgba(255,80,80,0.38)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.1)"; }}
+                className="h-7 px-3 rounded-lg text-[10px] transition-colors duration-150 flex-shrink-0"
+                style={{ color: "rgba(var(--fg-rgb),0.3)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
+                onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,80,80,0.65)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.18)"; }}
+                onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.3)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.07)"; }}
               >
-                Discard
+                Reject all
               </button>
 
-              {/* Apply CTA */}
-              <GoldBtn
+              <button
                 type="button"
                 onClick={onExecute}
                 disabled={busy || acceptedCount === 0}
-                className="flex-1 h-7 text-[10.5px]"
+                className="flex-1 h-7 rounded-lg text-[10px] font-medium transition-all duration-150"
+                style={{
+                  background: acceptedCount > 0 && !busy ? "rgba(var(--fg-rgb),0.08)" : "rgba(var(--fg-rgb),0.03)",
+                  color: acceptedCount > 0 && !busy ? "rgba(var(--fg-rgb),0.75)" : "rgba(var(--fg-rgb),0.25)",
+                  border: `1px solid ${acceptedCount > 0 && !busy ? "rgba(var(--fg-rgb),0.12)" : "rgba(var(--fg-rgb),0.06)"}`,
+                  cursor: acceptedCount === 0 || busy ? "not-allowed" : "pointer",
+                }}
+                onMouseEnter={e => { if (acceptedCount > 0 && !busy) { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.13)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.9)"; } }}
+                onMouseLeave={e => { if (acceptedCount > 0 && !busy) { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.08)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.75)"; } }}
               >
                 {busy
                   ? "Applying…"
                   : acceptedCount === 0
-                    ? "Accept changes to apply"
+                    ? "Accept to apply"
                     : `Apply ${acceptedCount === visibleActions.length ? "all" : acceptedCount} change${acceptedCount !== 1 ? "s" : ""}`}
-              </GoldBtn>
+              </button>
             </div>
           )}
         </>
@@ -1256,6 +1353,125 @@ function ComposerBox({
 export function AIChatWidget(props: AIChatWidgetProps) {
 
   const [open, setOpen] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [interacting, setInteracting] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.innerWidth < 640);
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const resizeRef = useRef<{ dir: string; startX: number; startY: number; origX: number; origY: number; origW: number; origH: number } | null>(null);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 640);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  const NAVBAR_H = 52;
+  const PANEL_W = 580;
+  const HEADER_H = 44;
+  const MIN_W = 300;
+  const MIN_H = 44;
+
+  const resolvePos = (w: number, h: number) => {
+    if (pos) return pos;
+    if (typeof window === "undefined") return { x: 0, y: NAVBAR_H };
+    return {
+      x: Math.max(0, (window.innerWidth - w) / 2),
+      y: Math.max(NAVBAR_H, NAVBAR_H + (window.innerHeight - NAVBAR_H - h) / 2),
+    };
+  };
+
+  const mobileDefaultSize = () => typeof window !== "undefined"
+    ? {
+        w: Math.min(window.innerWidth - 24, 380),
+        h: Math.min(window.innerHeight - NAVBAR_H - 48, 560),
+      }
+    : { w: 360, h: 520 };
+
+  const onDragStart = (e: React.MouseEvent<HTMLDivElement> | React.TouchEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    const isTouch = "touches" in e;
+    if (!isTouch) (e as React.MouseEvent).preventDefault();
+    const startX = isTouch ? (e as React.TouchEvent).touches[0].clientX : (e as React.MouseEvent).clientX;
+    const startY = isTouch ? (e as React.TouchEvent).touches[0].clientY : (e as React.MouseEvent).clientY;
+    const defSize = isMobile ? mobileDefaultSize() : { w: PANEL_W, h: 620 };
+    const currentW = size?.w ?? defSize.w;
+    const currentH = size?.h ?? defSize.h;
+    const resolved = resolvePos(currentW, currentH);
+    dragRef.current = { startX, startY, origX: resolved.x, origY: resolved.y };
+    setInteracting(true);
+    const onMove = (ev: MouseEvent | TouchEvent) => {
+      if (!dragRef.current) return;
+      const clientX = "touches" in ev ? (ev as TouchEvent).touches[0].clientX : (ev as MouseEvent).clientX;
+      const clientY = "touches" in ev ? (ev as TouchEvent).touches[0].clientY : (ev as MouseEvent).clientY;
+      const newX = dragRef.current.origX + clientX - dragRef.current.startX;
+      const newY = dragRef.current.origY + clientY - dragRef.current.startY;
+      setPos({
+        x: Math.max(0, Math.min(newX, window.innerWidth - (size?.w ?? currentW))),
+        y: Math.max(NAVBAR_H, Math.min(newY, window.innerHeight - HEADER_H)),
+      });
+    };
+    const onUp = () => {
+      dragRef.current = null;
+      setInteracting(false);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("touchmove", onMove, { passive: true });
+    window.addEventListener("touchend", onUp);
+  };
+
+  const onResizeStart = (dir: string) => (e: React.MouseEvent | React.TouchEvent) => {
+    e.stopPropagation();
+    const isTouch = "touches" in e;
+    if (!isTouch) (e as React.MouseEvent).preventDefault();
+    const startX = isTouch ? (e as React.TouchEvent).touches[0].clientX : (e as React.MouseEvent).clientX;
+    const startY = isTouch ? (e as React.TouchEvent).touches[0].clientY : (e as React.MouseEvent).clientY;
+    const defSize = isMobile ? mobileDefaultSize() : { w: PANEL_W, h: 620 };
+    const currentW = size?.w ?? defSize.w;
+    const currentH = minimized ? HEADER_H : (size?.h ?? defSize.h);
+    const resolved = resolvePos(currentW, currentH);
+    resizeRef.current = { dir, startX, startY, origX: resolved.x, origY: resolved.y, origW: currentW, origH: currentH };
+    setInteracting(true);
+    const onMove = (ev: MouseEvent | TouchEvent) => {
+      if (!resizeRef.current) return;
+      const clientX = "touches" in ev ? (ev as TouchEvent).touches[0].clientX : (ev as MouseEvent).clientX;
+      const clientY = "touches" in ev ? (ev as TouchEvent).touches[0].clientY : (ev as MouseEvent).clientY;
+      const { dir: d, startX: sx, startY: sy, origX, origY, origW, origH } = resizeRef.current;
+      const dx = clientX - sx;
+      const dy = clientY - sy;
+      let newX = origX, newY = origY, newW = origW, newH = origH;
+      if (d.includes("e")) newW = Math.max(MIN_W, origW + dx);
+      if (d.includes("w")) { newW = Math.max(MIN_W, origW - dx); newX = origX + origW - newW; }
+      if (d.includes("s")) newH = Math.max(MIN_H, origH + dy);
+      if (d.includes("n")) {
+        const tentY = origY + dy;
+        newY = Math.max(NAVBAR_H, tentY);
+        newH = Math.max(MIN_H, origH + origY - newY);
+      }
+      newX = Math.max(0, Math.min(newX, window.innerWidth - newW));
+      if (minimized && newH > HEADER_H) setMinimized(false);
+      setPos({ x: newX, y: newY });
+      setSize({ w: newW, h: newH });
+    };
+    const onUp = () => {
+      resizeRef.current = null;
+      setInteracting(false);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    window.addEventListener("touchmove", onMove, { passive: true });
+    window.addEventListener("touchend", onUp);
+  };
   const { chatId, chatName, stateId, sessionId } = props;
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1304,7 +1520,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
     isRunning: busy,
     convertMessage: (msg, idx): ThreadMessageLike => ({
       role: msg.role,
-      content: msg.content ?? "",
+      content: typeof msg.content === "string" ? msg.content : "",
       id: `msg-${idx}`,
       createdAt: new Date(msg.createdAt),
       ...(msg.role === "assistant" && {
@@ -1761,7 +1977,7 @@ Respond with ONLY valid JSON, no other text.`;
       }
 
       setMessages((prev) => [...prev, { role: "assistant", content, createdAt: new Date().toISOString() }]);
-      const remaining = Array.isArray(payload?.proposed_actions) ? (payload.proposed_actions as AgentAction[]) : [];
+      const remaining = kind === "cancel" ? [] : Array.isArray(payload?.proposed_actions) ? (payload.proposed_actions as AgentAction[]) : [];
       setPendingActions(remaining);
       const initStatuses: Record<string, ActionLocalStatus> = {};
       remaining.forEach((a) => { initStatuses[a.action_id] = "pending"; });
@@ -1930,32 +2146,67 @@ return (
         tone={noticeAction ? "success" : "warning"}
         action={noticeAction}
       />
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="fixed bottom-6 right-6 z-[70] h-12 w-12 rounded-full text-[16px] shadow-lg transition-all duration-300 hover:scale-110 active:scale-95"
-        style={{ background: "var(--accent)", color: "var(--bg-base)", boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}
-        title="Chat with AI"
-      >
-        ✱
-      </button>
+      {!open && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="fixed bottom-6 right-6 z-[70] h-12 w-12 rounded-full text-[16px] shadow-lg transition-all duration-300 hover:scale-110 active:scale-95"
+          style={{ background: "var(--accent)", color: "var(--bg-base)", boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}
+          title="Chat with AI"
+        >
+          ✱
+        </button>
+      )}
 
       {open && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[90] flex items-center justify-center" style={{ padding: "76px 16px 16px" }}>
-          <div className="absolute inset-0 bg-black/55" onClick={() => setOpen(false)} />
-
-          <div
-            className="relative flex flex-col rounded-2xl overflow-hidden"
-            style={{
-              width: "100%",
-              maxWidth: "min(640px, calc(100vw - 32px))",
-              height: "min(700px, 88vh)",
+        <div
+          className="flex flex-col overflow-hidden"
+          style={(() => {
+            const defSize = isMobile ? mobileDefaultSize() : { w: 580, h: 620 };
+            const resolved = resolvePos(defSize.w, defSize.h);
+            return {
+              position: "fixed" as const,
+              left: pos ? pos.x : resolved.x,
+              top: pos ? pos.y : resolved.y,
+              zIndex: 90,
+              width: size?.w ?? defSize.w,
+              height: minimized ? HEADER_H : (size?.h ?? defSize.h),
+              maxHeight: minimized ? HEADER_H : `calc(100vh - ${NAVBAR_H}px)`,
+              borderRadius: 16,
               background: "var(--bg-raised)",
               border: "1px solid rgba(var(--fg-rgb),0.09)",
-              boxShadow: "0 24px 80px rgba(0,0,0,0.45)",
-              animation: "widgetFadeIn 0.25s cubic-bezier(0.16,1,0.3,1) both",
-            }}
-          >
+              boxShadow: "0 24px 80px rgba(0,0,0,0.35)",
+              animation: "widgetFadeIn 0.18s cubic-bezier(0.16,1,0.3,1) both",
+              transition: interacting ? "none" : "height 0.2s cubic-bezier(0.16,1,0.3,1)",
+            };
+          })()}
+        >
+            {/* Resize handles — edges and corners, larger hit-areas on mobile */}
+            {(() => {
+              const edge = isMobile ? 10 : 5;
+              const corner = isMobile ? 20 : 10;
+              const h = <T extends string>(dir: T, style: React.CSSProperties) => (
+                <div
+                  key={dir}
+                  style={{ position: "absolute", zIndex: 201, touchAction: "none", ...style }}
+                  onMouseDown={onResizeStart(dir)}
+                  onTouchStart={onResizeStart(dir)}
+                />
+              );
+              return (
+                <>
+                  {h("n",  { top:0,    left:corner,  right:corner, height:edge,   cursor:"n-resize"  })}
+                  {h("s",  { bottom:0, left:corner,  right:corner, height:edge,   cursor:"s-resize"  })}
+                  {h("w",  { left:0,   top:corner,   bottom:corner, width:edge,   cursor:"w-resize"  })}
+                  {h("e",  { right:0,  top:corner,   bottom:corner, width:edge,   cursor:"e-resize"  })}
+                  {h("nw", { top:0,    left:0,  width:corner, height:corner, cursor:"nw-resize" })}
+                  {h("ne", { top:0,    right:0, width:corner, height:corner, cursor:"ne-resize" })}
+                  {h("sw", { bottom:0, left:0,  width:corner, height:corner, cursor:"sw-resize" })}
+                  {h("se", { bottom:0, right:0, width:corner, height:corner, cursor:"se-resize" })}
+                </>
+              );
+            })()}
+
             <style>{`
               @keyframes widgetFadeIn { from{opacity:0} to{opacity:1} }
               .custom-scrollbar::-webkit-scrollbar { width: 3px; }
@@ -1965,7 +2216,7 @@ return (
 
             <div className="flex h-full min-h-0 w-full" style={{ minWidth: 0 }}>
               {/* Chat history side panel */}
-              {showChatManagerPanel && (
+              {!minimized && showChatManagerPanel && (
                 <div
                   className="w-[28%] min-w-[200px] max-w-[280px] flex-shrink-0 overflow-y-auto"
                   style={{ borderRight: "1px solid rgba(var(--fg-rgb),0.06)", background: "var(--bg-surface)" }}
@@ -1980,10 +2231,12 @@ return (
               {/* Main thread panel — flex col, fills remaining width */}
               <div className="flex-1 flex flex-col min-h-0 min-w-0">
 
-                {/* Header bar */}
+                {/* Header bar — drag handle */}
                 <div
                   className="relative flex items-center px-3 h-11 flex-shrink-0"
-                  style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.05)" }}
+                  style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.05)", cursor: isMobile ? "default" : "grab" }}
+                  onMouseDown={onDragStart}
+                  onTouchStart={onDragStart}
                 >
                   {/* Left — hamburger */}
                   <button
@@ -2010,8 +2263,22 @@ return (
                     </div>
                   </div>
 
-                  {/* Right — legend + close */}
+                  {/* Right — minimize + close */}
                   <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => setMinimized(m => !m)}
+                      className="h-7 w-7 flex-shrink-0 flex items-center justify-center rounded-lg transition-colors duration-150"
+                      style={{ color: "rgba(var(--fg-rgb),0.45)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
+                      onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.8)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.2)"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.45)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.08)"; }}
+                      title={minimized ? "Expand" : "Minimise"}
+                    >
+                      {minimized
+                        ? <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="18 15 12 9 6 15"/></svg>
+                        : <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+                      }
+                    </button>
                     <button
                       type="button"
                       onClick={() => setOpen(false)}
@@ -2019,14 +2286,15 @@ return (
                       style={{ color: "rgba(var(--fg-rgb),0.55)", border: "1px solid rgba(var(--fg-rgb),0.12)" }}
                       onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.9)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.55)"; }}
                       onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.12)"; }}
+                      title="Close"
                     >
                       ✕
                     </button>
                   </div>
                 </div>
 
-                {/* Thread context + scrolling viewport */}
-                <ThreadPrimitive.Root className="flex-1 min-h-0 min-w-0 relative">
+                {/* Thread context + scrolling viewport — hidden when minimised */}
+                <ThreadPrimitive.Root className="flex-1 min-h-0 min-w-0 relative" style={{ display: minimized ? "none" : undefined }}>
                   <ThreadPrimitive.Viewport
                     className="h-full overflow-y-auto overflow-x-hidden custom-scrollbar"
                     style={{ scrollBehavior: "smooth" }}
@@ -2061,7 +2329,7 @@ return (
                 </ThreadPrimitive.Root>
 
                 {/* Agent proposal panel */}
-                {pendingActions.length > 0 && (
+                {!minimized && pendingActions.length > 0 && (
                   <ProposalPanel
                     pendingActions={pendingActions}
                     actionStatuses={actionStatuses}
@@ -2143,7 +2411,7 @@ return (
                 )}
 
                 {/* Input composer */}
-                <form onSubmit={onSend} className="px-3 pb-3 pt-1.5 flex-shrink-0" style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.05)" }}>
+                <form onSubmit={onSend} className="px-3 pb-3 pt-1.5 flex-shrink-0" style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.05)", display: minimized ? "none" : undefined }}>
                   {/* Quick chips — always visible above the input */}
                   {!busy && <QuickChips onAction={handleQuickAction} />}
                   <ComposerBox
@@ -2158,7 +2426,6 @@ return (
 
               </div>
             </div>
-          </div>
         </div>,
         document.body
       )}

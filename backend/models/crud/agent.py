@@ -21,6 +21,7 @@ from models.crud.flow import (
     update_flow_operand,
 )
 from models.crud.state import get_state, get_states, update_state
+from models.crud.simulation import get_simulations_by_state
 from models.simulation import Simulation
 from models.state import State
 from models.crud.stock import create_stock, get_all_stocks_from_state, get_stock, update_stock
@@ -106,6 +107,15 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
     if sim.results.get("overrides"):
         result["overrides_applied"] = sim.results["overrides"]
     return result
+
+
+async def list_simulations_tool(db_session: AsyncSession, state_id: int, user_id: int) -> list[dict]:
+    sims = await get_simulations_by_state(db_session, state_id=state_id, user_id=user_id)
+    return [
+        {"id": s.id, "name": s.name, "steps": s.steps, "dt": s.dt, "status": s.status,
+         "created_at": s.created_at.isoformat() if s.created_at else None}
+        for s in sims
+    ]
 
 
 async def get_stocks_tool(db_session: AsyncSession, state_id: int, user_id: int) -> list[dict]:

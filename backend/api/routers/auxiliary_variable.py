@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.authentication import current_active_user
+from services.authentication.authentication import current_active_user
 from backend.database import get_db
 from api.routers.flow import _validate_formula
 from models.crud.stock import get_all_stocks_from_state

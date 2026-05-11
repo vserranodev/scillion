@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback, type FormEvent } from "react";
+import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -1074,6 +1075,10 @@ export default function PlaygroundPage() {
   const [showSimHistoryModal, setShowSimHistoryModal] = useState(false);
   const [showSimResultsModal, setShowSimResultsModal] = useState(false);
   const [selectedSimulation, setSelectedSimulation] = useState<SimulationRead | null>(null);
+  const [simHistMinimized, setSimHistMinimized] = useState(false);
+  const [simHistPos, setSimHistPos] = useState<{ x: number; y: number } | null>(null);
+  const [simHistInteracting, setSimHistInteracting] = useState(false);
+  const simHistDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
 
   const [optSteps, setOptSteps] = useState("12");
   const [optDt, setOptDt] = useState("1");
@@ -1235,6 +1240,32 @@ export default function PlaygroundPage() {
   }
 
   if (!state) return <Shell><div className="py-20 text-center opacity-50 text-white">Loading playground...</div></Shell>;
+
+  const onSimHistDragStart = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    const W = 680, NAVBAR_H = 52;
+    const vW = Math.min(W, window.innerWidth - 16);
+    const resolved = simHistPos ?? { x: Math.max(8, (window.innerWidth - vW) / 2), y: NAVBAR_H + 16 };
+    simHistDragRef.current = { startX: e.clientX, startY: e.clientY, origX: resolved.x, origY: resolved.y };
+    setSimHistInteracting(true);
+    const onMove = (ev: MouseEvent) => {
+      if (!simHistDragRef.current) return;
+      const w = Math.min(W, window.innerWidth - 16);
+      setSimHistPos({
+        x: Math.max(8, Math.min(simHistDragRef.current.origX + ev.clientX - simHistDragRef.current.startX, window.innerWidth - w)),
+        y: Math.max(NAVBAR_H, simHistDragRef.current.origY + ev.clientY - simHistDragRef.current.startY),
+      });
+    };
+    const onUp = () => {
+      simHistDragRef.current = null;
+      setSimHistInteracting(false);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
 
   return (
     <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Playground" }]}>
@@ -1422,26 +1453,69 @@ export default function PlaygroundPage() {
       </div>
 
       {/* ── Modals ── */}
-      {showSimHistoryModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => setShowSimHistoryModal(false)}>
-          <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
-          <div className="relative w-full max-w-2xl max-h-[90vh] rounded-2xl overflow-auto flex flex-col p-6" style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }} onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-[14px] font-semibold" style={{ color: "var(--fg)" }}>Simulation history</h2>
-                <InfoButton text="All simulations are persisted and accessible here. Click any run to inspect its results. Rename or delete runs to keep things organised. Bulk runs execute multiple models in parallel and group their results together — expand a bulk entry to see each model's individual run, download a ZIP with two CSVs: one organised by model (all variables per model) and one by variable (same variable across all models), making cross-model comparison easy." />
-              </div>
-              <button type="button" onClick={() => setShowSimHistoryModal(false)} className="text-[18px] leading-none opacity-40 hover:opacity-100 transition-opacity" style={{ color: "var(--fg)" }}>×</button>
+      {showSimHistoryModal && typeof document !== "undefined" && createPortal(
+        <div
+          className="flex flex-col overflow-hidden dv-scale-in"
+          style={{
+            position: "fixed",
+            left: (() => { const w = Math.min(680, window.innerWidth - 16); return simHistPos?.x ?? Math.max(8, (window.innerWidth - w) / 2); })(),
+            top: simHistPos?.y ?? 68,
+            zIndex: 90,
+            width: Math.min(680, window.innerWidth - 16),
+            height: simHistMinimized ? 44 : 560,
+            maxHeight: "calc(100vh - 52px)",
+            borderRadius: 16,
+            background: "var(--bg-raised)",
+            border: "1px solid rgba(var(--fg-rgb),0.09)",
+            boxShadow: "0 24px 80px rgba(0,0,0,0.28)",
+            transition: simHistInteracting ? "none" : "height 0.2s cubic-bezier(0.16,1,0.3,1)",
+          }}
+        >
+          <div
+            onMouseDown={onSimHistDragStart}
+            className="flex items-center justify-between px-4 flex-shrink-0"
+            style={{ height: 44, borderBottom: simHistMinimized ? "none" : "1px solid rgba(var(--fg-rgb),0.07)", cursor: "grab", userSelect: "none" }}
+          >
+            <div className="flex items-center gap-2">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+              </svg>
+              <span className="text-[12px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>Simulation history</span>
             </div>
-
-            <SimulationHistoryPanel
-              stateId={stateId}
-              availableStates={availableStates}
-              onSelectSimulation={(sim) => { setSelectedSimulation(sim); setSelectedSimRun(null); setShowSimHistoryModal(false); setShowSimResultsModal(true); }}
-              onSelectBulkGroup={handleSelectBulkGroup}
-            />
+            <div className="flex items-center gap-1">
+              <button type="button" title={simHistMinimized ? "Expand" : "Minimize"} onClick={() => setSimHistMinimized(v => !v)}
+                className="h-6 w-6 flex items-center justify-center rounded transition-colors"
+                style={{ color: "rgba(var(--fg-rgb),0.3)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "rgba(var(--fg-rgb),0.7)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(var(--fg-rgb),0.3)")}>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+                  style={{ transform: simHistMinimized ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>
+                  <polyline points="6 9 12 15 18 9"/>
+                </svg>
+              </button>
+              <button type="button" title="Close" onClick={() => setShowSimHistoryModal(false)}
+                className="h-6 w-6 flex items-center justify-center rounded transition-colors"
+                style={{ color: "rgba(var(--fg-rgb),0.3)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "rgba(var(--fg-rgb),0.7)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(var(--fg-rgb),0.3)")}>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
+            </div>
           </div>
-        </div>
+          {!simHistMinimized && (
+            <div className="flex-1 overflow-y-auto px-5 py-4" style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(var(--fg-rgb),0.12) transparent" }}>
+              <SimulationHistoryPanel
+                stateId={stateId}
+                availableStates={availableStates}
+                onSelectSimulation={(sim) => { setSelectedSimulation(sim); setSelectedSimRun(null); setShowSimHistoryModal(false); setShowSimResultsModal(true); }}
+                onSelectBulkGroup={handleSelectBulkGroup}
+              />
+            </div>
+          )}
+        </div>,
+        document.body
       )}
       {showSimResultsModal && (selectedSimulation || selectedSimRun) && (
         <SimulationResultsModal
@@ -1449,6 +1523,7 @@ export default function PlaygroundPage() {
           simulation={selectedSimulation ?? undefined}
           simRun={selectedSimRun ?? undefined}
           onClose={() => { setShowSimResultsModal(false); setSelectedSimulation(null); setSelectedSimRun(null); }}
+          onBack={() => { setShowSimResultsModal(false); setSelectedSimulation(null); setSelectedSimRun(null); setShowSimHistoryModal(true); }}
           stocks={stocks}
           parameters={auxVars}
           flows={flows}

@@ -10,7 +10,7 @@ class SimulationCreate(BaseModel):
     dt: float = Field(default=1.0, gt=0)
     constraints: dict[str, dict[str, float]] | None = Field(
         default=None,
-        description="Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}"
+        description="Value constraints: {'Variable name': {'min': 0, 'max': 1000000}}"
     )
 
 
@@ -97,7 +97,7 @@ class SimulationExecutionRequest(BaseModel):
     save: bool = Field(default=True, description="Persist the simulation to the database. Pass false for ephemeral runs (e.g. model comparison).")
     constraints: dict[str, dict[str, float]] | None = Field(
         default=None,
-        description="Value constraints: {'Stock Name': {'min': 0, 'max': 1000000}}"
+        description="Value constraints: {'Variable name': {'min': 0, 'max': 1000000}}"
     )
     stock_overrides: dict[int, float] | None = Field(
         default=None,
@@ -117,8 +117,6 @@ class SimulationExecutionResponse(BaseModel):
     # gradient_matrix[stock_name][var_name] = ∂(final_stock_T)/∂(var), scalar float
     gradient_matrix: dict[str, dict[str, float]] = Field(default_factory=dict)
     agent_suggestion: dict | None = None
-    # Persisted so predictive models trained on this run can clip predictions to the
-    # same bounds the simulation enforced. None means the run had no constraints.
     constraints: dict[str, dict[str, float]] | None = None
 
 
@@ -128,9 +126,8 @@ class BulkSimulationRequest(BaseModel):
     dt: float = Field(default=1.0, gt=0)
     constraints: dict[int, dict[str, dict[str, float]]] | None = Field(
         default=None,
-        description="Per-state constraints keyed by state_id: {state_id: {'Stock Name': {'min': 0, 'max': 1000}}}",
+        description="Per-state constraints keyed by state_id: {state_id: {'Variable name': {'min': 0, 'max': 1000}}}",
     )
-
 
 class BulkSimulationResponse(BaseModel):
     bulk_simulation_id: int | None = None

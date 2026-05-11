@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { SimulationRead, StockRead, AuxiliaryVariableRead, FlowRead } from "@/lib/api";
 import { LineChart, type Series } from "./line-chart";
 import { formatNumber } from "@/lib/utils";
@@ -17,6 +18,7 @@ type SimulationResultsModalProps = {
   simulation?: SimulationRead | null;
   simRun?: SimRun | null;
   onClose: () => void;
+  onBack?: () => void;
   stocks?: StockRead[];
   parameters?: AuxiliaryVariableRead[];
   flows?: FlowRead[];
@@ -42,12 +44,19 @@ export function downloadSimulationCSV(history: SimulationHistory, label?: string
   if (varNames.length === 0) return;
   const numSteps = history[varNames[0]].length;
 
-  const headers: string[] = ["step"];
+  // Scan ALL steps (not just [0]) — some computed vars have a scalar at step 0
+  // but arrays at subsequent steps, causing header/row mismatch if we only check [0].
+  const varMeta: Record<string, { isVec: boolean; numDims: number }> = {};
   for (const name of varNames) {
     const vals = history[name];
-    const varIsVec = vals.length > 0 && Array.isArray(vals[0]);
-    if (varIsVec) {
-      const numDims = (vals[0] as number[]).length ?? 0;
+    const firstVec = vals.find(v => Array.isArray(v)) as number[] | undefined;
+    varMeta[name] = { isVec: firstVec !== undefined, numDims: firstVec?.length ?? 0 };
+  }
+
+  const headers: string[] = ["step"];
+  for (const name of varNames) {
+    const { isVec, numDims } = varMeta[name];
+    if (isVec) {
       for (let d = 0; d < numDims; d++) headers.push(`${name}[R${d + 1}]`);
     } else {
       headers.push(name);
@@ -59,9 +68,15 @@ export function downloadSimulationCSV(history: SimulationHistory, label?: string
     const row: (string | number)[] = [s];
     for (const name of varNames) {
       const vals = history[name];
-      const varIsVec = vals.length > 0 && Array.isArray(vals[0]);
-      if (varIsVec) {
-        ((vals[s] as number[]) ?? []).forEach(v => row.push(v));
+      const { isVec, numDims } = varMeta[name];
+      if (isVec) {
+        const entry = vals[s];
+        if (Array.isArray(entry)) {
+          entry.forEach(v => row.push(v));
+        } else {
+          // Step 0 stored as scalar for a vector variable — repeat it across all dims
+          for (let d = 0; d < numDims; d++) row.push((entry as number) ?? "");
+        }
       } else {
         row.push((vals[s] as number) ?? "");
       }
@@ -380,7 +395,7 @@ function ComparisonBody({ bulk, varNames, stockNames, heroScores, heroWinnerIdx,
   );
 }
 
-export function SimulationResultsModal({ simulation, simRun, onClose, stocks = [], parameters = [], flows = [] }: SimulationResultsModalProps) {
+export function SimulationResultsModal({ simulation, simRun, onClose, onBack, stocks = [], parameters = [], flows = [] }: SimulationResultsModalProps) {
   const isComparison = !!simRun?.bulk && simRun.bulk.runs.length > 1;
   const [showChartInfo, setShowChartInfo] = useState(false);
   const [selectedVarIdx, setSelectedVarIdx] = useState(0);
@@ -390,6 +405,37 @@ export function SimulationResultsModal({ simulation, simRun, onClose, stocks = [
   const toggleSection = (type: string) => setOpenSections(prev => ({ ...prev, [type]: !prev[type] }));
   const [view, setView] = useState<'chart' | 'graph'>('chart');
   const [openDescId, setOpenDescId] = useState<string | null>(null);
+
+  const [minimized, setMinimized] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [interacting, setInteracting] = useState(false);
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const W = 900, NAVBAR_H = 52, HEADER_H = 52;
+
+  const onDragStart = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button,select,input")) return;
+    e.preventDefault();
+    const vW = Math.min(W, window.innerWidth - 16);
+    const resolved = pos ?? { x: Math.max(8, (window.innerWidth - vW) / 2), y: NAVBAR_H + 16 };
+    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: resolved.x, origY: resolved.y };
+    setInteracting(true);
+    const onMove = (ev: MouseEvent) => {
+      if (!dragRef.current) return;
+      const w = Math.min(W, window.innerWidth - 16);
+      setPos({
+        x: Math.max(8, Math.min(dragRef.current.origX + ev.clientX - dragRef.current.startX, window.innerWidth - w)),
+        y: Math.max(NAVBAR_H, dragRef.current.origY + ev.clientY - dragRef.current.startY),
+      });
+    };
+    const onUp = () => {
+      dragRef.current = null;
+      setInteracting(false);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
 
   const history = useMemo((): SimulationHistory | null => {
     if (isComparison) return simRun!.bulk!.runs[0].history as SimulationHistory;
@@ -517,20 +563,44 @@ export function SimulationResultsModal({ simulation, simRun, onClose, stocks = [
   const selectedVarName = varNames[safeIdx] ?? "";
   const selectedVarType = typeOf(selectedVarName);
 
-  return (
-    <div className="fixed inset-x-0 bottom-0 top-[60px] z-50 flex items-center justify-center dv-overlay-in p-4" onClick={onClose}>
-      <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
-      <div
-        className="relative w-full max-w-5xl max-h-[90vh] rounded-2xl overflow-auto dv-scale-in flex flex-col"
-        style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* ── Header ── */}
-        <div className="flex-shrink-0 sticky top-0 border-b flex flex-col gap-2 px-4 pt-3 pb-3" style={{ background: "var(--bg-raised)", zIndex: 10, borderColor: "rgba(var(--fg-rgb),0.1)" }}>
+  if (typeof document === "undefined") return null;
+  const panelW = Math.min(W, window.innerWidth - 16);
+  return createPortal(
+    <div
+      className="flex flex-col overflow-hidden dv-scale-in"
+      style={{
+        position: "fixed",
+        left: pos?.x ?? Math.max(8, (window.innerWidth - panelW) / 2),
+        top: pos?.y ?? NAVBAR_H + 16,
+        zIndex: 90,
+        width: panelW,
+        height: minimized ? HEADER_H : "80vh",
+        maxHeight: `calc(100vh - ${NAVBAR_H}px)`,
+        borderRadius: 16,
+        background: "var(--bg-raised)",
+        border: "1px solid rgba(var(--fg-rgb),0.09)",
+        boxShadow: "0 24px 80px rgba(0,0,0,0.28)",
+        transition: interacting ? "none" : "height 0.2s cubic-bezier(0.16,1,0.3,1)",
+      }}
+    >
+        {/* ── Header — drag handle ── */}
+        <div onMouseDown={onDragStart} className="flex-shrink-0 border-b flex flex-col gap-2 px-4 pt-3 pb-3" style={{ background: "var(--bg-raised)", cursor: "grab", userSelect: "none", borderColor: minimized ? "transparent" : "rgba(var(--fg-rgb),0.1)" }}>
 
           {/* Row 1: title + close */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
+              {onBack && (
+                <button
+                  onClick={onBack}
+                  className="flex items-center gap-1 text-[11px] font-medium opacity-40 hover:opacity-90 transition-opacity flex-shrink-0"
+                  style={{ color: "var(--fg)" }}
+                >
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="15 18 9 12 15 6"/>
+                  </svg>
+                  History
+                </button>
+              )}
               <h2 className="text-[14px] font-semibold flex-shrink-0" style={{ color: "var(--fg)" }}>
                 {isComparison ? "Model comparison" : "Simulation results"}
               </h2>
@@ -564,11 +634,18 @@ export function SimulationResultsModal({ simulation, simRun, onClose, stocks = [
                 </div>
               )}
             </div>
-            <button onClick={onClose} className="flex-shrink-0 text-[18px] leading-none opacity-40 hover:opacity-100 transition-opacity" style={{ color: "var(--fg)" }}>×</button>
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <button type="button" onClick={() => setMinimized(v => !v)} className="w-6 h-6 flex items-center justify-center rounded opacity-40 hover:opacity-90 transition-opacity" style={{ color: "var(--fg)" }}>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  {minimized ? <polyline points="18 15 12 9 6 15"/> : <polyline points="6 9 12 15 18 9"/>}
+                </svg>
+              </button>
+              <button onClick={onClose} className="flex-shrink-0 text-[18px] leading-none opacity-40 hover:opacity-100 transition-opacity" style={{ color: "var(--fg)" }}>×</button>
+            </div>
           </div>
 
           {/* Row 2: controls */}
-          <div className="flex items-center gap-2 flex-wrap">
+          {!minimized && <div className="flex items-center gap-2 flex-wrap">
 
             {/* View toggle: Charts | Graph — hidden in comparison mode */}
             {!isComparison && (
@@ -660,11 +737,11 @@ export function SimulationResultsModal({ simulation, simRun, onClose, stocks = [
               )}
             </div>
 
-          </div>
+          </div>}
         </div>
 
         {/* ── Body ── */}
-        <div className="flex-1 overflow-auto p-4 space-y-6">
+        {!minimized && <div className="flex-1 overflow-auto p-4 space-y-6">
 
           {/* ── Comparison mode body ── */}
           {isComparison && simRun?.bulk && (() => {
@@ -1031,8 +1108,8 @@ export function SimulationResultsModal({ simulation, simRun, onClose, stocks = [
               <p className="text-[12px] text-white/40 italic">Calculating projection vectors...</p>
             </div>
           ) : null}
-        </div>
-      </div>
-    </div>
+        </div>}
+    </div>,
+    document.body
   );
 }

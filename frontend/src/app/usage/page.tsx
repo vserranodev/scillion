@@ -13,6 +13,7 @@ export default function UsagePage() {
     fundamentals: false,
     elements: false,
     workflow: false,
+    calibration: false,
     predictive: false,
     influence_graph: false,
     structure_graph: false,
@@ -325,6 +326,150 @@ export default function UsagePage() {
                 The optimization engine currently requires personal coordination to set up and manage. If you're interested in using optimization for your models, please reach out.
               </p>
             </div>
+          </div>
+          )}
+        </section>
+
+        {/* Model Calibration */}
+        <section>
+          <button
+            onClick={() => toggleSection('calibration')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.calibration ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>Model calibration</h2>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              style={{ color: "rgba(var(--fg-rgb),0.68)", transform: expandedSections.calibration ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.3s ease" }}>
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.calibration && (
+          <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
+
+            <p>
+              Calibration closes the gap between what your model predicted and what actually happened. You provide real measurements — one or more variables at specific points in time — and the tool works out which upstream parameter values to adjust so the simulation would have matched reality more closely. The causal structure of your model stays completely untouched; only the values fed into it change.
+            </p>
+
+            <div style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "10px", padding: "20px" }}>
+              <h3 className="font-semibold mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How it works</h3>
+              <div className="flex items-start gap-0" style={{ flexWrap: "nowrap", overflowX: "auto" }}>
+                {[
+                  { step: "01", label: "Pick a simulation", desc: "Choose a completed simulation run as the baseline — the predictions you want to compare against reality." },
+                  { step: "02", label: "Add observations", desc: "Enter the real values you measured for any variable, and optionally which step they were measured at." },
+                  { step: "03", label: "Analyze", desc: "The engine retraces each parameter's influence through the full causal chain and finds the joint adjustment that minimises the total gap." },
+                  { step: "04", label: "Apply", desc: "Select the suggestions you agree with and apply. Changes take effect on the next simulation run." },
+                ].map((item, i, arr) => (
+                  <div key={item.step} className="flex items-start" style={{ flex: "1 1 0", minWidth: "140px" }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: "11px", color: "rgba(var(--fg-rgb),0.58)", marginBottom: "4px", fontVariantNumeric: "tabular-nums" }}>{item.step}</div>
+                      <div style={{ fontWeight: 600, color: "var(--accent)", marginBottom: "6px" }}>{item.label}</div>
+                      <div style={{ fontSize: "12px", color: "rgba(var(--fg-rgb),0.6)", lineHeight: "1.5" }}>{item.desc}</div>
+                    </div>
+                    {i < arr.length - 1 && (
+                      <div style={{ padding: "0 12px", paddingTop: "18px", color: "rgba(var(--fg-rgb),0.55)", flexShrink: 0 }}>→</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Pick a baseline simulation</h3>
+              <p>Open <strong style={{ color: "var(--fg)" }}>Model calibration</strong> from any model page. The left panel lists all completed simulation runs for that model — click the one whose predictions you want to compare against observed reality. Each row shows the run name, number of steps, and Δt. The selected run is highlighted in amber.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Add observations</h3>
+              <p className="mb-3">In the right panel, click <strong style={{ color: "var(--fg)" }}>Add variable</strong> for each measurement you have. Select the variable from the dropdown, enter the value you actually observed in reality, and — optionally — the simulation step at which you measured it. Steps are 1-indexed: step 1 is the first simulation step, step 12 is the twelfth. Leaving the step field empty compares against the simulation's final step.</p>
+              <p className="mb-3">As soon as you select a variable, a sparkline of its simulated trajectory appears below the row showing the predicted min, max, and last values. If you specify a step, a marker highlights that position on the sparkline and a <strong style={{ color: "var(--fg)" }}>→ step k: X</strong> label shows the exact value the simulation predicted at that step — so you can see the gap between what the simulation expected and what you actually measured before even running the analysis.</p>
+              <p>Adding more observations gives the calibration more constraints to work with. With a single observation the engine has one equation and many unknowns — it can find a solution but it may not be unique. Each additional observation you add tightens the system and produces more reliable suggestions.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Run the analysis and read the results</h3>
+              <p className="mb-3">Click <strong style={{ color: "var(--fg)" }}>Analyze</strong>. Two result panels appear:</p>
+              <p className="mb-2"><strong style={{ color: "var(--fg)" }}>Overall drift gauge</strong> — a ring chart showing the aggregate drift across all observed variables as a single percentage. It uses the root mean square formula: large individual gaps penalise the score more than small ones. The colour codes the severity: green under 5%, amber 5–15%, red above 15%. With only one observed variable, the ring and the per-variable number are identical.</p>
+              <p><strong style={{ color: "var(--fg)" }}>Divergence rows</strong> — one row per variable you observed. Each row shows the variable name and type, a drift chart (explained below), the drift percentage, and the direction: <em>over-predicted</em> means the simulation ran higher than reality; <em>under-predicted</em> means reality was higher. The exact simulation value and your observed value are shown on the right.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Reading the drift chart</h3>
+              <p className="mb-3">Each divergence row contains a small chart that tells the complete drift story visually:</p>
+              <div className="space-y-2 mb-3">
+                {([
+                  ["Trajectory line + gradient area", "The simulation's predicted values over time, shown as a white polyline with a coloured gradient fill underneath. This is the full history of what the model expected to happen."],
+                  ["Filled dot (end of trajectory)", "Where the simulation's prediction ended up at the comparison step. This is what the model predicted."],
+                  ["Coloured gap zone", "The shaded rectangle between the trajectory endpoint and the observed value. The bigger this zone, the larger the divergence. Its colour matches the drift severity."],
+                  ["Ring marker (observed value)", "A hollow ring with a centre dot placed at the level where you actually observed the variable. The gap between the filled dot and the ring IS the drift, made visible."],
+                ] as [string, string][]).map(([label, desc]) => (
+                  <div key={label} className="flex gap-3">
+                    <span className="font-semibold shrink-0" style={{ color: "var(--accent)", minWidth: 200 }}>{label}</span>
+                    <span>{desc}</span>
+                  </div>
+                ))}
+              </div>
+              <p>When the filled dot and the ring are far apart, the gap is large. When they overlap, the simulation was accurate. The coloured gap zone between them makes this immediately readable without needing to check the numbers.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Drift formula</h3>
+              <p className="mb-2">Drift is computed as a signed percentage:</p>
+              <div style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "6px", padding: "10px 14px", fontFamily: "monospace", fontSize: "12px", color: "rgba(var(--fg-rgb),0.7)" }}>
+                drift = (predicted − observed) / |observed|
+              </div>
+              <p className="mt-2">A positive drift means the simulation over-predicted (predicted &gt; observed). A negative drift means the simulation under-predicted. The percentage shown is the absolute value — direction is shown separately by the up or down arrow label.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>How suggestions are computed</h3>
+              <p className="mb-3">When you click Analyze, the engine re-runs the simulation from scratch with the full computation graph kept in memory. This lets it trace exactly how each parameter's value propagated its influence — step by step, through every intermediate calculation — all the way to the output you observed. For an observation at step 12, it traces through all 12 steps, not just the last one.</p>
+              <p className="mb-3">It then builds a joint equation across all parameters and all observations simultaneously: what combination of proportional adjustments minimises the total gap across everything you measured at once? Parameters are compared fairly regardless of their magnitude — a 10% change to a rate of 0.05 and a 10% change to a budget of 5,000,000 are treated as equally costly. Each suggested change is also capped at ±80% of the current value to keep suggestions realistic.</p>
+              <p>The result is not a list of independent per-parameter fixes. It is a single jointly optimal solution — the set of changes that, applied together, best explains the full set of observations you provided.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Review calibrations</h3>
+              <p className="mb-3">The <strong style={{ color: "var(--fg)" }}>Calibrations</strong> panel lists the model variables — stocks and constant parameters — that the engine recommends adjusting, ranked by their share of the total correction.</p>
+              <p className="mb-3">Each row shows: the variable's <strong style={{ color: "var(--fg)" }}>current value</strong>, the <strong style={{ color: "var(--fg)" }}>suggested value</strong>, the percentage change required, and an <strong style={{ color: "var(--fg)" }}>influence bar</strong>. The influence % is each variable's proportional share of the total causal correction — all candidates together sum to 100%, so a variable at 74% means it carries 74% of the total pull needed to close the gap. Impact labels (high, medium, low) are rank-based: the top variable is always high, the next two medium, the rest low.</p>
+              <p className="mb-3">A yellow warning icon appears next to suggestions that require a very large change. This means the variable has limited leverage — closing the gap through it alone would require an unrealistic adjustment. Prioritise higher-influence variables instead; they produce the same effect with a much smaller change.</p>
+              <p className="mb-3">Use the <strong style={{ color: "var(--fg)" }}>min. influence</strong> slider to focus on higher-signal suggestions. The counter shows how many are visible and what share of total influence they represent. If the slider filters everything out, a Reset filter button restores the view.</p>
+              <p>Check the boxes next to suggestions you agree with — use <strong style={{ color: "var(--fg)" }}>Select all</strong> to check all visible — then click <strong style={{ color: "var(--fg)" }}>Apply selected</strong>. The values are written to the model and take effect on the next simulation run.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>What applying changes</h3>
+              <p className="mb-2">Applying a suggestion writes the new value to the model immediately:</p>
+              <div className="space-y-1.5">
+                {([
+                  ["Parameter (constant)", "Updates the constant value used in equations everywhere that parameter appears."],
+                  ["Stock", "Updates the initial value — the starting point for the next simulation run. Useful for stocks you control directly (budget, headcount, inventory). It will not fix a wrong flow rate or a missing equation."],
+                ] as [string, string][]).map(([label, desc]) => (
+                  <div key={label} className="flex gap-3">
+                    <span className="font-semibold shrink-0" style={{ color: "var(--accent)", minWidth: 160 }}>{label}</span>
+                    <span>{desc}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>When no suggestions appear</h3>
+              <p className="mb-2">There are two distinct cases. If the filter slider is set above zero and all suggestions fall below the threshold, a <em>No suggestions above X% influence</em> message appears — drag the slider down or click Reset to see the full list again.</p>
+              <p>If no suggestions appear even at 0% filter, the variables you observed are the model's root-level inputs with nothing upstream driving them. Adjust their values directly on the stocks or parameters detail pages and re-simulate.</p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Structural hint</h3>
+              <p>If the overall drift exceeds 20%, a <strong style={{ color: "var(--fg)" }}>Structural hint</strong> banner appears at the bottom of the calibrations panel. This means the remaining gap is too large to explain by any combination of parameter adjustments — a causal relationship is likely missing from the model entirely. Applying suggestions will reduce the drift somewhat, but the model needs a new equation or connection before calibration can close the gap fully.</p>
+            </div>
+
+            <div style={{ background: "var(--accent-subtle)", border: "1px solid var(--accent-muted)", borderRadius: "8px", padding: "16px 20px" }}>
+              <p style={{ margin: 0 }}>
+                <strong style={{ color: "var(--fg)" }}>Nothing is applied automatically.</strong>{" "}
+                Calibration is always a manual review step. The engine proposes; you decide. Re-run the simulation after applying to see how much the drift improved, then calibrate again if needed.
+              </p>
+            </div>
+
           </div>
           )}
         </section>
