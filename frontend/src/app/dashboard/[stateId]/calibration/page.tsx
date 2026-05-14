@@ -772,12 +772,6 @@ export default function CalibrationPage() {
 
               {observedEntries.length > 0 && (
                 <div className="space-y-2 mb-3">
-                  <div className="flex items-center gap-2 px-0.5 mb-1">
-                    <div className="flex-shrink-0 w-[120px] sm:w-[156px] text-[10px] font-semibold uppercase tracking-wide" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>Variable</div>
-                    <div className="flex-1 text-[10px] font-semibold uppercase tracking-wide" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>Value</div>
-                    <div className="flex-shrink-0 w-14 sm:w-20 text-[10px] font-semibold uppercase tracking-wide" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>Step</div>
-                    <div className="w-7" />
-                  </div>
                   {observedEntries.map((entry) => {
                     const usedNames = new Set(observedEntries.filter((e) => e.id !== entry.id).map((e) => e.varName));
                     const simSteps = simulations.find((s) => s.id === selectedSimId)?.steps;
@@ -789,9 +783,10 @@ export default function CalibrationPage() {
                     const minVal = varHistory?.length ? Math.min(...varHistory) : undefined;
                     const maxVal = varHistory?.length ? Math.max(...varHistory) : undefined;
                     return (
-                      <div key={entry.id} className="space-y-1">
+                      <div key={entry.id} className="space-y-1.5">
                         <div className="flex items-center gap-2">
-                          <div className="relative flex-shrink-0 w-[120px] sm:w-[156px]">
+                          <div className="relative flex-1 min-w-0">
+                            <div className="text-[9px] font-semibold uppercase tracking-wide mb-1" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>Variable</div>
                             <select
                               value={entry.varName}
                               onChange={(e) => updateEntry(entry.id, "varName", e.target.value)}
@@ -818,18 +813,6 @@ export default function CalibrationPage() {
                               <polyline points="6 9 12 15 18 9"/>
                             </svg>
                           </div>
-                          <input
-                            type="text" inputMode="decimal" placeholder="e.g. 148.5"
-                            value={entry.value} onChange={(e) => updateEntry(entry.id, "value", e.target.value)}
-                            className="flex-1 rounded-lg px-2.5 py-1.5 text-[11px] font-mono outline-none"
-                            style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "var(--fg)" }}
-                          />
-                          <input
-                            type="text" inputMode="numeric" placeholder={simSteps ? `last(${simSteps})` : "last"}
-                            value={entry.step} onChange={(e) => updateEntry(entry.id, "step", e.target.value)}
-                            className="flex-shrink-0 w-14 sm:w-20 rounded-lg px-2.5 py-1.5 text-[11px] font-mono outline-none"
-                            style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "var(--fg)" }}
-                          />
                           <button
                             onClick={() => removeEntry(entry.id)}
                             className="flex-shrink-0 w-7 h-7 rounded-lg flex items-center justify-center transition-all"
@@ -841,6 +824,26 @@ export default function CalibrationPage() {
                               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
                             </svg>
                           </button>
+                        </div>
+                        <div>
+                          <div className="text-[9px] font-semibold uppercase tracking-wide mb-1" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>Value</div>
+                          <input
+                            type="text" inputMode="decimal" placeholder="e.g. 148.5"
+                            value={entry.value} onChange={(e) => updateEntry(entry.id, "value", e.target.value)}
+                            className="w-full rounded-lg px-2.5 py-1.5 text-[11px] font-mono outline-none"
+                            style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "var(--fg)" }}
+                          />
+                        </div>
+                        <div>
+                          <div className="text-[9px] font-semibold uppercase tracking-wide mb-1" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>Step</div>
+                          <div className="flex items-center gap-2">
+                          <input
+                            type="text" inputMode="numeric" placeholder={simSteps ? `default: last (${simSteps})` : "default: last"}
+                            value={entry.step} onChange={(e) => updateEntry(entry.id, "step", e.target.value)}
+                            className="flex-1 rounded-lg px-2.5 py-1 text-[11px] font-mono outline-none"
+                            style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "var(--fg)" }}
+                          />
+                          </div>
                         </div>
                         {varHistory && (
                           <div className="flex items-center gap-2.5 pl-1">

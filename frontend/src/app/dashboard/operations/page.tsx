@@ -1053,6 +1053,8 @@ function CompareView({ states, opsByState }: { states: StateRead[]; opsByState: 
   const [slots, setSlots] = useState<CompareSlot[]>([]);
   const [cache, setCache] = useState<Record<number, SimCache>>({});
   const [activeVar, setActiveVar] = useState<string | null>(null);
+  const [hiddenOpIds, setHiddenOpIds] = useState<Set<number>>(new Set());
+  const toggleSeries = (opId: number) => setHiddenOpIds(prev => { const next = new Set(prev); next.has(opId) ? next.delete(opId) : next.add(opId); return next; });
   const [isMobile, setIsMobile] = useState(false);
   const [panelOpen, setPanelOpen] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -1186,7 +1188,7 @@ function CompareView({ states, opsByState }: { states: StateRead[]; opsByState: 
         if (!entry || entry === "loading" || entry === "error") {
           return { name: label, values: [] };
         }
-        return { name: label, values: (entry as Exclude<SimCache, "loading" | "error">).history[displayVar] ?? [] };
+        return { name: label, values: hiddenOpIds.has(slot.opId) ? [] : ((entry as Exclude<SimCache, "loading" | "error">).history[displayVar] ?? []) };
       })
     : [];
 
@@ -1610,7 +1612,7 @@ function CompareView({ states, opsByState }: { states: StateRead[]; opsByState: 
 
         /* ── MAIN CONTENT ── */
         ) : (
-          <div className="flex-1 flex flex-col overflow-hidden" style={{ padding: "16px 20px 20px" }}>
+          <div className="flex-1 flex flex-col" style={{ padding: "16px 20px 20px", overflowY: isMobile ? "auto" : "hidden", overflowX: "hidden" }}>
 
             {/* Variable tab bar */}
             <div style={{
@@ -1680,7 +1682,8 @@ function CompareView({ states, opsByState }: { states: StateRead[]; opsByState: 
             {/* Chart container */}
             {readyToChart && (
               <div style={{
-                flex: 1, minHeight: 0, borderRadius: 14, overflow: "hidden",
+                ...(isMobile ? { height: 380, flexGrow: 0, flexShrink: 0, flexBasis: "auto" } : { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 0 }),
+                borderRadius: 14, overflow: "hidden",
                 background: "var(--circuit-card-bg)", border: "1px solid var(--circuit-card-border)",
                 display: "flex", flexDirection: "column", marginBottom: 14,
               }}>
@@ -1694,21 +1697,25 @@ function CompareView({ states, opsByState }: { states: StateRead[]; opsByState: 
                     {displayVar}
                   </span>
                   <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                    {loadedSlots.map((m) => (
-                      <div key={m.opId} style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                        <span style={{
-                          width: 18, height: 2.5, borderRadius: 2,
-                          background: m.color, display: "inline-block",
-                          boxShadow: `0 0 4px ${m.color}66`,
-                        }} />
-                        <span style={{ fontSize: 10, fontWeight: 600, color: "var(--circuit-text-secondary)", maxWidth: 110, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {m.stateName}
-                        </span>
-                      </div>
-                    ))}
+                    {!isMobile && loadedSlots.map((m) => {
+                      const hidden = hiddenOpIds.has(m.opId);
+                      return (
+                        <button key={m.opId} type="button" onClick={() => toggleSeries(m.opId)}
+                          style={{ display: "flex", alignItems: "center", gap: 5, opacity: hidden ? 0.35 : 1, transition: "opacity 0.15s", cursor: "pointer", background: "none", border: "none", padding: 0 }}>
+                          <span style={{
+                            width: 18, height: 2.5, borderRadius: 2,
+                            background: m.color, display: "inline-block",
+                            boxShadow: hidden ? "none" : `0 0 4px ${m.color}66`,
+                          }} />
+                          <span style={{ fontSize: 10, fontWeight: 600, color: "var(--circuit-text-secondary)", maxWidth: 110, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {m.stateName}
+                          </span>
+                        </button>
+                      );
+                    })}
                     <span style={{
                       fontSize: 9, color: "var(--circuit-text-muted)",
-                      borderLeft: "1px solid var(--circuit-row-border)", paddingLeft: 14,
+                      borderLeft: isMobile ? "none" : "1px solid var(--circuit-row-border)", paddingLeft: isMobile ? 0 : 14,
                     }}>
                       {Math.max(...series.filter((s) => s.values.length > 0).map((s) => s.values.length), 0)} steps
                     </span>
@@ -1718,17 +1725,45 @@ function CompareView({ states, opsByState }: { states: StateRead[]; opsByState: 
                 <div style={{ flex: 1, minHeight: 0, padding: "4px 0 0" }}>
                   <LineChart series={series} height={260} showLegend={false} />
                 </div>
+                {/* Mobile legend — 2×2 grid below chart */}
+                {isMobile && loadedSlots.length > 0 && (
+                  <div style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr",
+                    gap: "6px 10px",
+                    padding: "8px 14px 10px",
+                    borderTop: "1px solid var(--circuit-row-border)",
+                  }}>
+                    {loadedSlots.map((m) => {
+                      const hidden = hiddenOpIds.has(m.opId);
+                      return (
+                        <button key={m.opId} type="button" onClick={() => toggleSeries(m.opId)}
+                          style={{ display: "flex", alignItems: "center", gap: 6, opacity: hidden ? 0.35 : 1, transition: "opacity 0.15s", cursor: "pointer", background: "none", border: "none", padding: 0, minWidth: 0 }}>
+                          <span style={{
+                            width: 16, height: 2.5, borderRadius: 2, flexShrink: 0,
+                            background: m.color, display: "inline-block",
+                            boxShadow: hidden ? "none" : `0 0 4px ${m.color}66`,
+                          }} />
+                          <span style={{ fontSize: 10, fontWeight: 600, color: "var(--circuit-text-secondary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                            {m.stateName}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
             {/* ── Stat cards row ── */}
             {displayVar && loadedSlots.length > 0 && (
               <div style={{
-                display: "grid",
-                gridTemplateColumns: isMobile
-                  ? `repeat(${Math.min(loadedSlots.length, 2)}, minmax(0, 1fr))`
-                  : `repeat(${Math.min(loadedSlots.length, MAX_COMPARE)}, minmax(0, 1fr))`,
+                display: isMobile ? "flex" : "grid",
+                gridTemplateColumns: isMobile ? undefined : `repeat(${Math.min(loadedSlots.length, MAX_COMPARE)}, minmax(0, 1fr))`,
+                flexDirection: isMobile ? "row" : undefined,
+                overflowX: isMobile ? "auto" : undefined,
                 gap: 6, flexShrink: 0,
+                paddingBottom: isMobile ? 4 : 0,
               }}>
                 {loadedSlots.map((m) => {
                   const hasData = Object.keys(m.history).length > 0;
@@ -1750,6 +1785,7 @@ function CompareView({ states, opsByState }: { states: StateRead[]; opsByState: 
                       background: hasData ? `${m.color}08` : "rgba(var(--fg-rgb),0.03)",
                       border: `1px solid ${hasData ? `${m.color}22` : "rgba(var(--fg-rgb),0.08)"}`,
                       opacity: hasData ? 1 : 0.6,
+                      ...(isMobile ? { minWidth: 220, flex: "0 0 220px" } : {}),
                     }}>
                       {/* Top accent bar */}
                       <div style={{
@@ -1759,7 +1795,7 @@ function CompareView({ states, opsByState }: { states: StateRead[]; opsByState: 
                           : "rgba(var(--fg-rgb),0.06)",
                       }} />
 
-                      <div style={{ padding: "8px 10px 9px" }}>
+                      <div style={{ padding: isMobile ? "10px 14px 12px" : "8px 10px 9px" }}>
                         {/* Identity row */}
                         <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 7 }}>
                           <MiniDot color={m.color} glow={hasData} />
@@ -1785,37 +1821,35 @@ function CompareView({ states, opsByState }: { states: StateRead[]; opsByState: 
                             {/* Final value + % change */}
                             <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 2 }}>
                               <span style={{
-                                fontSize: 18, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1,
+                                fontSize: isMobile ? 22 : 18, fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1,
                                 color: "var(--fg)", fontVariantNumeric: "tabular-nums",
                               }}>
                                 {fmt(last)}
                               </span>
-                              <span style={{ fontSize: 10, fontWeight: 700, color: trendColor, flexShrink: 0 }}>
+                              <span style={{ fontSize: isMobile ? 11 : 10, fontWeight: 700, color: trendColor, flexShrink: 0 }}>
                                 {trending ? "▲" : "▼"} {trending ? "+" : ""}{pct.toFixed(1)}%
                               </span>
                             </div>
 
                             {/* Change from initial value */}
-                            <p style={{ fontSize: 9, color: "var(--circuit-text-muted)", marginBottom: 8, fontVariantNumeric: "tabular-nums" }}>
+                            <p style={{ fontSize: isMobile ? 10 : 9, color: "var(--circuit-text-muted)", marginBottom: 8, fontVariantNumeric: "tabular-nums" }}>
                               <span style={{ color: trendColor, fontWeight: 600 }}>{absChange >= 0 ? "+" : ""}{fmt(absChange)} change</span>
                               {" from starting value of "}{fmt(first)}
                             </p>
 
-                            {/* Footer: low · high · steps */}
-                            <div style={{ borderTop: `1px solid ${m.color}15`, paddingTop: 6, display: "flex" }}>
+                            {/* Footer: 2×2 grid on mobile, single row on desktop */}
+                            <div style={{ borderTop: `1px solid ${m.color}15`, paddingTop: 6, display: "grid", gridTemplateColumns: "1fr 1fr", gap: isMobile ? "6px 8px" : undefined, ...(isMobile ? {} : { display: "flex" }) }}>
                               {[
+                                { label: "Start", val: fmt(first) },
                                 { label: "Lowest", val: fmt(min) },
                                 { label: "Highest", val: fmt(max) },
-                                { label: "Total steps", val: String(vals.length) },
+                                { label: "Steps", val: String(vals.length - 1) },
                               ].map(({ label, val }, idx, arr) => (
                                 <div key={label} style={{
-                                  flex: 1,
-                                  paddingRight: idx < arr.length - 1 ? 5 : 0,
-                                  borderRight: idx < arr.length - 1 ? `1px solid ${m.color}15` : "none",
-                                  marginRight: idx < arr.length - 1 ? 5 : 0,
+                                  ...(!isMobile ? { flex: 1, paddingRight: idx < arr.length - 1 ? 5 : 0, borderRight: idx < arr.length - 1 ? `1px solid ${m.color}15` : "none", marginRight: idx < arr.length - 1 ? 5 : 0 } : {}),
                                 }}>
-                                  <p style={{ fontSize: 7.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.07em", color: "var(--circuit-text-muted)", marginBottom: 1.5 }}>{label}</p>
-                                  <p style={{ fontSize: 9.5, fontWeight: 600, color: "var(--circuit-text-secondary)", fontVariantNumeric: "tabular-nums", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{val}</p>
+                                  <p style={{ fontSize: isMobile ? 8.5 : 7.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.07em", color: "var(--circuit-text-muted)", marginBottom: 1.5 }}>{label}</p>
+                                  <p style={{ fontSize: isMobile ? 11 : 9.5, fontWeight: 600, color: "var(--circuit-text-secondary)", fontVariantNumeric: "tabular-nums", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{val}</p>
                                 </div>
                               ))}
                             </div>

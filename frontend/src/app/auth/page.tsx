@@ -52,6 +52,10 @@ export default function AuthPage() {
 
       <div className="relative w-full max-w-[400px]">
         {/* Back */}
+        <div className="text-[24px] font-semibold tracking-tight mb-8 text-center" style={{ color: "var(--fg)" }}>
+          <span style={{ color: "var(--accent)" }}>*</span>scillion
+        </div>
+
         <Link
           href="/"
           className="mb-8 inline-flex items-center gap-1.5 text-[13px] font-medium transition-opacity duration-200"

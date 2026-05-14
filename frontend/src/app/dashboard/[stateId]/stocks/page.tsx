@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
 import {
   getState, getStocks, getFlows, deleteStock,
   type StateRead, type StockRead, type FlowRead,
@@ -21,6 +20,7 @@ export default function StocksPage() {
   const [editingStock, setEditingStock] = useState<StockRead | null>(null);
   const [creatingStock, setCreatingStock] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -67,6 +67,11 @@ export default function StocksPage() {
             <span className="text-7xl font-bold font-mono text-amber-500/10 leading-none select-none">{stocks.length}</span>
           </div>
 
+          <div className="flex justify-end mb-3">
+            <input type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder="Filter…"
+              className="w-36 text-[11px] bg-transparent border-b border-white/20 text-white/80 placeholder:text-white/25 focus:outline-none focus:border-white/40 transition-colors pb-0.5" />
+          </div>
+
           {/* Column headers */}
           <div className="grid grid-cols-[1fr_110px_72px_56px] sm:grid-cols-[1fr_120px_72px_1fr_56px] gap-4 px-4 mb-2">
             <span className="text-[9px] font-bold uppercase tracking-widest text-white/40">Name</span>
@@ -78,12 +83,12 @@ export default function StocksPage() {
 
           {/* Table */}
           <div className="rounded-2xl border border-white/[0.06]">
-            {stocks.map((s, i) => {
+            {(query.trim() ? stocks.filter(s => s.name.toLowerCase().includes(query.toLowerCase())) : stocks).map((s, i, arr) => {
               const relatedFlows = flows.filter(f => (f.stock_ids ?? []).includes(s.id));
               const inflows = relatedFlows.filter(f => !f.operation.trimStart().startsWith("-"));
               const outflows = relatedFlows.filter(f => f.operation.trimStart().startsWith("-"));
               const isFirst = i === 0;
-              const isLast = i === stocks.length - 1;
+              const isLast = i === arr.length - 1;
 
               return (
                 <div

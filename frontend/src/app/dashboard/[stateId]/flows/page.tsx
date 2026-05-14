@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
 import {
   getState, getFlows, getStocks, getAuxiliaryVariables, deleteFlow,
   type StateRead, type FlowRead, type StockRead, type AuxiliaryVariableRead,
@@ -22,6 +21,7 @@ export default function FlowsPage() {
   const [editingFlow, setEditingFlow] = useState<FlowRead | null>(null);
   const [creatingFlow, setCreatingFlow] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -54,6 +54,7 @@ export default function FlowsPage() {
 
   const inflows = flows.filter(f => !f.operation.trimStart().startsWith("-"));
   const outflows = flows.filter(f => f.operation.trimStart().startsWith("-"));
+  const visibleFlows = query.trim() ? flows.filter(f => f.name.toLowerCase().includes(query.toLowerCase())) : flows;
 
   return (
     <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Flows" }]}>
@@ -81,6 +82,11 @@ export default function FlowsPage() {
             </div>
           </div>
 
+          <div className="flex justify-end mb-3">
+            <input type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder="Filter…"
+              className="w-36 text-[11px] bg-transparent border-b border-white/20 text-white/80 placeholder:text-white/25 focus:outline-none focus:border-white/40 transition-colors pb-0.5" />
+          </div>
+
           {/* Column headers */}
           <div className="grid grid-cols-[20px_1fr_44px] sm:grid-cols-[20px_1fr_1fr_52px] lg:grid-cols-[20px_1fr_1fr_180px_60px] gap-4 px-4 mb-2">
             <span />
@@ -92,11 +98,11 @@ export default function FlowsPage() {
 
           {/* Unified table */}
           <div className="rounded-2xl border border-white/[0.06]">
-            {flows.map((f, i) => {
+            {visibleFlows.map((f, i) => {
               const isInflow = !f.operation.trimStart().startsWith("-");
               const targetStocks = stocks.filter(s => (f.stock_ids ?? []).includes(s.id));
               const isFirst = i === 0;
-              const isLast = i === flows.length - 1;
+              const isLast = i === visibleFlows.length - 1;
 
               return (
                 <div

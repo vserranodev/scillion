@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
 import {
   getState, getAuxiliaryVariables, getStocks, deleteAuxiliaryVariable,
   type StateRead, type AuxiliaryVariableRead, type StockRead,
@@ -21,6 +20,7 @@ export default function ParametersPage() {
   const [editingVar, setEditingVar] = useState<AuxiliaryVariableRead | null>(null);
   const [creatingVar, setCreatingVar] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -85,6 +85,11 @@ export default function ParametersPage() {
             </div>
           </div>
 
+          <div className="flex justify-end mb-3">
+            <input type="text" value={query} onChange={e => setQuery(e.target.value)} placeholder="Filter…"
+              className="w-36 text-[11px] bg-transparent border-b border-white/20 text-white/80 placeholder:text-white/25 focus:outline-none focus:border-white/40 transition-colors pb-0.5" />
+          </div>
+
           {/* Column headers */}
           <div className="grid grid-cols-[1fr_1fr_44px] sm:grid-cols-[1fr_80px_1fr_72px_56px] gap-4 px-4 mb-2">
             <span className="text-[9px] font-bold uppercase tracking-widest text-white/40">Name</span>
@@ -96,12 +101,12 @@ export default function ParametersPage() {
 
           {/* Unified parameter list */}
           <div className="rounded-2xl border border-white/[0.06]">
-            {sorted.map((v, i) => {
+            {(query.trim() ? sorted.filter(v => v.name.toLowerCase().includes(query.toLowerCase())) : sorted).map((v, i, arr) => {
               const isComputed = !!v.operation;
               const referencedStocks = isComputed ? stocks.filter(s => v.operation!.includes(s.name)) : [];
               const referencedVars = isComputed ? auxVars.filter(a => a.id !== v.id && v.operation!.includes(a.name)) : [];
               const isFirst = i === 0;
-              const isLast = i === sorted.length - 1;
+              const isLast = i === arr.length - 1;
 
               return (
                 <div

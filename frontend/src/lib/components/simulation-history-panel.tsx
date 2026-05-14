@@ -470,7 +470,7 @@ export function SimulationHistoryPanel({
 
   return (
     <>
-      <div className="space-y-2 max-h-64 overflow-y-auto">
+      <div className="space-y-2 max-h-[70vh] overflow-y-auto">
         {items.map(item => {
           if (item.kind === "solo") {
             return (
@@ -544,7 +544,7 @@ export function SimulationHistoryPanel({
                     {/* Status badge */}
                     <div className="flex-shrink-0">
                       <span className="text-[8px] uppercase tracking-widest font-bold px-2 py-1 rounded" style={{ background: "rgba(var(--c-pos-rgb),0.7)", color: "#0a2818" }}>
-                        done
+                        completed
                       </span>
                     </div>
                   </div>

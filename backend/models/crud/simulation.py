@@ -151,7 +151,7 @@ async def get_simulations_by_state(db_session: AsyncSession, state_id: int, user
             Simulation.finished_at,
         )
         .join(State, Simulation.state_id == State.id)
-        .where(Simulation.state_id == state_id, State.user_id == user_id)
+        .where(Simulation.state_id == state_id, State.user_id == user_id, Simulation.time_config.is_(None))
         .order_by(Simulation.created_at.desc())
     )
     return result.mappings().all()
