@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
+import { useEffect, useState, useCallback, useRef, type FormEvent, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -2334,7 +2334,7 @@ function CircuitCanvas({
    PAGE
    ═══════════════════════════════════════════════════ */
 
-export default function GlobalOperationsPage() {
+function GlobalOperationsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const filterStateId = searchParams.get("state") ? Number(searchParams.get("state")) : null;
@@ -2521,5 +2521,13 @@ export default function GlobalOperationsPage() {
 
       <AIChatWidget stateId={null} sessionId={agentSessionId} />
     </Shell>
+  );
+}
+
+export default function GlobalOperationsPage() {
+  return (
+    <Suspense>
+      <GlobalOperationsPageInner />
+    </Suspense>
   );
 }

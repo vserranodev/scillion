@@ -104,7 +104,7 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
           borderBottom: "1px solid var(--border-subtle)",
         }}
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-8 h-[52px]">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-3 sm:px-8 h-[52px]">
           <Link
             href={isAuthenticated ? "/dashboard" : "/"}
             className="flex items-center gap-0.5 text-[14px] font-semibold tracking-tight transition-opacity hover:opacity-80"
@@ -118,7 +118,7 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
             </div>
           )}
 
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-3 sm:gap-6">
             {rightSlot}
             {isAuthenticated && (
               <button
@@ -127,7 +127,7 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
                   setShowBlueprints(true);
                   window.dispatchEvent(new CustomEvent("ob:blueprints-opened"));
                 }}
-                className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+                className="text-[9px] sm:text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
               >
                 Blueprints
               </button>
@@ -135,7 +135,7 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
             {isAuthenticated && (
               <Link
                 href="/dashboard/operations"
-                className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+                className="text-[9px] sm:text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
               >
                 Operations
               </Link>
@@ -146,7 +146,7 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
                 onClick={() => setShowCheckpoints(true)}
                 className="relative flex items-center transition-colors duration-200 text-white/45 hover:text-white"
               >
-                <span className="text-[11px] font-medium">Checkpoints</span>
+                <span className="text-[9px] sm:text-[11px] font-medium">Checkpoints</span>
                 {notifCount > 0 && (
                   <span
                     className="absolute flex items-center justify-center rounded-full font-bold"
@@ -167,7 +167,7 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
             )}
             <Link
               href="/usage"
-              className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+              className="text-[9px] sm:text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
             >
               Guide
             </Link>
@@ -175,7 +175,7 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
             {isAuthenticated && (
               <button
                 onClick={handleLogout}
-                className="group flex items-center gap-2.5 text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+                className="group flex items-center gap-2.5 text-[9px] sm:text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
               >
                 <div className="flex h-6 w-6 items-center justify-center rounded-md border border-white/5 bg-white/5 transition-all duration-200 group-hover:bg-white/10 group-hover:border-white/10">
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

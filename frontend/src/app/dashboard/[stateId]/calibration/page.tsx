@@ -629,8 +629,8 @@ export default function CalibrationPage() {
                   </svg>
                 </button>
               </div>
-              <p className="text-[13px] leading-relaxed" style={{ color: "var(--fg)", opacity: 0.5 }}>
-                Ground your model in reality. Compare a past simulation against observed data, see where it diverged, and apply targeted adjustments.
+              <p className="text-[12px]" style={{ color: "var(--fg)", opacity: 0.42 }}>
+                Compare a past simulation against observed data — see where it diverged and apply targeted adjustments.
               </p>
             </div>
           </div>
@@ -1013,25 +1013,28 @@ export default function CalibrationPage() {
                     </InfoButton>
                   </div>
                   <div className="flex flex-col items-center flex-1 justify-center">
-                    <svg viewBox="0 0 88 88" width="88" height="88">
-                      <circle cx="44" cy="44" r="34" fill="none" strokeWidth="7" stroke="rgba(255,255,255,0.06)" />
-                      <circle cx="44" cy="44" r="34" fill="none" strokeWidth="7"
-                        stroke={driftColor(result.overall_drift_pct)}
-                        strokeDasharray={`${ringPct * circ} ${circ}`}
-                        strokeLinecap="round"
-                        style={{ transform: "rotate(-90deg)", transformOrigin: "44px 44px", transition: "stroke-dasharray 0.8s cubic-bezier(0.4,0,0.2,1)" }}
-                      />
-                      <text x="44" y="43" textAnchor="middle" dominantBaseline="middle"
-                        fontSize="13" fontWeight="800" fontFamily="monospace"
-                        fill={driftColor(result.overall_drift_pct)}>
-                        {result.overall_drift_pct.toFixed(1)}%
-                      </text>
-                      <text x="44" y="56" textAnchor="middle" dominantBaseline="middle"
-                        fontSize="8" fontWeight="600" letterSpacing="0.08em"
-                        fill={driftColor(result.overall_drift_pct)} opacity="0.65">
-                        DRIFT
-                      </text>
-                    </svg>
+                    <div className="relative flex items-center justify-center">
+                      <div className="absolute rounded-full pointer-events-none" style={{ width: 80, height: 80, background: `radial-gradient(circle, ${driftColor(result.overall_drift_pct)}20 0%, transparent 70%)` }} />
+                      <svg viewBox="0 0 96 96" width="96" height="96">
+                        <circle cx="48" cy="48" r="34" fill="none" strokeWidth="7" stroke="rgba(255,255,255,0.06)" />
+                        <circle cx="48" cy="48" r="34" fill="none" strokeWidth="7"
+                          stroke={driftColor(result.overall_drift_pct)}
+                          strokeDasharray={`${ringPct * circ} ${circ}`}
+                          strokeLinecap="round"
+                          style={{ transform: "rotate(-90deg)", transformOrigin: "48px 48px", transition: "stroke-dasharray 0.8s cubic-bezier(0.4,0,0.2,1)" }}
+                        />
+                        <text x="48" y="47" textAnchor="middle" dominantBaseline="middle"
+                          fontSize="13" fontWeight="800" fontFamily="monospace"
+                          fill={driftColor(result.overall_drift_pct)}>
+                          {result.overall_drift_pct.toFixed(1)}%
+                        </text>
+                        <text x="48" y="60" textAnchor="middle" dominantBaseline="middle"
+                          fontSize="8" fontWeight="600" letterSpacing="0.08em"
+                          fill={driftColor(result.overall_drift_pct)} opacity="0.65">
+                          DRIFT
+                        </text>
+                      </svg>
+                    </div>
                     <p className="text-[11px] font-semibold mt-2 text-center" style={{ color: driftColor(result.overall_drift_pct) }}>
                       {driftLabel(result.overall_drift_pct)}
                     </p>
@@ -1102,7 +1105,7 @@ export default function CalibrationPage() {
                       const predictedHistory: number[] = flattenHistory((result.predicted[vd.name] ?? []) as unknown[]);
                       return (
                         <div key={vd.name} className="rounded-xl px-3 py-2.5"
-                          style={{ background: "rgba(0,0,0,0.08)", border: `1px solid ${driftColor(vd.rms_drift_pct)}22` }}>
+                          style={{ background: "rgba(0,0,0,0.08)", border: `1px solid ${driftColor(vd.rms_drift_pct)}22`, borderLeft: `3px solid ${driftColor(vd.rms_drift_pct)}88` }}>
 
                           <div className="flex items-center gap-3">
                             {/* Name + kind */}
@@ -1119,7 +1122,7 @@ export default function CalibrationPage() {
                             {/* Drift chart — hidden on small screens */}
                             <div className="hidden sm:block flex-1 min-w-0">
                               {predictedHistory.length >= 2 ? (
-                                <DriftChart values={predictedHistory} observedFinal={observed} color={driftColor(vd.rms_drift_pct)} id={vd.name} width={130} height={46} />
+                                <DriftChart values={predictedHistory} observedFinal={observed} color={driftColor(vd.rms_drift_pct)} id={vd.name} width={160} height={50} />
                               ) : (
                                 <div className="h-[46px]" />
                               )}
@@ -1128,10 +1131,10 @@ export default function CalibrationPage() {
                             {/* Drift % */}
                             <div className="flex flex-col items-end flex-shrink-0 ml-auto sm:ml-0">
                               <div className="flex items-baseline gap-0.5">
-                                <span className="text-[22px] sm:text-[24px] font-black tabular-nums leading-none" style={{ color: driftColor(vd.rms_drift_pct) }}>
+                                <span className="text-[26px] sm:text-[28px] font-black tabular-nums leading-none" style={{ color: driftColor(vd.rms_drift_pct) }}>
                                   {Math.abs(drift).toFixed(1)}
                                 </span>
-                                <span className="text-[12px] sm:text-[13px] font-bold" style={{ color: driftColor(vd.rms_drift_pct) }}>%</span>
+                                <span className="text-[14px] sm:text-[15px] font-bold" style={{ color: driftColor(vd.rms_drift_pct) }}>%</span>
                               </div>
                               <span className="text-[8px] font-bold uppercase tracking-widest" style={{ color: driftColor(vd.rms_drift_pct), opacity: 0.6 }}>drift</span>
                             </div>
@@ -1363,6 +1366,19 @@ export default function CalibrationPage() {
                                   <div className="text-[8px] font-semibold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>suggested value</div>
                                   <div className="text-[12px] font-bold font-mono tabular-nums" style={{ color: "var(--fg)" }}>{fmtSuggested}</div>
                                 </div>
+                              </div>
+
+                              {/* Row 4: visual delta bar */}
+                              <div className="mt-2 flex items-center gap-2">
+                                <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: "rgba(var(--fg-rgb),0.06)" }}>
+                                  <div className="h-full rounded-full transition-all" style={{
+                                    width: `${Math.min(Math.abs(changePct), 100)}%`,
+                                    background: isLargeAdj ? "rgba(251,191,36,0.6)" : isUp ? "rgba(74,222,128,0.55)" : "rgba(248,113,113,0.55)",
+                                  }} />
+                                </div>
+                                <span className="text-[9px] font-bold tabular-nums flex-shrink-0" style={{ color: isLargeAdj ? "#fbbf24" : isUp ? "#22c55e" : "#ef4444" }}>
+                                  {isUp ? "+" : ""}{changePct.toFixed(1)}%
+                                </span>
                               </div>
 
                             </div>
