@@ -116,6 +116,7 @@ export function SimulationEngineCard({
 }: SimulationEngineCardProps) {
   const [simSteps, setSimSteps] = useState("10");
   const [simDt, setSimDt] = useState("1");
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [simBusy, setSimBusy] = useState(false);
   const [showStructure, setShowStructure] = useState(false);
   const [graphMinimized, setGraphMinimized] = useState(false);
@@ -322,7 +323,7 @@ export function SimulationEngineCard({
       const run: SimRun = {
         simulationId: Date.now(),
         state_id: stateId,
-        final_stocks: res.data.runs[0]?.final_stocks ?? {},
+        stocks: res.data.runs[0]?.stocks ?? {},
         history: res.data.runs[0]?.history ?? {},
         gradients: {},
         gradient_matrix: {},
@@ -419,15 +420,46 @@ export function SimulationEngineCard({
       </div>
 
       <form onSubmit={handleSimulate} className="mt-6 flex-1 flex flex-col">
-        {/* Steps + Δt — same in both modes */}
+        {/* Steps + Advanced — same in both modes */}
         <div className="flex flex-col gap-5 mb-6">
           <Input label="STEPS" value={simSteps} onChange={setSimSteps} placeholder="10" />
-          <Input
-            label={<>Δ<sub style={{ fontSize: "0.85em", textTransform: "lowercase" }}>t</sub></>}
-            value={simDt}
-            onChange={setSimDt}
-            placeholder="1"
-          />
+
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowAdvanced(v => !v)}
+              className="flex items-center gap-1 text-[10px] font-medium transition-colors"
+              style={{ color: showAdvanced ? "rgba(var(--fg-rgb),0.45)" : "rgba(var(--fg-rgb),0.22)", background: "none", border: "none", padding: 0, cursor: "pointer" }}
+              onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.55)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.color = showAdvanced ? "rgba(var(--fg-rgb),0.45)" : "rgba(var(--fg-rgb),0.22)"; }}
+            >
+              <svg
+                width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+                strokeLinecap="round" strokeLinejoin="round"
+                style={{ transition: "transform 0.15s", transform: showAdvanced ? "rotate(90deg)" : "rotate(0deg)" }}
+              >
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+              Advanced
+            </button>
+
+            <div
+              className="overflow-hidden transition-all duration-200"
+              style={{ maxHeight: showAdvanced ? 100 : 0, opacity: showAdvanced ? 1 : 0 }}
+            >
+              <div className="pt-4">
+                <Input
+                  label={<>Δ<sub style={{ fontSize: "0.85em", textTransform: "lowercase" }}>t</sub></>}
+                  value={simDt}
+                  onChange={setSimDt}
+                  placeholder="1"
+                />
+                <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>
+                  Integration step size. Smaller = more accurate but slower. 1 works for most models.
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
 
         {isBulkMode ? (

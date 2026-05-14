@@ -23,7 +23,7 @@ from schemas.stock import StockCreate
 
 logger = logging.getLogger(__name__)
 
-BLUEPRINTS_DIR = Path(__file__).parent.parent / "blueprints"
+BLUEPRINTS_DIR = Path(__file__).parent.parent.parent / "blueprints"
 
 
 class BlueprintMapper:

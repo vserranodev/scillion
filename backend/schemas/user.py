@@ -35,3 +35,4 @@ class LoginTokenResponse(BaseModel):
 class UserSettings(BaseModel):
     custom_instructions: str = Field(default="", max_length=2000)
     preferred_domain: str = Field(default="", max_length=100)
+    agent_autonomy_level: str = Field(default="supervised")

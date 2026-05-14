@@ -1,13 +1,18 @@
 "use client";
 
-import React, { useState, useEffect, useRef, type ReactNode } from "react";
+import React, { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { clearAccessToken } from "@/lib/utils";
+import { clearAccessToken, getAccessToken } from "@/lib/utils";
+import { getCheckpoints } from "@/lib/api";
 import { BlueprintPickerModal } from "./blueprint-picker-modal";
+import { CheckpointPanel } from "./checkpoint-panel";
 import { NoticeToast } from "./notice-toast";
 import { ThemeToggle } from "./theme-toggle";
+
+const BG_POLL_INTERVAL_MS = 30_000;
+const LAST_SEEN_KEY = "scillion_checkpoint_last_seen_id";
 
 /* ═══════════════════════════════════════════════════
    TYPES
@@ -31,8 +36,34 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
   const router = useRouter();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showBlueprints, setShowBlueprints] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [showCheckpoints, setShowCheckpoints] = useState(false);
+  const [notifCount, setNotifCount] = useState(0);
   const [blueprintState, setBlueprintState] = useState<{ stateId: number; stateName: string } | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: "success" | "info" | "warning"; action?: { label: string; onClick: () => void } } | null>(null);
+  const bgPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const prevNotifCountRef = useRef(0);
+
+  const pollNotifications = useCallback(async () => {
+    const token = getAccessToken();
+    if (!token) return;
+    try {
+      const res = await getCheckpoints({ query: { limit: 30, offset: 0 }, headers: { Authorization: `Bearer ${token}` } });
+      if (!res.data) return;
+      const lastId = parseInt(typeof window !== "undefined" ? (localStorage.getItem(LAST_SEEN_KEY) ?? "0") : "0", 10);
+      const unseen = res.data.filter((it) => it.kind === "notification" && it.id > lastId);
+      const count = unseen.length;
+      setNotifCount(count);
+      if (count > prevNotifCountRef.current) {
+        const newest = unseen[0];
+        const notifData = newest?.notification_data as { event?: string; message?: string } | null | undefined;
+        const event = notifData?.event;
+        const msg = notifData?.message ?? (event === "anomaly" ? "Anomaly detected in your model" : "Operation update");
+        const tone = event === "anomaly" ? "warning" : event === "operation_completed" ? "success" : event === "agent_action" ? "success" : "info";
+        setToast({ message: msg, tone, action: { label: "View signals", onClick: () => setShowCheckpoints(true) } });
+      }
+      prevNotifCountRef.current = count;
+    } catch { /* silently ignore */ }
+  }, []);
 
   useEffect(() => {
     const checkAuth = () => {
@@ -41,6 +72,13 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
     };
     checkAuth();
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    void pollNotifications();
+    bgPollRef.current = setInterval(() => void pollNotifications(), BG_POLL_INTERVAL_MS);
+    return () => { if (bgPollRef.current) clearInterval(bgPollRef.current); };
+  }, [isAuthenticated, pollNotifications]);
 
   const handleLogout = () => {
     clearAccessToken();
@@ -52,14 +90,10 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
   const handleBlueprintApplied = (stateId: number, stateName: string) => {
     setShowBlueprints(false);
     setBlueprintState({ stateId, stateName });
-    setToastMessage(`Blueprint "${stateName}" applied successfully`);
+    setToast({ message: `Blueprint "${stateName}" applied successfully`, tone: "success", action: { label: "Go to model", onClick: () => router.push(`/dashboard/${stateId}`) } });
   };
 
-  const handleNavigateToDashboard = () => {
-    if (blueprintState) {
-      router.push(`/dashboard/${blueprintState.stateId}`);
-    }
-  };
+
 
   return (
     <>
@@ -98,6 +132,39 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
                 Blueprints
               </button>
             )}
+            {isAuthenticated && (
+              <Link
+                href="/dashboard/operations"
+                className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+              >
+                Operations
+              </Link>
+            )}
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => setShowCheckpoints(true)}
+                className="relative flex items-center transition-colors duration-200 text-white/45 hover:text-white"
+              >
+                <span className="text-[11px] font-medium">Checkpoints</span>
+                {notifCount > 0 && (
+                  <span
+                    className="absolute flex items-center justify-center rounded-full font-bold"
+                    style={{
+                      top: -4, right: -6,
+                      minWidth: 15, height: 15,
+                      padding: "0 3px",
+                      fontSize: 9,
+                      background: "var(--status-notification)",
+                      boxShadow: "0 0 8px var(--status-notification)",
+                      color: "#fff",
+                    }}
+                  >
+                    {notifCount > 9 ? "9+" : notifCount}
+                  </span>
+                )}
+              </button>
+            )}
             <Link
               href="/usage"
               className="text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
@@ -130,12 +197,17 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
         />,
         document.body
       )}
+      <CheckpointPanel
+        open={showCheckpoints}
+        onClose={() => setShowCheckpoints(false)}
+        onNotifCount={setNotifCount}
+      />
       {typeof window !== "undefined" && createPortal(
         <NoticeToast
-          message={toastMessage}
-          onClose={() => setToastMessage(null)}
-          tone="success"
-          action={blueprintState ? { label: "Go to model", onClick: handleNavigateToDashboard } : undefined}
+          message={toast?.message ?? null}
+          onClose={() => setToast(null)}
+          tone={toast?.tone ?? "info"}
+          action={toast?.action}
         />,
         document.body
       )}

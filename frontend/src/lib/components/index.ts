@@ -48,3 +48,4 @@ export { ThemeToggle } from "./theme-toggle";
 export { ConnectSourceModal } from "./connect-source-modal";
 export { CalibrationAnalyzeAnimation } from "./calibration-analyze-animation";
 export { CalibrationHistoryPanel } from "./calibration-history-panel";
+export { CheckpointPanel } from "./checkpoint-panel";

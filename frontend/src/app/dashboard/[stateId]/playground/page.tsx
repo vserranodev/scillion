@@ -1174,7 +1174,7 @@ export default function PlaygroundPage() {
       if (!res.data) return;
       const run: SimRun = {
         state_id: stateId,
-        final_stocks: res.data.runs[0]?.final_stocks ?? {},
+        stocks: res.data.runs[0]?.stocks ?? {},
         history: res.data.runs[0]?.history ?? {},
         gradients: {},
         gradient_matrix: {},
@@ -1195,7 +1195,7 @@ export default function PlaygroundPage() {
     const newRun: SimRun = {
       simulationId: Date.now(),
       state_id: stateId,
-      final_stocks: run.final_stocks,
+      stocks: run.stocks,
       history: run.history,
       gradients: run.gradients,
       agent_suggestion: null,
@@ -1314,6 +1314,11 @@ export default function PlaygroundPage() {
         <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b pb-8" style={{ borderColor: "rgba(var(--fg-rgb),0.07)" }}>
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "rgba(var(--c-teal-rgb),0.85)", flexShrink: 0 }}>
+                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                <path d="M2 17l10 5 10-5" />
+                <path d="M2 12l10 5 10-5" />
+              </svg>
               <h1 className="text-2xl sm:text-4xl font-bold tracking-tight" style={{ color: "var(--fg)" }}>Playground</h1>
               <div className="relative mt-1">
                 <button
@@ -1390,7 +1395,7 @@ export default function PlaygroundPage() {
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
                 <p className="text-[12px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.7)" }}></p>
-                <p className="text-[10px] text-center max-w-[160px]" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Optimization engine is only available on personalized plans.</p>
+                <p className="text-[10px] text-center max-w-[160px]" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>Optimization engine is not yet available.</p>
               </div>
             )}
             <Card accentBorder="violet" className="bg-[#0a0c12] border-violet-500/10 shadow-2xl shadow-violet-500/5 flex flex-col">

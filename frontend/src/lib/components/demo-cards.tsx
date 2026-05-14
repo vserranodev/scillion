@@ -31,7 +31,7 @@ function DemoCard({
   const [tab, setTab] = useState<Tab>("structure");
 
   const history = result.history as Record<string, number[]>;
-  const stockNames = Object.keys(result.final_stocks ?? {});
+  const stockNames = Object.keys(result.stocks ?? {});
 
   const candidates = stockNames
     .filter(n => Array.isArray(history[n]) && history[n].length > 1)
@@ -100,7 +100,7 @@ function DemoCard({
         <>
           <div className="p-4 grid grid-cols-3 gap-2">
             {ranked.map(({ n, p }) => {
-              const val = result.final_stocks[n] as number;
+              const val = (result.stocks as Record<string, number>)[n];
               const pos = p >= 0;
               const significant = Math.abs(p) > 0.05;
               return (

@@ -29,6 +29,7 @@ Scillion combines **automatic differentiation (autograd)** with **system dynamic
 ### Key product features
 
 - **Simulate** — run the model forward in time and visualize trajectories for every variable, including multi-dimensional/scenario runs.
+- **Operations** — cross-model command centre for scheduling, monitoring, and comparing simulation runs across all models. Runs are queued and executed asynchronously by a background worker; the canvas updates live as each run progresses. Built-in compare view overlays up to 5 model trajectories on a shared chart with colour-coded stat cards, automatically finding variables common to all selected models and handling partial data gracefully while some runs are still pending.
 - **Optimize** — gradient-descent over model parameters to maximize or minimize any target stock.
 - **Sensitivity analysis** — automatic differentiation computes `∂target/∂param` for every input; displayed as a bar chart of highest-leverage levers.
 - **Simulation influence graph** — interactive force-directed causal graph coloured by influence direction and weighted by Pearson correlation. Exportable as standalone HTML.
@@ -81,11 +82,14 @@ scillion/
 │   │       ├── simulation.py           # run simulation + optimization
 │   │       ├── agent.py                # SSE chat endpoint
 │   │       ├── playground.py           # ScillionNet train + infer
+│   │       ├── operations.py           # schedule + monitor simulation operations
 │   │       ├── blueprints.py / patterns.py / commands.py
 │   │       └── testing.py
+│   ├── services/
+│   │   ├── agent/agent.py              # LangGraph agent graph + all tools
+│   │   └── operations/                 # Celery worker + scheduled operation executor
 │   ├── backend/
 │   │   ├── engine.py                   # autograd + simulation runtime
-│   │   ├── agent.py                    # LangGraph agent graph + all tools
 │   │   ├── embeddings.py               # ScillionNet / Serrana / EDMD
 │   │   ├── auth_logic.py               # FastAPI Users config + JWT strategy
 │   │   ├── config.py                   # settings/env loading
@@ -123,6 +127,7 @@ scillion/
 │   │   │   ├── auth/page.tsx           # single auth screen (login/register toggle)
 │   │   │   └── dashboard/
 │   │   │       ├── page.tsx            # model list
+│   │   │       ├── operations/page.tsx # cross-model operations + compare view
 │   │   │       └── [stateId]/
 │   │   │           ├── page.tsx        # model detail + AI chat widget
 │   │   │           ├── playground/     # ScillionNet UI

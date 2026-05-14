@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, UserSettingsWidget, ConfirmModal, PatternsModal, useOnboarding, ExpandableText, InfoButton } from "@/lib/components";
 import {
   getStates,
@@ -141,7 +142,7 @@ function StateCard({
         />
       </div>
 
-      {/* Bottom row: date + arrow */}
+      {/* Bottom row: date + operations + arrow */}
       <div className="mt-4 flex items-center justify-between">
         <span
           className="text-[11px] font-mono tabular-nums"
@@ -149,20 +150,18 @@ function StateCard({
         >
           {formatCreatedAt(state.created_at)}
         </span>
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="transition-transform duration-150 group-hover:translate-x-0.5"
-          style={{ color: "rgba(var(--fg-rgb),0.55)" }}
-        >
-          <path d="M5 12h14M12 5l7 7-7 7" />
-        </svg>
+        <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
+          <Link
+            href={`/dashboard/operations?state=${state.id}`}
+            className="flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold transition-all duration-150"
+            style={{ color: "var(--accent)", background: "rgba(var(--accent-rgb),0.08)", border: "1px solid rgba(var(--accent-rgb),0.18)" }}
+            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "rgba(var(--accent-rgb),0.15)"; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "rgba(var(--accent-rgb),0.08)"; }}
+          >
+            <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--accent)", display: "inline-block" }} />
+            Operations
+          </Link>
+        </div>
       </div>
     </div>
   );
@@ -210,7 +209,12 @@ export default function DashboardPage() {
   const [editingState, setEditingState] = useState<StateRead | null>(null);
   const [deletingStateId, setDeletingStateId] = useState<number | null>(null);
   const [patternsOpen, setPatternsOpen] = useState(false);
-  const [agentContext, setAgentContext] = useState<{ stateId: number; sessionId: string } | null>(null);
+  const [agentContext, setAgentContext] = useState<{ stateId: number | null; sessionId: string }>(() => {
+    const cachedId = typeof window !== "undefined" ? localStorage.getItem("lastAgentStateId") : null;
+    const cachedSession = typeof window !== "undefined" ? localStorage.getItem("lastAgentSessionId") : null;
+    const sessionId = cachedSession ?? `dashboard-${Date.now()}`;
+    return { stateId: cachedId ? Number(cachedId) : null, sessionId };
+  });
   const [selectedChat, setSelectedChat] = useState<ChatRead | null>(null);
   const chatIndicator = selectedChat ? (
     <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 animate-in fade-in slide-in-from-right-2">
@@ -242,14 +246,14 @@ export default function DashboardPage() {
       setStates(loaded);
       // Validate cached state ID — clear it if the model no longer exists
       const cachedId = localStorage.getItem("lastAgentStateId");
-      const sessionId = localStorage.getItem("lastAgentSessionId");
-      if (cachedId && sessionId) {
+      const cachedSession = localStorage.getItem("lastAgentSessionId");
+      if (cachedId) {
         const exists = loaded.some((s) => s.id === Number(cachedId));
-        if (exists) {
-          setAgentContext({ stateId: Number(cachedId), sessionId });
+        if (exists && cachedSession) {
+          setAgentContext({ stateId: Number(cachedId), sessionId: cachedSession });
         } else {
           localStorage.removeItem("lastAgentStateId");
-          setAgentContext(null);
+          setAgentContext((prev) => ({ stateId: null, sessionId: prev.sessionId }));
         }
       }
     }
@@ -557,9 +561,7 @@ export default function DashboardPage() {
         }}
       />
 
-      {agentContext && (
-        <AIChatWidget showChatManager stateId={agentContext.stateId} sessionId={agentContext.sessionId} />
-      )}
+      <AIChatWidget showChatManager stateId={agentContext.stateId} sessionId={agentContext.sessionId} />
       <UserSettingsWidget />
     </main>
   );

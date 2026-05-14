@@ -2,13 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { getApiBaseUrl } from "@/lib/utils";
-import type { UserSettings } from "@/lib/api";
-
-function getAuthHeaders(): Record<string, string> {
-  const token = typeof window !== "undefined" ? localStorage.getItem("scillion_access_token") : null;
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
+import { getCurrentUser, getUserSettings, updateUserSettings, type UserSettings } from "@/lib/api";
 
 type UserProfile = {
   email: string;
@@ -29,23 +23,19 @@ const DOMAIN_OPTIONS = [
 
 function SettingsModal({ onClose }: { onClose: () => void }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [settings, setSettings] = useState<UserSettings>({ custom_instructions: "", preferred_domain: "" });
+  const [settings, setSettings] = useState<UserSettings>({ custom_instructions: "", preferred_domain: "", agent_autonomy_level: "supervised" });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    const base = getApiBaseUrl();
-    const headers = getAuthHeaders();
-    Promise.all([
-      fetch(`${base}/api/v1/users/me`, { headers }).then((r) => r.json()),
-      fetch(`${base}/api/v1/users/settings`, { headers }).then((r) => r.json()),
-    ])
+    Promise.all([getCurrentUser(), getUserSettings()])
       .then(([me, s]) => {
-        setProfile({ email: me.email, name: me.name });
-        setSettings({
-          custom_instructions: s.custom_instructions ?? "",
-          preferred_domain: s.preferred_domain ?? "",
+        if (me.data) setProfile({ email: me.data.email, name: me.data.name });
+        if (s.data) setSettings({
+          custom_instructions: s.data.custom_instructions ?? "",
+          preferred_domain: s.data.preferred_domain ?? "",
+          agent_autonomy_level: s.data.agent_autonomy_level ?? "supervised",
         });
       })
       .catch(() => {})
@@ -56,11 +46,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
     setSaving(true);
     setSaved(false);
     try {
-      await fetch(`${getApiBaseUrl()}/api/v1/users/settings`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-        body: JSON.stringify(settings),
-      });
+      await updateUserSettings({ body: settings });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } finally {
@@ -165,6 +151,41 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 >
                   <polyline points="6 9 12 15 18 9" />
                 </svg>
+              </div>
+            </div>
+
+            {/* Agent autonomy */}
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[10px] uppercase tracking-[0.14em] font-medium" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
+                Agent autonomy
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {([
+                  { value: "supervised", label: "Supervised", desc: "All changes require confirmation" },
+                  { value: "semi_auto",  label: "Semi-auto",  desc: "Value updates apply directly, new elements ask" },
+                  { value: "autonomous", label: "Autonomous", desc: "All changes apply without confirmation" },
+                ] as const).map(({ value, label, desc }) => {
+                  const active = settings.agent_autonomy_level === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setSettings((s) => ({ ...s, agent_autonomy_level: value }))}
+                      className="flex flex-col gap-1 rounded-xl px-2.5 py-2 text-left transition-all duration-150"
+                      style={{
+                        background: active ? "rgba(var(--accent-rgb),0.1)" : "rgba(var(--fg-rgb),0.04)",
+                        border: `1px solid ${active ? "rgba(var(--accent-rgb),0.3)" : "rgba(var(--fg-rgb),0.08)"}`,
+                      }}
+                    >
+                      <span className="text-[11px] font-medium" style={{ color: active ? "rgba(var(--accent-rgb),0.9)" : "rgba(var(--fg-rgb),0.75)" }}>
+                        {label}
+                      </span>
+                      <span className="text-[9px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+                        {desc}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

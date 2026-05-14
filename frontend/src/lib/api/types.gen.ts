@@ -649,6 +649,61 @@ export type ChatRead = {
 };
 
 /**
+ * CheckpointItem
+ *
+ * Single checkpoint entry for the timeline panel.
+ */
+export type CheckpointItem = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * State Id
+     */
+    state_id: number;
+    /**
+     * State Name
+     */
+    state_name: string;
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Steps
+     */
+    steps: number;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Current Step
+     */
+    current_step?: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    time_config?: TimeConfig | null;
+    /**
+     * Notification Data
+     */
+    notification_data?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+    /**
+     * Finished At
+     */
+    finished_at?: string | null;
+};
+
+/**
  * ComponentDrift
  */
 export type ComponentDrift = {
@@ -1469,6 +1524,10 @@ export type SimulationExecutionRequest = {
      */
     with_agent?: boolean;
     /**
+     * When set, schedules execution at start_time instead of running immediately.
+     */
+    time_config?: TimeConfig | null;
+    /**
      * Save
      *
      * Persist the simulation to the database. Pass false for ephemeral runs (e.g. model comparison).
@@ -1511,9 +1570,15 @@ export type SimulationExecutionResponse = {
      */
     state_id: number;
     /**
-     * Final Stocks
+     * Stocks
      */
-    final_stocks: {
+    stocks: {
+        [key: string]: number | Array<number> | Array<Array<number>>;
+    };
+    /**
+     * Parameters
+     */
+    parameters?: {
         [key: string]: number | Array<number> | Array<Array<number>>;
     };
     /**
@@ -1550,6 +1615,10 @@ export type SimulationExecutionResponse = {
             [key: string]: number;
         };
     } | null;
+    /**
+     * Scheduled At
+     */
+    scheduled_at?: string | null;
 };
 
 /**
@@ -1590,6 +1659,7 @@ export type SimulationRead = {
     results?: {
         [key: string]: unknown;
     } | null;
+    time_config?: TimeConfig | null;
     /**
      * Created At
      */
@@ -1634,6 +1704,11 @@ export type SimulationSummary = {
      * Status
      */
     status: string;
+    /**
+     * Current Step
+     */
+    current_step?: number;
+    time_config?: TimeConfig | null;
     /**
      * Created At
      */
@@ -1805,6 +1880,24 @@ export type StockUpdate = {
 };
 
 /**
+ * TimeConfig
+ */
+export type TimeConfig = {
+    /**
+     * Start Time
+     */
+    start_time: string;
+    /**
+     * Timestep Unit
+     */
+    timestep_unit: 'hour' | 'day' | 'week' | 'month' | 'quarter' | 'year';
+    /**
+     * Delta T
+     */
+    delta_t?: number;
+};
+
+/**
  * UpdatePredictiveModel
  */
 export type UpdatePredictiveModel = {
@@ -1898,6 +1991,10 @@ export type UserSettings = {
      * Preferred Domain
      */
     preferred_domain?: string;
+    /**
+     * Agent Autonomy Level
+     */
+    agent_autonomy_level?: string;
 };
 
 /**
@@ -2471,6 +2568,36 @@ export type UpdateAgentChatResponses = {
 };
 
 export type UpdateAgentChatResponse = UpdateAgentChatResponses[keyof UpdateAgentChatResponses];
+
+export type DuplicateAgentChatData = {
+    body?: never;
+    path: {
+        /**
+         * Chat Id
+         */
+        chat_id: number;
+    };
+    query?: never;
+    url: '/api/v1/agent/chats/{chat_id}/duplicate';
+};
+
+export type DuplicateAgentChatErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DuplicateAgentChatError = DuplicateAgentChatErrors[keyof DuplicateAgentChatErrors];
+
+export type DuplicateAgentChatResponses = {
+    /**
+     * Successful Response
+     */
+    200: ChatRead;
+};
+
+export type DuplicateAgentChatResponse = DuplicateAgentChatResponses[keyof DuplicateAgentChatResponses];
 
 export type ListBlueprintsData = {
     body?: never;
@@ -3577,6 +3704,60 @@ export type OptimizeStateResponses = {
 
 export type OptimizeStateResponse = OptimizeStateResponses[keyof OptimizeStateResponses];
 
+export type GetOperationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/simulation/operations';
+};
+
+export type GetOperationsResponses = {
+    /**
+     * Response Get Operations
+     *
+     * Successful Response
+     */
+    200: Array<SimulationSummary>;
+};
+
+export type GetOperationsResponse = GetOperationsResponses[keyof GetOperationsResponses];
+
+export type GetCheckpointsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/v1/simulation/checkpoints';
+};
+
+export type GetCheckpointsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetCheckpointsError = GetCheckpointsErrors[keyof GetCheckpointsErrors];
+
+export type GetCheckpointsResponses = {
+    /**
+     * Response Get Checkpoints
+     *
+     * Successful Response
+     */
+    200: Array<CheckpointItem>;
+};
+
+export type GetCheckpointsResponse = GetCheckpointsResponses[keyof GetCheckpointsResponses];
+
 export type GetSimulationsData = {
     body?: never;
     path?: never;
@@ -3728,6 +3909,36 @@ export type UpdateSimulationResponses = {
 };
 
 export type UpdateSimulationResponse = UpdateSimulationResponses[keyof UpdateSimulationResponses];
+
+export type CancelSimulationData = {
+    body?: never;
+    path: {
+        /**
+         * Simulation Id
+         */
+        simulation_id: number;
+    };
+    query?: never;
+    url: '/api/v1/simulation/{simulation_id}/cancel';
+};
+
+export type CancelSimulationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CancelSimulationError = CancelSimulationErrors[keyof CancelSimulationErrors];
+
+export type CancelSimulationResponses = {
+    /**
+     * Successful Response
+     */
+    200: SimulationRead;
+};
+
+export type CancelSimulationResponse = CancelSimulationResponses[keyof CancelSimulationResponses];
 
 export type DiscoverPatternsData = {
     body: PatternsRequest;
@@ -4172,3 +4383,17 @@ export type DeleteCalibrationResponses = {
 };
 
 export type DeleteCalibrationResponse = DeleteCalibrationResponses[keyof DeleteCalibrationResponses];
+
+export type GetDeckData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/deck/';
+};
+
+export type GetDeckResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};

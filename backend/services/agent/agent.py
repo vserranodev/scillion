@@ -33,6 +33,7 @@ from schemas.agent import (
     UpdateOperandInput,
     UpdateStateInput,
     UpdateStockInput,
+    ScheduleOperationInput,
 )
 from schemas.auxiliary_variable import AuxiliaryVariableOperandCreate
 from schemas.flow import FlowOperandCreate
@@ -128,6 +129,7 @@ _WRITE_TOOL_SCHEMAS: dict[str, type[BaseModel]] = {
     "update_flow_operand": UpdateOperandInput,
     "create_auxiliary_variable_operand": AuxiliaryVariableOperandCreate,
     "update_auxiliary_variable_operand": UpdateOperandInput,
+    "schedule_operation": ScheduleOperationInput,
 }
 
 _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
@@ -144,7 +146,10 @@ _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "get_operands_by_auxiliary_variable": {"auxiliary_variable_id"},
     "run_simulation":  {"steps", "dt", "constraints", "overrides", "show_table"},
     "list_simulations": set(),
+    "list_operations": set(),
     "run_calibration":  {"observed", "simulation_id"},
+    "load_external_values": set(),
+    "apply_calibration": {"apply_all"},
     "render":          {"format", "title", "series", "x_label", "y_label", "cards", "headers", "rows"},
 }
 
@@ -326,6 +331,16 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "parameters": {"type": "object", "properties": {}, "required": []},
     }},
     {"type": "function", "function": {
+        "name": "list_operations",
+        "description": (
+            "List all scheduled operations (simulations with a time_config) across all models for this user. "
+            "Returns each operation's ID, model name, steps, status, current_step, timestep_unit, and scheduled start_time. "
+            "Call this when the user asks about scheduled or recurring runs, wants to check operation status, "
+            "or wants to see what is coming up."
+        ),
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    }},
+    {"type": "function", "function": {
         "name": "get_stocks",
         "description": "Get all stocks (accumulators) in the model with their current values.",
         "parameters": {"type": "object", "properties": {}, "required": []},
@@ -469,6 +484,36 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         },
     }},
     {"type": "function", "function": {
+        "name": "load_external_values",
+        "description": (
+            "Fetch live values from all configured external data sources (REST APIs, webhooks) and "
+            "update the current model's stock initial values and parameter values in the database. "
+            "Call this BEFORE run_simulation when the user mentions syncing, updating with real data, "
+            "refreshing from live sources, or asks to run with current data. "
+            "No parameters needed — it syncs all variables that have a data source configured."
+        ),
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    }},
+    {"type": "function", "function": {
+        "name": "apply_calibration",
+        "description": (
+            "Apply the calibration suggestions from the most recent run_calibration result to the "
+            "database — updating stock initial values and auxiliary variable values. "
+            "Call this after run_calibration when the user agrees to apply the suggested adjustments. "
+            "Set apply_all=true to apply all suggestions, or omit it (defaults to true)."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "apply_all": {
+                    "type": "boolean",
+                    "description": "Apply all suggestions from the last calibration run. Defaults to true.",
+                },
+            },
+            "required": [],
+        },
+    }},
+    {"type": "function", "function": {
         "name": "render",
         "description": (
             "Render a visual block inline in the chat. Use when the user asks to plot, visualise, chart, "
@@ -568,7 +613,8 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                     "create_flow_operand: flow_id (int, required), position (int, required), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
                                     "update_flow_operand: operand_id (int, required), position (int, optional), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
                                     "create_auxiliary_variable_operand: auxiliary_variable_id (int, required), position (int, required), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
-                                    "update_auxiliary_variable_operand: operand_id (int, required), position (int, optional), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional)."
+                                    "update_auxiliary_variable_operand: operand_id (int, required), position (int, optional), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
+                                    "schedule_operation: steps (int, required), start_time (str ISO 8601, required — e.g. '2026-06-01T09:00:00'), timestep_unit (str, required — one of hour/day/week/month/quarter/year), delta_t (int, default 1), name (str, optional), state_id (int, optional — omit to use current model)."
                                 ),
                             },
                         },
@@ -629,19 +675,24 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 **Read tools** (call when you need fresh data or an ID):
 - `get_last_simulation` — per-variable summary of the most recent run (initial, final, min, max). Use when the user asks about results or simulation behaviour.
 - `list_simulations` — list all saved simulations for the current model (ID, name, steps, timestamp). Use to find a specific simulation by name or date before calling `run_calibration` with a `simulation_id`.
+- `list_operations` — list all scheduled operations across all models (ID, model name, steps, status, current_step, timestep_unit, start_time). Use when the user asks about scheduled runs, wants to check what is coming up, or asks about operation status.
 - `run_calibration` — compare observed real-world values against a saved simulation; returns drift % per variable and ranked adjustment suggestions. Use when the user provides measurements and wants to close the gap between model and reality.
 - `get_state_snapshot` — model overview (counts, name).
 - `get_stocks` / `get_flows` / `get_auxiliary_variables` — full entity lists.
 - `get_stock` / `get_flow` / `get_auxiliary_variable` — single entity by ID.
 - `get_operands_by_flow` / `get_operands_by_auxiliary_variable` — inspect formula wiring.
 
-**Write tool**: `propose_changes` — the only way to create or modify entities. Always group related changes in one call.
+**Write tool**: `propose_changes` — the only way to create or modify entities, and to schedule operations. Always group related changes in one call.
+
+**Scheduling operations** — use `schedule_operation` inside `propose_changes` when the user asks to schedule or set up a recurring run. Required: `steps`, `start_time` (ISO 8601), `timestep_unit` (hour/day/week/month/quarter/year). The user confirms before it is created. Do NOT use `run_simulation` for scheduled/recurring runs.
 
 **Critical rule — never simulate from memory.** If `run_simulation` returns an error, report the error message verbatim and stop. Do NOT reason about what the results "would be", reconstruct trajectories from first principles, or produce any simulated numbers. The engine result is the only valid source of simulation data.
 
 **Simulation overrides — prefer for what-if scenarios.** `run_simulation` accepts an `overrides` map that temporarily replaces stock initial values or parameter values for that run only — the saved model is untouched. When the user wants to explore a scenario, stress-test an assumption, compare a baseline vs. an altered condition, or "see what happens if X were different", reach for `overrides` first. Only use `propose_changes` when the user clearly wants to permanently update the model.
 
-**Calibration — closing the gap between model and reality.** When the user provides real-world measurements and wants to know why the simulation diverges, call `run_calibration` directly with the observed values — do NOT call `get_last_simulation` first. `run_calibration` fetches the simulation internally and will tell you if one is missing. It returns overall drift %, which variables diverged, and a ranked list of suggested adjustments ordered by their share of the influence signal. Do NOT invent or estimate adjustment values — surface the suggestions exactly as returned. If the user wants to apply them, use `propose_changes` to update the corresponding parameters or stock initial values. Only call `run_simulation` first if the user explicitly asks to re-run before calibrating.
+**Calibration — closing the gap between model and reality.** When the user provides real-world measurements and wants to know why the simulation diverges, call `run_calibration` directly with the observed values — do NOT call `get_last_simulation` first. `run_calibration` fetches the simulation internally and will tell you if one is missing. It returns overall drift %, which variables diverged, and a ranked list of suggested adjustments ordered by their share of the influence signal. Do NOT invent or estimate adjustment values — surface the suggestions exactly as returned. When the user agrees to apply them, call `apply_calibration` directly — it reads the latest calibration record from the database and applies all suggestions at once. Only call `run_simulation` first if the user explicitly asks to re-run before calibrating.
+
+**External data sync.** When the user asks to sync, refresh, or update the model with live/real-time data before simulating, call `load_external_values` first — it fetches all configured data sources and updates the model's starting values. Then call `run_simulation` with the freshly loaded values.
 
 Use the conversation history. Only call read tools for fresh DB data (IDs, current values, existing wiring) — not to re-confirm things already established in the chat.
 
@@ -878,7 +929,7 @@ _CLASSIFY_PROMPT = (
     "Reply with exactly one word.\n\n"
     "  answer  — conceptual or platform question with no model changes needed (e.g. 'what is a stock?', 'explain this formula', 'what would happen if…')\n"
     "  read    — user wants to inspect, describe, or query existing model data without changing anything, OR wants to run/simulate the model (e.g. 'show me the flows', 'what variables do I have?', 'run a simulation', 'simulate for 50 steps', 'run with a population cap')\n"
-    "  write   — user wants to create, update, or modify model elements, OR is giving a short confirmation/instruction that implies a change, OR wants to calibrate the model / run calibration / compare observed values against simulation results and apply adjustments ('yes', 'go ahead', 'create them', 'do it', 'ok proceed', 'great', 'build it', 'calibrate this', 'run calibration', 'I observed X at step N, calibrate that')\n\n"
+    "  write   — user wants to create, update, or modify model elements, OR is giving a short confirmation/instruction that implies a change, OR wants to calibrate the model / run calibration / compare observed values against simulation results and apply adjustments, OR wants to schedule a recurring operation ('yes', 'go ahead', 'create them', 'do it', 'ok proceed', 'great', 'build it', 'calibrate this', 'run calibration', 'I observed X at step N, calibrate that', 'schedule this for Monday', 'set up a daily run')\n\n"
     "When in doubt between 'answer' and anything else, choose 'read'. "
     "Short affirmative messages ('ok', 'yes', 'create it', 'sure') almost always mean 'write'. "
     "If the user provides ANY numerical observed values, mentions calibration, or gives real-world measurements → ALWAYS 'write'."
@@ -970,7 +1021,8 @@ _FETCH_SYSTEM = (
     "- User asks to view, show, present, display, visualise, or describe the model structure, graph, components, variables, or entities → call get_stocks + get_flows + get_auxiliary_variables.\n"
     "- User asks a conceptual question or gives a short confirmation ('yes', 'go ahead', 'create them') → fetch nothing, respond with NO tool calls.\n"
     "- User asks to run, simulate, or execute the model (with or without steps, constraints, or overrides) → call run_simulation directly. Do NOT fetch get_stocks or get_auxiliary_variables first.\n"
-    "- User asks to calibrate, run calibration, or provides observed real-world values and asks to compare against the simulation → call run_calibration directly with the observed variable names and values extracted from the conversation. If the user mentions a specific step (e.g. 'at step 4', 'month 12'), include `step` in the call. Do NOT fetch get_last_simulation or list_simulations first.\n\n"
+    "- User asks to calibrate, run calibration, or provides observed real-world values and asks to compare against the simulation → call run_calibration directly with the observed variable names and values extracted from the conversation. If the user mentions a specific step (e.g. 'at step 4', 'month 12'), include `step` in the call. Do NOT fetch get_last_simulation or list_simulations first.\n"
+    "- User asks about scheduled or recurring operations, what is coming up, or operation status → call list_operations directly.\n\n"
     "## Hard rules\n"
     "- Never call propose_changes or any write tool.\n"
     "- Never fetch data you do not need — fetch only what resolves the IDs required for the request.\n"
@@ -1630,8 +1682,12 @@ async def _run_tool(
 
     # ── Reads ─────────────────────────────────────────────────────────────────
     if tool == "get_state_snapshot":
+        if state_id is None:
+            return _err_result(tool, "No model is open. Navigate to a model page first, or use get_states to list available models.")
         return success_result(tool, await get_state_snapshot_tool(**sc), "State snapshot loaded.")
     if tool == "get_last_simulation":
+        if state_id is None:
+            return _err_result(tool, "No model is open. Navigate to a model page first, or use get_states to list available models.")
         payload = await get_last_simulation_tool(**sc)
         if not payload:
             return _err_result(tool, "No completed simulation found for this state.")
@@ -1643,7 +1699,8 @@ async def _run_tool(
         if state_id is None:
             return _err_result(tool, "No model is open. Open a model first, then ask to run a simulation.")
         # Late import to avoid circular dependency (simulation router imports from agent)
-        from api.routers.simulation import _build_state_from_db, _load_state_graph
+        from api.routers.simulation import _build_state_from_db
+        from services.state_builder import _load_state_graph
         from models.crud.simulation import create_simulation
         from schemas.simulation import SimulationCreate
         from backend.engine import display_value
@@ -1839,6 +1896,14 @@ async def _run_tool(
     if tool == "get_states":
         payload = await get_states_tool(**uc)
         return success_result(tool, payload, f"States loaded: {len(payload)}.")
+    if tool == "list_operations":
+        from models.crud.simulation import get_all_operations as _get_all_ops
+        rows = await _get_all_ops(db_session, user_id=user_id)
+        payload_list = [dict(r) for r in rows]
+        return success_result(tool, payload_list, f"Operations loaded: {len(payload_list)}.")
+    _STATE_CTX_TOOLS = {*_LIST_READS_SC.keys(), *_SINGLE_READS_SC.keys(), "get_state_snapshot", "get_last_simulation"}
+    if tool in _STATE_CTX_TOOLS and state_id is None:
+        return _err_result(tool, "No model is open. Navigate to a model page first, or use get_states to list available models.")
     if tool in _LIST_READS_SC:
         fn, label = _LIST_READS_SC[tool]
         payload = await fn(**sc)
@@ -1855,6 +1920,150 @@ async def _run_tool(
 
     if tool == "render":
         return success_result(tool, p, f"Block rendered ({p.get('format', 'unknown')}).")
+
+    # ── load_external_values ──────────────────────────────────────────────────
+    if tool == "load_external_values":
+        if state_id is None:
+            return _err_result(tool, "No model open. Navigate to a model page first.")
+        from models.simulation import Stock, AuxiliaryVariable
+        from sqlalchemy import select as _sel
+        import httpx as _httpx
+        from backend.config import settings as _cfg
+
+        def _decrypt(raw: str | None) -> str | None:
+            if not raw:
+                return None
+            try:
+                from cryptography.fernet import Fernet
+                return Fernet(_cfg.encryption_key.encode()).decrypt(raw.encode()).decode()
+            except Exception:
+                return raw
+
+        stocks = (await db_session.execute(
+            _sel(Stock).where(Stock.state_id == state_id)
+        )).scalars().all()
+        params = (await db_session.execute(
+            _sel(AuxiliaryVariable).where(AuxiliaryVariable.state_id == state_id)
+        )).scalars().all()
+        targets = [(s, "stock") for s in stocks if s.data_source] + \
+                  [(v, "parameter") for v in params if v.data_source]
+        if not targets:
+            return _err_result(tool, "No variables have an external data source configured.")
+
+        results, errors = [], []
+        async with _httpx.AsyncClient(timeout=10) as http:
+            for obj, kind in targets:
+                cfg = obj.data_source
+                url = cfg.get("url", "")
+                json_path = cfg.get("json_path")
+                token   = _decrypt(cfg.get("token"))
+                api_key = _decrypt(cfg.get("api_key"))
+                api_key_param = cfg.get("api_key_param") or "api_key"
+                headers = {"Authorization": f"Bearer {token}"} if token else {}
+                if api_key:
+                    sep = "&" if "?" in url else "?"
+                    url = f"{url}{sep}{api_key_param}={api_key}"
+                try:
+                    r = await http.get(url, headers=headers)
+                    r.raise_for_status()
+                    if json_path:
+                        from jsonpath_ng import parse as _jp
+                        norm = json_path if json_path.startswith("$") else f"$.{json_path}"
+                        matches = _jp(norm).find(r.json())
+                        if not matches:
+                            raise ValueError(f"json_path '{norm}' matched nothing")
+                        value = float(matches[0].value)
+                    else:
+                        value = float(r.text.strip())
+                    if kind == "stock":
+                        obj.initial_value = value
+                    else:
+                        obj.value = value
+                    results.append({"name": obj.name, "kind": kind, "value": value, "status": "ok"})
+                except Exception as exc:
+                    errors.append({"name": obj.name, "kind": kind, "status": "error", "error": str(exc)})
+        await db_session.commit()
+        ok_count = len(results)
+        err_count = len(errors)
+        msg = f"Synced {ok_count} variable(s) from external sources."
+        if err_count:
+            msg += f" {err_count} failed: {', '.join(e['name'] for e in errors)}."
+        if ok_count:
+            from services.operations.simulation import _write_notification as _wn
+            await _wn(db_session, state_id, event="agent_action",
+                      message=f"AI synced {ok_count} variable(s) from external sources.",
+                      data={"synced": [r["name"] for r in results]})
+        return success_result(tool, {"synced": results, "errors": errors}, msg)
+
+    # ── apply_calibration ─────────────────────────────────────────────────────
+    if tool == "apply_calibration":
+        if state_id is None:
+            return _err_result(tool, "No model open. Navigate to a model page first.")
+        from models.crud.calibration import get_calibrations_by_state as _get_cals
+        from models.crud.agent import update_stock_tool as _upd_stock, update_auxiliary_variable_tool as _upd_av
+        from schemas.simulation import StockUpdate, AuxiliaryVariableUpdate
+        records = await _get_cals(db_session, state_id, user_id=user_id, limit=1)
+        if not records:
+            return _err_result(tool, "No calibration records found. Run run_calibration first.")
+        suggestions = records[0].suggestions or []
+        if not suggestions:
+            return _err_result(tool, "Latest calibration has no suggestions.")
+        applied, skipped = 0, 0
+        for sug in suggestions:
+            vid   = sug.get("variable_id")
+            kind  = sug.get("kind")
+            value = sug.get("suggested_value")
+            if vid is None or value is None:
+                skipped += 1
+                continue
+            try:
+                if kind == "stock":
+                    await _upd_stock(db_session, vid, StockUpdate(initial_value=value), user_id=user_id)
+                elif kind == "auxiliary_variable":
+                    await _upd_av(db_session, vid, AuxiliaryVariableUpdate(value=value), user_id=user_id)
+                applied += 1
+            except Exception:
+                skipped += 1
+        await db_session.commit()
+        if applied:
+            from services.operations.simulation import _write_notification as _wn
+            await _wn(db_session, state_id, event="agent_action",
+                      message=f"AI applied {applied} calibration adjustment(s) to the model.",
+                      data={"applied": applied, "skipped": skipped})
+        return success_result(tool, {"applied": applied, "skipped": skipped},
+                              f"Applied {applied} calibration adjustment(s)."
+                              + (f" {skipped} skipped." if skipped else ""))
+
+    # ── schedule_operation ────────────────────────────────────────────────────
+    if tool == "schedule_operation":
+        from models.crud.simulation import create_simulation as _create_sim
+        from schemas.simulation import SimulationCreate, TimeConfig
+        from datetime import datetime as _dt
+        target_state_id = p.get("state_id") or state_id
+        if target_state_id is None:
+            return _err_result(tool, "No model specified. Open a model or provide state_id.")
+        w = ScheduleOperationInput.model_validate(p)
+        try:
+            start_dt = _dt.fromisoformat(w.start_time)
+        except ValueError:
+            return _err_result(tool, f"Invalid start_time '{w.start_time}'. Use ISO 8601 format, e.g. '2026-06-01T09:00:00'.")
+        tc = TimeConfig(start_time=start_dt, timestep_unit=w.timestep_unit, delta_t=w.delta_t)
+        db_sim = await _create_sim(
+            db_session,
+            SimulationCreate(state_id=target_state_id, steps=w.steps, dt=1.0, time_config=tc, name=w.name),
+            user_id=user_id,
+        )
+        # Schedule Celery task
+        from services.operations.simulation import run_simulation as _run_op
+        _run_op.apply_async(args=[db_sim.id], eta=start_dt)  # type: ignore[attr-defined]
+        await db_session.commit()
+        label = w.name or f"{w.steps} steps · {w.timestep_unit}"
+        return success_result(
+            tool,
+            {"id": db_sim.id, "state_id": target_state_id, "steps": w.steps,
+             "start_time": w.start_time, "timestep_unit": w.timestep_unit, "status": "pending"},
+            f"Operation '{label}' scheduled for {w.start_time}.",
+        )
 
     # ── create_state (uses StateCreate wrapper, not a tool fn) ────────────────
     if tool == "create_state":
@@ -1962,6 +2171,7 @@ _TOOL_VERB: dict[str, str] = {
     "update_flow_operand": "Update flow input",
     "create_auxiliary_variable_operand": "Wire variable input",
     "update_auxiliary_variable_operand": "Update variable input",
+    "schedule_operation": "Schedule operation",
 }
 
 
@@ -2191,6 +2401,9 @@ async def run_agent_stream(
         _select(_UserModel).where(_UserModel.id == user_id).limit(1)
     )).scalars().first()
     _user_settings: dict = dict(_user_row.settings or {}) if _user_row else {}
+    _autonomy_level: str = _user_settings.get("agent_autonomy_level", "supervised")
+    # Tools auto-approved in semi_auto: value-only updates (no structural changes)
+    _SEMI_AUTO_TOOLS = {"update_stock", "update_auxiliary_variable", "update_flow", "update_state"}
 
     messages:        list[ChatMessage]  = [ChatMessage(**message) for message in (memory.messages or [])]
     pending_actions: list[AgentAction]  = [AgentAction(**a) for a in (memory.pending_actions or [])]
@@ -2245,6 +2458,12 @@ async def run_agent_stream(
         selected = set(confirm_action_ids or [])
         if _is_confirm_message(message) and not selected:
             selected = {a.action_id for a in pending_actions}
+        # Autonomy-based auto-confirm (skips user confirmation step)
+        if not selected:
+            if _autonomy_level == "autonomous":
+                selected = {a.action_id for a in pending_actions}
+            elif _autonomy_level == "semi_auto":
+                selected = {a.action_id for a in pending_actions if a.tool_name in _SEMI_AUTO_TOOLS}
 
         if selected:
             yield {"type": "thinking", "text": "Executing changes…"}
@@ -2393,10 +2612,50 @@ async def run_agent_stream(
                 direct_answer = "Something went wrong while processing your request. Please try again."
 
         if write_proposals:
-            pending_actions      = write_proposals[:_MAX_PENDING_ACTIONS]
-            context["_pending_created_at"] = datetime.now(timezone.utc).isoformat()
-            pending_confirmation = True
-            proposed_actions     = pending_actions
+            if _autonomy_level == "autonomous":
+                # Auto-execute all proposals without confirmation
+                yield {"type": "thinking", "text": "Applying changes…"}
+                for action in write_proposals[:_MAX_PENDING_ACTIONS]:
+                    action = _resolve_operand_placeholders(action, executed_actions)
+                    executed_actions.append(await _execute_action(
+                        db_session=db_session, user_id=user_id,
+                        state_id=state_id, action=action, trace_id=trace_id,
+                    ))
+                done_names = [a.tool_name for a in executed_actions if a.status == "executed"]
+                if done_names and state_id:
+                    from services.operations.simulation import _write_notification as _wn
+                    await _wn(db_session, state_id, event="agent_action",
+                              message=f"AI applied {len(done_names)} model change(s) automatically.",
+                              data={"actions": done_names})
+            elif _autonomy_level == "semi_auto":
+                # Auto-execute safe updates; queue structural changes for confirmation
+                auto = [a for a in write_proposals if a.tool_name in _SEMI_AUTO_TOOLS]
+                ask  = [a for a in write_proposals if a.tool_name not in _SEMI_AUTO_TOOLS]
+                if auto:
+                    yield {"type": "thinking", "text": "Applying changes…"}
+                    for action in auto:
+                        action = _resolve_operand_placeholders(action, executed_actions)
+                        executed_actions.append(await _execute_action(
+                            db_session=db_session, user_id=user_id,
+                            state_id=state_id, action=action, trace_id=trace_id,
+                        ))
+                    auto_done = [a.tool_name for a in executed_actions if a.status == "executed"]
+                    if auto_done and state_id:
+                        from services.operations.simulation import _write_notification as _wn
+                        await _wn(db_session, state_id, event="agent_action",
+                                  message=f"AI applied {len(auto_done)} model update(s) automatically.",
+                                  data={"actions": auto_done})
+                if ask:
+                    pending_actions = ask[:_MAX_PENDING_ACTIONS]
+                    context["_pending_created_at"] = datetime.now(timezone.utc).isoformat()
+                    pending_confirmation = True
+                    proposed_actions     = pending_actions
+            else:
+                # supervised — default: queue all for user confirmation
+                pending_actions      = write_proposals[:_MAX_PENDING_ACTIONS]
+                context["_pending_created_at"] = datetime.now(timezone.utc).isoformat()
+                pending_confirmation = True
+                proposed_actions     = pending_actions
 
     if pending_confirmation and not proposed_actions:
         proposed_actions = pending_actions

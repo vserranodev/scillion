@@ -21,18 +21,18 @@ from backend.database import get_db
 from backend.engine import (
     AuxiliaryVariable as engine_auxiliary_variable,
     Element as engine_element,
-    Flow as engine_flow,
-    State as engine_state,
     Stock as engine_stock,
     display_value,
 )
 
+from services.state_builder import build_state_from_db as _build_state_from_db_service
 from models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
 from models.crud.simulation import (
     create_optimization,
     create_optimization_parameter,
     create_simulation,
     delete_simulation as crud_delete_simulation,
+    get_all_operations,
     get_bulk_simulation_group,
     get_simulation,
     get_simulations_by_state,
@@ -46,6 +46,7 @@ from models.user import User
 from schemas.simulation import (
     BulkSimulationRequest,
     BulkSimulationResponse,
+    CheckpointItem,
     OptimizationCreate,
     OptimizationExecutionRequest,
     OptimizationExecutionResponse,
@@ -62,208 +63,14 @@ from models.simulation import BulkSimulation as bulk_simulation_model, Simulatio
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
 
-def _wrap_named_operation(formula: str, operands: list):
-    """Wraps a formula string into a callable, replacing named operands with numbered placeholders for safe eval."""
-    name_map = {obj.name: obj for obj in operands}
-    var_names = list(name_map.keys())
-
-    logger.info(f"Wrapping operation: formula='{formula}'")
-    logger.info(f"  Operands available: {var_names}")
-
-    # Build formula with numbered placeholders instead of display names
-    # Sort by length descending to avoid partial replacements (longest names first)
-    normalized_formula = formula.replace(" ", " ")
-    name_to_placeholder = {}
-    sorted_names_with_idx = sorted(enumerate(var_names), key=lambda x: len(x[1]), reverse=True)
-
-    logger.debug(f"[WRAP] Original formula: '{formula}'")
-    logger.debug(f"[WRAP] Operand names: {var_names}")
-
-    for idx, name in sorted_names_with_idx:
-        placeholder = f"v{idx}"
-        name_to_placeholder[name] = placeholder
-        # For names with spaces, we can't use \b word boundaries
-        # Instead, match the exact string and handle boundaries differently
-        # Match the name surrounded by non-alphanumeric chars, or at string start/end
-        pattern = r'(?<![a-zA-Z0-9_])' + re.escape(name) + r'(?![a-zA-Z0-9_])'
-        logger.debug(f"[WRAP] Replacing '{name}' with '{placeholder}' using pattern: {pattern}")
-        before = normalized_formula
-        normalized_formula = re.sub(pattern, placeholder, normalized_formula)
-        logger.debug(f"[WRAP]   Before: '{before}' → After: '{normalized_formula}'")
-
-    logger.debug(f"[WRAP] Final normalized formula: '{normalized_formula}'")
-    logger.debug(f"[WRAP] Name mapping: {name_to_placeholder}")
-
-    def operation_with_names(*_):  # args discarded — scope built from live object references in closure
-        # Build scope with numbered placeholders
-        scope = {}
-        for name, placeholder in name_to_placeholder.items():
-            obj = name_map[name]
-            if hasattr(obj, 'value'):
-                scope[placeholder] = obj.value
-            else:
-                scope[placeholder] = obj
-
-        logger.debug(f"Evaluating with scope: {list(scope.keys())}")
-
-        try:
-            result = eval(normalized_formula, {"__builtins__": {}}, scope)
-            logger.debug(f"Formula result: {result}")
-            return result
-        except Exception as e:
-            logger.error(f"Formula evaluation failed for '{normalized_formula}': {e}", exc_info=True)
-            raise
-
-    return operation_with_names
-
-
-async def _load_state_graph(db_session: AsyncSession, state_id: int, user_id: int):
-    # Load the full state graph required to build the simulation.
-    result = await db_session.execute(
-        select(state_model)
-        .where(state_model.id == state_id, state_model.user_id == user_id)
-        .options(
-            selectinload(state_model.auxiliary_variables).selectinload(
-                auxiliary_variable_model.output_operand_links
-            ),
-            selectinload(state_model.stocks),
-            selectinload(state_model.flows).selectinload(flow_model.operands),
-            selectinload(state_model.flows).selectinload(flow_model.targets),
-        )
-    )
-    return result.scalar_one_or_none()
-
-
 async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id: int):
-    db_state_object = await _load_state_graph(db_session, state_id, user_id=user_id)
-    if not db_state_object:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="State not found")
-    logger.debug(f"Found {len(db_state_object.stocks)} stocks for state {state_id}")
-
     try:
-        # Phase 1: build stock runtime objects (base nodes).
-        simulation_stocks_by_id: dict[int, engine_stock] = {
-            db_stock.id: engine_stock(
-                name=db_stock.name,
-                value=db_stock.initial_value,
-                flows=[],
-            )
-            for db_stock in db_state_object.stocks
-        }
-
-        # Phase 2: build auxiliary variables (leafs first, formulas when dependencies are ready).
-        simulation_variables_by_id: dict[int, engine_auxiliary_variable] = {}
-        db_auxiliary_variables_by_id = {
-            db_auxiliary_variable.id: db_auxiliary_variable
-            for db_auxiliary_variable in db_state_object.auxiliary_variables
-        }
-
-        pending_auxiliary_variable_ids = set(db_auxiliary_variables_by_id.keys())
-        while pending_auxiliary_variable_ids:
-            built_in_this_pass = False
-
-            for auxiliary_variable_id in list(pending_auxiliary_variable_ids):
-                db_auxiliary_variable = db_auxiliary_variables_by_id[auxiliary_variable_id]
-
-                # Leaf auxiliary variable: a direct value with no operation.
-                if db_auxiliary_variable.operation is None:
-                    simulation_variables_by_id[auxiliary_variable_id] = engine_auxiliary_variable(
-                        name=db_auxiliary_variable.name,
-                        operands=[db_auxiliary_variable.value],
-                        operation=None,
-                    )
-                    pending_auxiliary_variable_ids.remove(auxiliary_variable_id)
-                    built_in_this_pass = True
-                    continue
-
-                ordered_operand_links = sorted(
-                    db_auxiliary_variable.output_operand_links,
-                    key=lambda item: item.position,
-                )
-
-                simulation_auxiliary_operands = []
-                dependencies_resolved = True
-                for operand_link in ordered_operand_links:
-                    if operand_link.operand_auxiliary_variable_id is not None:
-                        operand_auxiliary_variable = simulation_variables_by_id.get(
-                            operand_link.operand_auxiliary_variable_id
-                        )
-                        if operand_auxiliary_variable is None:
-                            dependencies_resolved = False
-                            break
-                        simulation_auxiliary_operands.append(operand_auxiliary_variable)
-                    elif operand_link.operand_stock_id is not None:
-                        operand_stock = simulation_stocks_by_id.get(operand_link.operand_stock_id)
-                        if operand_stock is None:
-                            raise ValueError(
-                                f"Auxiliary variable operand stock {operand_link.operand_stock_id} "
-                                "not found in state stocks"
-                            )
-                        simulation_auxiliary_operands.append(operand_stock)
-
-                if not dependencies_resolved:
-                    continue
-
-                logger.debug(f"Building auxiliary variable '{db_auxiliary_variable.name}' with operation: {db_auxiliary_variable.operation}")
-                wrapped_operation = _wrap_named_operation(db_auxiliary_variable.operation, simulation_auxiliary_operands)
-                simulation_variables_by_id[auxiliary_variable_id] = engine_auxiliary_variable(
-                    name=db_auxiliary_variable.name,
-                    operands=simulation_auxiliary_operands,
-                    operation=wrapped_operation,
-                )
-                pending_auxiliary_variable_ids.remove(auxiliary_variable_id)
-                built_in_this_pass = True
-
-            if not built_in_this_pass:
-                unresolved_ids = ", ".join(str(item) for item in sorted(pending_auxiliary_variable_ids))
-                raise ValueError(
-                    "Unable to resolve auxiliary variable dependencies. "
-                    f"Potential cycle or missing operand links for: {unresolved_ids}"
-                )
-
-        # Phase 3: build flows using already-built stocks and auxiliary variables.
-        for db_flow in db_state_object.flows:
-            logger.debug(f"Building flow '{db_flow.name}' with operation: {db_flow.operation}")
-            ordered_flow_operands = sorted(db_flow.operands, key=lambda item: item.position)
-
-            simulation_operands = []
-            for operand in ordered_flow_operands:
-                if operand.operand_auxiliary_variable_id is not None:
-                    simulation_operands.append(
-                        simulation_variables_by_id[operand.operand_auxiliary_variable_id]
-                    )
-                elif operand.operand_stock_id is not None:
-                    simulation_operands.append(simulation_stocks_by_id[operand.operand_stock_id])
-
-            logger.debug(f"Flow '{db_flow.name}' has {len(simulation_operands)} operands: {[op.name for op in simulation_operands]}")
-            wrapped_operation = _wrap_named_operation(db_flow.operation, simulation_operands)
-            simulation_flow = engine_flow(
-                name=db_flow.name,
-                operation=wrapped_operation,
-                operands=simulation_operands,
-            )
-            for target in db_flow.targets:
-                simulation_stocks_by_id[target.stock_id].flows.append(simulation_flow)
-
-        # Phase 4: assemble the runtime state object consumed by simulate/optimize endpoints.
-        # Build per-variable deviations from each stock/parameter's own deviation field.
-        deviations_map = {s.name: s.deviation for s in db_state_object.stocks}
-        deviations_map.update({
-            a.name: a.deviation
-            for a in db_state_object.auxiliary_variables
-            if a.operation is None
-        })
-        simulation_state = engine_state(
-            stocks=list(simulation_stocks_by_id.values()),
-            auxiliary_variables=list(simulation_variables_by_id.values()),
-            dimensionality=db_state_object.dimensionality,
-            deviations=deviations_map,
-        )
-
-        return simulation_state, simulation_stocks_by_id, simulation_variables_by_id
-    except Exception as exc:
-        logger.error(f"Failed to build state from db: {exc}", exc_info=True)
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unable to build state model from db: {exc}") from exc
+        return await _build_state_from_db_service(db_session, state_id, user_id)
+    except ValueError as exc:
+        msg = str(exc)
+        if "not found" in msg.lower():
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=msg) from exc
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg) from exc
 
 
 def _get_simulation_target_stock(
@@ -321,9 +128,24 @@ async def simulate_endpoint(
             state_id=request.state_id,
             steps=request.steps,
             dt=request.dt,
+            time_config=request.time_config,
         )
         db_simulation = await create_simulation(db_session, schema, user_id=current_user.id)
         logger.info(f"Created simulation record: id={db_simulation.id}")
+
+        if request.time_config is not None:
+            await db_session.commit()
+            from services.operations.simulation import run_simulation
+            run_simulation.apply_async(  # type: ignore[attr-defined]
+                args=[db_simulation.id],
+                eta=request.time_config.start_time,
+            )
+            logger.info(f"Simulation {db_simulation.id} scheduled at {request.time_config.start_time}")
+            return SimulationExecutionResponse(
+                state_id=request.state_id,
+                stocks={}, history={}, gradients={}, gradient_matrix={},
+                scheduled_at=request.time_config.start_time.isoformat(),
+            )
 
     try:
         logger.info("Building state from database...")
@@ -381,9 +203,14 @@ async def simulate_endpoint(
 
         simulation_response = SimulationExecutionResponse(
             state_id=request.state_id,
-            final_stocks={
+            stocks={
                 stock.name: display_value(stock.value.value)
                 for stock in simulation_stocks_by_id.values()
+            },
+            parameters={
+                var.name: display_value(var.value.value)
+                for var in simulation_variables_by_id.values()
+                if "_operand_" not in var.name
             },
             history=history,
             gradients={
@@ -472,7 +299,7 @@ async def simulate_bulk_endpoint(
                 )
                 result = SimulationExecutionResponse(
                     state_id=state_id,
-                    final_stocks={s.name: display_value(s.value.value) for s in stocks_by_id.values()},
+                    stocks={s.name: display_value(s.value.value) for s in stocks_by_id.values()},
                     history=history,
                     gradients={},
                     gradient_matrix={},
@@ -669,6 +496,42 @@ async def optimize_endpoint(
 
 
 @router.get(
+    "/operations",
+    response_model=list[SimulationSummary],
+    summary="get_operations",
+    operation_id="get_operations",
+)
+async def get_operations_endpoint(
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    """Return all scheduled operations (simulations with time_config) across all states for the current user."""
+    return await get_all_operations(db_session, user_id=current_user.id)
+
+
+@router.get(
+    "/checkpoints",
+    response_model=list[CheckpointItem],
+    summary="get_checkpoints",
+    operation_id="get_checkpoints",
+)
+async def get_checkpoints_endpoint(
+    limit: int = 30,
+    offset: int = 0,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    """Return simulations across all states as a unified checkpoint timeline, paginated."""
+    from models.crud.simulation import get_all_checkpoints
+    rows = await get_all_checkpoints(db_session, user_id=current_user.id, limit=limit, offset=offset)
+    def _kind(row) -> str:
+        if row.get("notification_data") is not None:
+            return "notification"
+        return "operation" if row["time_config"] else "simulation"
+    return [{**dict(row), "kind": _kind(row)} for row in rows]
+
+
+@router.get(
     "",
     response_model=list[SimulationSummary],
     summary="get_simulations",
@@ -747,3 +610,26 @@ async def delete_simulation(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Simulation not found or unauthorized")
     await db_session.commit()
     return {"status": "deleted"}
+
+
+@router.post(
+    "/{simulation_id}/cancel",
+    response_model=SimulationRead,
+    summary="cancel_simulation",
+    operation_id="cancel_simulation",
+)
+async def cancel_simulation(
+    simulation_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    sim = await get_simulation(db_session, simulation_id, user_id=current_user.id)
+    if not sim:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Simulation not found")
+    if sim.status not in ("pending", "running"):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Cannot cancel simulation with status '{sim.status}'")
+    sim.status = "cancelled"
+    sim.finished_at = datetime.now(timezone.utc)
+    await db_session.commit()
+    await db_session.refresh(sim)
+    return sim

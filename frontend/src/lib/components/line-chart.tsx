@@ -131,6 +131,7 @@ export function LineChart({
   series,
   x_label,
   y_label,
+  xLabels,
   height = 260,
   yMin,
   yMax,
@@ -142,6 +143,7 @@ export function LineChart({
   series: Series[];
   x_label?: string;
   y_label?: string;
+  xLabels?: string[];
   height?: number;
   yMin?: number;
   yMax?: number;
@@ -165,7 +167,9 @@ export function LineChart({
   const legendVisible = showLegend !== undefined ? showLegend : series.length <= 8;
 
   const traces = series.map((single_series, index) => ({
-    x: Array.from({ length: single_series.values.length }, (_, step) => step),
+    x: xLabels
+      ? Array.from({ length: single_series.values.length }, (_, i) => xLabels[i] ?? String(i))
+      : Array.from({ length: single_series.values.length }, (_, step) => step),
     y: single_series.values,
     customdata: single_series.values.map(v => formatNumber(v)),
     name: single_series.name,
@@ -175,7 +179,7 @@ export function LineChart({
       color: color || (isLight ? COLOR_PALETTE_LIGHT : COLOR_PALETTE_DARK)[index % COLOR_PALETTE_DARK.length],
       width: 1.5,
     },
-    hovertemplate: `%{customdata}<extra>${single_series.name}</extra>`,
+    hovertemplate: `%{x}: %{customdata}<extra>${single_series.name}</extra>`,
   }));
 
   // Calculate Y-axis bounds with padding if not provided
@@ -214,6 +218,7 @@ export function LineChart({
     margin: { ...BASE_LAYOUT.margin, b: legendVisible ? 44 : 24, r: minRef !== undefined || maxRef !== undefined ? 36 : 12 },
     xaxis: {
       ...BASE_LAYOUT.xaxis,
+      ...(xLabels ? { type: "category" as const } : {}),
       title: x_label
         ? { text: x_label, standoff: 8, font: { size: 10, color: "rgba(255, 255, 255, 0.65)" } }
         : undefined,

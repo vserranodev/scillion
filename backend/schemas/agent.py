@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, Annotated, TypedDict
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
 
@@ -134,6 +134,15 @@ class UpdateFlowInput(FlowUpdate):
 class UpdateOperandInput(OperandUpdate):
     operand_id: int
 
+
+class ScheduleOperationInput(BaseModel):
+    steps: int = Field(ge=1, le=10000, description="Number of simulation steps to run.")
+    start_time: str = Field(description="ISO 8601 datetime string for when to execute, e.g. '2026-06-01T09:00:00'.")
+    timestep_unit: Literal["hour", "day", "week", "month", "quarter", "year"]
+    delta_t: int = Field(default=1, ge=1, description="Number of time units per step.")
+    name: str | None = Field(default=None, description="Optional human-readable name for this operation.")
+    state_id: int | None = Field(default=None, description="Model ID to run. Omit to use the currently open model.")
+
 # ---------------------------------------------------------------------------
 # HTTP request / response
 # ---------------------------------------------------------------------------
@@ -159,11 +168,18 @@ class ChatCreate(ChatBase):
 
 
 class ChatRead(ChatBase):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     messages: list[ChatMessage] = Field(default_factory=list)
     chat_metadata: dict[str, Any] = Field(default_factory=dict)
     created_at: str
     updated_at: str
+
+    @field_validator("created_at", "updated_at", mode="before")
+    @classmethod
+    def coerce_datetime(cls, v: Any) -> str:
+        return v.isoformat() if hasattr(v, "isoformat") else (v or "")
 
 
 class AgentChatResponse(BaseModel):

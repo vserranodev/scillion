@@ -268,7 +268,7 @@
       "name": "health_score_baseline_improvement",
       "value": 0.008,
       "deviation": 0.15,
-      "description": "Monthly natural health score improvement from product improvements, CS touchpoints, and customer learning curve. Small but consistent — represents the baseline investment in customer success activities."
+      "description": "Monthly natural health score improvement from product improvements, CS touchpoints, and customer learning curve. Small but consistent — represents the baseline investment in customer support activities."
     },
     {
       "name": "health_drag_per_at_risk_ratio",

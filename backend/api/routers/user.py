@@ -70,6 +70,7 @@ async def get_user_settings(
     return UserSettings(
         custom_instructions=s.get("custom_instructions", ""),
         preferred_domain=s.get("preferred_domain", ""),
+        agent_autonomy_level=s.get("agent_autonomy_level", "supervised"),
     )
 
 

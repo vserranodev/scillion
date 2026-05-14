@@ -21,9 +21,9 @@
   --fg-ghost: #363b52;
 
   /* ── borders ── */
-  --border-subtle: rgba(255, 255, 255, 0.06);
-  --border-default: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.14);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.18);
 
   /* ── accent ── */
   --accent: #d4a843;
@@ -50,6 +50,37 @@
 
   /* ── compare toggle: cream text/pill — readable on dark card bg ── */
   --compare-toggle-fg-rgb: 237, 231, 216;
+
+  /* ── chips / badges ── */
+  --chip-bg:                  rgba(255,255,255,0.07);
+  --chip-border:              rgba(255,255,255,0.11);
+  --chip-fg:                  rgba(228,229,234,0.50);
+  --chip-bg-hover:            rgba(255,255,255,0.11);
+
+  /* ── status colours (theme-adaptive) ── */
+  --status-running:           #22c55e;
+  --status-pending:           #f59e0b;
+  --status-completed:         #818cf8;
+  --status-failed:            #f87171;
+  --status-cancelled:         var(--fg-tertiary);
+  --status-notification:      #c084fc;
+
+  /* ── circuit canvas (operations page) ── */
+  --circuit-dot:              rgba(255,255,255,0.055);
+  --circuit-trace-idle:       rgba(255,255,255,0.07);
+  --circuit-trace-active:     rgba(34,197,94,0.22);
+  --circuit-card-bg:          rgba(255,255,255,0.04);
+  --circuit-card-bg-lit:      rgba(255,255,255,0.07);
+  --circuit-card-border:      rgba(255,255,255,0.10);
+  --circuit-card-border-lit:  rgba(255,255,255,0.20);
+  --circuit-text-primary:     rgba(228,229,234,0.90);
+  --circuit-text-secondary:   rgba(228,229,234,0.50);
+  --circuit-text-muted:       rgba(228,229,234,0.25);
+  --circuit-sidebar-bg:       rgba(255,255,255,0.015);
+  --circuit-sidebar-border:   rgba(255,255,255,0.08);
+  --circuit-row-border:       rgba(255,255,255,0.05);
+  --circuit-row-hover:        rgba(255,255,255,0.05);
+  --circuit-form-bg:          rgba(245,158,11,0.03);
 }
 
 /* ── Light theme ───────────────────────────────────── */
@@ -57,28 +88,28 @@
   color-scheme: light;
 
   /* ── surfaces ── */
-  --bg-base: #f6f2ea;
-  --bg-base-rgb: 246, 242, 234;
-  --bg-raised: #ede7d8;
-  --bg-raised-rgb: 237, 231, 216;
-  --bg-surface: #e3dcc8;
-  --bg-surface-rgb: 227, 220, 200;
-  --bg-overlay: #d8cebc;
-  --bg-overlay-rgb: 216, 206, 188;
-  --bg-deep: #cec4b2;
-  --bg-hover: rgba(0, 0, 0, 0.03);
+  --bg-base: #f4ede0;
+  --bg-base-rgb: 244, 237, 224;
+  --bg-raised: #ebe2cf;
+  --bg-raised-rgb: 235, 226, 207;
+  --bg-surface: #dfd5be;
+  --bg-surface-rgb: 223, 213, 190;
+  --bg-overlay: #d3c8ae;
+  --bg-overlay-rgb: 211, 200, 174;
+  --bg-deep: #c6ba9e;
+  --bg-hover: rgba(0, 0, 0, 0.04);
 
   /* ── foreground ── */
-  --fg: #1a1610;
-  --fg-rgb: 26, 22, 16;
-  --fg-secondary: #6b5f48;
-  --fg-tertiary: #9e9078;
-  --fg-ghost: #bdb098;
+  --fg: #161208;
+  --fg-rgb: 22, 18, 8;
+  --fg-secondary: #52432e;
+  --fg-tertiary: #7d6b50;
+  --fg-ghost: #b09e84;
 
   /* ── borders ── */
-  --border-subtle: rgba(0, 0, 0, 0.07);
-  --border-default: rgba(0, 0, 0, 0.11);
-  --border-strong: rgba(0, 0, 0, 0.18);
+  --border-subtle: rgba(0, 0, 0, 0.10);
+  --border-default: rgba(0, 0, 0, 0.16);
+  --border-strong: rgba(0, 0, 0, 0.24);
 
   /* ── assistant-ui ── */
   --aui-muted: 35 30% 88%;
@@ -220,6 +251,39 @@
   & ::selection { background: rgba(var(--accent-rgb), 0.25); color: #1a1610; }
   & ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); }
   & ::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.25); }
+
+  /* ── chips / badges ── */
+  --chip-bg:                  rgba(0,0,0,0.10);
+  --chip-border:              rgba(0,0,0,0.20);
+  --chip-fg:                  rgba(22,18,8,0.65);
+  --chip-bg-hover:            rgba(0,0,0,0.16);
+
+  /* ── status colours (darker for light bg) ── */
+  --status-running:           #15803d;
+  --status-pending:           #b45309;
+  --status-completed:         #4338ca;
+  --status-failed:            #b91c1c;
+  --c-pos-rgb:                21, 128, 61;
+  --c-neg-rgb:                185, 28, 28;
+  --status-cancelled:         var(--fg-tertiary);
+  --status-notification:      #7c3aed;
+
+  /* ── circuit canvas ── */
+  --circuit-dot:              rgba(0,0,0,0.10);
+  --circuit-trace-idle:       rgba(0,0,0,0.12);
+  --circuit-trace-active:     rgba(16,130,60,0.30);
+  --circuit-card-bg:          rgba(0,0,0,0.04);
+  --circuit-card-bg-lit:      rgba(0,0,0,0.08);
+  --circuit-card-border:      rgba(0,0,0,0.22);
+  --circuit-card-border-lit:  rgba(0,0,0,0.38);
+  --circuit-text-primary:     rgba(26,22,16,0.92);
+  --circuit-text-secondary:   rgba(26,22,16,0.60);
+  --circuit-text-muted:       rgba(26,22,16,0.42);
+  --circuit-sidebar-bg:       rgba(0,0,0,0.025);
+  --circuit-sidebar-border:   rgba(0,0,0,0.18);
+  --circuit-row-border:       rgba(0,0,0,0.10);
+  --circuit-row-hover:        rgba(0,0,0,0.06);
+  --circuit-form-bg:          rgba(180,100,10,0.05);
 }
 
 @theme inline {
@@ -235,9 +299,19 @@
 }
 
 body {
-  background: var(--bg-base);
+  background:
+    radial-gradient(ellipse 100% 55% at 20% 0%,   rgba(30, 42, 110, 0.38) 0%, transparent 60%),
+    radial-gradient(ellipse 70%  45% at 85% 95%,  rgba(14, 20,  72, 0.28) 0%, transparent 55%),
+    var(--bg-base);
   color: var(--fg);
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+}
+
+[data-theme="light"] body {
+  background:
+    radial-gradient(ellipse 110% 50% at 15% 0%,   rgba(210, 160, 60, 0.14) 0%, transparent 55%),
+    radial-gradient(ellipse 80%  45% at 90% 100%,  rgba(180, 130, 40, 0.10) 0%, transparent 55%),
+    linear-gradient(165deg, #f6f2ea 0%, #ede3cb 100%);
 }
 
 ::selection {
@@ -311,6 +385,37 @@ input:focus, select:focus, textarea:focus {
   }
 }
 
+/* ── circuit card animations ── */
+@keyframes circuit-scan {
+  0%   { transform: translateY(-100%); opacity: 0; }
+  10%  { opacity: 1; }
+  90%  { opacity: 1; }
+  100% { transform: translateY(800%); opacity: 0; }
+}
+@keyframes circuit-shimmer {
+  0%   { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+@keyframes circuit-ping {
+  0%   { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+@keyframes circuit-float {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-3px); }
+}
+@keyframes circuit-glow-pulse {
+  0%, 100% { opacity: 0.5; }
+  50%       { opacity: 1; }
+}
+.circuit-card-active { animation: circuit-float 4s ease-in-out infinite; }
+.circuit-ping        { animation: circuit-ping  1.8s ease-out infinite; }
+.circuit-shimmer-bar {
+  background: linear-gradient(90deg, currentColor 0%, rgba(255,255,255,0.55) 40%, currentColor 60%, currentColor 100%);
+  background-size: 200% 100%;
+  animation: circuit-shimmer 2.2s linear infinite;
+}
+
 /* ── formula code blocks ── always dark so coloured operands are readable ── */
 .formula-code {
   background: #0d1121;
@@ -334,3 +439,11 @@ html[data-theme="light"] .formula-code {
 
 /* ── button base ── */
 button { cursor: pointer; }
+
+/* ── date / time picker indicator — gold tint ── */
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(71%) sepia(79%) saturate(460%) hue-rotate(349deg) brightness(103%);
+  opacity: 0.8;
+  cursor: pointer;
+}

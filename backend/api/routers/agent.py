@@ -1,4 +1,5 @@
 import json
+import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from slowapi import Limiter
@@ -7,7 +8,7 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from services.agent.agent import run_agent, run_agent_stream
 from models.crud.agent import get_memory_tool, get_chat, create_chat, list_chats, get_memory_by_chat_id
-from models.agent import AgentMemory
+from models.agent import AgentMemory, Chat
 from services.authentication.authentication import current_active_user
 from backend.database import get_db
 from models.user import User
@@ -118,17 +119,7 @@ async def create_agent_chat(
         status=payload.status,
     )
     await db_session.commit()
-    return ChatRead(
-        id=chat.id,
-        user_id=chat.user_id,
-        name=chat.name,
-        description=chat.description,
-        status=chat.status,
-        messages=chat.messages,
-        chat_metadata=chat.chat_metadata,
-        created_at=chat.created_at.isoformat() if chat.created_at else "",
-        updated_at=chat.updated_at.isoformat() if chat.updated_at else "",
-    )
+    return ChatRead.model_validate(chat)
 
 
 @router.get("/chats", response_model=list[ChatRead], operation_id="getAgentChats")
@@ -137,20 +128,7 @@ async def get_agent_chats(
     current_user: User = Depends(current_active_user),
 ):
     chats = await list_chats(db_session=db_session, user_id=current_user.id)
-    return [
-        ChatRead(
-            id=chat.id,
-            user_id=chat.user_id,
-            name=chat.name,
-            description=chat.description,
-            status=chat.status,
-            messages=chat.messages,
-            chat_metadata=chat.chat_metadata,
-            created_at=chat.created_at.isoformat() if chat.created_at else "",
-            updated_at=chat.updated_at.isoformat() if chat.updated_at else "",
-        )
-        for chat in chats
-    ]
+    return [ChatRead.model_validate(chat) for chat in chats]
 
 
 @router.get("/chats/{chat_id}", response_model=ChatRead, operation_id="getAgentChat")
@@ -165,18 +143,7 @@ async def get_agent_chat(
 
     memory = await get_memory_by_chat_id(db_session=db_session, chat_id=chat_id, user_id=current_user.id)
     messages = memory.messages if memory else []
-
-    return ChatRead(
-        id=chat.id,
-        user_id=chat.user_id,
-        name=chat.name,
-        description=chat.description,
-        status=chat.status,
-        messages=messages,
-        chat_metadata=chat.chat_metadata,
-        created_at=chat.created_at.isoformat() if chat.created_at else "",
-        updated_at=chat.updated_at.isoformat() if chat.updated_at else "",
-    )
+    return ChatRead.model_validate({**chat.__dict__, "messages": messages})
 
 
 @router.patch("/chats/{chat_id}", response_model=ChatRead, operation_id="updateAgentChat")
@@ -195,18 +162,52 @@ async def update_agent_chat(
     chat.status = payload.status
     await db_session.commit()
     await db_session.refresh(chat)
+    return ChatRead.model_validate(chat)
 
-    return ChatRead(
-        id=chat.id,
-        user_id=chat.user_id,
-        name=chat.name,
-        description=chat.description,
-        status=chat.status,
-        messages=chat.messages,
-        chat_metadata=chat.chat_metadata,
-        created_at=chat.created_at.isoformat() if chat.created_at else "",
-        updated_at=chat.updated_at.isoformat() if chat.updated_at else "",
+
+@router.post("/chats/{chat_id}/duplicate", response_model=ChatRead, operation_id="duplicateAgentChat")
+async def duplicate_agent_chat(
+    chat_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    src = await get_chat(db_session=db_session, chat_id=chat_id, user_id=current_user.id)
+    if not src:
+        raise HTTPException(status_code=404, detail="Chat not found")
+
+    src_memory = await get_memory_by_chat_id(db_session=db_session, chat_id=chat_id, user_id=current_user.id)
+
+    copy_name = f"{src.name} (copy)" if src.name else "Chat (copy)"
+    new_chat = Chat(
+        user_id=current_user.id,
+        name=copy_name,
+        description=src.description,
+        status=src.status,
+        messages=[],
+        chat_metadata=dict(src.chat_metadata or {}),
     )
+    db_session.add(new_chat)
+    await db_session.flush()
+
+    if src_memory:
+        new_memory = AgentMemory(
+            chat_id=new_chat.id,
+            session_id=str(uuid.uuid4()),
+            user_id=current_user.id,
+            state_id=src_memory.state_id,
+            messages=list(src_memory.messages or []),
+            context=dict(src_memory.context or {}),
+            global_context=dict(src_memory.global_context or {}),
+            pending_actions=[],
+            metadata_context=dict(src_memory.metadata_context or {}),
+        )
+        db_session.add(new_memory)
+
+    await db_session.commit()
+    await db_session.refresh(new_chat)
+
+    messages = list(src_memory.messages or []) if src_memory else []
+    return ChatRead.model_validate({**new_chat.__dict__, "messages": messages})
 
 
 @router.delete("/chats/{chat_id}", operation_id="deleteAgentChat")

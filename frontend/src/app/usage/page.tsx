@@ -13,6 +13,7 @@ export default function UsagePage() {
     fundamentals: false,
     elements: false,
     workflow: false,
+    operations: false,
     calibration: false,
     predictive: false,
     influence_graph: false,
@@ -326,6 +327,53 @@ export default function UsagePage() {
                 The optimization engine currently requires personal coordination to set up and manage. If you're interested in using optimization for your models, please reach out.
               </p>
             </div>
+          </div>
+          )}
+        </section>
+
+        {/* Operations */}
+        <section>
+          <button
+            onClick={() => toggleSection('operations')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.operations ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
+          >
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>Operations</h2>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              style={{ color: "rgba(var(--fg-rgb),0.68)", transform: expandedSections.operations ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.3s ease" }}>
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+          {expandedSections.operations && (
+          <div className="space-y-6 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Circuit view</h3>
+              <p>
+                The default view presents all your models as a live canvas of interactive cards. Each card shows the model name, the most recent operation, its current status — pending, running, completed, or failed — and a compact trajectory chart of the last completed run. You can schedule a new simulation run for any model directly from its card without navigating away. The canvas reflects the state of all your models at a glance, making it easy to see which are active, which have recent results, and which are waiting to run.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Scheduling a run</h3>
+              <p>
+                Select any model and open the new operation form. You define the number of steps to simulate, the timestep unit (hourly, daily, weekly, monthly, quarterly, or yearly), the Δt — how many time units each step represents — and optionally a start time and a name. Operations are queued and executed asynchronously: you can schedule multiple runs across different models and they will each execute in turn without any manual intervention. As a run progresses, its card updates in real time. Completed runs become immediately available for calibration, comparison, or further analysis.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Compare view</h3>
+              <p className="mb-3">
+                The compare view lets you place up to five models side by side and overlay their trajectories on a single shared chart. Each model occupies a slot assigned a consistent colour — the same colour appears on the chart trace, the legend, and the summary stat card beneath it, so there is never any ambiguity about which line belongs to which model.
+              </p>
+              <p className="mb-3">
+                The chart automatically identifies variables present across all selected models and presents them in a selector ranked by variance, so the most informative variables surface first. Switching variables instantly updates the chart and all stat cards. Each stat card shows the initial value, final value, absolute change, and percentage change for that model&apos;s most recent completed run.
+              </p>
+              <p>
+                The comparison handles partial data gracefully. If one of your selected models has not yet completed a run, its slot shows a pending indicator while the other models render normally. You can add a model before its first run has finished and the chart will fill in as soon as results become available, without any manual refresh.
+              </p>
+            </div>
+
           </div>
           )}
         </section>

@@ -1,9 +1,14 @@
+import sys
 from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from fastapi.middleware.cors import CORSMiddleware
 
 ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = ROOT / ".env"
+
+
+_backend_root = str(ROOT / "backend")
+sys.path.insert(0, _backend_root)
 
 class Settings(BaseSettings):
     DATABASE_URL: str
@@ -17,6 +22,7 @@ class Settings(BaseSettings):
     ANTHROPIC_MODEL: str = "claude-sonnet-4-6"
     SUPERUSER_EMAIL: str | None = None
     FERNET_KEY: str | None = None
+    REDIS_URL: str = "redis://localhost:6379/0"
 
     # Read the single .env file from the repository root.
     model_config = SettingsConfigDict(

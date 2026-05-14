@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   getState,
@@ -44,6 +44,8 @@ import { ModelStructureGraph } from "@/lib/components/model-structure-graph";
 export default function StateDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const fromOperations = searchParams.get("from") === "operations";
   const stateId = Number(params.stateId);
 
   const [state, setState] = useState<StateRead | null>(null);
@@ -153,7 +155,11 @@ export default function StateDetailPage() {
   };
 
   return (
-    <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name }]}>
+    <Shell crumbs={
+      fromOperations
+        ? [{ label: "Models", href: "/dashboard" }, { label: "Operations", href: "/dashboard/operations" }, { label: state.name }]
+        : [{ label: "Models", href: "/dashboard" }, { label: state.name }]
+    }>
       <div className="mx-auto max-w-7xl px-4 sm:px-8 pt-8 sm:pt-12 pb-20 sm:pb-32">
 
         {/* ── Header ── */}
@@ -175,24 +181,25 @@ export default function StateDetailPage() {
             {/* Model graph */}
             <button
               type="button"
+              title="Model graph"
               onClick={() => setShowModelGraph(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13px] font-semibold transition-all"
+              className="inline-flex items-center justify-center p-2.5 rounded-xl transition-all"
               style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "rgba(var(--fg-rgb),0.6)" }}
               onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.09)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.85)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.05)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.6)"; }}
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
                 <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
               </svg>
-              Graph
             </button>
 
             {/* Playground CTA */}
             <Link
               href={`/dashboard/${stateId}/playground`}
+              title="Playground"
               data-onboarding="ob-playground-btn"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-semibold transition-all"
+              className="inline-flex items-center justify-center p-2.5 rounded-xl transition-all"
               style={{
                 background: "rgba(var(--c-teal-rgb),0.10)",
                 border: "1px solid rgba(var(--c-teal-rgb),0.45)",
@@ -201,18 +208,18 @@ export default function StateDetailPage() {
               onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--c-teal-rgb),0.18)"; e.currentTarget.style.borderColor = "rgba(var(--c-teal-rgb),0.65)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(var(--c-teal-rgb),0.10)"; e.currentTarget.style.borderColor = "rgba(var(--c-teal-rgb),0.45)"; }}
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 2L2 7l10 5 10-5-10-5z" />
                 <path d="M2 17l10 5 10-5" />
                 <path d="M2 12l10 5 10-5" />
               </svg>
-              Playground
             </Link>
 
             {/* Calibration CTA */}
             <Link
               href={`/dashboard/${stateId}/calibration`}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-semibold transition-all"
+              title="Calibration"
+              className="inline-flex items-center justify-center p-2.5 rounded-xl transition-all"
               style={{
                 background: "rgba(var(--c-amber-rgb),0.10)",
                 border: "1px solid rgba(var(--c-amber-rgb),0.40)",
@@ -221,12 +228,11 @@ export default function StateDetailPage() {
               onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--c-amber-rgb),0.18)"; e.currentTarget.style.borderColor = "rgba(var(--c-amber-rgb),0.65)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(var(--c-amber-rgb),0.10)"; e.currentTarget.style.borderColor = "rgba(var(--c-amber-rgb),0.40)"; }}
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>
                 <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/>
                 <line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
               </svg>
-              Calibration
             </Link>
           </div>
         </header>

@@ -1,7 +1,6 @@
-from sqlalchemy import select
+from sqlalchemy import cast, func, Integer, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
-
 from models.auxiliary_variable import AuxiliaryVariable
 from models.state import State
 from models.stock import Stock
@@ -21,8 +20,12 @@ async def create_simulation(
         raise HTTPException(status_code=404, detail="State not found")
 
     simulation_data = simulation_schema.model_dump(
-        include={"state_id", "steps", "dt"},
+        include={"state_id", "steps", "dt", "time_config"},
     )
+    if simulation_data.get("time_config") is not None:
+        tc = simulation_data["time_config"]
+        if hasattr(tc.get("start_time", None), "isoformat"):
+            tc["start_time"] = tc["start_time"].isoformat()
     db_object = Simulation(**simulation_data)
     db_session.add(db_object)
     await db_session.flush()
@@ -105,6 +108,19 @@ async def create_optimization_parameter(
     return db_object
 
 
+async def get_simulation_by_id(db_session: AsyncSession, simulation_id: int):
+    """Fetch (simulation, user_id) by ID — for internal/system callers (e.g. Celery tasks)."""
+    result = await db_session.execute(
+        select(Simulation, State.user_id)
+        .join(State, Simulation.state_id == State.id)
+        .where(Simulation.id == simulation_id)
+    )
+    row = result.one_or_none()
+    if row is None:
+        return None, None
+    return row[0], row[1]
+
+
 async def get_simulation(db_session: AsyncSession, simulation_id: int, user_id: int):
     result = await db_session.execute(
         select(Simulation)
@@ -137,6 +153,60 @@ async def get_simulations_by_state(db_session: AsyncSession, state_id: int, user
         .join(State, Simulation.state_id == State.id)
         .where(Simulation.state_id == state_id, State.user_id == user_id)
         .order_by(Simulation.created_at.desc())
+    )
+    return result.mappings().all()
+
+
+async def get_all_operations(db_session: AsyncSession, user_id: int):
+    """Return all scheduled operations (simulations with time_config) for a user across all states."""
+    result = await db_session.execute(
+        select(
+            Simulation.id,
+            Simulation.state_id,
+            Simulation.bulk_simulation_id,
+            Simulation.name,
+            Simulation.steps,
+            Simulation.dt,
+            Simulation.status,
+            func.coalesce(
+                cast(Simulation.results["current_step"].as_string(), Integer), 0
+            ).label("current_step"),
+            Simulation.time_config,
+            Simulation.created_at,
+            Simulation.finished_at,
+        )
+        .join(State, Simulation.state_id == State.id)
+        .where(State.user_id == user_id, Simulation.time_config.isnot(None))
+        .order_by(Simulation.created_at.desc())
+    )
+    return result.mappings().all()
+
+
+async def get_all_checkpoints(
+    db_session: AsyncSession, user_id: int, limit: int = 30, offset: int = 0
+):
+    """Return simulations across all states for a user, newest first, paginated."""
+    result = await db_session.execute(
+        select(
+            Simulation.id,
+            Simulation.state_id,
+            State.name.label("state_name"),
+            Simulation.name,
+            Simulation.steps,
+            Simulation.status,
+            Simulation.time_config,
+            func.coalesce(
+                cast(Simulation.results["current_step"].as_string(), Integer), 0
+            ).label("current_step"),
+            Simulation.results["notification"].label("notification_data"),
+            Simulation.created_at,
+            Simulation.finished_at,
+        )
+        .join(State, Simulation.state_id == State.id)
+        .where(State.user_id == user_id)
+        .order_by(Simulation.created_at.desc())
+        .offset(offset)
+        .limit(limit)
     )
     return result.mappings().all()
 

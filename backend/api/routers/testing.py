@@ -29,11 +29,21 @@ from schemas.testing import (
     ScillionPredictRequest,
     ScillionPredictResponse,
 )
-from api.routers.simulation import _build_state_from_db, _wrap_named_operation
+from services.state_builder import build_state_from_db as _build_state_from_db_service, _wrap_named_operation
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/demo", tags=["demo"])
+
+
+async def _build_state_from_db(db_session, state_id, user_id):
+    try:
+        return await _build_state_from_db_service(db_session, state_id, user_id)
+    except ValueError as exc:
+        msg = str(exc)
+        if "not found" in msg.lower():
+            raise HTTPException(status_code=404, detail=msg) from exc
+        raise HTTPException(status_code=400, detail=msg) from exc
 
 
 def _build_state_from_blueprint(blueprint, dimensionality: int = 10):
@@ -144,7 +154,7 @@ async def demo_simulate(
 
     return SimulationExecutionResponse(
         state_id=0,
-        final_stocks={n: display_value(s.value.value) for n, s in stocks_by_name.items()},
+        stocks={n: display_value(s.value.value) for n, s in stocks_by_name.items()},
         history=history,
         gradients={},
         gradient_matrix={},

@@ -560,6 +560,29 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
     ? new Date(simulation.created_at).toLocaleString('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : "Unknown";
 
+  const stepXLabels = useMemo((): string[] | null => {
+    const tc = simulation?.time_config;
+    if (!tc) return null;
+    const numSteps = chartSeries[0]?.values.length ?? 0;
+    if (numSteps === 0) return null;
+    const deltaT = tc.delta_t ?? 1;
+    const UNIT_MS: Record<string, number> = {
+      hour: 3600000, day: 86400000, week: 604800000,
+      month: 2592000000, quarter: 7776000000, year: 31536000000,
+    };
+    const unitMs = UNIT_MS[tc.timestep_unit] ?? UNIT_MS.day;
+    const origin = new Date(tc.start_time).getTime();
+    return Array.from({ length: numSteps }, (_, i) => {
+      const d = new Date(origin + (i + 1) * deltaT * unitMs);
+      if (tc.timestep_unit === "hour") return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false });
+      if (tc.timestep_unit === "day") return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      if (tc.timestep_unit === "week") return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+      if (tc.timestep_unit === "month") return d.toLocaleDateString(undefined, { month: "short", year: "2-digit" });
+      if (tc.timestep_unit === "quarter") return `Q${Math.floor(d.getMonth() / 3) + 1} ${d.getFullYear()}`;
+      return String(d.getFullYear());
+    });
+  }, [simulation?.time_config, chartSeries]);
+
   const selectedVarName = varNames[safeIdx] ?? "";
   const selectedVarType = typeOf(selectedVarName);
 
@@ -859,7 +882,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                     </div>
                   </div>
                 </div>
-                <LineChart series={chartSeries} height={480} showLegend={showLegend !== null ? showLegend : chartSeries.length <= 10} minRef={chartRefLines.min} maxRef={chartRefLines.max} />
+                <LineChart series={chartSeries} height={480} showLegend={showLegend !== null ? showLegend : chartSeries.length <= 10} minRef={chartRefLines.min} maxRef={chartRefLines.max} xLabels={stepXLabels ?? undefined} />
               </div>
 
               {/* ── Vectorized: per-path table for selected variable ── */}

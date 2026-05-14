@@ -86,7 +86,7 @@ function RunStrip({ runs, activeAt, onSelect, onDelete }: { runs: SimRun[]; acti
               <div className="flex flex-col gap-0.5">
                 <span className="font-mono text-[10px] opacity-60">{fmtDate(r.runAt)}</span>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  {Object.entries(r.final_stocks ?? {}).slice(0, 2).map(([name, val]) => (
+                  {Object.entries(r.stocks ?? {}).slice(0, 2).map(([name, val]) => (
                     <span key={name} className="font-mono text-[10px]" style={{ color: "var(--accent)" }}>
                       {name}: {typeof val === "number" ? fmtNum(val) : "—"}
                     </span>
@@ -174,17 +174,37 @@ export function SimulationResultsPanel({
   return (
     <div className="space-y-6">
 
-      {/* Headline */}
-      {Object.keys(result.final_stocks ?? {}).length > 0 && (
-        <div className="flex flex-wrap gap-4">
-          {Object.entries(result.final_stocks).map(([name, val]) => (
-            <div key={name}>
-              <div className="text-[10px] text-white/40 uppercase tracking-widest font-semibold mb-1">{name}</div>
-              <span className="text-xl font-bold tracking-tight text-white tabular-nums">
-                {typeof val === "number" ? fmtNum(val) : "—"}
-              </span>
-            </div>
-          ))}
+      {/* Headline — stocks */}
+      {Object.keys(result.stocks ?? {}).length > 0 && (
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-widest text-white/30 mb-2">Stocks</p>
+          <div className="flex flex-wrap gap-4">
+            {Object.entries(result.stocks).map(([name, val]) => (
+              <div key={name}>
+                <div className="text-[10px] text-white/40 uppercase tracking-widest font-semibold mb-1">{name}</div>
+                <span className="text-xl font-bold tracking-tight text-white tabular-nums">
+                  {typeof val === "number" ? fmtNum(val) : "—"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Headline — parameters */}
+      {Object.keys(result.parameters ?? {}).length > 0 && (
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-widest text-white/30 mb-2">Parameters</p>
+          <div className="flex flex-wrap gap-4">
+            {Object.entries(result.parameters!).map(([name, val]) => (
+              <div key={name}>
+                <div className="text-[10px] text-white/40 uppercase tracking-widest font-semibold mb-1">{name}</div>
+                <span className="text-xl font-bold tracking-tight tabular-nums" style={{ color: "rgba(var(--fg-rgb),0.7)" }}>
+                  {typeof val === "number" ? fmtNum(val) : "—"}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

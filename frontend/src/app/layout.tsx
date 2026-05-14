@@ -51,13 +51,8 @@ export default function RootLayout({
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning className="overflow-x-hidden">
       <head>
-        {/* Prevent flash of wrong theme — runs before paint */}
-        <script dangerouslySetInnerHTML={{ __html: `
-          (function() {
-            var t = localStorage.getItem('scillion_theme') || 'dark';
-            document.documentElement.setAttribute('data-theme', t);
-          })();
-        `}} />
+        {/* eslint-disable-next-line @next/next/no-before-interactive-script-outside-document */}
+        <script dangerouslySetInnerHTML={{ __html: `(function(){var t=localStorage.getItem('scillion_theme')||'dark';document.documentElement.setAttribute('data-theme',t);})();` }} />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased overflow-x-hidden`}

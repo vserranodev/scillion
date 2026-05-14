@@ -26,6 +26,7 @@ class Simulation(Base):
     dt = Column(Float, nullable=False, default=1.0)
     status = Column(String(50), nullable=False, default="pending")
     results = Column(JSON, nullable=True)
+    time_config = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     finished_at = Column(DateTime(timezone=True), nullable=True)
 

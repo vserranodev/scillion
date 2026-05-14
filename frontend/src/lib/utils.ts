@@ -1,4 +1,5 @@
 import { client } from "./api/client.gen";
+import { login, logout, registerUser } from "./api";
 
 const ACCESS_TOKEN_KEY = "scillion_access_token";
 
@@ -26,7 +27,7 @@ export function parseInputNumber(input: string): number | undefined {
 }
 
 export function getApiBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+  return process.env.NEXT_PUBLIC_API_URL || "";
 }
 
 export function getAccessToken(): string | null {
@@ -50,23 +51,10 @@ export function clearAccessToken(): void {
 }
 
 export async function loginWithPassword(email: string, password: string): Promise<void> {
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/login`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ email, password }),
-  });
-
-  if (!response.ok) {
-    throw new Error("Invalid credentials");
-  }
-
-  const payload = (await response.json()) as { access_token?: string };
-  if (!payload.access_token) {
-    throw new Error("Missing access token in response");
-  }
-  setAccessToken(payload.access_token);
+  const res = await login({ body: { email, password } });
+  if (res.error) throw new Error("Invalid credentials");
+  if (!res.data?.access_token) throw new Error("Missing access token in response");
+  setAccessToken(res.data.access_token);
 }
 
 export async function registerWithPassword(
@@ -74,37 +62,45 @@ export async function registerWithPassword(
   password: string,
   name: string,
 ): Promise<void> {
-  const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/register`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      email,
-      password,
-      name: name || null,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error("Unable to register user");
-  }
+  const res = await registerUser({ body: { email, password, name: name || null } });
+  if (res.error) throw new Error("Unable to register user");
 }
 
 export async function logoutSession(): Promise<void> {
-  const accessToken = getAccessToken();
-  if (!accessToken) {
-    clearAccessToken();
-    return;
-  }
-
-  await fetch(`${getApiBaseUrl()}/api/v1/auth/logout`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
+  if (!getAccessToken()) { clearAccessToken(); return; }
+  await logout();
   clearAccessToken();
+}
+
+/**
+ * Flatten a simulation history dict so every variable is a plain number[].
+ * Vector variables (number[][]) are averaged across components at each step.
+ */
+export function flattenHistory(
+  raw: Record<string, number[] | number[][]>
+): Record<string, number[]> {
+  const finite = (x: number) => isFinite(x) && !isNaN(x);
+  const out: Record<string, number[]> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (v.length === 0) continue;
+    if (typeof v[0] === "number") {
+      out[k] = (v as number[]).map((x) => (finite(x) ? x : 0));
+    } else {
+      const mat = v as number[][];
+      out[k] = mat.map((step) => {
+        const vals = step.filter(finite);
+        return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+      });
+    }
+  }
+  return out;
+}
+
+/** Collapse a possibly-vector stock value to a scalar by averaging components. */
+export function scalarStockValue(v: number | number[]): number {
+  if (!Array.isArray(v)) return v;
+  const finite = v.filter((x) => isFinite(x) && !isNaN(x));
+  return finite.length > 0 ? finite.reduce((a, b) => a + b, 0) / finite.length : 0;
 }
 
 /** Tokenizes a formula string for syntax highlighting.

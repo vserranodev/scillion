@@ -13,6 +13,7 @@ import {
 import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from "d3-zoom";
 import { select } from "d3-selection";
 import type { StockRead, AuxiliaryVariableRead, FlowRead } from "@/lib/api";
+import { flattenHistory } from "@/lib/utils";
 
 /* ── types ────────────────────────────────────────────────────────────────── */
 
@@ -41,23 +42,6 @@ function extractVarNames(formula: string, known: Set<string>): string[] {
 
 const finite = (v: number) => isFinite(v) && !isNaN(v);
 
-function flattenHistory(raw: Record<string, number[] | number[][]>): Record<string, number[]> {
-  const out: Record<string, number[]> = {};
-  for (const [k, v] of Object.entries(raw)) {
-    if (v.length === 0) continue;
-    if (typeof v[0] === "number") {
-      out[k] = (v as number[]).map(x => (finite(x) ? x : 0));
-    } else {
-      // vectorized: average across realizations at each step
-      const mat = v as number[][];
-      out[k] = mat.map(step => {
-        const vals = step.filter(finite);
-        return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
-      });
-    }
-  }
-  return out;
-}
 
 function pearsonCorr(a: number[], b: number[]): number {
   const pairs = Array.from({ length: Math.min(a.length, b.length) }, (_, i) => [a[i], b[i]])

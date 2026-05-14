@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { listCalibrations, type CalibrationRecord } from "@/lib/api";
-import { getAccessToken } from "@/lib/utils";
+import { listCalibrations, deleteCalibration, type CalibrationRecord } from "@/lib/api";
 import { ConfirmModal } from "@/lib/components/ui";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -23,12 +22,8 @@ function driftColor(pct: number): string {
 }
 
 async function apiDeleteCalibration(stateId: number, calibrationId: number): Promise<boolean> {
-  const token = getAccessToken();
-  const res = await fetch(`/api/v1/states/${stateId}/calibrations/${calibrationId}`, {
-    method: "DELETE",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  return res.ok || res.status === 204;
+  const res = await deleteCalibration({ path: { state_id: stateId, calibration_id: calibrationId } });
+  return !res.error;
 }
 
 function TrashIcon() {

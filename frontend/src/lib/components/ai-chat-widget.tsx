@@ -398,6 +398,8 @@ export type AIChatWidgetProps = {
   latestSuggestion?: AgentSuggestion;
   onDataChanged?: () => void | Promise<void>;
   showChatManager?: boolean;
+  initialMessage?: string;
+  initialOpen?: boolean;
 };
 
 function UserFriendlyChatError(rawError: unknown): string {
@@ -1352,8 +1354,9 @@ function ComposerBox({
 
 export function AIChatWidget(props: AIChatWidgetProps) {
 
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(props.initialOpen ?? false);
   const [minimized, setMinimized] = useState(false);
+  const [extraWidgets, setExtraWidgets] = useState<number[]>([]);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [interacting, setInteracting] = useState(false);
@@ -1475,6 +1478,22 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const { chatId, chatName, stateId, sessionId } = props;
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Seed from ?ask= query param or initialMessage prop — open widget and pre-fill
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const seed = props.initialMessage
+      ?? new URLSearchParams(window.location.search).get("ask")
+      ?? null;
+    if (!seed) return;
+    setOpen(true);
+    setInput(seed);
+    // Strip the ?ask= param without navigation so it doesn't re-trigger on re-renders
+    const url = new URL(window.location.href);
+    url.searchParams.delete("ask");
+    window.history.replaceState({}, "", url.toString());
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeAction, setNoticeAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
   const [pendingActions, setPendingActions] = useState<AgentAction[]>([]);
@@ -2158,6 +2177,10 @@ return (
         </button>
       )}
 
+      {extraWidgets.map((id) => (
+        <AIChatWidget key={id} {...props} initialOpen />
+      ))}
+
       {open && typeof document !== "undefined" && createPortal(
         <div
           className="flex flex-col overflow-hidden"
@@ -2263,8 +2286,21 @@ return (
                     </div>
                   </div>
 
-                  {/* Right — minimize + close */}
+                  {/* Right — duplicate + minimize + close */}
                   <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => setExtraWidgets((ids) => [...ids, Date.now()])}
+                      className="h-7 w-7 flex-shrink-0 flex items-center justify-center rounded-lg transition-colors duration-150"
+                      style={{ color: "rgba(var(--fg-rgb),0.45)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
+                      onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.8)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.2)"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.45)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.08)"; }}
+                      title="Open new chat window"
+                    >
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                      </svg>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setMinimized(m => !m)}

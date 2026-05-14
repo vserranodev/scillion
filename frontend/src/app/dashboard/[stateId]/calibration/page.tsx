@@ -901,11 +901,11 @@ export default function CalibrationPage() {
                   <div className="px-4 py-3.5 space-y-2.5">
                     <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--c-amber-rgb),0.7)" }}>CSV format</p>
                     <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                      First column is the step index (0-based). Column headers are variable names. Only the <strong style={{ color: "rgba(var(--fg-rgb),0.8)" }}>last row</strong> is used — the rest of the time series is ignored.
+                      First column is the step index (0-based). Column headers are variable names. Only the <strong style={{ color: "rgba(var(--fg-rgb),0.8)" }}>last row</strong> is read — it represents your most recent observed values and the simulation step they correspond to.
                     </p>
                     <pre className="text-[10px] font-mono px-2.5 py-2 rounded-lg leading-relaxed whitespace-pre" style={{ background: "rgba(var(--fg-rgb),0.05)", color: "rgba(var(--fg-rgb),0.6)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>{`step,revenue,customers\n0,95000,480\n1,102000,510\n2,110000,543`}</pre>
                     <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
-                      For vector variables append <code className="text-[10px] px-1 rounded" style={{ background: "rgba(var(--fg-rgb),0.07)" }}>[R0]</code>, <code className="text-[10px] px-1 rounded" style={{ background: "rgba(var(--fg-rgb),0.07)" }}>[R1]</code>… to the header — the components are averaged to a scalar automatically.
+                      You can upload a downloaded simulation CSV directly — the last row becomes the observed baseline. For vector variables the header uses <code className="text-[10px] px-1 rounded" style={{ background: "rgba(var(--fg-rgb),0.07)" }}>[R1]</code>, <code className="text-[10px] px-1 rounded" style={{ background: "rgba(var(--fg-rgb),0.07)" }}>[R2]</code>… and the components are averaged to a scalar automatically.
                     </p>
                     <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
                       Variable names must match exactly. Unrecognised columns are silently skipped.

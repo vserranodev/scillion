@@ -9,6 +9,10 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
   backend:
     build:
       context: backend
@@ -17,10 +21,27 @@ services:
     env_file: .env
     environment:
       - PYTHONPATH=/app
+      - REDIS_URL=redis://redis:6379/0
     working_dir: /app
     command: uvicorn api.api:app --host 0.0.0.0 --port 8000
     depends_on:
       - db
+      - redis
+
+  worker:
+    build:
+      context: backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - PYTHONPATH=/app
+      - REDIS_URL=redis://redis:6379/0
+    working_dir: /app
+    command: celery -A services.operations.celery_app.celery worker --loglevel=info
+    depends_on:
+      - db
+      - redis
 
   frontend:
     build:

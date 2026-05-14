@@ -176,7 +176,7 @@ export default async function HomePage() {
         <div className="relative mx-auto max-w-3xl px-6 py-28 text-center">
           <p className="text-[10px] font-bold uppercase tracking-widest mb-4" style={{ color: "var(--accent)", opacity: 0.65 }}>Get started</p>
           <h2 className="text-[clamp(1.8rem,4vw,2.75rem)] font-bold tracking-tight leading-tight mb-5" style={{ color: "var(--fg)" }}>
-            Ready to model<br />your world?
+            Model<br />your system.
           </h2>
           <p className="text-[14px] max-w-sm mx-auto mb-10 leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
             Sign in, load your blueprint, adjust parameters and simulate in under a minute.

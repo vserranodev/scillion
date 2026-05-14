@@ -1,0 +1,271 @@
+"""
+Simulation operation — executes one step of a persisted operation record per firing.
+
+For time_config operations the task reschedules itself at each interval until all
+steps complete. Plain (non-operation) simulations run all steps in a single firing.
+"""
+import asyncio
+import logging
+from datetime import datetime, timedelta, timezone
+
+import models  # registers all ORM models in SQLAlchemy's mapper registry
+from backend.database import Session as db_session_factory
+from models.crud.simulation import get_simulation_by_id
+from services.operations.celery_app import celery
+
+logger = logging.getLogger(__name__)
+
+UNIT_SECONDS = {
+    "hour": 3600,
+    "day": 86400,
+    "week": 604800,
+    "month": 2592000,
+    "quarter": 7776000,
+    "year": 31536000,
+}
+
+
+@celery.task(name="operations.simulation.run", bind=True, max_retries=3)
+def run_simulation(self, simulation_id: int) -> dict:
+    """
+    Run one step of an operation and reschedule the next step when needed.
+    For operations without time_config, falls back to running all steps at once.
+    """
+    # Dispose the async engine before each run so asyncpg creates fresh connections
+    # in the new event loop created by asyncio.run(). Without this, subsequent task
+    # invocations in the same worker process get a "Future attached to a different loop"
+    # error because the connection pool is bound to the previous loop.
+    from backend.database import engine
+    engine.sync_engine.dispose(close=False)
+
+    result = asyncio.run(_run_simulation_async(simulation_id))
+    next_eta = result.pop("next_eta", None)
+    if next_eta is not None:
+        run_simulation.apply_async(args=[simulation_id], eta=next_eta)  # type: ignore[attr-defined]
+    return result
+
+
+async def _run_simulation_async(simulation_id: int) -> dict:
+    from backend.database import engine
+
+    try:
+        return await _run_simulation_step(simulation_id)
+    finally:
+        # Close all idle pool connections while the event loop is still alive.
+        # Without this, asyncpg connections linger and SQLAlchemy tries to close
+        # them after the loop exits, causing MissingGreenlet errors.
+        await engine.dispose()
+
+
+_ANOMALY_THRESHOLD = 0.30  # 30% change in one step triggers a notification
+
+def _detect_anomalies(curr_stocks: dict, prev_stocks: dict) -> list[dict]:
+    """Return list of anomalous variables (>30% single-step change)."""
+    anomalies = []
+    for name, curr in curr_stocks.items():
+        prev = prev_stocks.get(name)
+        if prev is None:
+            continue
+        # Handle scalar floats; skip vectors
+        if not isinstance(curr, (int, float)) or not isinstance(prev, (int, float)):
+            continue
+        if abs(prev) < 1e-10:
+            continue
+        change_pct = (curr - prev) / abs(prev)
+        if abs(change_pct) >= _ANOMALY_THRESHOLD:
+            anomalies.append({
+                "variable": name,
+                "prev_value": round(float(prev), 4),
+                "value": round(float(curr), 4),
+                "change_pct": round(change_pct * 100, 1),
+            })
+    return anomalies
+
+
+async def _write_notification(
+    db,
+    state_id: int,
+    event: str,
+    message: str,
+    data: dict,
+) -> None:
+    """Create a slim Simulation row that surfaces as a notification checkpoint."""
+    from models.simulation import Simulation
+    notif = Simulation(
+        state_id=state_id,
+        steps=0,
+        dt=1.0,
+        status="completed",
+        finished_at=datetime.now(timezone.utc),
+        results={
+            "notification": {
+                "event": event,
+                "message": message,
+                **data,
+            }
+        },
+    )
+    db.add(notif)
+    await db.commit()
+
+
+async def _run_simulation_step(simulation_id: int) -> dict:
+    from services.state_builder import build_state_from_db, display_value
+    import numpy as np
+
+    async with db_session_factory() as db:
+        sim, user_id = await get_simulation_by_id(db, simulation_id)
+        if sim is None:
+            logger.error(f"Simulation {simulation_id} not found")
+            return {"error": "not found"}
+
+        if sim.status in ("completed", "cancelled", "failed"):
+            logger.info(f"Simulation {simulation_id} already {sim.status}, skipping")
+            return {"status": sim.status}
+
+        current_results = sim.results or {}
+        current_step = current_results.get("current_step", 0)
+        prev_stocks: dict = current_results.get("stocks", {})
+        is_operation = sim.time_config is not None
+
+        sim.status = "running"
+        await db.commit()
+
+        try:
+            simulation_state, stocks_by_id, variables_by_id = await build_state_from_db(
+                db, sim.state_id, user_id
+            )
+
+            # For subsequent steps: resume from where the previous step ended.
+            if is_operation and current_step > 0 and prev_stocks:
+                for stock in stocks_by_id.values():
+                    if stock.name in prev_stocks:
+                        stock.value.value = np.asarray(prev_stocks[stock.name], dtype=np.float64)
+
+            steps_to_run = 1 if is_operation else sim.steps
+            history_batch = simulation_state.simulate(
+                steps=steps_to_run, dt=sim.dt, attach_graph=False
+            )
+
+            # Accumulate history across steps.
+            # First batch stores everything; subsequent batches skip index 0 (already stored).
+            accumulated_history = current_results.get("history", {})
+            for var_name, values in history_batch.items():
+                vals = list(values)
+                if var_name not in accumulated_history:
+                    accumulated_history[var_name] = vals
+                else:
+                    accumulated_history[var_name] = list(accumulated_history[var_name]) + vals[1:]
+
+            new_step = current_step + steps_to_run
+            curr_stocks = {
+                s.name: display_value(s.value.value)
+                for s in stocks_by_id.values()
+            }
+
+            results = {
+                "current_step": new_step,
+                "stocks": curr_stocks,
+                "parameters": {
+                    v.name: display_value(v.value.value)
+                    for v in variables_by_id.values()
+                    if "_operand_" not in v.name
+                },
+                "history": accumulated_history,
+                "gradients": {},
+                "gradient_matrix": {},
+            }
+
+            timestamps = _compute_timestamps(sim, new_step)
+            if timestamps is not None:
+                results["timestamps"] = timestamps
+
+            await db.refresh(sim)
+            if sim.status == "cancelled":
+                return {"simulation_id": simulation_id, "status": "cancelled"}
+
+            sim.results = results
+
+            if new_step >= sim.steps:
+                sim.status = "completed"
+                sim.finished_at = datetime.now(timezone.utc)
+                await db.commit()
+
+                # Completion notification — summarise top stocks
+                if is_operation:
+                    top = sorted(curr_stocks.items(), key=lambda kv: abs(kv[1]) if isinstance(kv[1], (int, float)) else 0, reverse=True)[:3]
+                    top_str = ", ".join(f"{k} = {v:,.2f}" if isinstance(v, float) else f"{k} = {v}" for k, v in top)
+                    label = sim.name or f"operation #{simulation_id}"
+                    await _write_notification(
+                        db, sim.state_id,
+                        event="operation_completed",
+                        message=f"{label} completed at step {new_step}. {top_str}.",
+                        data={"operation_id": simulation_id, "step": new_step, "stocks": {k: v for k, v in top}},
+                    )
+
+                return {"simulation_id": simulation_id, "step": new_step, "status": "completed"}
+
+            # Step completion notification for every operation step
+            if is_operation:
+                label = sim.name or f"operation #{simulation_id}"
+                top = sorted(curr_stocks.items(), key=lambda kv: abs(kv[1]) if isinstance(kv[1], (int, float)) else 0, reverse=True)[:3]
+                top_str = ", ".join(f"{k} = {v:,.2f}" if isinstance(v, float) else f"{k} = {v}" for k, v in top)
+                await _write_notification(
+                    db, sim.state_id,
+                    event="step_completed",
+                    message=f"{label} — step {new_step}/{sim.steps} done. {top_str}.",
+                    data={"operation_id": simulation_id, "step": new_step, "total_steps": sim.steps, "stocks": {k: v for k, v in top}},
+                )
+
+            # Anomaly detection on each operation step (skip first step — no baseline yet)
+            if is_operation and current_step > 0 and prev_stocks:
+                anomalies = _detect_anomalies(curr_stocks, prev_stocks)
+                if anomalies:
+                    top_a = anomalies[0]
+                    direction = "↑" if top_a["change_pct"] > 0 else "↓"
+                    label = sim.name or f"operation #{simulation_id}"
+                    await _write_notification(
+                        db, sim.state_id,
+                        event="anomaly",
+                        message=f"Anomaly detected in {label} at step {new_step}: {top_a['variable']} changed {direction}{abs(top_a['change_pct'])}%.",
+                        data={"operation_id": simulation_id, "step": new_step, "anomalies": anomalies},
+                    )
+
+            # Operation not yet complete — stay running and signal next fire time.
+            sim.status = "running"
+            await db.commit()
+            return {
+                "simulation_id": simulation_id,
+                "step": new_step,
+                "status": "running",
+                "next_eta": _next_step_eta(sim, new_step),
+            }
+
+        except Exception as exc:
+            logger.exception(f"Simulation {simulation_id} step {current_step} failed: {exc}")
+            sim.status = "failed"
+            sim.results = {**(sim.results or {}), "error": str(exc)}
+            sim.finished_at = datetime.now(timezone.utc)
+            await db.commit()
+            raise
+
+
+def _next_step_eta(sim, steps_done: int) -> datetime:
+    """Return the UTC datetime when the next step should fire."""
+    tc = sim.time_config
+    start = datetime.fromisoformat(tc["start_time"])
+    step_seconds = UNIT_SECONDS[tc["timestep_unit"]] * tc.get("delta_t", 1)
+    return start + timedelta(seconds=step_seconds * steps_done)
+
+
+def _compute_timestamps(sim, steps_completed: int) -> list[str] | None:
+    """Return ISO timestamps from step 0 through steps_completed, or None if no time_config."""
+    tc = sim.time_config
+    if not tc:
+        return None
+    start = datetime.fromisoformat(tc["start_time"])
+    step_seconds = UNIT_SECONDS[tc["timestep_unit"]] * tc.get("delta_t", 1)
+    return [
+        (start + timedelta(seconds=step_seconds * i)).isoformat()
+        for i in range(steps_completed + 1)
+    ]
