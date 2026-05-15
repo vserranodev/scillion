@@ -57,7 +57,7 @@ async def _run_simulation_async(simulation_id: int) -> dict:
         await engine.dispose()
 
 
-_ANOMALY_THRESHOLD = 0.30  # 30% change in one step triggers a notification
+_ANOMALY_THRESHOLD = 0.50  # 50% change in one step triggers a notification
 
 def _detect_anomalies(curr_stocks: dict, prev_stocks: dict) -> list[dict]:
     """Return list of anomalous variables (>30% single-step change)."""
@@ -208,13 +208,11 @@ async def _run_simulation_step(simulation_id: int) -> dict:
             # Step completion notification for every operation step
             if is_operation:
                 label = sim.name or f"operation #{simulation_id}"
-                top = sorted(curr_stocks.items(), key=lambda kv: abs(kv[1]) if isinstance(kv[1], (int, float)) else 0, reverse=True)[:3]
-                top_str = ", ".join(f"{k} = {v:,.2f}" if isinstance(v, float) else f"{k} = {v}" for k, v in top)
                 await _write_notification(
                     db, sim.state_id,
                     event="step_completed",
-                    message=f"{label} — step {new_step}/{sim.steps} done. {top_str}.",
-                    data={"operation_id": simulation_id, "step": new_step, "total_steps": sim.steps, "stocks": {k: v for k, v in top}},
+                    message=f"{label} — step {new_step}/{sim.steps} done.",
+                    data={"operation_id": simulation_id, "step": new_step, "total_steps": sim.steps},
                 )
 
             # Anomaly detection on each operation step (skip first step — no baseline yet)

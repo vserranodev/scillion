@@ -13,7 +13,7 @@ import {
   type TimeConfig,
 } from "@/lib/api";
 import { getAccessToken, compactNumber, flattenHistory, scalarStockValue } from "@/lib/utils";
-import { Shell, EditBtn, DelBtn, ConfirmModal } from "@/lib/components";
+import { Shell, EditBtn, DelBtn, ConfirmModal, AIChatWidget } from "@/lib/components";
 import { cancelSimulation } from "@/lib/api";
 import { UNIT_MS, UNIT_LABELS, nextStepMs, formatCountdown, formatLate, isActive, statusColor } from "../utils";
 import { LineChart, type Series } from "@/lib/components/line-chart";
@@ -912,6 +912,11 @@ export default function OperationDetailPage() {
         confirmLabel="Delete"
         onConfirm={() => { setConfirmDelete(false); void handleDelete(); }}
         onCancel={() => setConfirmDelete(false)}
+      />
+
+      <AIChatWidget
+        stateId={sim.state_id}
+        sessionId={`operation-${simulationId}`}
       />
     </Shell>
   );

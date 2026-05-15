@@ -26,9 +26,8 @@ export default function UsagePage() {
     data_sources: false,
     assistant: false,
   });
-  const [expandedExamples, setExpandedExamples] = useState<Record<string, boolean>>({});
-  const [notice, setNotice] = useState<string | null>(null);
-  const [noticeAction, setNoticeAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
+  const [toast, setToast] = useState<string | null>(null);
+  const [toastAction, setToastAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
 
   const toggleSection = (section: string) => {
     setExpandedSections(prev => ({ ...prev, [section]: !prev[section] }));
@@ -39,12 +38,12 @@ export default function UsagePage() {
       const res = await applyBlueprint({ path: { blueprint_id: blueprintId } });
       if (res.data) {
         const data = res.data as { state_name?: string; state_id?: number };
-        setNotice(`"${data.state_name}" created`);
-        setNoticeAction({ label: "Go to template model", onClick: () => router.push(`/dashboard/${data.state_id}`) });
-        router.refresh(); // Invalidate router cache so dashboard remounts on next visit
+        setToast(`"${data.state_name}" created`);
+        setToastAction({ label: "Go to template model", onClick: () => router.push(`/dashboard/${data.state_id}`) });
+        router.refresh();
       }
     } catch {
-      setNotice("Failed to load template");
+      setToast("Failed to load template");
     }
   }
 
@@ -52,9 +51,9 @@ export default function UsagePage() {
     <div className="min-h-screen" style={{ background: "var(--bg-base)" }}>
       <Navbar />
       <NoticeToast
-        message={notice}
-        action={noticeAction}
-        onClose={() => setNotice(null)}
+        message={toast}
+        action={toastAction}
+        onClose={() => setToast(null)}
         tone="success"
       />
       {/* Header */}

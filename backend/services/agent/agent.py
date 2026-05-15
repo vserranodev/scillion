@@ -73,6 +73,10 @@ from langchain_core.runnables import RunnableConfig
 
 
 logger = logging.getLogger("uvicorn.error").getChild("agent")
+
+def _jdumps(obj: Any) -> str:
+    """json.dumps that safely serialises datetime/date objects."""
+    return json.dumps(obj, default=lambda o: o.isoformat() if hasattr(o, "isoformat") else str(o))
 logger.setLevel(logging.INFO)
 logger.propagate = True
 
@@ -1083,8 +1087,12 @@ async def _node_execute_reads(state: AgentState, config: RunnableConfig) -> dict
     new_snapshot = dict(state.get("db_snapshot", {})) 
 
     for call_id, action in pairs:
+        if action.status == "failed" and action.result_message:
+            _tool_content = json.dumps({"error": action.result_message})
+        else:
+            _tool_content = _jdumps(action.payload) if action.payload is not None else "{}"
         new_messages.append(ToolMessage(
-            content=json.dumps(action.payload) if action.payload is not None else "{}",
+            content=_tool_content,
             tool_call_id=call_id,
             name=action.tool_name
         ))
@@ -1113,7 +1121,7 @@ async def _node_answer_from_reads(state: AgentState, config: RunnableConfig) -> 
     msg = _latest_user_message(state.get("messages", []))
     prompt = (
         f"User asked: {msg}\n\n"
-        f"Model data: {json.dumps(state.get('db_snapshot', {}))}\n\n"
+        f"Model data: {_jdumps(state.get('db_snapshot', {}))}\n\n"
         "Answer concisely using names and values, not raw IDs."
     )
     system_prompt = _build_system_prompt(_SYSTEM_PROMPT, cfg.get("global_context", {}))
@@ -1205,7 +1213,7 @@ async def _node_plan_actions(state: AgentState, config: RunnableConfig) -> dict:
     cfg        = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
     trace_id   = state.get("trace_id", "")
     plan_iter  = state.get("plan_iteration", 0)
-    snap_json  = json.dumps(state.get("db_snapshot", {}))
+    snap_json  = _jdumps(state.get("db_snapshot", {}))
     logger.info("agent [%s] plan_actions iteration %d", trace_id, plan_iter)
 
     messages = []
@@ -1321,6 +1329,16 @@ def _node_validate_plan(state: AgentState) -> dict:
     known_stock_ids = {s["id"] for s in (snap.get("get_stocks") or [])}
     known_flow_ids  = {f["id"] for f in (snap.get("get_flows")  or [])}
     known_var_ids   = {v["id"] for v in (snap.get("get_auxiliary_variables") or [])}
+
+    # get_state_snapshot also carries entity lists — seed the sets from it
+    # so that agents that only fetched get_state_snapshot can still pass validation
+    _ss = snap.get("get_state_snapshot") or {}
+    for s in (_ss.get("stocks") or []):
+        if "id" in s: known_stock_ids.add(s["id"])
+    for f in (_ss.get("flows") or []):
+        if "id" in f: known_flow_ids.add(f["id"])
+    for v in (_ss.get("auxiliary_variables") or []):
+        if "id" in v: known_var_ids.add(v["id"])
 
     # Single-entity reads also contribute known IDs
     for key, bucket in (
@@ -1690,11 +1708,15 @@ async def _run_tool(
             return _err_result(tool, "No model is open. Navigate to a model page first, or use get_states to list available models.")
         payload = await get_last_simulation_tool(**sc)
         if not payload:
-            return _err_result(tool, "No completed simulation found for this state.")
+            return _err_result(tool, "No simulation found for this state. Run a simulation or start an operation first.")
         raw_hist = payload.pop("history", None)
         if raw_hist:
             payload["history"] = _agg_history(raw_hist)
-        return success_result(tool, payload, f"Last simulation loaded ({payload['steps']} steps).")
+        steps_done  = payload.get("steps_done", payload.get("total_steps", 0))
+        total_steps = payload.get("total_steps", steps_done)
+        is_running  = payload.get("status") == "running"
+        label = f"in progress — step {steps_done}/{total_steps}" if is_running else f"{steps_done} steps"
+        return success_result(tool, payload, f"Last simulation loaded ({label}).")
     if tool == "run_simulation":
         if state_id is None:
             return _err_result(tool, "No model is open. Open a model first, then ask to run a simulation.")
@@ -1743,12 +1765,12 @@ async def _run_tool(
                         aux_by_name[var_name].value.value = arr
                     elif var_name in stock_by_name:
                         stock_by_name[var_name].value.value = arr
-            # history values are already display_value'd inside simulate()
-            # attach_graph=True keeps the last-step computation graph so we can backprop for calibration
-            history: dict = sim_state.simulate(steps=steps, dt=dt, constraints=constraints, attach_graph=True)  # type: ignore[assignment]
+            # Run full simulation without graph (avoids keeping N-step autodiff graph in memory).
+            history: dict = sim_state.simulate(steps=steps, dt=dt, constraints=constraints, attach_graph=False)  # type: ignore[assignment]
             final = {s.name: display_value(s.value.value) for s in stocks_by_id.values()}
 
-            # Build gradient matrix (same pattern as HTTP simulation route)
+            # One extra step with graph attached — same trick as the HTTP endpoint.
+            # Gives last-step gradients for the influence graph without the memory cost.
             from api.routers.simulation import _scalar_grad as _sgr
             _all_s = sim_state.stocks
             _all_v = sim_state.auxiliary_variables
@@ -1761,15 +1783,19 @@ async def _run_tool(
 
             gradient_matrix: dict = {}
             try:
+                sim_state.step(dt=dt, attach_graph=True)
                 for _s in _all_s:
                     _s.value.backprop()
                     gradient_matrix[_s.name] = _grads()
                 for _v in _all_v:
                     if _v.operation is not None and _v.name not in gradient_matrix:
-                        _v.value.backprop()
-                        gradient_matrix[_v.name] = _grads()
+                        try:
+                            _v.value.backprop()
+                            gradient_matrix[_v.name] = _grads()
+                        except Exception:
+                            pass
             except Exception:
-                pass  # best-effort; calibration will surface a warning if missing
+                pass  # best-effort; calibration recomputes BPTT independently
 
             db_sim.status = "completed"
             db_sim.results = {"history": history, "final_stocks": final, "gradient_matrix": gradient_matrix, "overrides": overrides or None}
@@ -2110,7 +2136,7 @@ async def _execute_action(
     kind = "WRITE" if action.write_action else "read"
     logger.info("agent [%s] exec %-5s %-35s %s",
                 trace_id, kind, action.tool_name,
-                json.dumps(action.parameters) if action.parameters else "{}")
+                _jdumps(action.parameters) if action.parameters else "{}")
 
     t0 = datetime.now(timezone.utc)
     try:
@@ -2271,7 +2297,7 @@ async def _generate_answer(
         "You are Scillion Copilot. The user asked a question and the system fetched live data. "
         "Answer directly from executed_actions — use concrete names and values. "
         "Do not say 'I reviewed your setup'. Do not expose internal IDs or tool names.\n\n"
-        f"user_message={message}\nexecuted_actions={json.dumps(executed_detail)}"
+        f"user_message={message}\nexecuted_actions={_jdumps(executed_detail)}"
     )
 
     model = _renderer_model
@@ -2604,6 +2630,8 @@ async def run_agent_stream(
             err_str = str(e).lower()
             if "credit balance" in err_str or "too low" in err_str or "billing" in err_str or "402" in err_str:
                 direct_answer = "Our AI assistant is temporarily unavailable."
+            elif "not_found_error" in err_str or ("404" in err_str and "model" in err_str):
+                direct_answer = "The AI model configured for this assistant is no longer available. Update ANTHROPIC_MODEL in your settings and restart the server."
             elif "overloaded" in err_str or "529" in err_str:
                 direct_answer = "Servers are temporarily at capacity. This usually resolves in a minute — please try again shortly."
             elif "rate limit" in err_str or "429" in err_str:

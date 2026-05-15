@@ -38,7 +38,6 @@ import { EditStateModal } from "./edit-state-modal";
 import { EditStockModal } from "./edit-stock-modal";
 import { EditVariableModal } from "./edit-parameter-modal";
 import { EditFlowModal } from "./edit-flow-modal";
-import { getApiBaseUrl } from "@/lib/utils";
 
 type ChatRole = "user" | "assistant";
 
@@ -400,6 +399,7 @@ export type AIChatWidgetProps = {
   showChatManager?: boolean;
   initialMessage?: string;
   initialOpen?: boolean;
+  zIndex?: number;
 };
 
 function UserFriendlyChatError(rawError: unknown): string {
@@ -1860,16 +1860,14 @@ Respond with ONLY valid JSON, no other text.`;
     const chatIdAtSend = selectedChatId;
 
     try {
-      const resp = await fetch(`${getApiBaseUrl()}/api/v1/agent/chat/stream`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-        body: JSON.stringify({ chat_id: selectedChatId, state_id: props.stateId, session_id: props.sessionId, message: trimmed }),
+      const res = await agentChatStream({
+        body: { chat_id: selectedChatId ?? undefined, state_id: props.stateId, session_id: props.sessionId, message: trimmed },
+        parseAs: "stream",
         signal: abortCtrl.signal,
       });
+      if (!res.data) throw new Error("No stream");
 
-      if (!resp.ok || !resp.body) throw new Error(String(resp.status));
-
-      const reader  = resp.body.getReader();
+      const reader  = (res.data as ReadableStream<Uint8Array>).getReader();
       const decoder = new TextDecoder();
       let buffer    = "";
 
@@ -2108,14 +2106,13 @@ Respond with ONLY valid JSON, no other text.`;
       const qaChatIdAtSend = selectedChatId;
       void (async () => {
         try {
-          const resp = await fetch(`${getApiBaseUrl()}/api/v1/agent/chat/stream`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", ...getAuthHeaders() },
-            body: JSON.stringify({ chat_id: selectedChatId, state_id: props.stateId, session_id: props.sessionId, message: action.prompt }),
+          const qaRes = await agentChatStream({
+            body: { chat_id: selectedChatId ?? undefined, state_id: props.stateId, session_id: props.sessionId, message: action.prompt ?? "" },
+            parseAs: "stream",
             signal: qaAbortCtrl.signal,
           });
-          if (!resp.ok || !resp.body) throw new Error(String(resp.status));
-          const reader = resp.body.getReader();
+          if (!qaRes.data) throw new Error("No stream");
+          const reader = (qaRes.data as ReadableStream<Uint8Array>).getReader();
           const decoder = new TextDecoder();
           let buffer = "";
           while (true) {
@@ -2169,8 +2166,8 @@ return (
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-6 right-6 z-[70] h-12 w-12 rounded-full text-[16px] shadow-lg transition-all duration-300 hover:scale-110 active:scale-95"
-          style={{ background: "var(--accent)", color: "var(--bg-base)", boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}
+          className="fixed bottom-6 right-6 h-12 w-12 rounded-full text-[16px] shadow-lg transition-all duration-300 hover:scale-110 active:scale-95"
+          style={{ background: "var(--accent)", color: "var(--bg-base)", boxShadow: "0 8px 24px rgba(0,0,0,0.35)", zIndex: props.zIndex ?? 70 }}
           title="Chat with AI"
         >
           ✱
@@ -2191,7 +2188,7 @@ return (
               position: "fixed" as const,
               left: pos ? pos.x : resolved.x,
               top: pos ? pos.y : resolved.y,
-              zIndex: 90,
+              zIndex: props.zIndex ?? 90,
               width: size?.w ?? defSize.w,
               height: minimized ? HEADER_H : (size?.h ?? defSize.h),
               maxHeight: minimized ? HEADER_H : `calc(100vh - ${NAVBAR_H}px)`,

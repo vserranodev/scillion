@@ -12,7 +12,13 @@ import { NoticeToast } from "./notice-toast";
 import { ThemeToggle } from "./theme-toggle";
 
 const BG_POLL_INTERVAL_MS = 30_000;
-const LAST_SEEN_KEY = "scillion_checkpoint_last_seen_id";
+const READ_IDS_KEY = "scillion_read_notif_ids";
+
+function getReadIds(): Set<number> {
+  if (typeof window === "undefined") return new Set();
+  try { return new Set(JSON.parse(localStorage.getItem(READ_IDS_KEY) ?? "[]") as number[]); }
+  catch { return new Set(); }
+}
 
 /* ═══════════════════════════════════════════════════
    TYPES
@@ -49,17 +55,28 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
     try {
       const res = await getCheckpoints({ query: { limit: 30, offset: 0 }, headers: { Authorization: `Bearer ${token}` } });
       if (!res.data) return;
-      const lastId = parseInt(typeof window !== "undefined" ? (localStorage.getItem(LAST_SEEN_KEY) ?? "0") : "0", 10);
-      const unseen = res.data.filter((it) => it.kind === "notification" && it.id > lastId);
+      const readIds = getReadIds();
+      const unseen = res.data.filter((it) => it.kind === "notification" && !readIds.has(it.id));
       const count = unseen.length;
       setNotifCount(count);
       if (count > prevNotifCountRef.current) {
         const newest = unseen[0];
-        const notifData = newest?.notification_data as { event?: string; message?: string } | null | undefined;
-        const event = notifData?.event;
-        const msg = notifData?.message ?? (event === "anomaly" ? "Anomaly detected in your model" : "Operation update");
-        const tone = event === "anomaly" ? "warning" : event === "operation_completed" ? "success" : event === "agent_action" ? "success" : "info";
-        setToast({ message: msg, tone, action: { label: "View signals", onClick: () => setShowCheckpoints(true) } });
+        const nd = newest?.notification_data as Record<string, unknown> | null | undefined;
+        const event = nd?.event as string | undefined;
+        if (event === "anomaly") {
+          const anomalies = nd?.anomalies as Array<{ variable: string; change_pct: number }> | undefined;
+          const opName = newest?.state_name ?? null;
+          const suffix = opName ? ` · ${opName}` : "";
+          let msg: string;
+          if (anomalies && anomalies.length > 0) {
+            const top = anomalies[0];
+            const dir = top.change_pct > 0 ? "↑" : "↓";
+            msg = `${top.variable} ${dir} ${Math.abs(top.change_pct)}%${suffix}`;
+          } else {
+            msg = `Anomaly detected${suffix}`;
+          }
+          setToast({ message: msg, tone: "warning", action: { label: "View signals", onClick: () => setShowCheckpoints(true) } });
+        }
       }
       prevNotifCountRef.current = count;
     } catch { /* silently ignore */ }
@@ -155,9 +172,8 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
                       minWidth: 15, height: 15,
                       padding: "0 3px",
                       fontSize: 9,
-                      background: "var(--status-notification)",
-                      boxShadow: "0 0 8px var(--status-notification)",
-                      color: "#fff",
+                      background: "rgba(255,255,255,0.88)",
+                      color: "#111",
                     }}
                   >
                     {notifCount > 9 ? "9+" : notifCount}

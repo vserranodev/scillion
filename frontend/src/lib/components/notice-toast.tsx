@@ -31,7 +31,7 @@ export function NoticeToast({
     tone === "error"
       ? { border: "rgba(var(--c-neg-rgb),0.6)", bg: "rgba(var(--c-neg-rgb),0.22)", icon: "⚠", title: "Error" }
       : tone === "info"
-        ? { border: "rgba(96,165,250,0.6)", bg: "rgba(96,165,250,0.22)", icon: "ℹ", title: "Notice" }
+        ? { border: "rgba(96,165,250,0.6)", bg: "rgba(96,165,250,0.22)", icon: "ℹ", title: "Signal" }
         : tone === "success"
           ? { border: "rgba(var(--c-pos-rgb),0.6)", bg: "rgba(var(--c-pos-rgb),0.22)", icon: "✓", title: "Done" }
           : tone === "loading"
@@ -82,7 +82,7 @@ export function NoticeToast({
               onClick={onClose}
               className="text-[12px] leading-none"
               style={{ color: "var(--fg)", opacity: 0.72 }}
-              aria-label="Dismiss notification"
+              aria-label="Dismiss signal"
             >
               ✕
             </button>

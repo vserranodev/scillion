@@ -63,6 +63,9 @@ async def get_state_snapshot_tool(db_session: AsyncSession, state_id: int, user_
     return {
         "state": {"id": db_state.id, "name": db_state.name, "description": db_state.description},
         "counts": {"stocks": len(stocks), "aux_variables": len(aux_vars), "flows": len(flows)},
+        "stocks": [{"id": s.id, "name": s.name, "initial_value": s.initial_value} for s in stocks],
+        "auxiliary_variables": [{"id": v.id, "name": v.name, "value": v.value, "operation": v.operation} for v in aux_vars],
+        "flows": [{"id": f.id, "name": f.name, "operation": f.operation} for f in flows],
     }
 
 
@@ -74,20 +77,32 @@ def _flat(v: object) -> float:
 
 
 async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user_id: int) -> dict | None:
-    result = await db_session.execute(
+    # Include running operation simulations — they accumulate step results while status stays "running".
+    # Exclude steps=0 rows: those are lightweight notification checkpoints written by the operation
+    # scheduler, not real simulation records (they have a "notification" key in results, no history).
+    query_result = await db_session.execute(
         select(Simulation)
         .join(State, State.id == Simulation.state_id)
-        .where(Simulation.state_id == state_id, State.user_id == user_id, Simulation.status == "completed")
+        .where(
+            Simulation.state_id == state_id,
+            State.user_id == user_id,
+            Simulation.status.in_(["completed", "running"]),
+            Simulation.steps > 0,
+        )
         .order_by(Simulation.created_at.desc())
         .limit(1)
     )
-    sim = result.scalar_one_or_none()
+    sim = query_result.scalar_one_or_none()
     if not sim or not sim.results:
         return None
     history: dict = sim.results.get("history", {})
-    result = {
+    # For operation sims steps_done is stored in current_step; for one-shot sims use sim.steps.
+    steps_done = sim.results.get("current_step") or sim.steps
+    ret: dict = {
         "simulation_id": sim.id,
-        "steps": sim.steps,
+        "status": sim.status,
+        "steps_done": steps_done,
+        "total_steps": sim.steps,
         "dt": sim.dt,
         "ran_at": sim.created_at.isoformat() if sim.created_at else None,
         "variables": {
@@ -100,13 +115,17 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
             for name, vals in history.items()
             if isinstance(vals, list) and vals
         },
-        # Raw history for block rendering (aggregated by agent layer before sending to LLM)
         "history": history,
-        "final_stocks": sim.results.get("final_stocks") or {},
+        # Operation sims store latest stock values under "stocks"; one-shot under "final_stocks".
+        "final_stocks": sim.results.get("stocks") or sim.results.get("final_stocks") or {},
     }
+    if sim.results.get("parameters"):
+        ret["parameters"] = sim.results["parameters"]
+    if sim.results.get("timestamps"):
+        ret["timestamps"] = sim.results["timestamps"]
     if sim.results.get("overrides"):
-        result["overrides_applied"] = sim.results["overrides"]
-    return result
+        ret["overrides_applied"] = sim.results["overrides"]
+    return ret
 
 
 async def list_simulations_tool(db_session: AsyncSession, state_id: int, user_id: int) -> list[dict]:
@@ -115,6 +134,7 @@ async def list_simulations_tool(db_session: AsyncSession, state_id: int, user_id
         {"id": s.id, "name": s.name, "steps": s.steps, "dt": s.dt, "status": s.status,
          "created_at": s.created_at.isoformat() if s.created_at else None}
         for s in sims
+        if s.steps > 0  # exclude notification checkpoint rows
     ]
 
 

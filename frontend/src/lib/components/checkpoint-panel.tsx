@@ -3,14 +3,25 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { getCheckpoints, type CheckpointItem } from "@/lib/api";
 import { getAccessToken } from "@/lib/utils";
+import { AIChatWidget } from "./ai-chat-widget";
 
 /* ── helpers ──────────────────────────────────────────── */
 
-const LAST_SEEN_KEY = "scillion_checkpoint_last_seen_id";
+const READ_IDS_KEY = "scillion_read_notif_ids";
 const POLL_INTERVAL_MS = 15_000;
+
+function getReadIds(): Set<number> {
+  if (typeof window === "undefined") return new Set();
+  try { return new Set(JSON.parse(localStorage.getItem(READ_IDS_KEY) ?? "[]") as number[]); }
+  catch { return new Set(); }
+}
+
+function saveReadIds(ids: Set<number>) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(READ_IDS_KEY, JSON.stringify([...ids].slice(-500)));
+}
 
 function statusColor(status: string): string {
   if (status === "running") return "var(--status-running)";
@@ -75,64 +86,207 @@ function KindIcon({ kind }: { kind: string }) {
   );
 }
 
-/* ── Ask-agent button ─────────────────────────────────── */
+/* ── Signal agent popup — wraps the real AIChatWidget ─── */
 
-function AskAgentButton({ stateId, message }: { stateId: number; message: string }) {
-  const router = useRouter();
-  return (
-    <button
-      type="button"
-      title="Ask agent to analyse this"
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        router.push(`/dashboard/${stateId}?ask=${encodeURIComponent(message)}`);
-      }}
-      className="flex items-center gap-1 px-2 py-0.5 rounded-md transition-all"
-      style={{
-        color: "var(--status-notification)",
-        background: "color-mix(in srgb, var(--status-notification) 10%, transparent)",
-        border: "1px solid color-mix(in srgb, var(--status-notification) 25%, transparent)",
-        fontSize: 9,
-        fontWeight: 700,
-        letterSpacing: "0.06em",
-        textTransform: "uppercase",
-      }}
-      onMouseEnter={(e) => {
-        (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--status-notification) 20%, transparent)";
-      }}
-      onMouseLeave={(e) => {
-        (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--status-notification) 10%, transparent)";
-      }}
-    >
-      <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2a10 10 0 0 1 10 10c0 5.52-4.48 10-10 10S2 17.52 2 12 6.48 2 12 2z"/>
-        <path d="M12 8v4l3 3"/>
-      </svg>
-      Ask agent
-    </button>
+function SignalAgentPopup({
+  stateId,
+  initialPrompt,
+  onClose,
+}: {
+  stateId: number;
+  initialPrompt: string;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  // The widget portals its panel to document.body, so we pass zIndex={601} to
+  // override its internal z-90 and paint above the checkpoint drawer (z-500).
+  // The backdrop at z-600 catches click-outside dismissals.
+  return createPortal(
+    <>
+      <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 600 }} />
+      <AIChatWidget
+        stateId={stateId}
+        sessionId={`signal-${stateId}`}
+        initialMessage={initialPrompt}
+        initialOpen
+        zIndex={601}
+      />
+    </>,
+    document.body,
   );
 }
 
-/* ── Notification row ─────────────────────────────────── */
+/* ── Ask-agent button ─────────────────────────────────── */
 
-function NotificationRow({ item }: { item: CheckpointItem }) {
+function AskAgentButton({ stateId, message }: { stateId: number; message: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        title="Ask agent to analyse this"
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}
+        className="flex items-center gap-1 px-2 py-0.5 rounded-md transition-all"
+        style={{
+          color: "var(--status-notification)",
+          background: "color-mix(in srgb, var(--status-notification) 10%, transparent)",
+          border: "1px solid color-mix(in srgb, var(--status-notification) 25%, transparent)",
+          fontSize: 9, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase",
+        }}
+        onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--status-notification) 20%, transparent)"; }}
+        onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--status-notification) 10%, transparent)"; }}
+      >
+        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+        </svg>
+        Ask agent
+      </button>
+      {open && <SignalAgentPopup stateId={stateId} initialPrompt={message} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/* ── Signal row ───────────────────────────────────────── */
+
+function fmtVal(n: number): string {
+  if (Math.abs(n) >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(n) >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return n.toLocaleString(undefined, { maximumFractionDigits: 3 });
+}
+
+function renderNotificationBody(
+  event: string,
+  nd: Record<string, unknown> | null,
+  message: string,
+  isUnread: boolean,
+) {
+  const textColor = isUnread ? "var(--fg)" : "var(--fg-secondary)";
+  const step = nd?.step as number | undefined;
+  const total = nd?.total_steps as number | undefined;
+  const stocks = nd?.stocks as Record<string, number | string> | undefined;
+  const anomalies = nd?.anomalies as Array<{
+    variable: string; prev_value: number; value: number; change_pct: number;
+  }> | undefined;
+
+  if (event === "step_completed" && step != null && total != null) {
+    const pct = Math.round((step / total) * 100);
+    return (
+      <div className="mb-1.5">
+        <p className="text-[11px] font-semibold mb-1.5" style={{ color: textColor }}>
+          Step <span style={{ color: "var(--fg)", fontVariantNumeric: "tabular-nums" }}>{step}</span>
+          <span style={{ color: "var(--fg-tertiary)" }}> / {total}</span>
+          {" "}complete
+        </p>
+        <div style={{ height: 3, borderRadius: 2, background: "var(--border-subtle)", overflow: "hidden", marginBottom: 3 }}>
+          <div style={{ height: "100%", width: `${pct}%`, background: "var(--status-notification)", borderRadius: 2 }} />
+        </div>
+        <span className="text-[9px]" style={{ color: "var(--fg-tertiary)" }}>{pct}% done</span>
+      </div>
+    );
+  }
+
+  if (event === "operation_completed") {
+    const stockEntries = stocks ? Object.entries(stocks).slice(0, 3) : [];
+    return (
+      <div className="mb-1.5">
+        <p className="text-[11px] font-semibold mb-1.5" style={{ color: textColor }}>
+          All {step ?? total ?? "?"} steps complete
+        </p>
+        {stockEntries.length > 0 && (
+          <div className="flex flex-col gap-0.5">
+            {stockEntries.map(([k, v]) => (
+              <div key={k} className="flex items-center justify-between gap-3">
+                <span className="text-[10px] truncate" style={{ color: "var(--fg-tertiary)" }}>{k}</span>
+                <span className="text-[10px] font-mono font-semibold flex-shrink-0" style={{ color: "var(--fg-secondary)" }}>
+                  {typeof v === "number" ? fmtVal(v) : String(v)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (event === "anomaly" && anomalies && anomalies.length > 0) {
+    const top = anomalies[0];
+    const direction = top.change_pct > 0 ? "↑" : "↓";
+    const anomalyColor = "var(--status-failed)";
+    return (
+      <div className="mb-1.5">
+        <div className="flex items-baseline gap-1.5 mb-0.5">
+          <span className="text-[11px] font-semibold" style={{ color: "var(--fg)" }}>{top.variable}</span>
+          <span className="text-[11px] font-bold" style={{ color: anomalyColor }}>
+            {direction} {Math.abs(top.change_pct)}%
+          </span>
+        </div>
+        <div className="flex items-center gap-1 text-[10px]" style={{ color: "var(--fg-tertiary)" }}>
+          <span>{fmtVal(top.prev_value)}</span>
+          <span>→</span>
+          <span style={{ color: "var(--fg-secondary)" }}>{fmtVal(top.value)}</span>
+          {anomalies.length > 1 && <span>· +{anomalies.length - 1} more</span>}
+        </div>
+        {step != null && (
+          <p className="text-[9px] mt-0.5" style={{ color: "var(--fg-tertiary)" }}>at step {step}</p>
+        )}
+      </div>
+    );
+  }
+
+  // Fallback for unknown events or missing structured data
+  const cleanMessage = message
+    .replace(/\.\s+\w[\w_ ]*\s*=\s*[\d,. ]+(?:,\s*\w[\w_ ]*\s*=\s*[\d,. ]+)*\.?\s*$/, "")
+    .trim();
+  return (
+    <p className="text-[11px] font-medium leading-snug mb-1.5" style={{ color: textColor }}>
+      {cleanMessage || message}
+    </p>
+  );
+}
+
+function buildAgentPrompt(event: string, nd: Record<string, unknown> | null, stateName?: string | null): string {
+  const opName = stateName ?? "this model";
+  const step = nd?.step as number | undefined;
+  const total = nd?.total_steps as number | undefined;
+  if (event === "step_completed" && step != null && total != null) {
+    return `I have an operation running on "${opName}" — we just finished step ${step} of ${total}. Can you pull the latest simulation results and tell me how it's progressing? Highlight anything that looks off.`;
+  }
+  if (event === "operation_completed") {
+    return `The operation on "${opName}" just finished all its steps. Can you analyze the final simulation results and give me the key outcomes — what changed, what the trends look like, and anything worth paying attention to?`;
+  }
+  if (event === "anomaly") {
+    return `I got an anomaly signal on "${opName}" at step ${step ?? "?"}. Something changed significantly — can you look at the simulation data, explain what happened, and tell me whether I should be concerned?`;
+  }
+  return `I got a signal from "${opName}". Can you check the latest model data and tell me what's going on?`;
+}
+
+function NotificationRow({ item, isUnread, onRead }: { item: CheckpointItem; isUnread: boolean; onRead: () => void }) {
   const nd = item.notification_data as Record<string, unknown> | null;
   const event = (nd?.event as string) ?? "notification";
   const message = (nd?.message as string) ?? item.name ?? "Event recorded";
   const color = notifEventColor(event);
-  const eventLabel = event === "anomaly" ? "Anomaly" : event === "operation_completed" ? "Completed" : "Notice";
+  const eventLabel = event === "anomaly" ? "Anomaly" : event === "operation_completed" ? "Completed" : "Signal";
+  const agentPrompt = buildAgentPrompt(event, nd, item.state_name);
 
   return (
     <div
-      className="flex items-start gap-3 px-4 py-3"
-      style={{ borderBottom: "1px solid var(--border-subtle)" }}
+      className="flex items-start gap-3 px-4 py-3 transition-colors"
+      style={{
+        borderBottom: "1px solid var(--border-subtle)",
+        background: isUnread ? "color-mix(in srgb, var(--status-notification) 4%, transparent)" : "transparent",
+      }}
     >
-      {/* Left accent bar */}
+      {/* Left dot — glowing when unread */}
       <div className="flex flex-col items-center flex-shrink-0 mt-0.5 gap-1">
         <div style={{
           width: 7, height: 7, borderRadius: "50%", background: color, flexShrink: 0,
-          boxShadow: `0 0 8px ${color}`,
+          boxShadow: isUnread ? `0 0 8px ${color}` : "none",
+          opacity: isUnread ? 1 : 0.4,
         }} />
       </div>
 
@@ -149,16 +303,29 @@ function NotificationRow({ item }: { item: CheckpointItem }) {
             <span className="text-[9px]" style={{ color: "var(--fg-tertiary)" }}>· {item.state_name}</span>
           )}
         </div>
-        <p className="text-[11px] font-medium leading-snug mb-1.5" style={{ color: "var(--fg)" }}>
-          {message}
-        </p>
+        {renderNotificationBody(event, nd, message, isUnread)}
         <div className="flex items-center justify-between gap-2">
           {item.created_at && (
             <span className="text-[9px]" style={{ color: "var(--fg-tertiary)" }}>{fmtDate(item.created_at)}</span>
           )}
-          <AskAgentButton stateId={item.state_id} message={message} />
+          <AskAgentButton stateId={item.state_id} message={agentPrompt} />
         </div>
       </div>
+
+      {/* Mark as read */}
+      {isUnread && (
+        <button
+          type="button"
+          onClick={onRead}
+          title="Mark as read"
+          className="flex-shrink-0 mt-0.5 transition-opacity hover:opacity-100 opacity-50"
+          style={{ background: "none", border: "none", padding: 2, cursor: "pointer", color: "var(--fg-tertiary)" }}
+        >
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+        </button>
+      )}
     </div>
   );
 }
@@ -244,8 +411,8 @@ function CheckpointRow({ item }: { item: CheckpointItem }) {
 
 /* ── Row dispatcher ───────────────────────────────────── */
 
-function AnyRow({ item }: { item: CheckpointItem }) {
-  if (item.kind === "notification") return <NotificationRow item={item} />;
+function AnyRow({ item, readIds, onRead }: { item: CheckpointItem; readIds: Set<number>; onRead: (id: number) => void }) {
+  if (item.kind === "notification") return <NotificationRow item={item} isUnread={!readIds.has(item.id)} onRead={() => onRead(item.id)} />;
   return <CheckpointRow item={item} />;
 }
 
@@ -265,18 +432,29 @@ export function CheckpointPanel({ open, onClose, onNotifCount }: CheckpointPanel
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
+  const [readIds, setReadIds] = useState<Set<number>>(() => getReadIds());
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const computeUnread = useCallback((data: CheckpointItem[]) => {
-    if (typeof window === "undefined") return 0;
-    const lastId = parseInt(localStorage.getItem(LAST_SEEN_KEY) ?? "0", 10);
-    return data.filter(it => it.kind === "notification" && it.id > lastId).length;
+  const computeUnread = useCallback((data: CheckpointItem[], ids: Set<number>) => {
+    return data.filter(it => it.kind === "notification" && !ids.has(it.id)).length;
   }, []);
 
-  const markSeen = useCallback((data: CheckpointItem[]) => {
-    if (typeof window === "undefined" || data.length === 0) return;
-    const maxId = Math.max(...data.map(it => it.id));
-    localStorage.setItem(LAST_SEEN_KEY, String(maxId));
+  const markOneRead = useCallback((id: number) => {
+    setReadIds(prev => {
+      const next = new Set(prev);
+      next.add(id);
+      saveReadIds(next);
+      return next;
+    });
+  }, []);
+
+  const markAllRead = useCallback((data: CheckpointItem[]) => {
+    setReadIds(prev => {
+      const next = new Set(prev);
+      data.filter(it => it.kind === "notification").forEach(it => next.add(it.id));
+      saveReadIds(next);
+      return next;
+    });
     onNotifCount?.(0);
   }, [onNotifCount]);
 
@@ -292,9 +470,9 @@ export function CheckpointPanel({ open, onClose, onNotifCount }: CheckpointPanel
       if (res.data) {
         setItems(res.data);
         setHasMore(res.data.length === PAGE_SIZE);
-        // Report unread count when polling silently (panel closed)
         if (silent && onNotifCount) {
-          onNotifCount(computeUnread(res.data));
+          const ids = getReadIds();
+          onNotifCount(computeUnread(res.data, ids));
         }
       }
     } finally {
@@ -335,10 +513,10 @@ export function CheckpointPanel({ open, onClose, onNotifCount }: CheckpointPanel
     }
   }, [open, load]);
 
-  // Mark all seen when panel opens
+  // Sync unread count to navbar whenever readIds or items change
   useEffect(() => {
-    if (open && items.length > 0) markSeen(items);
-  }, [open, items, markSeen]);
+    onNotifCount?.(computeUnread(items, readIds));
+  }, [readIds, items, computeUnread, onNotifCount]);
 
   useEffect(() => {
     if (!open) return;
@@ -350,7 +528,7 @@ export function CheckpointPanel({ open, onClose, onNotifCount }: CheckpointPanel
   if (!mounted) return null;
 
   const groups = groupByDay(items);
-  const notifCount = items.filter(it => it.kind === "notification").length;
+  const unreadCount = computeUnread(items, readIds);
 
   return createPortal(
     <>
@@ -387,7 +565,7 @@ export function CheckpointPanel({ open, onClose, onNotifCount }: CheckpointPanel
               <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
             </svg>
             <span className="text-[13px] font-bold" style={{ color: "var(--fg)" }}>Checkpoints</span>
-            {notifCount > 0 && (
+            {unreadCount > 0 && (
               <span
                 className="text-[8px] font-black px-1.5 py-0.5 rounded-full"
                 style={{
@@ -397,8 +575,15 @@ export function CheckpointPanel({ open, onClose, onNotifCount }: CheckpointPanel
                   letterSpacing: "0.05em",
                 }}
               >
-                {notifCount} signal{notifCount !== 1 ? "s" : ""}
+                {unreadCount} unread
               </span>
+            )}
+            {unreadCount > 0 && (
+              <button type="button" onClick={() => markAllRead(items)}
+                className="text-[9px] font-semibold transition-opacity hover:opacity-100 opacity-50"
+                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--fg-secondary)" }}>
+                Mark all read
+              </button>
             )}
           </div>
           <button
@@ -442,7 +627,7 @@ export function CheckpointPanel({ open, onClose, onNotifCount }: CheckpointPanel
                   <span className="text-[9px]" style={{ color: "var(--fg-tertiary)" }}>{dayItems.length}</span>
                 </div>
                 {dayItems.map((item) => (
-                  <AnyRow key={item.id} item={item} />
+                  <AnyRow key={item.id} item={item} readIds={readIds} onRead={markOneRead} />
                 ))}
               </div>
             ))

@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str | None = None
     OPENAI_MODEL: str = "gpt-4o"
     ANTHROPIC_API_KEY: str | None = None
-    ANTHROPIC_MODEL: str = "claude-sonnet-4-6"
+    ANTHROPIC_MODEL: str = "claude-sonnet-4-5"
     SUPERUSER_EMAIL: str | None = None
     FERNET_KEY: str | None = None
     REDIS_URL: str = "redis://localhost:6379/0"
