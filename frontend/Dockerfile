@@ -20,6 +20,8 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_DEBUG
 ENV NEXT_PUBLIC_DEBUG=$NEXT_PUBLIC_DEBUG
 
+ENV NODE_OPTIONS="--max-old-space-size=3072"
+
 RUN npm run build
 
 # ── runner ────────────────────────────────────────────
