@@ -608,11 +608,11 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                     "Key-value parameters for the chosen tool. Required fields per tool_name:\n"
                                     "create_state: name (str, required), description (str, optional);\n"
                                     "update_state: state_id (int, required), name (str, optional), description (str, optional);\n"
-                                    "create_stock: name (str, required), initial_value (float, default 0), description (str, optional);\n"
+                                    "create_stock: name (str, required), initial_value (float, default 0), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
                                     "update_stock: stock_id (int, required), name (str, optional), initial_value (float, optional), description (str, optional);\n"
-                                    "create_auxiliary_variable: name (str, required), value (float, required — use a realistic domain default, NEVER 0 unless the variable is genuinely zero; e.g. rate=0.03, cost=50, score=0.7, probability=0.1), operation (str, optional), description (str, optional);\n"
+                                    "create_auxiliary_variable: name (str, required), value (float, required — use a realistic domain default, NEVER 0 unless the variable is genuinely zero; e.g. rate=0.03, cost=50, score=0.7, probability=0.1), operation (str, optional), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
                                     "update_auxiliary_variable: variable_id (int, required), name (str, optional), value (float, optional), operation (str, optional), description (str, optional);\n"
-                                    "create_flow: stock_id (int, required), name (str, required), operation (str, required), description (str, optional);\n"
+                                    "create_flow: stock_id (int, required), name (str, required), operation (str, required), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
                                     "update_flow: flow_id (int, required), stock_id (int, optional), name (str, optional), operation (str, optional), description (str, optional);\n"
                                     "create_flow_operand: flow_id (int, required), position (int, required), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
                                     "update_flow_operand: operand_id (int, required), position (int, optional), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
@@ -1162,6 +1162,7 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
     "   - Use `update_stock` when kind == 'stock', `update_auxiliary_variable` when kind == 'auxiliary_variable'\n\n"
 
     "### ID rules (critical)\n"
+    "- `create_stock`, `create_auxiliary_variable`, `create_flow` accept an optional `state_id` (integer). Omit it to use the currently open model. Pass it explicitly only when the user asks to build in a *different* model — first call `get_states` to find the correct id.\n"
     "- `create_stock` requires: `name` (string). NOT `stock_id`.\n"
     "- `create_auxiliary_variable` requires: `name` (string), `value` (float). NOT `auxiliary_variable_id`. The field `auxiliary_variable_id` does not exist on this tool.\n"
     "- `create_flow` requires: `name` (string), `stock_id` (integer), `operation` (string). NOT `flow_id`.\n"
@@ -1624,6 +1625,23 @@ _NODE_LABELS: dict[str, str] = {
     "validate_plan":     "Reviewing proposal",
     "stage_proposals":   "Preparing changes",
     "answer_directly":   "Thinking",
+}
+
+_READ_TOOL_LABELS: dict[str, str] = {
+    "get_states":                    "Browsing your models",
+    "get_state_snapshot":            "Reading model structure",
+    "get_stocks":                    "Checking stocks",
+    "get_auxiliary_variables":       "Checking parameters",
+    "get_flows":                     "Checking flows",
+    "get_flow_operands":             "Reading flow connections",
+    "get_auxiliary_variable_operands": "Reading variable connections",
+    "get_last_simulation":           "Reading last simulation",
+    "get_simulations":               "Reading simulation history",
+    "run_simulation":                "Running simulation",
+    "run_calibration":               "Running calibration",
+    "get_calibrations":              "Reading calibration history",
+    "list_operations":               "Checking operations",
+    "get_operation":                 "Reading operation detail",
 }
 
 
@@ -2100,8 +2118,13 @@ async def _run_tool(
     # ── All other writes: validate → unpack → call ────────────────────────────
     if tool in _WRITE_DISPATCH:
         schema_cls, fn, use_sc, msg_tpl, nullable = _WRITE_DISPATCH[tool]
-        w       = schema_cls.model_validate(p)
-        payload = await fn(**(sc if use_sc else uc), **w.model_dump())
+        w        = schema_cls.model_validate(p)
+        # Allow LLM to target any model by passing state_id explicitly in the tool call;
+        # falls back to the session state_id resolved at request time.
+        tool_sid = getattr(w, "state_id", None) if "state_id" in w.model_fields_set else None
+        active_sc = {**sc, "state_id": tool_sid} if (use_sc and isinstance(tool_sid, int)) else sc
+        params   = w.model_dump(exclude={"state_id"})
+        payload  = await fn(**(active_sc if use_sc else uc), **params)
         if nullable and payload is None:
             entity = tool.split("_", 1)[1].replace("_", " ")
             return _err_result(tool, f"{entity} not found.")
@@ -2363,7 +2386,7 @@ def _build_rich_blocks(executed: list[AgentAction]) -> list[dict]:
 async def run_agent(
     db_session: AsyncSession,
     user_id: int,
-    state_id: int,
+    state_id: int | None,
     session_id: str,
     message: str,
     memory: AgentMemory,
@@ -2403,7 +2426,7 @@ async def run_agent(
 async def run_agent_stream(
     db_session: AsyncSession,
     user_id: int,
-    state_id: int,
+    state_id: int | None,
     session_id: str,
     message: str,
     memory: AgentMemory,
@@ -2414,12 +2437,16 @@ async def run_agent_stream(
     trace_id   = uuid4().hex[:12]
     turn_start = datetime.now(timezone.utc)
 
+    # Resolve: explicit request state > id persisted from a prior create_state in this chat
+    _prior_sid = (memory.context or {}).get("active_state_id")
+    effective_state_id: int | None = state_id or (_prior_sid if isinstance(_prior_sid, int) else None)
+
     # Load state + user settings directly so the agent has full context.
     # Done here (not via memory.global_context) to avoid SQLAlchemy expiry issues.
     from models.crud.state import get_state as _get_state
     from models.user import User as _UserModel
     from sqlalchemy import select as _select
-    _db_state = await _get_state(db_session, state_id, user_id=user_id)
+    _db_state = await _get_state(db_session, effective_state_id, user_id=user_id) if effective_state_id else None
     _state_name        = _db_state.name        if _db_state else None
     _state_description = _db_state.description if _db_state else None
 
@@ -2499,11 +2526,19 @@ async def run_agent_stream(
                     action = _resolve_operand_placeholders(action, executed_actions)
                     executed_actions.append(await _execute_action(
                         db_session=db_session, user_id=user_id,
-                        state_id=state_id, action=action, trace_id=trace_id,
+                        state_id=effective_state_id, action=action, trace_id=trace_id,
                     ))
                 else:
                     remaining.append(action)
             pending_actions = remaining
+            # If create_state just ran, carry the new id forward for subsequent turns
+            for act in executed_actions:
+                if act.tool_name == "create_state" and act.status == "executed" and isinstance(act.payload, dict):
+                    new_sid = act.payload.get("id")
+                    if isinstance(new_sid, int):
+                        context["active_state_id"] = new_sid
+                        effective_state_id = new_sid
+                    break
             if not pending_actions:
                 context.pop("_pending_created_at", None)
         else:
@@ -2535,7 +2570,7 @@ async def run_agent_stream(
             "configurable": {
                 "db_session":     db_session,
                 "user_id":        user_id,
-                "state_id":       state_id,
+                "state_id":       effective_state_id,
                 "answer_model":   _answer_model,
                 "fetch_model":    _fetch_model,
                 "plan_model":     _plan_model,
@@ -2573,20 +2608,13 @@ async def run_agent_stream(
                     for node_name, node_output in data.items():
                         if node_name == "execute_reads" and isinstance(node_output, dict):
                             snap = node_output.get("db_snapshot") or {}
-                            if "run_calibration" in snap:
-                                cal = snap["run_calibration"] or {}
-                                drift = cal.get("overall_drift_pct", 0)
-                                text = f"Calibration complete — {drift:.1f}% overall drift"
-                            elif "run_simulation" in snap:
-                                sim = snap["run_simulation"] or {}
-                                steps = sim.get("steps", "?")
-                                text = f"Simulation complete — {steps} steps"
-                            else:
-                                loaded = [k for k in snap if k not in _NODE_LABELS]
-                                text = f"Loaded {', '.join(loaded[:3])}" if loaded else "Model data loaded"
+                            tools_run = [k for k in snap if k not in _NODE_LABELS]
+                            for tool_name in tools_run:
+                                yield {"type": "thinking", "text": _READ_TOOL_LABELS.get(tool_name, tool_name.replace("_", " ").capitalize())}
+                            if not tools_run:
+                                yield {"type": "thinking", "text": "Model data loaded"}
                         else:
-                            text = _NODE_LABELS.get(node_name, "Thinking…")
-                        yield {"type": "thinking", "text": text}
+                            yield {"type": "thinking", "text": _NODE_LABELS.get(node_name, "Thinking…")}
 
                 elif mode == "messages":
                     # data is (message_chunk, metadata) — LangGraph token-level stream
@@ -2647,12 +2675,12 @@ async def run_agent_stream(
                     action = _resolve_operand_placeholders(action, executed_actions)
                     executed_actions.append(await _execute_action(
                         db_session=db_session, user_id=user_id,
-                        state_id=state_id, action=action, trace_id=trace_id,
+                        state_id=effective_state_id, action=action, trace_id=trace_id,
                     ))
                 done_names = [a.tool_name for a in executed_actions if a.status == "executed"]
-                if done_names and state_id:
+                if done_names and effective_state_id:
                     from services.operations.simulation import _write_notification as _wn
-                    await _wn(db_session, state_id, event="agent_action",
+                    await _wn(db_session, effective_state_id, event="agent_action",
                               message=f"AI applied {len(done_names)} model change(s) automatically.",
                               data={"actions": done_names})
             elif _autonomy_level == "semi_auto":
@@ -2665,12 +2693,12 @@ async def run_agent_stream(
                         action = _resolve_operand_placeholders(action, executed_actions)
                         executed_actions.append(await _execute_action(
                             db_session=db_session, user_id=user_id,
-                            state_id=state_id, action=action, trace_id=trace_id,
+                            state_id=effective_state_id, action=action, trace_id=trace_id,
                         ))
                     auto_done = [a.tool_name for a in executed_actions if a.status == "executed"]
-                    if auto_done and state_id:
+                    if auto_done and effective_state_id:
                         from services.operations.simulation import _write_notification as _wn
-                        await _wn(db_session, state_id, event="agent_action",
+                        await _wn(db_session, effective_state_id, event="agent_action",
                                   message=f"AI applied {len(auto_done)} model update(s) automatically.",
                                   data={"actions": auto_done})
                 if ask:

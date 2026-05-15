@@ -1922,6 +1922,13 @@ Respond with ONLY valid JSON, no other text.`;
             const initStatuses: Record<string, ActionLocalStatus> = {};
             newActions.forEach((a) => { initStatuses[a.action_id] = "pending"; });
             setActionStatuses(initStatuses);
+            // If create_state was just executed, persist the new state id so the next
+            // chat turn (and the dashboard page) automatically targets the right model
+            const createdState = (Array.isArray(data.executed_actions) ? data.executed_actions as AgentAction[] : [])
+              .find((a) => a.tool_name === "create_state" && a.status === "executed" && typeof (a.payload as Record<string, unknown>)?.id === "number");
+            if (createdState) {
+              localStorage.setItem("lastAgentStateId", String((createdState.payload as Record<string, unknown>).id));
+            }
           } else if (data.type === "error") {
             setMessages((prev) => {
               const msgs = [...prev];

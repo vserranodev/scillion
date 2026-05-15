@@ -85,10 +85,12 @@ class AgentAction(BaseModel):
 
 
 class CreateStockInput(StockBase):
-    pass
+    state_id: int | None = Field(default=None, description="Target model id. Omit to use the currently open model; pass explicitly to create in a different model.")
 
 
 class CreateAuxiliaryVariableInput(AuxiliaryVariableBase):
+    state_id: int | None = Field(default=None, description="Target model id. Omit to use the currently open model; pass explicitly to create in a different model.")
+
     @model_validator(mode="after")
     def nonzero_value(self) -> "CreateAuxiliaryVariableInput":
         if self.value == 0.0 and not self.operation:
@@ -102,6 +104,7 @@ class CreateAuxiliaryVariableInput(AuxiliaryVariableBase):
 
 class CreateFlowInput(FlowBase):
     stock_id: int
+    state_id: int | None = Field(default=None, description="Target model id. Omit to use the currently open model; pass explicitly to create in a different model.")
     # LLM-specific guidance overrides
     name: str = Field(min_length=1, max_length=120, description="REQUIRED. Descriptive snake_case name (e.g. 'births', 'deaths'). Never omit.")
     operation: str = Field(min_length=1, max_length=255, description="Use ONLY x0, x1, x2… placeholders (e.g. 'x0 * x1'). Never use words.")
