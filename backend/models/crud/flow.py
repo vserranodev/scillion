@@ -4,6 +4,7 @@ from sqlalchemy.orm import selectinload
 from fastapi import HTTPException
 import logging
 
+from services.data.data import assert_entity_name_unique
 from models.auxiliary_variable import AuxiliaryVariable
 from models.state import State
 from models.stock import Stock
@@ -39,12 +40,7 @@ async def create_flow(db_session: AsyncSession, flow_schema: FlowCreate, user_id
         logger.error(f"[CREATE_FLOW_CRUD] State not found: state_id={flow_schema.state_id}, user_id={user_id}")
         raise HTTPException(status_code=404, detail="State not found")
 
-    for model in (Stock, AuxiliaryVariable, Flow):
-        dup = await db_session.execute(
-            select(model.id).where(model.state_id == flow_schema.state_id, model.name == flow_schema.name).limit(1)
-        )
-        if dup.scalar_one_or_none() is not None:
-            raise HTTPException(status_code=409, detail=f"Name '{flow_schema.name}' is already used in this model")
+    await assert_entity_name_unique(db_session, flow_schema.name, state_id=flow_schema.state_id, entity_label="flow")
 
     # Validate all stocks in a single query
     logger.info(f"[CREATE_FLOW_CRUD] Validating {len(flow_schema.stock_ids)} stocks")
@@ -111,6 +107,8 @@ async def update_flow(db_session: AsyncSession, flow_id: int, flow_schema: FlowU
     flow_db = await get_flow(db_session, flow_id, user_id=user_id)
     if flow_db:
         flow_object = flow_schema.model_dump(exclude_unset=True)
+        if "name" in flow_object and flow_object["name"] != flow_db.name:
+            await assert_entity_name_unique(db_session, flow_object["name"], state_id=flow_db.state_id, exclude_id=flow_id, entity_label="flow")
         if "operation" in flow_object:
             try:
                 parse_operation(flow_object["operation"])

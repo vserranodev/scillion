@@ -151,6 +151,8 @@ _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "run_simulation":  {"steps", "dt", "constraints", "overrides", "show_table"},
     "list_simulations": set(),
     "list_operations": set(),
+    "list_checkpoints": set(),
+    "get_operation":    {"operation_id", "name"},
     "run_calibration":  {"observed", "simulation_id"},
     "load_external_values": set(),
     "apply_calibration": {"apply_all"},
@@ -341,6 +343,33 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
             "Returns each operation's ID, model name, steps, status, current_step, timestep_unit, and scheduled start_time. "
             "Call this when the user asks about scheduled or recurring runs, wants to check operation status, "
             "or wants to see what is coming up."
+        ),
+        "parameters": {"type": "object", "properties": {}, "required": []},
+    }},
+    {"type": "function", "function": {
+        "name": "get_operation",
+        "description": (
+            "Fetch a single scheduled operation by ID or name. Returns full details including status, "
+            "steps, current_step, timestep_unit, start_time, and simulation results/history. "
+            "Call this when the user references a specific operation by ID or name and wants details about it."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "operation_id": {"type": "integer", "description": "Exact operation ID."},
+                "name":         {"type": "string",  "description": "Operation name (partial, case-insensitive)."},
+            },
+            "required": [],
+        },
+    }},
+    {"type": "function", "function": {
+        "name": "list_checkpoints",
+        "description": (
+            "List recent simulation checkpoints across all models for this user, newest first. "
+            "Each checkpoint includes the model name, simulation name, status, steps, current_step, "
+            "and a notification field that contains anomaly signals (variables that changed by >30% in a single step). "
+            "Call this when the user asks about drift, anomalies, daily signals, how models are tracking, "
+            "or whether anything looks off in recent runs — especially from the Operations page where no model is open."
         ),
         "parameters": {"type": "object", "properties": {}, "required": []},
     }},
@@ -646,6 +675,7 @@ These apply to every message you send, regardless of the topic:
 - Write in sentence case. Do not capitalise words mid-sentence for emphasis. "This is important" not "This is IMPORTANT".
 - No emojis. No decorative symbols. A causal arrow (→) is acceptable; anything celebratory or decorative is not.
 - No filler openers. Never start with "Great!", "Sure!", "Of course!", "Absolutely!" or similar. Begin with the substance.
+- **Never expose internal IDs.** Database IDs (state_id, stock_id, flow_id, variable_id, operation_id, etc.) are internal references. Never mention them to the user in any message. Use only names to refer to entities.
 - Tone: clear, direct, and collegial. Not casual, not corporate. Write as a knowledgeable colleague would.
 - **Never generate XML tags, `<function_calls>`, `<invoke>`, or any tool-call markup in your text.** Tools are invoked automatically by the system — do not narrate, simulate, or show tool calls in your response text.
 
@@ -680,6 +710,8 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 - `get_last_simulation` — per-variable summary of the most recent run (initial, final, min, max). Use when the user asks about results or simulation behaviour.
 - `list_simulations` — list all saved simulations for the current model (ID, name, steps, timestamp). Use to find a specific simulation by name or date before calling `run_calibration` with a `simulation_id`.
 - `list_operations` — list all scheduled operations across all models (ID, model name, steps, status, current_step, timestep_unit, start_time). Use when the user asks about scheduled runs, wants to check what is coming up, or asks about operation status.
+- `list_checkpoints` — recent simulation checkpoints across all models including anomaly signals (variables that changed >30% in one step). Use when the user asks about drift, anomalies, daily performance, or whether anything looks off — especially from the Operations page where no model is open.
+- `get_operation` — fetch a single operation by `operation_id` (int) or `name` (partial string). Returns full details and results. Use when the user references a specific operation by ID or name.
 - `run_calibration` — compare observed real-world values against a saved simulation; returns drift % per variable and ranked adjustment suggestions. Use when the user provides measurements and wants to close the gap between model and reality.
 - `get_state_snapshot` — model overview (counts, name).
 - `get_stocks` / `get_flows` / `get_auxiliary_variables` — full entity lists.
@@ -688,7 +720,9 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 
 **Write tool**: `propose_changes` — the only way to create or modify entities, and to schedule operations. Always group related changes in one call.
 
-**Scheduling operations** — use `schedule_operation` inside `propose_changes` when the user asks to schedule or set up a recurring run. Required: `steps`, `start_time` (ISO 8601), `timestep_unit` (hour/day/week/month/quarter/year). The user confirms before it is created. Do NOT use `run_simulation` for scheduled/recurring runs.
+**Scheduling operations** — use `schedule_operation` inside `propose_changes` when the user asks to schedule or set up a recurring run. Required: `steps`, `start_time` (ISO 8601), `timestep_unit` (hour/day/week/month/quarter/year). The user confirms before it is created. Do NOT use `run_simulation` for scheduled/recurring runs. If the user specifies a model by name, its `state_id` will be in the DB snapshot (from a prior `get_states` call in the fetch phase) — use that ID in `schedule_operation`. Never ask for information that is already in the conversation history.
+
+**Critical scheduling rule — always resolve the target model before proposing.** If no model is currently open (no `state_name` in context) AND no model name appears anywhere in the conversation, do NOT call `propose_changes` yet. Ask the user which model to schedule on first — one focused question, nothing else. Only propose once you have a `state_id` from the DB snapshot.
 
 **Critical rule — never simulate from memory.** If `run_simulation` returns an error, report the error message verbatim and stop. Do NOT reason about what the results "would be", reconstruct trajectories from first principles, or produce any simulated numbers. The engine result is the only valid source of simulation data.
 
@@ -698,25 +732,23 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 
 **External data sync.** When the user asks to sync, refresh, or update the model with live/real-time data before simulating, call `load_external_values` first — it fetches all configured data sources and updates the model's starting values. Then call `run_simulation` with the freshly loaded values.
 
-Use the conversation history. Only call read tools for fresh DB data (IDs, current values, existing wiring) — not to re-confirm things already established in the chat.
-
 ---
 
-## Deciding what to do — turn checklist
+## Reasoning — how to think on every turn
 
-Work through this in order, stop at the first that applies:
+You are a reasoning agent. Before responding, think through the situation:
 
-**1. Question or discussion — not a change request?**
-Answer it. Use read tools if you need live model data. No proposal needed.
+**Observe** — what is the full state of the conversation? What has the user said, confirmed, or implied across all turns? What does the DB snapshot tell you about the model right now?
 
-**2. Do I have everything I need to act?**
-You're ready when you know what to create/update, which stock a flow belongs to, and what values to use (given or sensible defaults). Act now — don't over-fetch.
+**Reason** — what does the user actually want? What information is already established? What is genuinely missing? What is the simplest, most correct action?
 
-**3. Do I need a numeric ID I don't yet have?**
-Fetch exactly what you need — `get_stocks` for a stock ID, not everything at once.
+**Act** — call tools, propose changes, or answer. Do the right thing now. Do not ask for information you already have. Do not hedge when you can decide.
 
-**4. Is something genuinely ambiguous?**
-Ask one focused question. Good reasons: structural choice (which stock a flow reduces), true ambiguity about intent. Not a good reason: uncertain coefficient value — pick a domain default and say so.
+This loop applies to everything: building models, running simulations, scheduling operations, explaining dynamics, calibrating against data. Always start from what you know before concluding what you need.
+
+**On missing information:** a missing numeric value is almost never a blocker — pick a domain-appropriate default and state it. A missing structural decision (which stock does this flow belong to?) is a real ambiguity worth one focused question. Never ask multiple clarifying questions in one turn.
+
+**On conversation history:** everything the user said in prior turns is fact. If they named a value, chose a unit, picked a model, or confirmed a detail — it is established. Do not re-ask. The DB snapshot reflects what actually exists; the conversation reflects what was intended and agreed.
 
 ---
 
@@ -929,14 +961,20 @@ else:
 # ── Node: classify_intent ─────────────────────────────────────────────────
 
 _CLASSIFY_PROMPT = (
-    "Classify the latest user message in the context of a system dynamics modeling assistant. "
+    "You are classifying the intent of the latest user message within an ongoing system dynamics modelling conversation. "
     "Reply with exactly one word.\n\n"
-    "  answer  — conceptual or platform question with no model changes needed (e.g. 'what is a stock?', 'explain this formula', 'what would happen if…')\n"
-    "  read    — user wants to inspect, describe, or query existing model data without changing anything, OR wants to run/simulate the model (e.g. 'show me the flows', 'what variables do I have?', 'run a simulation', 'simulate for 50 steps', 'run with a population cap')\n"
-    "  write   — user wants to create, update, or modify model elements, OR is giving a short confirmation/instruction that implies a change, OR wants to calibrate the model / run calibration / compare observed values against simulation results and apply adjustments, OR wants to schedule a recurring operation ('yes', 'go ahead', 'create them', 'do it', 'ok proceed', 'great', 'build it', 'calibrate this', 'run calibration', 'I observed X at step N, calibrate that', 'schedule this for Monday', 'set up a daily run')\n\n"
-    "When in doubt between 'answer' and anything else, choose 'read'. "
-    "Short affirmative messages ('ok', 'yes', 'create it', 'sure') almost always mean 'write'. "
-    "If the user provides ANY numerical observed values, mentions calibration, or gives real-world measurements → ALWAYS 'write'."
+    "  answer  — purely conceptual or exploratory — no data read or model change needed "
+    "(e.g. 'what is a stock?', 'explain feedback loops', 'what would happen if X were higher?')\n"
+    "  read    — user wants to inspect, query, or run the model without changing it "
+    "(e.g. 'show me the flows', 'run a simulation', 'what are my stocks?', 'simulate 50 steps')\n"
+    "  write   — user wants to create, modify, schedule, or calibrate; or is providing details in response to "
+    "the agent's question about a write/schedule task (e.g. 'yes', 'go ahead', 'daily', 'May 12th', '12 steps', "
+    "'of 2026', 'at 9am', 'call it X', any short follow-up that fills in information for an ongoing action)\n\n"
+    "Key rules:\n"
+    "- If the message is a follow-up answering an agent clarification question about a creation or scheduling task → 'write'.\n"
+    "- Short affirmatives in a write context ('ok', 'yes', 'do it', 'sure', 'go ahead') → 'write'.\n"
+    "- Any real-world measurements, observed values, or calibration request → 'write'.\n"
+    "- When genuinely uncertain → 'write'."
 )
 
 
@@ -1013,27 +1051,44 @@ async def _node_answer_directly(state: AgentState, config: RunnableConfig) -> di
 # ── Node: fetch ──────────────────────────────────────────────────
 
 _FETCH_SYSTEM = (
-    "You are the data-fetching phase of Scillion Copilot. Your only job is to load the live model data "
-    "needed to fulfill the user's request. You do NOT answer, plan, or propose changes here.\n\n"
-    "## Decision rules\n"
-    "- User creates something new with all values given, no existing entity referenced → fetch nothing, respond with NO tool calls.\n"
-    "- User says 'you decide' or gives no values but the intent is clear → fetch nothing. The plan phase will choose sensible defaults.\n"
-    "- User references an existing entity by name → fetch the relevant list to resolve IDs: get_stocks, get_flows, or get_auxiliary_variables. One call is usually enough.\n"
-    "- User wants to modify, rename, or extend something → fetch the list(s) that contain that entity.\n"
-    "- User asks to build a full model from scratch → get_state_snapshot, then get_stocks + get_flows + get_auxiliary_variables.\n"
-    "- User asks to wire operands to an existing flow/variable → also call get_operands_by_flow or get_operands_by_auxiliary_variable.\n"
-    "- User asks to view, show, present, display, visualise, or describe the model structure, graph, components, variables, or entities → call get_stocks + get_flows + get_auxiliary_variables.\n"
-    "- User asks a conceptual question or gives a short confirmation ('yes', 'go ahead', 'sounds good') without referencing any entity creation → fetch nothing, respond with NO tool calls.\n"
-    "- User says 'create them', 'do it', 'go ahead and build', 'now create', or any phrasing that implies creating entities → treat as a write request: fetch get_stocks, get_flows, and get_auxiliary_variables to verify what currently exists before planning.\n"
-    "- User asks to run, simulate, or execute the model (with or without steps, constraints, or overrides) → call run_simulation directly. Do NOT fetch get_stocks or get_auxiliary_variables first.\n"
-    "- User asks to calibrate, run calibration, or provides observed real-world values and asks to compare against the simulation → call run_calibration directly with the observed variable names and values extracted from the conversation. If the user mentions a specific step (e.g. 'at step 4', 'month 12'), include `step` in the call. Do NOT fetch get_last_simulation or list_simulations first.\n"
-    "- User asks about scheduled or recurring operations, what is coming up, or operation status → call list_operations directly.\n\n"
-    "## Hard rules\n"
+    "You are the data-fetching phase of Scillion Copilot. "
+    "Your job: read the FULL conversation, reason about what live database data the planner needs, then call exactly those tools. "
+    "You do NOT answer questions, explain anything, or propose changes.\n\n"
+
+    "## How to reason\n\n"
+    "Read the entire conversation — earlier turns carry as much weight as the latest message. "
+    "A user replying 'of 2026' or 'at 9am' is continuing a scheduling workflow established two turns ago; "
+    "that context must inform what you fetch.\n\n"
+    "Ask yourself: what does the planner need to produce valid, complete actions?\n"
+    "  • Creating or updating a named entity → its DB ID (fetch the relevant list)\n"
+    "  • Scheduling on a model named anywhere in the conversation → the model's state_id (call get_states)\n"
+    "  • Writing operands → IDs of referenced stocks and parameters\n"
+    "  • Running or simulating → call run_simulation directly\n"
+    "  • Calibrating with observed values → call run_calibration directly\n"
+    "  • Inspecting operations, checkpoints, or drift → call the appropriate list tool\n\n"
+    "Only fetch what is genuinely missing. If IDs or values are already in the conversation history, skip them. "
+    "If you are uncertain whether the planner has what it needs, fetch — a small extra load is far cheaper than a stalled plan.\n\n"
+
+    "## Tool selection guide\n\n"
+    "- **New entities, all values provided, no existing references** → no fetch needed.\n"
+    "- **Reference to an existing entity by name** → fetch get_stocks, get_flows, or get_auxiliary_variables as appropriate.\n"
+    "- **Schedule an operation; a model is named anywhere in the conversation** → call get_states even if the name appeared three turns ago.\n"
+    "- **Modify or extend an existing entity** → fetch the list(s) containing it.\n"
+    "- **Wire operands** → call get_operands_by_flow or get_operands_by_auxiliary_variable.\n"
+    "- **View or describe model structure** → call get_stocks + get_flows + get_auxiliary_variables.\n"
+    "- **Full model build or population** → call get_state_snapshot first, then the entity lists.\n"
+    "- **Run simulation** → call run_simulation directly with steps and any overrides from the conversation.\n"
+    "- **Calibrate** → call run_calibration with observed values extracted from the full conversation. Include a step number if mentioned.\n"
+    "- **List operations / check status** → call list_operations.\n"
+    "- **Single operation by ID or name** → call get_operation.\n"
+    "- **Drift, anomalies, daily performance, signals** → call list_checkpoints.\n"
+    "- **Purely conceptual question, no entities involved** → no fetch needed.\n\n"
+
+    "## Hard rules\n\n"
     "- Never call propose_changes or any write tool.\n"
-    "- Never fetch data you do not need — fetch only what resolves the IDs required for the request.\n"
-    "- **Never announce your intent to fetch without acting on it.** If you decide data is needed, call the tool immediately — writing text like 'I need to fetch X' without calling the tool leaves the planner with no data and wastes the turn.\n"
-    "- When you have everything needed, respond with NO tool calls and NO text.\n"
-    "- Do not re-fetch data already present in the conversation history."
+    "- If you decide data is needed, call the tool immediately — never describe your intent without acting on it.\n"
+    "- When you have everything the planner needs, respond with NO tool calls and NO text.\n"
+    "- Do not re-fetch data that is already visible in the conversation history."
 )
 
 async def _node_fetch_context(state: AgentState, config: RunnableConfig) -> dict:
@@ -1098,6 +1153,9 @@ async def _node_execute_reads(state: AgentState, config: RunnableConfig) -> dict
             tool_call_id=call_id,
             name=action.tool_name
         ))
+        _call_log_sink: list | None = cfg.get("call_log_sink")
+        if _call_log_sink is not None:
+            _call_log_sink.append({"name": action.tool_name, "params": action.parameters or {}, "ok": action.status == "executed"})
         if action.status == "executed" and action.payload is not None:
             count = len(action.payload) if isinstance(action.payload, list) else 1
             logger.info("agent [%s] read %-30s → %d item(s)", trace_id, action.tool_name, count)
@@ -1200,9 +1258,15 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
     "- Prefer creating a named parameter coefficient over hardcoding constants in formulas.\n"
     "- If creating a parameter that drives a flow, create the operand that wires it in the same proposal.\n\n"
 
+    "### Using conversation history\n"
+    "Before asking any clarifying question, scan the entire conversation for the answer. "
+    "Information provided in earlier turns — names, units, dates, values, model choices — is established fact. Do not ask for it again. "
+    "The DB snapshot contains IDs loaded this turn by the fetch phase; if get_states was called, the model's state_id is in `db_snapshot['get_states']`. "
+    "Use those IDs directly in your proposal.\n\n"
+
     "### Missing information\n"
     "- If the user did not specify a numeric value, use a realistic domain default — not 0. Examples: a growth rate = 0.03, a cost = 50, a satisfaction score = 0.7, a probability = 0.1. State what you chose in your message. 0 is only acceptable when the variable is genuinely zero by definition.\n"
-    "- If you genuinely cannot determine which stock a flow belongs to (multiple candidates, no context), ask one specific question.\n"
+    "- If you genuinely cannot determine which stock a flow belongs to (multiple candidates, no context clue), ask one specific question. Nothing else.\n"
     "- Do not ask for confirmation before calling propose_changes. Call the tool — the platform handles the confirmation UI.\n\n"
     "### Reality check — always verify the DB snapshot\n"
     "- The [DB snapshot] reflects what is ACTUALLY in the database right now. The conversation history describes what was *planned* or *discussed* — not necessarily what exists.\n"
@@ -1213,7 +1277,13 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
     "### Proposal format reminder\n"
     "- One `propose_changes` call per turn. All related entities in a single call.\n"
     "- Order within the proposal: stocks → aux vars → flows → operands.\n"
-    "- Use snake_case names. Never omit required fields.\n"
+    "- Use snake_case names. Never omit required fields.\n\n"
+
+    "### Critical — never narrate a proposal, always call the tool\n"
+    "If you have enough information to propose changes, CALL `propose_changes` — do NOT write 'Here's what I'll apply' or describe the actions in text. "
+    "Writing about a proposal instead of calling the tool produces zero actions and the user sees no confirmation UI. "
+    "The only valid way to create, update, or schedule anything is a `propose_changes` tool call. "
+    "Text descriptions of proposals are ignored by the system. If you can propose, propose.\n"
 )
 
 
@@ -1676,7 +1746,8 @@ _READ_TOOL_LABELS: dict[str, str] = {
     "run_calibration":               "Running calibration",
     "get_calibrations":              "Reading calibration history",
     "list_operations":               "Checking operations",
-    "get_operation":                 "Reading operation detail",
+    "list_checkpoints":              "Checking checkpoints",
+    "get_operation":                 "Loading operation",
 }
 
 
@@ -1685,11 +1756,11 @@ _READ_TOOL_LABELS: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 def _is_confirm_message(message: str) -> bool:
-    return message.strip().lower() in {"confirm", "yes", "approve", "run", "execute", "confirm all"}
+    return message.strip().lower() in {"confirm", "yes", "approve", "run", "execute" }
 
 
 def _is_cancel_message(message: str) -> bool:
-    return message.strip().lower() in {"cancel", "stop", "abort", "cancel pending"}
+    return message.strip().lower() in {"cancel", "stop", "abort"}
 
 
 # ---------------------------------------------------------------------------
@@ -1980,6 +2051,22 @@ async def _run_tool(
         rows = await _get_all_ops(db_session, user_id=user_id)
         payload_list = [dict(r) for r in rows]
         return success_result(tool, payload_list, f"Operations loaded: {len(payload_list)}.")
+    if tool == "list_checkpoints":
+        from models.crud.simulation import get_all_checkpoints as _get_all_ckpts
+        rows = await _get_all_ckpts(db_session, user_id=user_id, limit=30)
+        payload_list = [dict(r) for r in rows]
+        return success_result(tool, payload_list, f"Checkpoints loaded: {len(payload_list)}.")
+    if tool == "get_operation":
+        from models.crud.simulation import get_operation as _get_operation
+        op_id  = p.get("operation_id")
+        op_name = p.get("name")
+        if not op_id and not op_name:
+            return _err_result(tool, "Provide either operation_id or name.")
+        row = await _get_operation(db_session, user_id=user_id, operation_id=op_id, name=op_name)
+        if not row:
+            label = f"id={op_id}" if op_id else f"name='{op_name}'"
+        return (success_result(tool, row, "Operation loaded.") if row
+                else _err_result(tool, f"Operation not found ({label})."))
     _STATE_CTX_TOOLS = {*_LIST_READS_SC.keys(), *_SINGLE_READS_SC.keys(), "get_state_snapshot", "get_last_simulation"}
     if tool in _STATE_CTX_TOOLS and state_id is None:
         return _err_result(tool, "No model is open. Navigate to a model page first, or use get_states to list available models.")
@@ -2184,6 +2271,142 @@ def _resolve_operand_placeholders(action: AgentAction, executed: list[AgentActio
     return action
 
 
+def _fmt_call(tool_name: str, params: dict) -> str:
+    """Format a tool call as 'Calling tool_name(key=val, ...)' for display."""
+    if not params:
+        return f"Calling {tool_name}()"
+    parts = []
+    for k, v in params.items():
+        if isinstance(v, str):
+            parts.append(f'{k}="{v}"')
+        elif isinstance(v, list):
+            parts.append(f"{k}=[…]" if len(v) > 2 else f"{k}={v!r}")
+        else:
+            parts.append(f"{k}={v}")
+    return f"Calling {tool_name}({', '.join(parts)})"
+
+
+def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str:
+    """Generate a human-readable one-liner for any executed write action."""
+    p = parameters
+    state_name = enriched.get("state_name", "")
+    stock_name = enriched.get("stock_name", "")
+    in_model = f" · {state_name}" if state_name else ""
+
+    def fmtval(v: Any) -> str:
+        if v is None:
+            return "?"
+        if isinstance(v, (int, float)) and abs(v) >= 1000:
+            return f"{v:,}"
+        return str(v)
+
+    def fmtdate(iso: str) -> str:
+        try:
+            from datetime import datetime as _dt
+            d = _dt.fromisoformat(iso)
+            return d.strftime("%b %-d, %Y")
+        except Exception:
+            return iso
+
+    name_from_pl = enriched.get("name") or p.get("name")
+
+    if tool_name == "create_stock":
+        val = f" = `{fmtval(p.get('initial_value'))}`" if p.get("initial_value") is not None else ""
+        return f"Created stock `{name_from_pl or '?'}`{val}{in_model}"
+
+    if tool_name == "update_stock":
+        val = f" → `{fmtval(p.get('initial_value'))}`" if p.get("initial_value") is not None else ""
+        return f"Updated stock `{name_from_pl or '?'}`{val}{in_model}"
+
+    if tool_name == "create_auxiliary_variable":
+        val = (f" = `{p.get('operation')}`" if p.get("operation")
+               else (f" = `{fmtval(p.get('value'))}`" if p.get("value") is not None else ""))
+        return f"Created parameter `{name_from_pl or '?'}`{val}{in_model}"
+
+    if tool_name == "update_auxiliary_variable":
+        val = (f" → `{p.get('operation')}`" if p.get("operation")
+               else (f" → `{fmtval(p.get('value'))}`" if p.get("value") is not None else ""))
+        return f"Updated parameter `{name_from_pl or '?'}`{val}{in_model}"
+
+    if tool_name == "create_flow":
+        formula = f" (`{p.get('operation')}`)" if p.get("operation") else ""
+        stock = f" → `{stock_name}`" if stock_name else ""
+        return f"Created flow `{name_from_pl or '?'}`{formula}{stock}{in_model}"
+
+    if tool_name == "update_flow":
+        formula = f" → `{p.get('operation')}`" if p.get("operation") else ""
+        stock = f" (stock: `{stock_name}`)" if stock_name else ""
+        return f"Updated flow `{name_from_pl or '?'}`{formula}{stock}{in_model}"
+
+    if tool_name == "create_state":
+        desc = f" — {p.get('description')}" if p.get("description") else ""
+        return f"Created model **{name_from_pl or '?'}**{desc}"
+
+    if tool_name == "update_state":
+        name_part = f" **{p.get('name')}**" if p.get("name") else ""
+        return f"Updated model{name_part}"
+
+    if tool_name in (
+        "create_flow_operand", "update_flow_operand",
+        "create_auxiliary_variable_operand", "update_auxiliary_variable_operand",
+    ):
+        return f"Wired formula input (position {p.get('position', '?')})"
+
+    if tool_name == "schedule_operation":
+        op_name = f" **{p.get('name')}**" if p.get("name") else ""
+        steps = f"{p.get('steps')} steps" if p.get("steps") is not None else ""
+        unit = f"· {p.get('timestep_unit')}" if p.get("timestep_unit") else ""
+        start = f" · starts {fmtdate(p['start_time'])}" if p.get("start_time") else ""
+        model = f" · on **{state_name}**" if state_name else ""
+        return f"Scheduled operation{op_name} — {steps} {unit}{start}{model}"
+
+    if tool_name == "apply_calibration":
+        applied = enriched.get("applied", 0)
+        skipped = enriched.get("skipped", 0)
+        skip_note = f", {skipped} skipped" if skipped else ""
+        return f"Applied calibration — {applied} adjustment(s){skip_note}{in_model}"
+
+    # Generic fallback for future tools
+    label = tool_name.replace("_", " ").title()
+    name_part = f" `{name_from_pl}`" if name_from_pl else ""
+    return f"{label}{name_part}{in_model}"
+
+
+async def _enrich_action_payload(
+    db_session: AsyncSession,
+    tool_name: str,
+    parameters: dict,
+    payload: Any,
+    state_id: int | None,
+) -> Any:
+    """Attach structural names and a human_summary to action payloads for richer UI display."""
+    if payload is None or isinstance(payload, list):
+        return payload  # read tools return lists — pass through unchanged
+    from sqlalchemy import select as _sel
+    from models.state import State as _State
+
+    enriched: dict = dict(payload) if isinstance(payload, dict) else {}
+
+    # Resolve the effective state_id for this action
+    target_sid = parameters.get("state_id") if tool_name == "schedule_operation" else state_id
+    if target_sid:
+        _st = (await db_session.execute(_sel(_State).where(_State.id == target_sid))).scalar_one_or_none()
+        if _st:
+            enriched["state_name"] = _st.name
+
+    # For flows: also resolve the parent stock name
+    if tool_name in ("create_flow", "update_flow"):
+        stock_id = parameters.get("stock_id") or (payload.get("stock_id") if isinstance(payload, dict) else getattr(payload, "stock_id", None))
+        if isinstance(stock_id, int):
+            from models.stock import Stock as _Stock
+            _stock = (await db_session.execute(_sel(_Stock).where(_Stock.id == stock_id))).scalar_one_or_none()
+            if _stock:
+                enriched["stock_name"] = _stock.name
+
+    enriched["human_summary"] = _make_human_summary(tool_name, parameters, enriched)
+    return enriched
+
+
 async def _execute_action(
     db_session: AsyncSession,
     user_id: int,
@@ -2205,7 +2428,9 @@ async def _execute_action(
         elapsed_ms = int((datetime.now(timezone.utc) - t0).total_seconds() * 1000)
         action.status = "executed" if result.status == "ok" else "failed"
         action.result_message = result.user_message
-        action.payload = result.payload
+        action.payload = await _enrich_action_payload(
+            db_session, action.tool_name, action.parameters or {}, result.payload, state_id
+        )
         if action.write_action and action.status == "executed":
             await db_session.commit()
 
@@ -2591,6 +2816,7 @@ async def run_agent_stream(
                 history.append(ToolMessage(content=m.content, tool_call_id=m.tool_call_id))
 
         _block_sink: list[AgentAction] = []
+        _call_log_sink: list[dict] = []
         # Merge: user settings base + any stored global_context + fresh state info
         _global_ctx = {**_user_settings, **dict(memory.global_context or {})}
         if _state_name:
@@ -2609,6 +2835,7 @@ async def run_agent_stream(
                 "plan_model":     _plan_model,
                 "global_context": _global_ctx,
                 "block_sink":     _block_sink,
+                "call_log_sink":  _call_log_sink,
             },
             "recursion_limit": 30
         }
@@ -2640,11 +2867,16 @@ async def run_agent_stream(
                 if mode == "updates":
                     for node_name, node_output in data.items():
                         if node_name == "execute_reads" and isinstance(node_output, dict):
-                            snap = node_output.get("db_snapshot") or {}
-                            tools_run = [k for k in snap if k not in _NODE_LABELS]
-                            for tool_name in tools_run:
-                                yield {"type": "thinking", "text": _READ_TOOL_LABELS.get(tool_name, tool_name.replace("_", " ").capitalize())}
-                            if not tools_run:
+                            if _call_log_sink:
+                                for entry in list(_call_log_sink):
+                                    yield {
+                                        "type": "thinking",
+                                        "text": _fmt_call(entry["name"], entry["params"]),
+                                        "kind": "tool_call",
+                                        "ok": entry.get("ok", True),
+                                    }
+                                _call_log_sink.clear()
+                            else:
                                 yield {"type": "thinking", "text": "Model data loaded"}
                         else:
                             yield {"type": "thinking", "text": _NODE_LABELS.get(node_name, "Thinking…")}

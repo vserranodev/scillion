@@ -91,6 +91,7 @@ function CreatePanel({
   now.setMinutes(0, 0, 0);
   now.setHours(now.getHours() + 1);
 
+  const [name, setName] = useState("");
   const [stateId, setStateId] = useState<number | "">(initialStateId ?? states[0]?.id ?? "");
   const [startTime, setStartTime] = useState(() => {
     const pad = (n: number) => String(n).padStart(2, "0");
@@ -130,6 +131,7 @@ function CreatePanel({
       const res = await simulateState({
         body: {
           state_id: stateId as number,
+          name: name.trim() || null,
           steps: stepsNum,
           dt: 1,
           save: true,
@@ -217,6 +219,18 @@ function CreatePanel({
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="px-5 py-4 space-y-4">
+          {/* Name */}
+          <div>
+            <label style={lbl}>Name <span style={{ color: "var(--circuit-text-muted)", fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(optional)</span></label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Daily production run"
+              style={inp}
+            />
+          </div>
+
           {/* Model */}
           <div>
             <label style={lbl}>Model</label>

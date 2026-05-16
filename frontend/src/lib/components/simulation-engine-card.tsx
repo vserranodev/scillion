@@ -114,6 +114,7 @@ export function SimulationEngineCard({
   onSyncSources,
   availableStates = [],
 }: SimulationEngineCardProps) {
+  const [simName, setSimName] = useState("");
   const [simSteps, setSimSteps] = useState("10");
   const [simDt, setSimDt] = useState("1");
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -235,6 +236,7 @@ export function SimulationEngineCard({
 
     const simulationBody: SimulationExecutionRequest = {
       state_id: stateId,
+      name: simName.trim() || null,
       steps: parseInt(simSteps, 10) || 10,
       dt: parseFloat(simDt) || 1,
       with_agent: true,
@@ -422,6 +424,7 @@ export function SimulationEngineCard({
       <form onSubmit={handleSimulate} className="mt-6 flex-1 flex flex-col">
         {/* Steps + Advanced — same in both modes */}
         <div className="flex flex-col gap-5 mb-6">
+          <Input label="NAME" value={simName} onChange={setSimName} placeholder="Optional" />
           <Input label="STEPS" value={simSteps} onChange={setSimSteps} placeholder="10" />
 
           <div>

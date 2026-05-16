@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from services.cryptography.crypto import encrypt_token
+from services.data.data import assert_entity_name_unique
 from models.state import State
 from models.stock import Stock
 from models.auxiliary_variable import AuxiliaryVariable
@@ -17,12 +18,7 @@ async def create_stock(db_session: AsyncSession, stock_schema: StockCreate, user
     if not db_state:
         raise HTTPException(status_code=404, detail="State not found")
 
-    for model in (Stock, AuxiliaryVariable, Flow):
-        dup = await db_session.execute(
-            select(model.id).where(model.state_id == stock_schema.state_id, model.name == stock_schema.name).limit(1)
-        )
-        if dup.scalar_one_or_none() is not None:
-            raise HTTPException(status_code=409, detail=f"Name '{stock_schema.name}' is already used in this model")
+    await assert_entity_name_unique(db_session, stock_schema.name, state_id=stock_schema.state_id, entity_label="stock")
 
     db_object = Stock(**stock_schema.model_dump())
     db_session.add(db_object)
@@ -55,6 +51,8 @@ async def update_stock(
     db_object = await get_stock(db_session, stock_id, user_id=user_id)
     if db_object:
         object_data = stock_schema.model_dump(exclude_unset=True)
+        if "name" in object_data and object_data["name"] != db_object.name:
+            await assert_entity_name_unique(db_session, object_data["name"], state_id=db_object.state_id, exclude_id=stock_id, entity_label="stock")
         if "data_source" in object_data and isinstance(object_data["data_source"], dict):
             src = object_data["data_source"]
             if src.get("token"):

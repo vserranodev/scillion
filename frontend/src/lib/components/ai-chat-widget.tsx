@@ -40,11 +40,13 @@ import { EditFlowModal } from "./edit-flow-modal";
 
 type ChatRole = "user" | "assistant";
 
+type ThinkingStep = { text: string; kind?: "tool_call"; ok?: boolean };
+
 type ChatMessage = {
   role: ChatRole;
   content: string;
   createdAt: string;
-  thinking?: string[];
+  thinking?: ThinkingStep[];
   blocks?: RichBlock[];
 };
 
@@ -63,6 +65,7 @@ const ENTITY_LABELS: Record<string, string> = {
   update_flow: "Flow",
   create_flow_operand: "Flow operand",
   update_flow_operand: "Flow operand",
+  schedule_operation: "Operation",
 };
 
 const EDITABLE_TOOLS = new Set(["create_stock","update_stock","create_auxiliary_variable","update_auxiliary_variable","create_flow","update_flow"]);
@@ -722,9 +725,9 @@ function ToolCallSteps({ blocks }: { blocks: string[] }) {
   );
 }
 
-function ThinkingSteps({ thinking, isStreaming }: { thinking: string[]; isStreaming: boolean }) {
+function ThinkingSteps({ thinking, isStreaming }: { thinking: ThinkingStep[]; isStreaming: boolean }) {
   const [expanded, setExpanded] = useState(false);
-  const lastStep = thinking[thinking.length - 1] ?? "Thinking…";
+  const lastStep = thinking[thinking.length - 1] ?? { text: "Thinking…" };
   const doneSteps = isStreaming ? thinking.slice(0, -1) : thinking;
 
   return (
@@ -747,7 +750,7 @@ function ThinkingSteps({ thinking, isStreaming }: { thinking: string[]; isStream
           </svg>
         )}
         <span className="text-[11px]" style={{ color: isStreaming ? "rgba(var(--fg-rgb),0.5)" : "rgba(var(--fg-rgb),0.3)" }}>
-          {isStreaming ? lastStep : `${thinking.length} ${thinking.length === 1 ? "step" : "steps"}`}
+          {isStreaming ? lastStep.text : `${thinking.length} ${thinking.length === 1 ? "step" : "steps"}`}
         </span>
         <svg width="6" height="6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
           style={{ color: "rgba(var(--fg-rgb),0.15)", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }}>
@@ -759,12 +762,26 @@ function ThinkingSteps({ thinking, isStreaming }: { thinking: string[]; isStream
       {expanded && (
         <div className="mt-2 pl-3 space-y-1.5" style={{ borderLeft: "1px solid rgba(var(--fg-rgb),0.06)" }}>
           {doneSteps.map((step, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-                style={{ color: "rgba(var(--fg-rgb),0.22)", flexShrink: 0 }}>
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-              <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>{step}</span>
+            <div key={i} className="flex items-start gap-2">
+              {step.kind === "tool_call" ? (
+                <>
+                  <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+                    style={{ color: step.ok === false ? "rgba(var(--error-rgb,220,53,69),0.5)" : "rgba(var(--accent-rgb),0.4)", flexShrink: 0, marginTop: 2 }}>
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <code className="text-[10px] font-mono leading-relaxed break-all" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
+                    {step.text}
+                  </code>
+                </>
+              ) : (
+                <>
+                  <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+                    style={{ color: "rgba(var(--fg-rgb),0.22)", flexShrink: 0, marginTop: 2 }}>
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>{step.text}</span>
+                </>
+              )}
             </div>
           ))}
           {isStreaming && (
@@ -773,7 +790,7 @@ function ThinkingSteps({ thinking, isStreaming }: { thinking: string[]; isStream
                 <div className="absolute inset-0 rounded-full" style={{ border: "1px solid rgba(var(--accent-rgb),0.3)" }} />
                 <div className="absolute inset-[2px] rounded-full" style={{ background: "var(--accent)", animation: "dvThinkPulse 0.85s ease-in-out infinite" }} />
               </div>
-              <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{lastStep}</span>
+              <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{lastStep.text}</span>
             </div>
           )}
         </div>
@@ -859,7 +876,7 @@ function UserMessageInner() {
 
 function AssistantMessageInner() {
   const message = useMessage();
-  const thinking = message.metadata?.custom?.thinking as string[] | undefined;
+  const thinking = message.metadata?.custom?.thinking as ThinkingStep[] | undefined;
   const blocks = message.metadata?.custom?.blocks as RichBlock[] | undefined;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const isRunning = (message as any).status?.type === "running";
@@ -1575,11 +1592,16 @@ export function AIChatWidget(props: AIChatWidgetProps) {
           try { data = JSON.parse(line.slice(6)); } catch { continue; }
 
           if (data.type === "thinking") {
+            const step: ThinkingStep = {
+              text: data.text as string,
+              ...(data.kind ? { kind: data.kind as "tool_call" } : {}),
+              ...(data.ok !== undefined ? { ok: data.ok as boolean } : {}),
+            };
             setMessages((prev) => {
               const msgs = [...prev];
               const last = msgs[msgs.length - 1];
               if (last.role === "assistant")
-                msgs[msgs.length - 1] = { ...last, thinking: [...(last.thinking ?? []), data.text as string] };
+                msgs[msgs.length - 1] = { ...last, thinking: [...(last.thinking ?? []), step] };
               return msgs;
             });
           } else if (data.type === "answer_delta") {
@@ -1682,16 +1704,24 @@ export function AIChatWidget(props: AIChatWidgetProps) {
       } else if (executed.length > 0) {
         const writeActions = executed.filter((a) => a.write_action);
         const successCount = writeActions.filter((a) => a.status !== "failed").length;
-        const lines = writeActions.map((a) => {
-          const label = ENTITY_LABELS[a.tool_name] ?? a.tool_name.replace(/_/g, " ");
-          const name = typeof a.parameters?.name === "string" ? ` \`${a.parameters.name}\`` : "";
+
+        const describeAction = (a: AgentAction): string => {
+          const pl = (a.payload ?? {}) as Record<string, unknown>;
           const failed = a.status === "failed";
-          const verb = failed
-            ? (a.tool_name.startsWith("create_") ? "Failed to create" : "Failed to update")
-            : (a.tool_name.startsWith("create_") ? "Created" : "Updated");
-          const note = failed ? ` — ${a.result_message ?? "check values and retry"}` : "";
-          return `- ${failed ? "✗" : "✓"} ${verb} ${label}${name}${note}`;
-        });
+          const icon = failed ? "✗" : "✓";
+          const failNote = failed ? ` — ${a.result_message ?? "check values and retry"}` : "";
+          if (typeof pl.human_summary === "string") {
+            return `${icon} ${pl.human_summary}${failNote}`;
+          }
+          // Fallback for actions without enriched payload
+          const p = a.parameters ?? {};
+          const label = ENTITY_LABELS[a.tool_name] ?? a.tool_name.replace(/_/g, " ");
+          const name = typeof p.name === "string" ? ` \`${p.name}\`` : "";
+          const stateName = typeof pl.state_name === "string" ? ` · ${pl.state_name}` : "";
+          return `${icon} ${label}${name}${stateName}${failNote}`;
+        };
+
+        const lines = writeActions.map(describeAction);
         const header = successCount === writeActions.length
           ? `**Changes applied** (${successCount})`
           : `**Changes applied** — ${successCount} succeeded, ${writeActions.length - successCount} failed`;
@@ -1833,7 +1863,8 @@ export function AIChatWidget(props: AIChatWidgetProps) {
               let data: Record<string, unknown>;
               try { data = JSON.parse(line.slice(6)); } catch { continue; }
               if (data.type === "thinking") {
-                setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, thinking: [...(last.thinking ?? []), data.text as string] }; return msgs; });
+                const step: ThinkingStep = { text: data.text as string, ...(data.kind ? { kind: data.kind as "tool_call" } : {}), ...(data.ok !== undefined ? { ok: data.ok as boolean } : {}) };
+                setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, thinking: [...(last.thinking ?? []), step] }; return msgs; });
               } else if (data.type === "answer_delta") {
                 setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, content: (data.content as string) ?? "" }; return msgs; });
               } else if (data.type === "done") {

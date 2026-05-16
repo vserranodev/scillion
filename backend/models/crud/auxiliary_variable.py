@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from services.cryptography.crypto import encrypt_token
+from services.data.data import assert_entity_name_unique
 from models.auxiliary_variable import AuxiliaryVariable, AuxiliaryVariableOperand
 from models.state import State
 from models.stock import Stock
@@ -26,12 +27,7 @@ async def create_auxiliary_variable(
     if not db_state:
         raise HTTPException(status_code=404, detail="State not found")
 
-    for model in (Stock, AuxiliaryVariable, Flow):
-        dup = await db_session.execute(
-            select(model.id).where(model.state_id == variable_schema.state_id, model.name == variable_schema.name).limit(1)
-        )
-        if dup.scalar_one_or_none() is not None:
-            raise HTTPException(status_code=409, detail=f"Name '{variable_schema.name}' is already used in this model")
+    await assert_entity_name_unique(db_session, variable_schema.name, state_id=variable_schema.state_id, entity_label="parameter")
 
     db_object = AuxiliaryVariable(**variable_schema.model_dump())
     db_session.add(db_object)
@@ -64,6 +60,8 @@ async def update_auxiliary_variable(
     db_object = await get_auxiliary_variable(db_session, variable_id, user_id=user_id)
     if db_object:
         object_data = variable_schema.model_dump(exclude_unset=True)
+        if "name" in object_data and object_data["name"] != db_object.name:
+            await assert_entity_name_unique(db_session, object_data["name"], state_id=db_object.state_id, exclude_id=variable_id, entity_label="parameter")
         if "data_source" in object_data and isinstance(object_data["data_source"], dict):
             src = object_data["data_source"]
             if src.get("token"):

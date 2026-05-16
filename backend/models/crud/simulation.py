@@ -1,6 +1,7 @@
 from sqlalchemy import cast, func, Integer, or_, select, String
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
+from services.data.data import assert_entity_name_unique
 from models.auxiliary_variable import AuxiliaryVariable
 from models.state import State
 from models.stock import Stock
@@ -19,8 +20,14 @@ async def create_simulation(
     if not db_state:
         raise HTTPException(status_code=404, detail="State not found")
 
+    if simulation_schema.name:
+        await assert_entity_name_unique(
+            db_session, simulation_schema.name,
+            state_id=simulation_schema.state_id, model_class=Simulation, entity_label="operation",
+        )
+
     simulation_data = simulation_schema.model_dump(
-        include={"state_id", "steps", "dt", "time_config"},
+        include={"state_id", "steps", "dt", "time_config", "name"},
     )
     if simulation_data.get("time_config") is not None:
         tc = simulation_data["time_config"]
@@ -193,6 +200,48 @@ async def get_all_operations(db_session: AsyncSession, user_id: int):
     return result.mappings().all()
 
 
+async def get_operation(
+    db_session: AsyncSession,
+    user_id: int,
+    operation_id: int | None = None,
+    name: str | None = None,
+):
+    """Return a single scheduled operation by ID or name (case-insensitive partial match)."""
+    q = (
+        select(
+            Simulation.id,
+            Simulation.state_id,
+            State.name.label("state_name"),
+            Simulation.name,
+            Simulation.steps,
+            Simulation.dt,
+            Simulation.status,
+            func.coalesce(
+                cast(Simulation.results["current_step"].as_string(), Integer), 0
+            ).label("current_step"),
+            Simulation.time_config,
+            Simulation.results,
+            Simulation.created_at,
+            Simulation.finished_at,
+        )
+        .join(State, Simulation.state_id == State.id)
+        .where(
+            State.user_id == user_id,
+            Simulation.time_config.isnot(None),
+            cast(Simulation.time_config, String) != "null",
+        )
+    )
+    if operation_id is not None:
+        q = q.where(Simulation.id == operation_id)
+    elif name is not None:
+        q = q.where(Simulation.name.ilike(f"%{name}%"))
+    else:
+        return None
+    result = await db_session.execute(q.limit(1))
+    row = result.mappings().first()
+    return dict(row) if row else None
+
+
 async def get_all_checkpoints(
     db_session: AsyncSession, user_id: int, limit: int = 30, offset: int = 0
 ):
@@ -237,7 +286,15 @@ async def update_simulation(db_session: AsyncSession, simulation_id: int, update
     db_object = await get_simulation(db_session, simulation_id, user_id=user_id)
     if not db_object:
         return None
-    for field, value in update.model_dump(exclude_unset=True).items():
+    fields = update.model_dump(exclude_unset=True)
+    new_name = fields.get("name")
+    if new_name and new_name != db_object.name:
+        await assert_entity_name_unique(
+            db_session, new_name,
+            state_id=db_object.state_id, model_class=Simulation,
+            exclude_id=simulation_id, entity_label="operation",
+        )
+    for field, value in fields.items():
         setattr(db_object, field, value)
     await db_session.flush()
     await db_session.refresh(db_object)

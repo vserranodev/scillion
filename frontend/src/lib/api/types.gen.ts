@@ -1508,6 +1508,10 @@ export type SimulationExecutionRequest = {
      */
     state_id: number;
     /**
+     * Name
+     */
+    name?: string | null;
+    /**
      * Steps
      */
     steps?: number;
@@ -3721,6 +3725,36 @@ export type GetOperationsResponses = {
 };
 
 export type GetOperationsResponse = GetOperationsResponses[keyof GetOperationsResponses];
+
+export type GetOperationData = {
+    body?: never;
+    path: {
+        /**
+         * Operation Id
+         */
+        operation_id: number;
+    };
+    query?: never;
+    url: '/api/v1/simulation/operations/{operation_id}';
+};
+
+export type GetOperationErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetOperationError = GetOperationErrors[keyof GetOperationErrors];
+
+export type GetOperationResponses = {
+    /**
+     * Successful Response
+     */
+    200: SimulationRead;
+};
+
+export type GetOperationResponse = GetOperationResponses[keyof GetOperationResponses];
 
 export type GetCheckpointsData = {
     body?: never;

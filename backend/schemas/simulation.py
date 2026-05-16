@@ -15,6 +15,7 @@ class SimulationCreate(BaseModel):
     steps: int = Field(default=10, ge=1)
     dt: float = Field(default=1.0, gt=0)
     time_config: TimeConfig | None = None
+    name: str | None = None
     constraints: dict[str, dict[str, float]] | None = Field(
         default=None,
         description="Value constraints: {'Variable name': {'min': 0, 'max': 1000000}}"
@@ -118,6 +119,7 @@ class OptimizationParameterRead(BaseModel):
 
 class SimulationExecutionRequest(BaseModel):
     state_id: int
+    name: str | None = None
     steps: int = Field(default=10, ge=1)
     dt: float = Field(default=1.0, gt=0)
     attach_graph: bool = Field(default=False)

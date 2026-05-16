@@ -2,8 +2,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from models.state import State
 from schemas.state import StateCreate, StateUpdate
+from services.data.data import assert_entity_name_unique
+
 
 async def create_state(db_session: AsyncSession, state_schema: StateCreate, user_id: int):
+    await assert_entity_name_unique(db_session, state_schema.name, user_id=user_id, entity_label="model")
     db_object = State(**state_schema.model_dump(), user_id=user_id)
     db_session.add(db_object)
     await db_session.flush()
@@ -35,6 +38,8 @@ async def update_state(
     db_object = await get_state(db_session, state_id, user_id=user_id)
     if db_object:
         object_data = state_schema.model_dump(exclude_unset=True)
+        if "name" in object_data and object_data["name"] != db_object.name and user_id is not None:
+            await assert_entity_name_unique(db_session, object_data["name"], user_id=user_id, exclude_id=state_id, entity_label="model")
         for key, value in object_data.items():
             setattr(db_object, key, value)
         await db_session.flush()

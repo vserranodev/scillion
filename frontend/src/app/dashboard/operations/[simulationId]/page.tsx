@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  getSimulation,
+  getOperation,
   getState,
   deleteSimulation,
   updateSimulation,
@@ -587,8 +587,8 @@ export default function OperationDetailPage() {
 
   const load = useCallback(async () => {
     if (!token || isNaN(simulationId)) return;
-    const simRes = await getSimulation({
-      path: { simulation_id: simulationId },
+    const simRes = await getOperation({
+      path: { operation_id: simulationId },
       headers: { Authorization: `Bearer ${token}` },
     });
     if (simRes.response?.status === 401 || simRes.response?.status === 403) { router.replace("/"); return; }

@@ -126,6 +126,7 @@ async def simulate_endpoint(
     if request.save:
         schema = SimulationCreate(
             state_id=request.state_id,
+            name=request.name,
             steps=request.steps,
             dt=request.dt,
             time_config=request.time_config,
@@ -172,7 +173,10 @@ async def simulate_endpoint(
                     av.value = engine_element(new_val, label=av.name)
 
         logger.info(f"Running simulation for {request.steps} steps with dt={request.dt}")
-        history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=request.constraints)
+        try:
+            history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=request.constraints)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
         logger.info(f"Simulation completed successfully")
 
         # One extra step with the graph attached — cheap way to get last-step gradients
@@ -507,6 +511,24 @@ async def get_operations_endpoint(
 ):
     """Return all scheduled operations (simulations with time_config) across all states for the current user."""
     return await get_all_operations(db_session, user_id=current_user.id)
+
+
+@router.get(
+    "/operations/{operation_id}",
+    response_model=SimulationRead,
+    summary="get_operation",
+    operation_id="get_operation",
+)
+async def get_operation_endpoint(
+    operation_id: int,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    """Return a single scheduled operation (simulation with time_config) by ID."""
+    sim = await get_simulation(db_session, operation_id, user_id=current_user.id)
+    if not sim or not sim.time_config:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Operation not found")
+    return sim
 
 
 @router.get(
