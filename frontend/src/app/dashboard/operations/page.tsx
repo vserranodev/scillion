@@ -1513,7 +1513,8 @@ function CompareView({ states, opsByState }: { states: StateRead[]; opsByState: 
               color: "var(--circuit-text-muted)",
             }}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                <rect x="3" y="3" width="7" height="18" rx="1"/>
+                <rect x="14" y="3" width="7" height="18" rx="1"/>
               </svg>
             </div>
             <div style={{ textAlign: "center", maxWidth: 280 }}>
@@ -2115,7 +2116,8 @@ function CircuitCanvas({
                 </svg>
               ) : (
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                  <rect x="3" y="3" width="7" height="18" rx="1"/>
+                  <rect x="14" y="3" width="7" height="18" rx="1"/>
                 </svg>
               )}
             </button>

@@ -133,7 +133,7 @@ export default function FlowDetailPage() {
           <div className="flex items-start justify-between mb-6">
             <div>
               <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-[9px] font-bold uppercase tracking-widest text-emerald-500">Flow</span>
+                <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--c-pos-rgb),0.85)" }}>Flow</span>
                 <span
                   className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
                   style={isInflow
@@ -174,11 +174,14 @@ export default function FlowDetailPage() {
                   <Link
                     key={s.id}
                     href={`/dashboard/${stateId}/stocks/${s.id}`}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-amber-500/15 bg-amber-500/[0.05] hover:border-amber-500/30 hover:bg-amber-500/[0.08] transition-all group/chip"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-all"
+                    style={{ background: "rgba(var(--c-amber-rgb),0.05)", border: "1px solid rgba(var(--c-amber-rgb),0.15)" }}
+                    onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.background = "rgba(var(--c-amber-rgb),0.08)"; (e.currentTarget as HTMLAnchorElement).style.borderColor = "rgba(var(--c-amber-rgb),0.30)"; }}
+                    onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.background = "rgba(var(--c-amber-rgb),0.05)"; (e.currentTarget as HTMLAnchorElement).style.borderColor = "rgba(var(--c-amber-rgb),0.15)"; }}
                     onClick={e => e.stopPropagation()}
                   >
-                    <span className="text-[8px] font-bold uppercase tracking-widest text-amber-500/60">Stock</span>
-                    <span className="text-[12px] font-medium text-amber-400/80 group-hover/chip:text-amber-400 transition-colors">{s.name}</span>
+                    <span className="text-[8px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--c-amber-rgb),0.6)" }}>Stock</span>
+                    <span className="text-[12px] font-medium" style={{ color: "rgba(var(--c-amber-rgb),0.85)" }}>{s.name}</span>
                   </Link>
                 ))}
                 {targetStocks.length > 2 && (
@@ -193,13 +196,13 @@ export default function FlowDetailPage() {
                 {showTargets && (
                   <div className="absolute left-0 top-full mt-2 z-[100]">
                     <div className="fixed inset-0 z-[-1]" onClick={() => setShowTargets(false)} />
-                    <div className="px-3 py-2.5 rounded-xl border border-amber-500/20 shadow-2xl shadow-black/60 min-w-[160px]" style={{ background: "var(--bg-overlay)" }}>
-                      <p className="text-[8px] font-bold uppercase tracking-widest text-amber-500/60 mb-2">All target stocks</p>
+                    <div className="px-3 py-2.5 rounded-xl shadow-2xl shadow-black/60 min-w-[160px]" style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--c-amber-rgb),0.20)" }}>
+                      <p className="text-[8px] font-bold uppercase tracking-widest mb-2" style={{ color: "rgba(var(--c-amber-rgb),0.6)" }}>All target stocks</p>
                       <div className="flex flex-col gap-1.5">
                         {targetStocks.map((s, i) => (
                           <div key={s.id} className="flex items-center gap-1.5">
                             <span className="text-[9px] text-white/40 font-mono w-4 shrink-0">{i + 1}.</span>
-                            <span className="text-[12px] font-medium text-amber-400/75">{s.name}</span>
+                            <span className="text-[12px] font-medium" style={{ color: "rgba(var(--c-amber-rgb),0.8)" }}>{s.name}</span>
                           </div>
                         ))}
                       </div>
@@ -226,7 +229,7 @@ export default function FlowDetailPage() {
             </p>
             <code
               className="text-[12px] font-mono leading-relaxed whitespace-pre-wrap break-all"
-              style={{ color: isInflow ? "rgba(52,211,153,1)" : "rgba(248,113,113,1)" }}
+              style={{ color: isInflow ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-neg-rgb),1)" }}
             >
               {tokenizeFormula(flow.operation, stocks, auxVars).map((t, i) => (
                 <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
@@ -284,16 +287,18 @@ export default function FlowDetailPage() {
                     <Link
                       key={s.id}
                       href={`/dashboard/${stateId}/stocks/${s.id}`}
-                      className={`flex items-center justify-between px-4 py-2.5 hover:bg-amber-500/[0.04] transition-colors group
+                      className={`flex items-center justify-between px-4 py-2.5 transition-colors group
                         ${si > 0 ? "border-t border-white/[0.04]" : ""}
                         ${isFirst ? "rounded-t-xl" : ""}
                         ${isLast ? "rounded-b-xl" : ""}`}
+                      onMouseEnter={e => (e.currentTarget as HTMLAnchorElement).style.background = "rgba(var(--c-amber-rgb),0.04)"}
+                      onMouseLeave={e => (e.currentTarget as HTMLAnchorElement).style.background = ""}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[8px] font-bold uppercase tracking-widest text-amber-500/60 shrink-0">Stock</span>
+                        <span className="text-[8px] font-bold uppercase tracking-widest shrink-0" style={{ color: "rgba(var(--c-amber-rgb),0.6)" }}>Stock</span>
                         <span className="text-[13px] font-medium text-white/65 group-hover:text-white transition-colors truncate">{s.name}</span>
                       </div>
-                      <span className="text-[12px] font-mono text-amber-400/55 tabular-nums shrink-0 ml-4">{formatNumber(s.initial_value)}</span>
+                      <span className="text-[12px] font-mono tabular-nums shrink-0 ml-4" style={{ color: "rgba(var(--c-amber-rgb),0.55)" }}>{formatNumber(s.initial_value)}</span>
                     </Link>
                   );
                 })}
@@ -304,27 +309,30 @@ export default function FlowDetailPage() {
                     <Link
                       key={v.id}
                       href={`/dashboard/${stateId}/parameters/${v.id}`}
-                      className={`flex items-center justify-between px-4 py-2.5 hover:bg-blue-500/[0.04] transition-colors group
+                      className={`flex items-center justify-between px-4 py-2.5 transition-colors group
                         ${vi > 0 || referencedStocks.length > 0 ? "border-t border-white/[0.04]" : ""}
                         ${isFirst ? "rounded-t-xl" : ""}
                         ${isLast ? "rounded-b-xl" : ""}`}
+                      onMouseEnter={e => (e.currentTarget as HTMLAnchorElement).style.background = "rgba(var(--c-blue-rgb),0.04)"}
+                      onMouseLeave={e => (e.currentTarget as HTMLAnchorElement).style.background = ""}
                     >
                       <div className="flex items-center gap-2 min-w-0 shrink">
-                        <span className="text-[8px] font-bold uppercase tracking-widest text-blue-400/60 shrink-0">Param</span>
+                        <span className="text-[8px] font-bold uppercase tracking-widest shrink-0" style={{ color: "rgba(var(--c-blue-rgb),0.6)" }}>Param</span>
                         <span className="text-[13px] font-medium text-white/65 group-hover:text-white transition-colors truncate">{v.name}</span>
                       </div>
                       {v.operation ? (
                         <div className="relative shrink-0 ml-4 max-w-[45%]">
                           <code
-                            className="text-[10px] font-mono text-blue-400/70 hover:text-blue-300/85 transition-colors truncate block cursor-pointer"
+                            className="text-[10px] font-mono transition-colors truncate block cursor-pointer"
+                            style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}
                             onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpenFormulaId(openFormulaId === v.id ? null : v.id); }}
                           >{v.operation}</code>
                           {openFormulaId === v.id && (
                             <div className="absolute right-0 top-full mt-1.5 z-[100]">
                               <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenFormulaId(null); }} />
-                              <div className="px-3 py-2.5 rounded-xl border border-blue-500/25 shadow-2xl shadow-black/60 max-w-[280px]" style={{ background: "var(--bg-overlay)" }}>
-                                <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/70 mb-1.5">Formula</p>
-                                <code className="text-[11px] font-mono text-blue-200/90 whitespace-pre-wrap break-all leading-relaxed">
+                              <div className="px-3 py-2.5 rounded-xl shadow-2xl shadow-black/60 max-w-[280px]" style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--c-blue-rgb),0.25)" }}>
+                                <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}>Formula</p>
+                                <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: "rgba(var(--c-blue-rgb),0.9)" }}>
                                   {tokenizeFormula(v.operation!, stocks, auxVars).map((t, i) => (
                                     <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                                   ))}
@@ -334,7 +342,7 @@ export default function FlowDetailPage() {
                           )}
                         </div>
                       ) : (
-                        <code className="text-[10px] font-mono text-blue-400/65 shrink-0 ml-4">{formatNumber(v.value)}</code>
+                        <code className="text-[10px] font-mono shrink-0 ml-4" style={{ color: "rgba(var(--c-blue-rgb),0.65)" }}>{formatNumber(v.value)}</code>
                       )}
                     </Link>
                   );

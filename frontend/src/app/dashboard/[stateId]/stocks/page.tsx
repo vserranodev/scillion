@@ -46,8 +46,34 @@ export default function StocksPage() {
   useEffect(() => { void load(); }, [load]);
 
   if (!state) return (
-    <Shell><div className="py-20 text-center text-white/40 text-sm">Loading…</div></Shell>
+    <Shell>
+      <div className="h-full overflow-y-auto">
+        <div className="mx-auto max-w-5xl px-4 sm:px-8 pt-8 pb-24 animate-pulse">
+          <div className="flex items-end justify-between mb-8">
+            <div className="space-y-2">
+              <div className="h-2 w-10 rounded bg-white/[0.07]" />
+              <div className="h-7 w-28 rounded-lg bg-white/[0.10]" />
+              <div className="h-2 w-48 rounded bg-white/[0.05]" />
+            </div>
+            <div className="h-12 w-12 rounded bg-white/[0.06]" />
+          </div>
+          <div className="h-6 w-28 ml-auto mb-3 rounded bg-white/[0.05]" />
+          <div className="rounded-2xl border border-white/[0.06]">
+            {[...Array(5)].map((_, i) => (
+              <div key={i} className={`grid grid-cols-[1fr_100px_60px_44px] gap-4 px-4 py-4 items-center ${i < 4 ? "border-b border-white/[0.04]" : ""}`}>
+                <div className="h-3 rounded bg-white/[0.08]" />
+                <div className="h-3 rounded bg-white/[0.06]" />
+                <div className="h-3 rounded bg-white/[0.05]" />
+                <div className="h-3 w-8 rounded bg-white/[0.04]" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </Shell>
   );
+
+  const visibleStocks = query.trim() ? stocks.filter(s => s.name.toLowerCase().includes(query.toLowerCase())) : stocks;
 
   return (
     <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Stocks" }]}>
@@ -57,14 +83,14 @@ export default function StocksPage() {
           {/* Header */}
           <div className="flex items-end justify-between mb-8">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-amber-500/70 block mb-1.5">Model</span>
+              <span className="text-[10px] font-bold uppercase tracking-widest block mb-1.5" style={{ color: "rgba(var(--c-amber-rgb),0.7)" }}>Model</span>
               <div className="flex items-center gap-2">
                 <h1 className="text-3xl font-bold text-white tracking-tight">Stocks</h1>
                 <InfoButton text="Set initial values and uncertainty (deviation %) for each stock. Deviation is used in Monte Carlo runs — the higher it is, the wider the spread of simulated outcomes. Connect stocks to flows to start building causal structure." />
               </div>
               <p className="text-[12px] text-white/45 mt-1">Accumulators, values that grow or decay over time</p>
             </div>
-            <span className="text-7xl font-bold font-mono text-amber-500/10 leading-none select-none">{stocks.length}</span>
+            <span className="text-7xl font-bold font-mono leading-none select-none" style={{ color: "rgba(var(--c-amber-rgb),0.1)" }}>{stocks.length}</span>
           </div>
 
           <div className="flex justify-end mb-3">
@@ -83,12 +109,24 @@ export default function StocksPage() {
 
           {/* Table */}
           <div className="rounded-2xl border border-white/[0.06]">
-            {(query.trim() ? stocks.filter(s => s.name.toLowerCase().includes(query.toLowerCase())) : stocks).map((s, i, arr) => {
+            {visibleStocks.length === 0 && (
+              <div className="flex flex-col items-center gap-2 py-14 px-8 text-center">
+                {query.trim() ? (
+                  <p className="text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>No stocks match "<span className="font-medium">{query}</span>"</p>
+                ) : (
+                  <>
+                    <p className="text-[13px] font-medium" style={{ color: "rgba(var(--c-amber-rgb),0.55)" }}>No stocks yet</p>
+                    <p className="text-[11px] leading-relaxed max-w-[220px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Add your first stock to start modelling how values accumulate and decay over time.</p>
+                  </>
+                )}
+              </div>
+            )}
+            {visibleStocks.map((s, i) => {
               const relatedFlows = flows.filter(f => (f.stock_ids ?? []).includes(s.id));
               const inflows = relatedFlows.filter(f => !f.operation.trimStart().startsWith("-"));
               const outflows = relatedFlows.filter(f => f.operation.trimStart().startsWith("-"));
               const isFirst = i === 0;
-              const isLast = i === arr.length - 1;
+              const isLast = i === visibleStocks.length - 1;
 
               return (
                 <div
@@ -114,7 +152,7 @@ export default function StocksPage() {
                   </div>
 
                   {/* Initial Value */}
-                  <span className="text-[13px] font-mono font-semibold text-amber-400 tabular-nums">{formatNumber(s.initial_value)}</span>
+                  <span className="text-[13px] font-mono font-semibold tabular-nums" style={{ color: "rgba(var(--c-amber-rgb),0.9)" }}>{formatNumber(s.initial_value)}</span>
 
                   {/* Deviation */}
                   <span className="text-[13px] font-mono text-white/50 tabular-nums">±{Math.round((s.deviation ?? 0) * 100)}%</span>
@@ -125,14 +163,16 @@ export default function StocksPage() {
                       <span
                         key={f.id}
                         onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/flows/${f.id}`); }}
-                        className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/[0.10] text-emerald-500 border border-emerald-500/30 hover:border-emerald-500/50 hover:text-emerald-400 cursor-pointer transition-all truncate max-w-[90px]"
+                        className="text-[9px] px-1.5 py-0.5 rounded cursor-pointer transition-all truncate max-w-[90px]"
+                        style={{ background: "rgba(var(--c-pos-rgb),0.08)", color: "rgba(var(--c-pos-rgb),0.85)", border: "1px solid rgba(var(--c-pos-rgb),0.25)" }}
                       >↑ {f.name}</span>
                     ))}
                     {outflows.slice(0, 2).map(f => (
                       <span
                         key={f.id}
                         onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/flows/${f.id}`); }}
-                        className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/[0.10] text-red-500 border border-red-500/30 hover:border-red-500/50 hover:text-red-400 cursor-pointer transition-all truncate max-w-[90px]"
+                        className="text-[9px] px-1.5 py-0.5 rounded cursor-pointer transition-all truncate max-w-[90px]"
+                        style={{ background: "rgba(var(--c-neg-rgb),0.08)", color: "rgba(var(--c-neg-rgb),0.85)", border: "1px solid rgba(var(--c-neg-rgb),0.25)" }}
                       >↓ {f.name}</span>
                     ))}
                     {relatedFlows.length > 4 && (
@@ -147,7 +187,7 @@ export default function StocksPage() {
                               <div key={f.id} className="flex flex-col gap-0.5">
                                 <div className="flex items-center gap-1.5">
                                   <span style={{ color: isIn ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-neg-rgb),1)" }}>{isIn ? "↑" : "↓"}</span>
-                                  <span className="text-[11px] text-white/70">{f.name}</span>
+                                  <span className="text-[11px] font-medium" style={{ color: isIn ? "rgba(var(--c-pos-rgb),0.85)" : "rgba(var(--c-neg-rgb),0.85)" }}>{f.name}</span>
                                 </div>
                                 <code className="text-[10px] font-mono ml-4 leading-relaxed" style={{ color: isIn ? "rgba(var(--c-pos-rgb),0.85)" : "rgba(var(--c-neg-rgb),0.85)" }}>
                                   {tokenizeFormula(f.operation, stocks, []).map((t, i) => (
@@ -185,7 +225,10 @@ export default function StocksPage() {
           {/* Add */}
           <button
             onClick={() => setCreatingStock(true)}
-            className="mt-3 w-full py-3.5 rounded-2xl border border-dashed border-white/[0.10] hover:border-amber-500/35 hover:bg-amber-500/[0.02] transition-all flex items-center justify-center gap-2 text-white/40 hover:text-amber-400/70"
+            className="mt-3 w-full py-3.5 rounded-2xl border border-dashed border-white/[0.10] transition-all flex items-center justify-center gap-2 text-white/40"
+            style={{ ["--hover-color" as string]: "rgba(var(--c-amber-rgb),0.7)" }}
+            onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(var(--c-amber-rgb),0.35)"; (e.currentTarget as HTMLButtonElement).style.color = "rgba(var(--c-amber-rgb),0.7)"; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = ""; (e.currentTarget as HTMLButtonElement).style.color = ""; }}
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span className="text-[9px] font-bold uppercase tracking-widest">Initialize Stock</span>

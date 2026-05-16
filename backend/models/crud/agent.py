@@ -186,7 +186,7 @@ async def create_flow_tool(
     db_session: AsyncSession, state_id: int, user_id: int,
     stock_id: int, name: str, operation: str, description: str | None = None,
 ) -> dict | None:
-    obj = await create_flow(db_session=db_session, flow_schema=FlowCreate(state_id=state_id, stock_id=stock_id, name=name, operation=operation, description=description), user_id=user_id)
+    obj = await create_flow(db_session=db_session, flow_schema=FlowCreate(state_id=state_id, stock_ids=[stock_id], name=name, operation=operation, description=description), user_id=user_id)
     return await _commit_execution(db_session, obj, flow_keys)
 
 
@@ -194,7 +194,7 @@ async def update_flow_tool(
     db_session: AsyncSession, flow_id: int, user_id: int,
     stock_id: int | None = None, name: str | None = None, operation: str | None = None, description: str | None = None,
 ) -> dict | None:
-    obj = await update_flow(db_session=db_session, flow_id=flow_id, flow_schema=FlowUpdate(stock_id=stock_id, name=name, operation=operation, description=description), user_id=user_id)
+    obj = await update_flow(db_session=db_session, flow_id=flow_id, flow_schema=FlowUpdate(stock_ids=[stock_id] if stock_id is not None else None, name=name, operation=operation, description=description), user_id=user_id)
     return await _commit_execution(db_session, obj, flow_keys)
 
 

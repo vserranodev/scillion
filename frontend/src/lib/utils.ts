@@ -112,8 +112,8 @@ export function tokenizeFormula(
   auxVars: Array<{ name: string }>
 ): Array<{ text: string; color?: string }> {
   const tokens = [
-    ...stocks.map(s => ({ name: s.name, color: "rgba(251,191,36,0.95)" })),
-    ...auxVars.map(v => ({ name: v.name, color: "rgba(96,165,250,0.95)" })),
+    ...stocks.map(s => ({ name: s.name, color: "rgba(var(--c-amber-rgb),0.95)" })),
+    ...auxVars.map(v => ({ name: v.name, color: "rgba(var(--c-blue-rgb),0.95)" })),
   ].sort((a, b) => b.name.length - a.name.length);
   if (!tokens.length) return [{ text: formula }];
   const colorMap: Record<string, string> = Object.fromEntries(tokens.map(t => [t.name, t.color]));

@@ -49,7 +49,33 @@ export default function FlowsPage() {
   useEffect(() => { void load(); }, [load]);
 
   if (!state) return (
-    <Shell><div className="py-20 text-center text-white/40 text-sm">Loading…</div></Shell>
+    <Shell>
+      <div className="h-full overflow-y-auto">
+        <div className="mx-auto max-w-5xl px-4 sm:px-8 pt-8 pb-24 animate-pulse">
+          <div className="flex items-end justify-between mb-8">
+            <div className="space-y-2">
+              <div className="h-7 w-20 rounded-lg bg-white/[0.10]" />
+              <div className="h-2 w-52 rounded bg-white/[0.05]" />
+            </div>
+            <div className="flex items-end gap-5">
+              <div className="space-y-1"><div className="h-7 w-8 rounded bg-white/[0.08]" /><div className="h-2 w-12 rounded bg-white/[0.05]" /></div>
+              <div className="space-y-1"><div className="h-7 w-8 rounded bg-white/[0.08]" /><div className="h-2 w-12 rounded bg-white/[0.05]" /></div>
+            </div>
+          </div>
+          <div className="h-6 w-28 ml-auto mb-3 rounded bg-white/[0.05]" />
+          <div className="rounded-2xl border border-white/[0.06]">
+            {[...Array(5)].map((_, i) => (
+              <div key={i} className={`grid grid-cols-[20px_1fr_1fr_44px] gap-4 px-4 py-4 items-center ${i < 4 ? "border-b border-white/[0.04]" : ""}`}>
+                <div className="h-3 w-3 rounded bg-white/[0.08]" />
+                <div className="h-3 rounded bg-white/[0.08]" />
+                <div className="h-3 rounded bg-white/[0.06]" />
+                <div className="h-3 w-8 rounded bg-white/[0.04]" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </Shell>
   );
 
   const inflows = flows.filter(f => !f.operation.trimStart().startsWith("-"));
@@ -72,12 +98,12 @@ export default function FlowsPage() {
             </div>
             <div className="flex items-end gap-5 text-right">
               <div>
-                <span className="text-2xl font-bold font-mono text-emerald-400">{inflows.length}</span>
-                <p className="text-[8px] font-bold uppercase tracking-widest text-emerald-500/70 mt-0.5">Inflow</p>
+                <span className="text-2xl font-bold font-mono tabular-nums" style={{ color: "rgba(var(--c-pos-rgb),1)" }}>{inflows.length}</span>
+                <p className="text-[8px] font-bold uppercase tracking-widest mt-0.5" style={{ color: "rgba(var(--c-pos-rgb),0.7)" }}>Inflow</p>
               </div>
               <div>
-                <span className="text-2xl font-bold font-mono text-red-400">{outflows.length}</span>
-                <p className="text-[8px] font-bold uppercase tracking-widest text-red-400/70 mt-0.5">Outflow</p>
+                <span className="text-2xl font-bold font-mono tabular-nums" style={{ color: "rgba(var(--c-neg-rgb),1)" }}>{outflows.length}</span>
+                <p className="text-[8px] font-bold uppercase tracking-widest mt-0.5" style={{ color: "rgba(var(--c-neg-rgb),0.7)" }}>Outflow</p>
               </div>
             </div>
           </div>
@@ -98,6 +124,18 @@ export default function FlowsPage() {
 
           {/* Unified table */}
           <div className="rounded-2xl border border-white/[0.06]">
+            {visibleFlows.length === 0 && (
+              <div className="flex flex-col items-center gap-2 py-14 px-8 text-center">
+                {query.trim() ? (
+                  <p className="text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>No flows match "<span className="font-medium">{query}</span>"</p>
+                ) : (
+                  <>
+                    <p className="text-[13px] font-medium" style={{ color: "rgba(var(--c-pos-rgb),0.55)" }}>No flows yet</p>
+                    <p className="text-[11px] leading-relaxed max-w-[240px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Flows drive how stocks change — add an inflow to grow a stock, or an outflow to drain it.</p>
+                  </>
+                )}
+              </div>
+            )}
             {visibleFlows.map((f, i) => {
               const isInflow = !f.operation.trimStart().startsWith("-");
               const targetStocks = stocks.filter(s => (f.stock_ids ?? []).includes(s.id));
@@ -108,17 +146,16 @@ export default function FlowsPage() {
                 <div
                   key={f.id}
                   className={`group grid grid-cols-[20px_1fr_44px] sm:grid-cols-[20px_1fr_1fr_52px] lg:grid-cols-[20px_1fr_1fr_180px_60px] gap-4 items-center px-4 py-3.5 cursor-pointer transition-colors
-                    ${isInflow ? "hover:bg-emerald-500/[0.03]" : "hover:bg-red-500/[0.03]"}
                     ${!isLast ? "border-b border-white/[0.04]" : ""}
                     ${isFirst ? "rounded-t-2xl" : ""}
                     ${isLast ? "rounded-b-2xl" : ""}`}
+                  style={{ ["--row-hover" as string]: isInflow ? "rgba(var(--c-pos-rgb),0.04)" : "rgba(var(--c-neg-rgb),0.04)" }}
+                  onMouseEnter={e => (e.currentTarget as HTMLDivElement).style.background = isInflow ? "rgba(var(--c-pos-rgb),0.04)" : "rgba(var(--c-neg-rgb),0.04)"}
+                  onMouseLeave={e => (e.currentTarget as HTMLDivElement).style.background = ""}
                   onClick={() => router.push(`/dashboard/${stateId}/flows/${f.id}`)}
                 >
                   {/* Direction */}
-                  <span
-                    className="text-sm font-bold leading-none"
-                    style={{ color: isInflow ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-neg-rgb),1)" }}
-                  >
+                  <span className="text-sm font-bold leading-none" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),1)" : "rgba(var(--c-neg-rgb),1)" }}>
                     {isInflow ? "↑" : "↓"}
                   </span>
 
@@ -130,18 +167,16 @@ export default function FlowsPage() {
 
                   {/* Formula with hover tooltip */}
                   <div className="relative min-w-0 hidden sm:block group/fml">
-                    <code
-                      className={`text-[11px] font-mono truncate block leading-relaxed transition-colors ${isInflow ? "text-emerald-400/80" : "text-red-400/80"}`}
-                    >
+                    <code className="text-[11px] font-mono truncate block leading-relaxed transition-colors" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.8)" : "rgba(var(--c-neg-rgb),0.8)" }}>
                       {tokenizeFormula(f.operation, stocks, auxVars).map((t, i) => (
                         <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                       ))}
                     </code>
                     <div className="absolute left-0 top-full mt-2 z-[100] invisible opacity-0 group-hover/fml:visible group-hover/fml:opacity-100 transition-all pointer-events-none">
-                      <div className="px-3 py-2.5 rounded-xl border shadow-2xl shadow-black/60 max-w-sm"
-                        style={{ background: "var(--bg-raised)", borderColor: isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)" }}>
+                      <div className="px-3 py-2.5 rounded-xl shadow-2xl shadow-black/60 max-w-sm"
+                        style={{ background: "var(--bg-raised)", border: `1px solid ${isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)"}` }}>
                         <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.7)" : "rgba(var(--c-neg-rgb),0.7)" }}>Full formula</p>
-                        <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
+                        <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.9)" : "rgba(var(--c-neg-rgb),0.9)" }}>
                           {tokenizeFormula(f.operation, stocks, auxVars).map((t, i) => (
                             <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                           ))}
@@ -157,7 +192,8 @@ export default function FlowsPage() {
                         <span
                           key={s.id}
                           onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/stocks/${s.id}`); }}
-                          className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/[0.08] text-amber-400/80 border border-amber-500/[0.18] hover:border-amber-500/30 hover:text-amber-300 cursor-pointer transition-all truncate shrink min-w-0 max-w-[76px]"
+                          className="text-[9px] px-1.5 py-0.5 rounded cursor-pointer transition-all truncate shrink min-w-0 max-w-[76px]"
+                          style={{ background: "rgba(var(--c-amber-rgb),0.08)", color: "rgba(var(--c-amber-rgb),0.8)", border: "1px solid rgba(var(--c-amber-rgb),0.18)" }}
                         >
                           {s.name}
                         </span>
@@ -167,13 +203,13 @@ export default function FlowsPage() {
                       )}
                       {targetStocks.length > 0 && (
                         <div className="absolute left-0 top-full mt-2 z-[100] invisible opacity-0 group-hover/tgt:visible group-hover/tgt:opacity-100 transition-all pointer-events-none">
-                          <div className="px-3 py-2.5 rounded-xl border border-amber-500/20 shadow-2xl shadow-black/60 min-w-[140px]" style={{ background: "var(--bg-raised)" }}>
-                            <p className="text-[8px] font-bold uppercase tracking-widest text-amber-500/60 mb-2">Target stocks</p>
+                          <div className="px-3 py-2.5 rounded-xl shadow-2xl shadow-black/60 min-w-[140px]" style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--c-amber-rgb),0.2)" }}>
+                            <p className="text-[8px] font-bold uppercase tracking-widest mb-2" style={{ color: "rgba(var(--c-amber-rgb),0.6)" }}>Target stocks</p>
                             <div className="flex flex-col gap-1.5">
                               {targetStocks.map((s, idx) => (
                                 <div key={s.id} className="flex items-center gap-1.5">
                                   <span className="text-[9px] text-white/40 font-mono w-4 shrink-0">{idx + 1}.</span>
-                                  <span className="text-[11px] font-medium text-amber-400/80 whitespace-nowrap">{s.name}</span>
+                                  <span className="text-[11px] font-medium whitespace-nowrap" style={{ color: "rgba(var(--c-amber-rgb),0.8)" }}>{s.name}</span>
                                 </div>
                               ))}
                             </div>
@@ -206,7 +242,9 @@ export default function FlowsPage() {
           {/* Add */}
           <button
             onClick={() => setCreatingFlow(true)}
-            className="mt-3 w-full py-3.5 rounded-2xl border border-dashed border-white/[0.10] hover:border-emerald-500/35 hover:bg-emerald-500/[0.02] transition-all flex items-center justify-center gap-2 text-white/40 hover:text-emerald-400/70"
+            className="mt-3 w-full py-3.5 rounded-2xl border border-dashed border-white/[0.10] transition-all flex items-center justify-center gap-2 text-white/40"
+            onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(var(--c-pos-rgb),0.35)"; (e.currentTarget as HTMLButtonElement).style.color = "rgba(var(--c-pos-rgb),0.7)"; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = ""; (e.currentTarget as HTMLButtonElement).style.color = ""; }}
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             <span className="text-[9px] font-bold uppercase tracking-widest">Add Flow</span>

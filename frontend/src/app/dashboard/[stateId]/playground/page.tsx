@@ -1549,7 +1549,6 @@ export default function PlaygroundPage() {
         sessionId={agentSessionId}
         onDataChanged={load}
       />
-      <UserSettingsWidget />
     </Shell>
   );
 }

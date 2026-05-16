@@ -16,14 +16,12 @@ import {
   type StockRead,
   type AuxiliaryVariableRead,
   type FlowRead,
-  type ChatRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession, formatNumber, compactNumber } from "@/lib/utils";
 import {
   Shell,
   Card,
   CardHeader,
-  Row,
   EditBtn,
   DelBtn,
   ConfirmModal,
@@ -31,7 +29,6 @@ import {
   EditStockModal,
   EditFlowModal,
   AIChatWidget,
-  UserSettingsWidget,
   ExpandableText,
   InfoButton,
 } from "@/lib/components";
@@ -54,7 +51,6 @@ export default function StateDetailPage() {
   const [flows, setFlows] = useState<FlowRead[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  const [activeChat, setActiveChat] = useState<ChatRead | null>(null);
 
   /* ── edit modals ── */
   const [editingVar, setEditingVar] = useState<AuxiliaryVariableRead | null>(null);
@@ -308,12 +304,16 @@ export default function StateDetailPage() {
         )}
 
         {/* ── Declarative layer: Stocks / Parameters / Flows ── */}
+        {(() => {
+          const maxStockAbs = stocks.length ? Math.max(...stocks.map(s => Math.abs(s.initial_value ?? 0)), 1) : 1;
+          return (
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
 
           {/* STOCKS */}
           <div data-onboarding="ob-stocks-card" className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/stocks`)}>
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-amber-500/20 transition-colors">
-            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+          <Card className="group relative flex flex-col border-white/[0.06] bg-white/[0.015] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-amber-500/25 transition-all duration-300 overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+            <div className="absolute inset-0 bg-gradient-to-b from-amber-500/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
             <CardHeader label="Stocks" icon={
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
@@ -322,116 +322,186 @@ export default function StateDetailPage() {
                 <line x1="9" y1="14.5" x2="15" y2="14.5" />
               </svg>
             } count={stocks.length} tooltip="Stocks are the accumulators of your system: they hold a value that changes over time. Think of them as the things you measure: cash, users, inventory. Each simulation step, flows move value in or out of them." />
-            <div className="flex items-center px-2 mb-1">
-              <span className="flex-1 text-[9px] font-bold uppercase tracking-widest text-white/40">Name</span>
-              <span className="w-16 text-left text-[9px] font-bold uppercase tracking-widest text-white/40 mr-12">Value</span>
-            </div>
-            <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
+              {stocks.length === 0 && (
+                <div className="flex flex-col items-center justify-center h-full gap-1.5 py-8">
+                  <p className="text-[11px] font-medium" style={{ color: "rgba(var(--c-amber-rgb),0.45)" }}>No stocks yet</p>
+                  <p className="text-[10px] text-center max-w-[160px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>Add a stock to start tracking values that accumulate over time.</p>
+                </div>
+              )}
               {stocks.map((s) => (
-                <Row key={s.id} className="group/row hover:bg-amber-500/[0.04] transition-colors rounded-lg px-2">
-                  <span onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/stocks/${s.id}`); }} className="flex-1 min-w-0 flex items-center gap-1.5 truncate text-sm font-medium text-white/90 hover:text-amber-300 transition-colors cursor-pointer">
-                    {s.data_source && (
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" style={{ color: "rgba(var(--c-teal-rgb),1)" }}>
-                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-                      </svg>
-                    )}
-                    <span className="truncate">{s.name}</span>
-                  </span>
-                  <span className="w-16 text-left font-mono text-sm text-amber-500/90 shrink-0" title={formatNumber(s.initial_value)}>{compactNumber(s.initial_value)}</span>
-                  <div className="flex w-12 justify-end shrink-0">
+                <div
+                  key={s.id}
+                  className="group/row relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl border border-transparent hover:border-amber-500/[0.12] hover:bg-amber-500/[0.05] transition-all duration-150"
+                  onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/stocks/${s.id}`); }}
+                >
+                  <div className="absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-full bg-amber-500/0 group-hover/row:bg-amber-500/50 transition-all duration-150" />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5 mb-1">
+                      {s.data_source && (
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" style={{ color: "rgba(var(--c-teal-rgb),1)" }}>
+                          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                        </svg>
+                      )}
+                      <span className="text-[13px] font-medium truncate leading-none" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>{s.name}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <div className="flex-1 h-[2px] rounded-full overflow-hidden" style={{ background: "rgba(var(--fg-rgb),0.06)" }}>
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ width: `${Math.min(100, (Math.abs(s.initial_value ?? 0) / maxStockAbs) * 100)}%`, background: `rgba(var(--c-amber-rgb),0.6)` }}
+                        />
+                      </div>
+                      <span className="font-mono text-[11px] shrink-0 tabular-nums" style={{ color: "rgba(var(--c-amber-rgb),0.9)" }} title={formatNumber(s.initial_value)}>{compactNumber(s.initial_value)}</span>
+                    </div>
+                  </div>
+                  <div className="flex gap-0.5 shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
                     <EditBtn onClick={() => setEditingStock(s)} />
                     <DelBtn onClick={() => deleteStock({ path: { stock_id: s.id } }).then(load)} />
                   </div>
-                </Row>
+                </div>
               ))}
             </div>
-            <button onClick={(e) => { e.stopPropagation(); setCreatingStock(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/50 hover:border-amber-500/25 hover:text-amber-400/60 transition-all flex-shrink-0">
-              + INITIALIZE STOCK
+            <button
+              onClick={(e) => { e.stopPropagation(); setCreatingStock(true); }}
+              className="mt-3 w-full py-2.5 rounded-xl text-[10px] font-semibold tracking-widest uppercase transition-all duration-200 flex-shrink-0 flex items-center justify-center gap-1.5"
+              style={{ background: "rgba(var(--c-amber-rgb),0.07)", border: "1px solid rgba(var(--c-amber-rgb),0.18)", color: "rgba(var(--c-amber-rgb),0.6)" }}
+              onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(var(--c-amber-rgb),0.12)"; (e.currentTarget as HTMLButtonElement).style.color = "rgba(var(--c-amber-rgb),0.9)"; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(var(--c-amber-rgb),0.07)"; (e.currentTarget as HTMLButtonElement).style.color = "rgba(var(--c-amber-rgb),0.6)"; }}
+            >
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Initialize Stock
             </button>
           </Card>
           </div>
 
           {/* PARAMETERS */}
           <div data-onboarding="ob-parameters-card" className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/parameters`)}>
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-blue-500/20 transition-colors">
-            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <CardHeader label="Parameters" icon="ƒ" count={auxVars.length} tooltip="Parameters are the levers you control: values that stay constant or follow a rule, but don't accumulate. They can influence how fast stocks grow or shrink by using them in a Flow formula. Examples: price, conversion rate, monthly churn." />
-            <div className="flex items-center px-2 mb-1">
-              <span className="flex-1 text-[9px] font-bold uppercase tracking-widest text-white/40">Name</span>
-              <span className="w-20 text-right text-[9px] font-bold uppercase tracking-widest text-white/40 mr-12">Value</span>
-            </div>
-            <div className="flex-1 overflow-y-auto pr-1 space-y-1 custom-scrollbar">
+          <Card className="group relative flex flex-col border-white/[0.06] bg-white/[0.015] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-blue-500/25 transition-all duration-300 overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+            <div className="absolute inset-0 bg-gradient-to-b from-blue-500/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
+            <CardHeader label="Parameters" icon={<span style={{ fontStyle: "italic", fontSize: 13, lineHeight: 1 }}>ƒ</span>} count={auxVars.length} tooltip="Parameters are the levers you control: values that stay constant or follow a rule, but don't accumulate. They can influence how fast stocks grow or shrink by using them in a Flow formula. Examples: price, conversion rate, monthly churn." />
+            <div className="flex-1 overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
+              {auxVars.length === 0 && (
+                <div className="flex flex-col items-center justify-center h-full gap-1.5 py-8">
+                  <p className="text-[11px] font-medium" style={{ color: "rgba(var(--c-blue-rgb),0.45)" }}>No parameters yet</p>
+                  <p className="text-[10px] text-center max-w-[160px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>Define a constant or formula to drive your flows — price, growth rate, conversion.</p>
+                </div>
+              )}
               {auxVars.map((v) => (
-                <Row key={v.id} className="group/row hover:bg-blue-500/[0.04] transition-colors rounded-lg px-2">
-                  <span onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/parameters/${v.id}`); }} className="flex-1 min-w-0 cursor-pointer">
-                    <span className="flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-blue-300 transition-colors">
+                <div
+                  key={v.id}
+                  className="group/row relative px-2.5 py-2 rounded-xl border border-transparent hover:border-blue-500/[0.12] hover:bg-blue-500/[0.05] transition-all duration-150"
+                  onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/parameters/${v.id}`); }}
+                >
+                  <div className="absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-full bg-blue-500/0 group-hover/row:bg-blue-500/50 transition-all duration-150" />
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <div className="flex items-center gap-1.5 flex-1 min-w-0">
                       {v.data_source && !v.operation && (
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" style={{ color: "rgba(var(--c-teal-rgb),1)" }}>
+                        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" style={{ color: "rgba(var(--c-teal-rgb),1)" }}>
                           <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
                           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                         </svg>
                       )}
-                      <span className="truncate">{v.name}</span>
-                    </span>
-                    {v.operation && <code className="formula-code text-[9px] text-blue-400 truncate block max-w-full px-1.5 py-0.5 rounded">{v.operation}</code>}
-                  </span>
-                  <span className="w-20 text-right font-mono text-sm text-white/60 shrink-0">
-                    {v.operation ? <span className="text-white/40">—</span> : formatNumber(v.value)}
-                  </span>
-                  <div className="flex w-12 justify-end shrink-0">
-                    <EditBtn onClick={() => setEditingVar(v)} />
-                    <DelBtn onClick={() => deleteAuxiliaryVariable({ path: { variable_id: v.id } }).then(load)} />
+                      <span className="text-[13px] font-medium truncate leading-none" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>{v.name}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {v.operation
+                        ? <span className="text-[8px] font-bold tracking-wider px-1.5 py-[2px] rounded-md" style={{ background: "rgba(var(--c-blue-rgb),0.1)", color: "rgba(var(--c-blue-rgb),0.85)", border: "1px solid rgba(var(--c-blue-rgb),0.2)" }}>ƒ(x)</span>
+                        : <span className="font-mono text-[11px] tabular-nums" style={{ color: "rgba(var(--c-blue-rgb),0.75)" }}>{formatNumber(v.value)}</span>
+                      }
+                      <div className="flex gap-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+                        <EditBtn onClick={() => setEditingVar(v)} />
+                        <DelBtn onClick={() => deleteAuxiliaryVariable({ path: { variable_id: v.id } }).then(load)} />
+                      </div>
+                    </div>
                   </div>
-                </Row>
+                  {v.operation && (
+                    <code className="formula-code text-[9.5px] truncate block mt-1 max-w-full">{v.operation}</code>
+                  )}
+                </div>
               ))}
             </div>
-            <button onClick={(e) => { e.stopPropagation(); setCreatingVar(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/50 hover:border-blue-500/25 hover:text-blue-400/60 transition-all flex-shrink-0">
-              + DEFINE PARAMETER
+            <button
+              onClick={(e) => { e.stopPropagation(); setCreatingVar(true); }}
+              className="mt-3 w-full py-2.5 rounded-xl text-[10px] font-semibold tracking-widest uppercase transition-all duration-200 flex-shrink-0 flex items-center justify-center gap-1.5"
+              style={{ background: "rgba(var(--c-blue-rgb),0.07)", border: "1px solid rgba(var(--c-blue-rgb),0.18)", color: "rgba(var(--c-blue-rgb),0.6)" }}
+              onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(var(--c-blue-rgb),0.12)"; (e.currentTarget as HTMLButtonElement).style.color = "rgba(var(--c-blue-rgb),0.9)"; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(var(--c-blue-rgb),0.07)"; (e.currentTarget as HTMLButtonElement).style.color = "rgba(var(--c-blue-rgb),0.6)"; }}
+            >
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Define Parameter
             </button>
           </Card>
           </div>
 
           {/* FLOWS */}
           <div data-onboarding="ob-flows-card" className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/flows`)}>
-          <Card className="group relative flex flex-col border-white/5 bg-white/[0.02] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-emerald-500/20 transition-colors">
-            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-500/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <CardHeader label="Flows" icon="⇄" count={flows.length} tooltip="Flows are the rates of change that move value into or out of stocks each time step. They define how your system evolves. Examples: new sales adding to revenue, churn reducing your user base, costs draining cash." />
-            <div className="mt-4 flex-1 overflow-y-auto pr-1 space-y-3 custom-scrollbar">
-              {flows.map((f) => (
-                <div key={f.id} className="relative p-3 rounded-xl bg-white/[0.03] border border-white/5 hover:border-emerald-500/25 transition-all group/flow">
-                  <div className="flex justify-between items-start mb-2">
-                    <span onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/flows/${f.id}`); }} className="text-xs font-bold text-white/80 hover:text-emerald-300 transition-colors cursor-pointer">{f.name}</span>
-                    <div className="flex gap-1 items-center">
-                      <EditBtn onClick={() => setEditingFlow(f)} />
-                      <DelBtn onClick={() => setConfirmDeleteFlowId(f.id)} />
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[10px] font-mono text-emerald-500/70 mb-2 min-w-0">
-                    <span className="shrink-0">Δt</span>
-                    <div className="flex-1 flex items-center min-w-[8px]">
-                      <div className="h-px flex-1 bg-emerald-500/20" />
-                      <svg width="5" height="8" viewBox="0 0 5 8" fill="none" className="shrink-0">
-                        <path d="M1 1l3 3-3 3" stroke="rgba(var(--c-pos-rgb),0.35)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                    </div>
-                    <div className="flex flex-col gap-0.5 shrink-0 max-w-[45%]">
-                      {(f.stock_ids ?? []).map(sid => stocks.find(s => s.id === sid)?.name).filter(Boolean).map(name => (
-                        <span key={name} className="truncate">{name}</span>
-                      ))}
-                    </div>
-                  </div>
-                  <code className="formula-code block p-2 rounded text-[11px] truncate">{f.operation || ""}</code>
+          <Card className="group relative flex flex-col border-white/[0.06] bg-white/[0.015] h-[380px] sm:h-[360px] lg:h-[400px] hover:border-emerald-500/25 transition-all duration-300 overflow-hidden">
+            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-500/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+            <div className="absolute inset-0 bg-gradient-to-b from-emerald-500/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
+            <CardHeader label="Flows" icon={<span style={{ fontSize: 13, lineHeight: 1 }}>⇄</span>} count={flows.length} tooltip="Flows are the rates of change that move value into or out of stocks each time step. They define how your system evolves. Examples: new sales adding to revenue, churn reducing your user base, costs draining cash." />
+            <div className="flex-1 overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
+              {flows.length === 0 && (
+                <div className="flex flex-col items-center justify-center h-full gap-1.5 py-8">
+                  <p className="text-[11px] font-medium" style={{ color: "rgba(var(--c-pos-rgb),0.45)" }}>No flows yet</p>
+                  <p className="text-[10px] text-center max-w-[160px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>Flows drive how stocks change — add an inflow to grow a stock, or an outflow to drain it.</p>
                 </div>
-              ))}
+              )}
+              {flows.map((f) => {
+                const targetNames = (f.stock_ids ?? []).map(sid => stocks.find(s => s.id === sid)?.name).filter(Boolean) as string[];
+                const isInflow = !f.operation.trimStart().startsWith("-");
+                const accentRgb = isInflow ? "var(--c-pos-rgb)" : "var(--c-neg-rgb)";
+                return (
+                  <div key={f.id} className="group/flow relative px-2.5 py-2.5 rounded-xl border border-white/[0.04] bg-white/[0.02] transition-all duration-150" style={{ ["--hover-border" as string]: `rgba(${accentRgb},0.18)` }}>
+                    <div className="absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-full" style={{ background: `rgba(${accentRgb},0.5)` }} />
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span
+                        onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/flows/${f.id}`); }}
+                        className="text-[13px] font-semibold transition-colors cursor-pointer truncate leading-none" style={{ color: "rgba(var(--fg-rgb),0.85)" }}
+                      >{f.name}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[8px] font-bold tracking-wider px-1.5 py-[2px] rounded-md" style={{ background: `rgba(${accentRgb},0.1)`, color: `rgba(${accentRgb},0.85)`, border: `1px solid rgba(${accentRgb},0.2)` }}>
+                          {isInflow ? "inflow" : "outflow"}
+                        </span>
+                        <div className="flex gap-0.5 opacity-0 group-hover/flow:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+                          <EditBtn onClick={() => setEditingFlow(f)} />
+                          <DelBtn onClick={() => setConfirmDeleteFlowId(f.id)} />
+                        </div>
+                      </div>
+                    </div>
+                    {targetNames.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mb-1.5">
+                        {targetNames.map(name => (
+                          <span key={name} className="inline-flex items-center gap-1 text-[9px] font-medium px-1.5 py-[2px] rounded-md" style={{ background: `rgba(${accentRgb},0.08)`, color: `rgba(${accentRgb},0.8)`, border: `1px solid rgba(${accentRgb},0.16)` }}>
+                            <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                            {name}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {f.operation && <code className="formula-code block text-[10px] truncate">{f.operation}</code>}
+                  </div>
+                );
+              })}
             </div>
-            <button onClick={(e) => { e.stopPropagation(); setCreatingFlow(true); }} className="mt-4 w-full py-3 border border-dashed border-white/10 rounded-xl text-[10px] font-bold text-white/50 hover:border-emerald-500/25 hover:text-emerald-400/60 transition-all flex-shrink-0">
-              + ADD FLOW
+            <button
+              onClick={(e) => { e.stopPropagation(); setCreatingFlow(true); }}
+              className="mt-3 w-full py-2.5 rounded-xl text-[10px] font-semibold tracking-widest uppercase transition-all duration-200 flex-shrink-0 flex items-center justify-center gap-1.5"
+              style={{ background: "rgba(var(--c-pos-rgb),0.07)", border: "1px solid rgba(var(--c-pos-rgb),0.18)", color: "rgba(var(--c-pos-rgb),0.6)" }}
+              onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(var(--c-pos-rgb),0.12)"; (e.currentTarget as HTMLButtonElement).style.color = "rgba(var(--c-pos-rgb),0.9)"; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = "rgba(var(--c-pos-rgb),0.07)"; (e.currentTarget as HTMLButtonElement).style.color = "rgba(var(--c-pos-rgb),0.6)"; }}
+            >
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Add Flow
             </button>
           </Card>
           </div>
 
         </section>
+          );
+        })()}
       </div>
 
       {/* ── Modals ── */}
@@ -455,7 +525,6 @@ export default function StateDetailPage() {
         sessionId={agentSessionId}
         onDataChanged={load}
       />
-      <UserSettingsWidget />
     </Shell>
   );
 }

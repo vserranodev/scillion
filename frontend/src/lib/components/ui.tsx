@@ -10,6 +10,7 @@ import { BlueprintPickerModal } from "./blueprint-picker-modal";
 import { CheckpointPanel } from "./checkpoint-panel";
 import { NoticeToast } from "./notice-toast";
 import { ThemeToggle } from "./theme-toggle";
+import { LayoutTemplate, Clock, Network } from "lucide-react";
 
 const BG_POLL_INTERVAL_MS = 30_000;
 const READ_IDS_KEY = "scillion_read_notif_ids";
@@ -140,30 +141,33 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
             {isAuthenticated && (
               <button
                 data-onboarding="ob-blueprints-btn"
+                title="Blueprints"
                 onClick={() => {
                   setShowBlueprints(true);
                   window.dispatchEvent(new CustomEvent("ob:blueprints-opened"));
                 }}
-                className="text-[9px] sm:text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+                className="text-white/45 hover:text-white transition-colors duration-200"
               >
-                Blueprints
+                <LayoutTemplate size={15} strokeWidth={1.8} />
               </button>
             )}
             {isAuthenticated && (
               <Link
                 href="/dashboard/operations"
-                className="text-[9px] sm:text-[11px] font-medium text-white/45 hover:text-white transition-colors duration-200"
+                title="Operations"
+                className="text-white/45 hover:text-white transition-colors duration-200"
               >
-                Operations
+                <Network size={15} strokeWidth={1.8} />
               </Link>
             )}
             {isAuthenticated && (
               <button
                 type="button"
+                title="Checkpoints"
                 onClick={() => setShowCheckpoints(true)}
                 className="relative flex items-center transition-colors duration-200 text-white/45 hover:text-white"
               >
-                <span className="text-[9px] sm:text-[11px] font-medium">Checkpoints</span>
+                <Clock size={15} strokeWidth={1.8} />
                 {notifCount > 0 && (
                   <span
                     className="absolute flex items-center justify-center rounded-full font-bold"

@@ -122,7 +122,6 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
           <path d="M2 17l10 5 10-5" />
           <path d="M2 12l10 5 10-5" />
         </svg>
-        <span>Train a predictive model</span>
       </button>
 
       {/* Modal */}

@@ -128,7 +128,7 @@ function SimulationChartBlock({ block }: { block: SimulationChartBlock }) {
     return (
       <div className="mt-2.5 rounded-xl overflow-hidden"
         style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.10)", minHeight: 210 }}>
-        <BlockHeader title={`Simulation · ${block.steps} steps`} />
+        <BlockHeader title={"Simulation"} />
         <div className="px-3 pb-3 space-y-2 pt-1">
           {[70, 50, 80, 60, 45].map((w, i) => <ShimmerCell key={i} widthPct={w} />)}
         </div>
@@ -138,7 +138,7 @@ function SimulationChartBlock({ block }: { block: SimulationChartBlock }) {
 
   return (
     <div style={{ animation: `dvBlockFadeIn 0.4s ease both` }}>
-      <ChartContainer title={`Simulation · ${block.steps} steps`}>
+      <ChartContainer title={"Simulation"}>
         <LineChart series={series} x_label="Step" height={180} />
       </ChartContainer>
     </div>

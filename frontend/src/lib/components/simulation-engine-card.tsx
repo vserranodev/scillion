@@ -374,7 +374,7 @@ export function SimulationEngineCard({
       {/* ── Header ── */}
       <div className="flex items-center justify-between pb-4 border-b border-white/5">
         <div className="flex items-center gap-1">
-          <CardHeader label="Simulation Engine" icon="⏵" />
+          <CardHeader label="Simulation Engine" icon={<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>} />
           <InfoButton
             text={isBulkMode
               ? "Run multiple models in parallel to compare how they co-evolve over time. Best used with the same base model under different initial values or parameter tweaks — each model is an independent scenario. A yellow warning appears when a selected model has a different variable count from the base."
@@ -810,8 +810,8 @@ export function SimulationEngineCard({
             </GoldBtn>
           ) : (
             <GoldBtn type="submit" disabled={simBusy}>
-              <svg className="sm:hidden w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M8 5v14l11-7z" />
+              <svg className="sm:hidden w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
               </svg>
               <span className="hidden sm:inline">Simulate</span>
             </GoldBtn>

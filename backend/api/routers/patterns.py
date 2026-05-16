@@ -127,7 +127,7 @@ async def patterns(
                 )
                 db_session.add(new_state)
                 await db_session.flush()
-                applied_state_id = new_state.id
+                applied_state_id = int(new_state.id)
                 logger.info("patterns: created new state id=%d name='%s'", applied_state_id, state_name)
 
             # Normalize roles keys to match renamed columns (spaces → underscores).

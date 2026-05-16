@@ -17,10 +17,9 @@ import type { CodeHeaderProps } from "@assistant-ui/react-markdown";
 import {
   agentChat,
   agentChatStream,
-  getCommandSchemas,
   getStocks,
   getAuxiliaryVariables,
-  getFlows, getState,
+  getFlows,
   getAgentChat,
   type AgentAction,
   type StockRead,
@@ -315,68 +314,6 @@ function ActionCard({
   );
 }
 
-const CMD_ITEMS = [
-  { cmd: "/simulate",         label: "Run a simulation",        color: "rgba(var(--accent-rgb),0.85)" },
-  { cmd: "/create_stock",     label: "Add a new Stock (e.g. population)", color: "rgba(10,80,38,0.97)" },
-  { cmd: "/create_flow",      label: "Add a new Flow",      color: "rgba(10,80,38,0.97)" },
-  { cmd: "/create_parameter", label: "Add a new Parameter",  color: "rgba(10,80,38,0.97)" },
-  { cmd: "/update_stock",     label: "Rename or change the initial value",   color: "rgba(var(--fg-rgb),0.6)" },
-  { cmd: "/update_flow",      label: "Change its name, formula or target stocks",   color: "rgba(var(--fg-rgb),0.6)" },
-  { cmd: "/update_parameter", label: "Change its name, value or formula",          color: "rgba(var(--fg-rgb),0.6)" },
-];
-
-function CommandLegendInline() {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setShow((s) => !s)}
-        className="flex items-center gap-1.5 h-6 px-2 rounded-md text-[10px] transition-all duration-150"
-        style={{
-          color: show ? "var(--accent)" : "rgba(var(--fg-rgb),0.60)",
-          background: show ? "rgba(var(--accent-rgb),0.08)" : "transparent",
-          border: `1px solid ${show ? "rgba(var(--accent-rgb),0.18)" : "rgba(var(--fg-rgb),0.06)"}`,
-        }}
-        title="Available commands"
-      >
-        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-          <polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>
-        </svg>
-        <span className="text-[9px] font-medium tracking-[0.04em]">commands</span>
-      </button>
-      {show && (
-        <div
-          className="absolute right-0 top-full mt-1.5 rounded-xl z-50 overflow-hidden"
-          style={{
-            width: "280px",
-            background: "var(--bg-overlay)",
-            border: "1px solid rgba(var(--fg-rgb),0.09)",
-            boxShadow: "0 12px 40px rgba(0,0,0,0.25), 0 0 0 1px rgba(var(--accent-rgb),0.06)",
-          }}
-        >
-          <div className="px-3 pt-2.5 pb-1">
-            <p className="text-[8px] uppercase tracking-[0.18em] font-medium" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-              slash commands
-            </p>
-          </div>
-          <div className="p-1.5 space-y-0.5">
-            {CMD_ITEMS.map((c) => (
-              <div
-                key={c.cmd}
-                className="flex items-center gap-3 px-2.5 py-1.5 rounded-lg"
-                style={{ background: "rgba(var(--fg-rgb),0.08)" }}
-              >
-                <span className="text-[10px] font-mono min-w-[110px]" style={{ color: c.color }}>{c.cmd}</span>
-                <span className="text-[9px] leading-tight" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{c.label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 type AgentSuggestion = {
   status?: "ok" | "warning" | "critical";
@@ -505,26 +442,6 @@ const MarkdownText = makeMarkdownText({
 
 const MSG_TIMESTAMP_FMT = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 
-const COMMANDS_MAP = {
-  "Strategy": [
-    { cmd: "/create_state",            desc: "new model"       }
-  ],
-  "Structure": [
-    { cmd: "/create_stock",            desc: "add stock"       },
-    { cmd: "/create_flow",             desc: "add flow"        },
-    { cmd: "/create_parameter",         desc: "add parameter" }
-  ],
-  "Editing": [
-    { cmd: "/update_stock",            desc: "edit stock"      },
-    { cmd: "/update_flow",             desc: "edit flow"       },
-    { cmd: "/update_parameter",        desc: "edit parameter"  }
-  ],
-  "Analysis": [
-    { cmd: "/simulate",                desc: "run simulation"  },
-    { cmd: "/optimize",                desc: "optimize values" }
-  ]
-};
-
 // ── Quick actions: shown in the welcome state and as chips below the composer ─
 
 type QuickAction = {
@@ -541,8 +458,14 @@ const QUICK_ACTIONS: QuickAction[] = [
   {
     id: "build",
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="12" y1="12" x2="4" y2="5"/><line x1="12" y1="12" x2="20" y2="5"/>
+        <line x1="12" y1="12" x2="21" y2="13"/><line x1="12" y1="12" x2="6" y2="20"/>
+        <line x1="4" y1="5" x2="20" y2="5"/><line x1="20" y1="5" x2="21" y2="13"/>
+        <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>
+        <circle cx="4" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+        <circle cx="20" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+        <circle cx="21" cy="13" r="1.8" fill="currentColor" stroke="none"/>
       </svg>
     ),
     label: "Build a model",
@@ -553,8 +476,8 @@ const QUICK_ACTIONS: QuickAction[] = [
   {
     id: "simulate",
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M8 5v14l11-7z"/>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
       </svg>
     ),
     label: "Run simulation",
@@ -586,6 +509,19 @@ const QUICK_ACTIONS: QuickAction[] = [
     label: "Explain my model",
     description: "Get a plain-language summary of your structure",
     prompt: "Explain my current model: what each stock represents, how the flows connect them, and what the key parameters drive. Keep it concise and accessible.",
+    immediate: true,
+  },
+  {
+    id: "operation",
+    icon: (
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/>
+        <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>
+      </svg>
+    ),
+    label: "Schedule operation",
+    description: "Set up a recurring scheduled run",
+    prompt: "I want to schedule a recurring operation for my model. Ask me when to start (date and time), the timestep unit (hour/day/week/month/quarter/year) and how many steps per run. Then set it up.",
     immediate: true,
   },
   {
@@ -1221,16 +1157,12 @@ function ProposalPanel({
 function ComposerBox({
   input,
   busy,
-  commandSchemas,
   onChange,
-  onSelectCommand,
   onStop,
 }: {
   input: string;
   busy: boolean;
-  commandSchemas: Record<string, unknown> | null;
   onChange: (v: string) => void;
-  onSelectCommand: (cmd: string) => void;
   onStop: () => void;
 }) {
   const [focused, setFocused] = useState(false);
@@ -1510,7 +1442,6 @@ export function AIChatWidget(props: AIChatWidgetProps) {
       setShowChatManagerPanel(props.showChatManager);
     }
   }, [props.showChatManager]);
-  const [commandSchemas, setCommandSchemas] = useState<Record<string, any> | null>(null);
   const [stocks, setStocks] = useState<StockRead[]>([]);
   const [auxVars, setAuxVars] = useState<AuxiliaryVariableRead[]>([]);
   const [flows, setFlows] = useState<FlowRead[]>([]);
@@ -1525,7 +1456,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const [editingVar, setEditingVar] = useState<AuxiliaryVariableRead | null>(null);
   const [editingFlow, setEditingFlow] = useState<FlowRead | null>(null);
   const [parsedContext, setParsedContext] = useState<any>(null);
-  const [parsingContext, setParsingContext] = useState(false);
+  const parsingContext = false;
 
   const statusColor = useMemo(() => {
     if (props.latestSuggestion?.status === "critical") return "var(--error)";
@@ -1553,9 +1484,6 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   });
   // ────────────────────────────────────────────────────────────────────────
 
-  useEffect(() => {
-    getCommandSchemas().then((res) => setCommandSchemas(res.data as Record<string, any>)).catch(console.error);
-  }, []);
 
   useEffect(() => {
     // Abort any in-flight stream from the previous chat
@@ -1603,248 +1531,11 @@ export function AIChatWidget(props: AIChatWidgetProps) {
     }
   }
 
-  async function parseCommandContext(context: string, entities: { stocks: StockRead[]; auxVars: AuxiliaryVariableRead[]; flows: FlowRead[] }) {
-    if (!context.trim()) {
-      return {};
-    }
-
-    try {
-      const stockNames = entities.stocks.map((s) => s.name);
-      const varNames = entities.auxVars.map((v) => v.name);
-      const flowNames = entities.flows.map((f) => f.name);
-
-      const prompt = `Parse this command context and extract structured data. The command could be for creating or updating a state, stock, flow, or auxiliary variable.
-
-Available stocks: ${stockNames.join(", ")}
-Available variables: ${varNames.join(", ")}
-Available flows: ${flowNames.join(", ")}
-
-User context: "${context}"
-
-Return a JSON object with:
-- name: inferred name for the entity or the exact name of an existing entity to update (string)
-- operation: mathematical formula if applicable, using x0, x1, x2... (string, e.g., "x0 * x1", null if not applicable)
-- entities: array of EXACT entity names from the available lists that should be operands (empty array if not applicable)
-- stockName: if a flow is being created/updated, which stock should it operate on (string, null if not applicable)
-- value: initial value for stocks (number, null if not applicable)
-- description: brief description or update text for the entity (string, null if not applicable)
-- targetEntityName: if updating an existing stock/variable/flow, the EXACT name of the entity to update from the available lists (string, null if not applicable)
-- targetEntityType: if updating, the type: "state", "stock", "variable", or "flow" (string, null if not applicable)
-
-Respond with ONLY valid JSON, no other text.`;
-
-      const res = await agentChatApi({
-        chat_id: selectedChatId,
-        state_id: props.stateId,
-        session_id: props.sessionId,
-        message: prompt,
-      });
-
-      if (res.data?.answer) {
-        try {
-          const jsonMatch = res.data.answer.match(/\{[\s\S]*\}/);
-          if (jsonMatch) {
-            const parsed = JSON.parse(jsonMatch[0]);
-
-            // Match entity names to actual stocks/variables and build operand objects
-            const suggestedOperands: Array<{ kind: "stock" | "aux"; id: number; name: string }> = [];
-
-            if (Array.isArray(parsed.entities)) {
-              for (const entityName of parsed.entities) {
-                const stock = entities.stocks.find((s) => s.name.toLowerCase() === entityName.toLowerCase());
-                if (stock) {
-                  suggestedOperands.push({ kind: "stock", id: stock.id, name: stock.name });
-                  continue;
-                }
-
-                const auxVar = entities.auxVars.find((v) => v.name.toLowerCase() === entityName.toLowerCase());
-                if (auxVar) {
-                  suggestedOperands.push({ kind: "aux", id: auxVar.id, name: auxVar.name });
-                }
-              }
-            }
-
-            // Match stock name for flows
-            let suggestedStockId: number | undefined;
-            if (parsed.stockName) {
-              const matchedStock = entities.stocks.find((s) => s.name.toLowerCase() === parsed.stockName.toLowerCase());
-              if (matchedStock) {
-                suggestedStockId = matchedStock.id;
-              }
-            }
-
-            return {
-              suggestedName: parsed.name,
-              suggestedOperation: parsed.operation,
-              suggestedOperands: suggestedOperands.length > 0 ? suggestedOperands : undefined,
-              suggestedStockId,
-              suggestedValue: parsed.value ? String(parsed.value) : undefined,
-              suggestedDescription: parsed.description,
-              targetEntityName: parsed.targetEntityName,
-              targetEntityType: parsed.targetEntityType,
-            };
-          }
-        } catch (e) {
-          console.warn("Failed to parse LLM response as JSON:", e);
-        }
-      }
-
-      return {};
-    } catch (err) {
-      console.error("Failed to parse context with LLM:", err);
-      return {};
-    }
-  }
-
   async function onSend(e: { preventDefault(): void }) {
     e.preventDefault();
     if (busy) return;
     const trimmed = input.trim();
     if (!trimmed) return;
-
-    // Check for slash commands
-    const cmdMatch = trimmed.match(/^\/(\w+)(?:\s+(.*))?$/);
-
-    if (cmdMatch && commandSchemas?.[cmdMatch[1]]) {
-      const cmd = cmdMatch[1];
-      const context = cmdMatch[2] || "";
-      setInput("");
-
-      // Load entity data for modals
-      await loadEntityData();
-
-      // Parse context BEFORE opening modal if there is context
-      // Skip for action commands that handle their own context (e.g. simulate just needs a step count)
-      const SKIP_PARSE = new Set(["simulate"]);
-      if (context.trim() && !SKIP_PARSE.has(cmd)) {
-        setParsingContext(true);
-        try {
-          const parsed = await parseCommandContext(context, { stocks, auxVars, flows });
-          setParsedContext(parsed);
-        } finally {
-          setParsingContext(false);
-        }
-      } else {
-        setParsedContext(null);
-      }
-
-      // Open appropriate modal
-      switch (cmd) {
-
-        // ACTIONS
-        case "simulate": {
-          // Route through the agent — it handles steps, constraints, and context naturally
-          const agentMsg = context.trim()
-            ? `Run a simulation of my model — ${context.trim()}.`
-            : "Run a simulation of my model and give me a concise analysis of the results.";
-          const simUserMsg: ChatMessage = { role: "user", content: agentMsg, createdAt: new Date().toISOString() };
-          setMessages((prev) => [...prev, simUserMsg]);
-          setInput("");
-          setBusy(true);
-          setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), thinking: [] }]);
-          const simAbortCtrl = new AbortController();
-          streamAbortRef.current = simAbortCtrl;
-          const simChatIdAtSend = selectedChatId;
-          void (async () => {
-            try {
-              const res = await agentChatStream({
-                body: { chat_id: selectedChatId ?? undefined, state_id: props.stateId as number, session_id: props.sessionId, message: agentMsg },
-                parseAs: "stream",
-                signal: simAbortCtrl.signal,
-              });
-              if (!res.data) throw new Error("No stream");
-              const reader = (res.data as ReadableStream<Uint8Array>).getReader();
-              const decoder = new TextDecoder();
-              let buf = "";
-              while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                buf += decoder.decode(value, { stream: true });
-                const lines = buf.split("\n");
-                buf = lines.pop() ?? "";
-                for (const line of lines) {
-                  if (!line.startsWith("data: ")) continue;
-                  let data: Record<string, unknown>;
-                  try { data = JSON.parse(line.slice(6)); } catch { continue; }
-                  if (data.type === "thinking") {
-                    setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, thinking: [...(last.thinking ?? []), data.text as string] }; return msgs; });
-                  } else if (data.type === "answer_delta") {
-                    setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, content: (data.content as string) ?? "" }; return msgs; });
-                  } else if (data.type === "done") {
-                    setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; msgs[msgs.length - 1] = { role: "assistant", content: (data.answer as string) ?? "", createdAt: new Date().toISOString(), thinking: last.thinking, blocks: Array.isArray(data.blocks) ? (data.blocks as RichBlock[]) : undefined }; return msgs; });
-                    if (data.chat_id && !simChatIdAtSend) { setSelectedChatId(data.chat_id as number); setSelectedChatName("New chat"); }
-                  } else if (data.type === "error") {
-                    setMessages((prev) => { const msgs = [...prev]; msgs[msgs.length - 1] = { role: "assistant", content: "Something went wrong. Please try again.", createdAt: new Date().toISOString() }; return msgs; });
-                  }
-                }
-              }
-            } catch (err) {
-              if (err instanceof Error && err.name === "AbortError") return;
-              setMessages((prev) => { const msgs = [...prev]; msgs[msgs.length - 1] = { role: "assistant", content: "Something went wrong. Please try again.", createdAt: new Date().toISOString() }; return msgs; });
-            } finally { setBusy(false); }
-          })();
-          return;
-        }
-
-        // CREATE
-        case "create_stock":
-          setCreatingStock(true);
-          return;
-        case "create_parameter":
-        case "create_auxiliary_variable":
-          setCreatingVar(true);
-          return;
-        case "create_flow":
-          setCreatingFlow(true);
-          return;
-        case "create_state":
-          setCreatingState(true);
-          return;
-
-        // UPDATE - use parsed context to find and load the entity
-        case "update_state":
-          try {
-            const stateRes = await getState({ path: { state_id: props.stateId as number } });
-            if (stateRes.data) {
-              setEditingState(stateRes.data as StateRead);
-            }
-          } catch (err) {
-            console.error("Failed to fetch state:", err);
-          }
-          return;
-        case "update_stock":
-          if (parsedContext?.targetEntityType === "stock" && parsedContext?.targetEntityName) {
-            const stock = stocks.find((s) => s.name.toLowerCase() === parsedContext.targetEntityName.toLowerCase());
-            if (stock) {
-              setEditingStock(stock);
-              return;
-            }
-          }
-          setNotice("Could not identify which stock to update. Please try again.");
-          return;
-        case "update_parameter":
-        case "update_auxiliary_variable":
-          if (parsedContext?.targetEntityType === "variable" && parsedContext?.targetEntityName) {
-            const variable = auxVars.find((v) => v.name.toLowerCase() === parsedContext.targetEntityName.toLowerCase());
-            if (variable) {
-              setEditingVar(variable);
-              return;
-            }
-          }
-          setNotice("Could not identify which variable to update. Please try again.");
-          return;
-        case "update_flow":
-          if (parsedContext?.targetEntityType === "flow" && parsedContext?.targetEntityName) {
-            const flow = flows.find((f) => f.name.toLowerCase() === parsedContext.targetEntityName.toLowerCase());
-            if (flow) {
-              setEditingFlow(flow);
-              return;
-            }
-          }
-          setNotice("Could not identify which flow to update. Please try again.");
-          return;
-      }
-    }
 
     const userMsg: ChatMessage = { role: "user", content: trimmed, createdAt: new Date().toISOString() };
     setMessages((prev) => [...prev, userMsg]);
@@ -1924,10 +1615,15 @@ Respond with ONLY valid JSON, no other text.`;
             setActionStatuses(initStatuses);
             // If create_state was just executed, persist the new state id so the next
             // chat turn (and the dashboard page) automatically targets the right model
-            const createdState = (Array.isArray(data.executed_actions) ? data.executed_actions as AgentAction[] : [])
-              .find((a) => a.tool_name === "create_state" && a.status === "executed" && typeof (a.payload as Record<string, unknown>)?.id === "number");
-            if (createdState) {
-              localStorage.setItem("lastAgentStateId", String((createdState.payload as Record<string, unknown>).id));
+            const executedActions = Array.isArray(data.executed_actions) ? (data.executed_actions as AgentAction[]) : [];
+            const createdStateAction = executedActions.find(
+              (a) => a.tool_name === "create_state" && a.status === "executed"
+            );
+            if (createdStateAction) {
+              const newStateId = (createdStateAction.payload as { id?: number } | null)?.id;
+              if (typeof newStateId === "number") {
+                localStorage.setItem("lastAgentStateId", String(newStateId));
+              }
             }
           } else if (data.type === "error") {
             setMessages((prev) => {
@@ -1984,18 +1680,22 @@ Respond with ONLY valid JSON, no other text.`;
       if (kind === "cancel") {
         content = "Changes cancelled.";
       } else if (executed.length > 0) {
-        const lines = executed
-          .filter((a) => a.write_action)
-          .map((a) => {
-            const label = ENTITY_LABELS[a.tool_name] ?? a.tool_name.replace(/_/g, " ");
-            const name = typeof a.parameters?.name === "string" ? ` **${a.parameters.name}**` : "";
-            const failed = a.status === "failed";
-            const verb = failed
-              ? (a.tool_name.startsWith("create_") ? "Failed to create" : "Failed to update")
-              : (a.tool_name.startsWith("create_") ? "Created" : "Updated");
-            return `${failed ? "✗" : "✓"} ${verb} ${label}${name}${failed ? ` — ${a.result_message ?? "check values and retry"}` : ""}`;
-          });
-        content = `Changes applied:\n\n${lines.join("\n")}`;
+        const writeActions = executed.filter((a) => a.write_action);
+        const successCount = writeActions.filter((a) => a.status !== "failed").length;
+        const lines = writeActions.map((a) => {
+          const label = ENTITY_LABELS[a.tool_name] ?? a.tool_name.replace(/_/g, " ");
+          const name = typeof a.parameters?.name === "string" ? ` \`${a.parameters.name}\`` : "";
+          const failed = a.status === "failed";
+          const verb = failed
+            ? (a.tool_name.startsWith("create_") ? "Failed to create" : "Failed to update")
+            : (a.tool_name.startsWith("create_") ? "Created" : "Updated");
+          const note = failed ? ` — ${a.result_message ?? "check values and retry"}` : "";
+          return `- ${failed ? "✗" : "✓"} ${verb} ${label}${name}${note}`;
+        });
+        const header = successCount === writeActions.length
+          ? `**Changes applied** (${successCount})`
+          : `**Changes applied** — ${successCount} succeeded, ${writeActions.length - successCount} failed`;
+        content = `${header}\n\n${lines.join("\n")}`;
       } else {
         content = payload?.answer ?? "No response.";
       }
@@ -2422,7 +2122,7 @@ return (
                 {creatingVar && props.stateId !== null && (
                   <EditVariableModal mode="create" stateId={props.stateId} stocks={stocks} auxVars={auxVars}
                     onClose={() => { setCreatingVar(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                    onSaved={() => { setCreatingVar(false); editingFromActionId ? onEditActionSaved("✓ Variable created") : (setParsedContext(null), setNotice("✓ Variable created"), void loadEntityData(), props.onDataChanged?.()); }}
+                    onSaved={() => { setCreatingVar(false); editingFromActionId ? onEditActionSaved("✓ Parameter created") : (setParsedContext(null), setNotice("✓ Parameter created"), void loadEntityData(), props.onDataChanged?.()); }}
                     suggestedOperation={parsedContext?.suggestedOperation} suggestedName={parsedContext?.suggestedName} suggestedValue={parsedContext?.suggestedValue} suggestedOperands={parsedContext?.suggestedOperands} suggestedDescription={parsedContext?.suggestedDescription} />
                 )}
                 {creatingFlow && props.stateId !== null && (
@@ -2440,7 +2140,7 @@ return (
                 {editingVar && (
                   <EditVariableModal mode="edit" variable={editingVar} stocks={stocks} auxVars={auxVars}
                     onClose={() => { setEditingVar(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                    onSaved={() => { setEditingVar(null); editingFromActionId ? onEditActionSaved("✓ Variable updated") : (setParsedContext(null), setNotice("✓ Variable updated"), void loadEntityData(), props.onDataChanged?.()); }}
+                    onSaved={() => { setEditingVar(null); editingFromActionId ? onEditActionSaved("✓ Parameter updated") : (setParsedContext(null), setNotice("✓ Parameter updated"), void loadEntityData(), props.onDataChanged?.()); }}
                     suggestedOperation={parsedContext?.suggestedOperation} suggestedName={parsedContext?.suggestedName} suggestedOperands={parsedContext?.suggestedOperands} />
                 )}
                 {editingFlow && (
@@ -2457,9 +2157,7 @@ return (
                   <ComposerBox
                     input={input}
                     busy={busy}
-                    commandSchemas={commandSchemas}
                     onChange={(v) => setInput(v)}
-                    onSelectCommand={(cmd) => { setInput(`/${cmd} `); }}
                     onStop={() => { streamAbortRef.current?.abort(); }}
                   />
                 </form>

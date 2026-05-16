@@ -114,7 +114,9 @@ export default function ParameterDetailPage() {
     setAllVars(vars);
     setVariable(vars.find(v => v.id === variableId) ?? null);
     setStocks(stRes.data ?? []);
-    setSimHistory(null);
+    const sims = (simRes.data ?? []) as Array<{ results?: { history?: Record<string, unknown[]> } }>;
+    const lastSim = sims.filter(s => s.results?.history).at(-1);
+    if (lastSim?.results?.history) setSimHistory(lastSim.results.history); else setSimHistory(null);
   }, [stateId, variableId, handleAuthError]);
 
   useEffect(() => { void load(); }, [load]);
@@ -146,15 +148,15 @@ export default function ParameterDetailPage() {
           <div className="flex items-start justify-between mb-6">
             <div>
               <div className="flex items-center gap-2 mb-1.5">
-                <span className="text-[9px] font-bold uppercase tracking-widest text-blue-400/70">Parameter</span>
+                <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}>Parameter</span>
                 <span
                   className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
                   style={isComputed
-                    ? { background: "rgba(96,165,250,0.08)", color: "rgba(96,165,250,0.80)", border: "1px solid rgba(96,165,250,0.22)" }
+                    ? { background: "rgba(var(--c-blue-rgb),0.08)", color: "rgba(var(--c-blue-rgb),0.85)", border: "1px solid rgba(var(--c-blue-rgb),0.22)" }
                     : { background: "rgba(var(--fg-rgb),0.04)", color: "rgba(var(--fg-rgb),0.50)", border: "1px solid rgba(var(--fg-rgb),0.10)" }
                   }
                 >
-                  {isComputed ? "Computed" : "Constant"}
+                  {isComputed ? "Function" : "Constant"}
                 </span>
               </div>
               <h1 className="text-2xl font-bold text-white tracking-tight">{variable.name}</h1>
@@ -195,8 +197,8 @@ export default function ParameterDetailPage() {
           {!isComputed && (
             <div className="flex items-center gap-6 mb-6 pb-6 border-b border-white/[0.06]">
               <div>
-                <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/70 mb-0.5">Value</p>
-                <p className="text-[18px] font-bold font-mono text-blue-400 tabular-nums">{formatNumber(variable.value)}</p>
+                <p className="text-[8px] font-bold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}>Value</p>
+                <p className="text-[18px] font-bold font-mono tabular-nums" style={{ color: "rgba(var(--c-blue-rgb),1)" }}>{formatNumber(variable.value)}</p>
                 {variable.data_source && (
                   <div className="relative inline-flex items-center gap-1.5 mt-1">
                     {showSourceInfo && (
@@ -273,9 +275,9 @@ export default function ParameterDetailPage() {
 
           {/* Formula — computed only */}
           {isComputed && (
-            <div className="mb-6 rounded-xl border border-blue-500/20 px-4 py-3" style={{ background: "transparent" }}>
-              <p className="text-[8px] font-bold uppercase tracking-widest mb-2" style={{ color: "rgba(96,165,250,0.55)" }}>Formula</p>
-              <code className="text-[12px] font-mono leading-relaxed whitespace-pre-wrap break-all" style={{ color: "rgba(147,197,253,0.92)" }}>
+            <div className="mb-6 rounded-xl px-4 py-3" style={{ background: "transparent", border: "1px solid rgba(var(--c-blue-rgb),0.20)" }}>
+              <p className="text-[8px] font-bold uppercase tracking-widest mb-2" style={{ color: "rgba(var(--c-blue-rgb),0.55)" }}>Formula</p>
+              <code className="text-[12px] font-mono leading-relaxed whitespace-pre-wrap break-all" style={{ color: "rgba(var(--c-blue-rgb),0.92)" }}>
                 {tokenizeFormula(variable.operation!, stocks, allVars).map((t, i) => (
                   <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                 ))}
@@ -300,8 +302,8 @@ export default function ParameterDetailPage() {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {[
-                  ...referencedStocks.map(s => ({ name: s.name, color: "rgba(251,191,36,0.8)", bg: "rgba(251,191,36,0.04)", border: "rgba(251,191,36,0.10)" })),
-                  ...referencedVars.map(v => ({ name: v.name, color: "rgba(96,165,250,0.8)", bg: "rgba(96,165,250,0.04)", border: "rgba(96,165,250,0.10)" })),
+                  ...referencedStocks.map(s => ({ name: s.name, color: "rgba(251,191,36,0.8)", bg: "rgba(var(--c-amber-rgb),0.04)", border: "rgba(var(--c-amber-rgb),0.10)" })),
+                  ...referencedVars.map(v => ({ name: v.name, color: "rgba(96,165,250,0.8)", bg: "rgba(var(--c-blue-rgb),0.04)", border: "rgba(var(--c-blue-rgb),0.10)" })),
                 ].map(({ name, color, bg, border }) => {
                   const raw = simHistory[name] ?? [];
                   if (!raw.length) return null;
@@ -333,16 +335,18 @@ export default function ParameterDetailPage() {
                     <Link
                       key={s.id}
                       href={`/dashboard/${stateId}/stocks/${s.id}`}
-                      className={`flex items-center justify-between px-4 py-2.5 hover:bg-amber-500/[0.04] transition-colors group
+                      className={`flex items-center justify-between px-4 py-2.5 transition-colors group
                         ${si > 0 ? "border-t border-white/[0.04]" : ""}
                         ${isFirst ? "rounded-t-xl" : ""}
                         ${isLast ? "rounded-b-xl" : ""}`}
+                      onMouseEnter={e => (e.currentTarget as HTMLAnchorElement).style.background = "rgba(var(--c-amber-rgb),0.04)"}
+                      onMouseLeave={e => (e.currentTarget as HTMLAnchorElement).style.background = ""}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[8px] font-bold uppercase tracking-widest text-amber-500/60 shrink-0">Stock</span>
+                        <span className="text-[8px] font-bold uppercase tracking-widest shrink-0" style={{ color: "rgba(var(--c-amber-rgb),0.6)" }}>Stock</span>
                         <span className="text-[13px] font-medium text-white/65 group-hover:text-white transition-colors truncate">{s.name}</span>
                       </div>
-                      <span className="text-[12px] font-mono text-amber-400/75 tabular-nums shrink-0 ml-4">{formatNumber(s.initial_value)}</span>
+                      <span className="text-[12px] font-mono tabular-nums shrink-0 ml-4" style={{ color: "rgba(var(--c-amber-rgb),0.75)" }}>{formatNumber(s.initial_value)}</span>
                     </Link>
                   );
                 })}
@@ -353,27 +357,30 @@ export default function ParameterDetailPage() {
                     <Link
                       key={v.id}
                       href={`/dashboard/${stateId}/parameters/${v.id}`}
-                      className={`flex items-center justify-between px-4 py-2.5 hover:bg-blue-500/[0.04] transition-colors group
+                      className={`flex items-center justify-between px-4 py-2.5 transition-colors group
                         ${vi > 0 || referencedStocks.length > 0 ? "border-t border-white/[0.04]" : ""}
                         ${isFirst ? "rounded-t-xl" : ""}
                         ${isLast ? "rounded-b-xl" : ""}`}
+                      onMouseEnter={e => (e.currentTarget as HTMLAnchorElement).style.background = "rgba(var(--c-blue-rgb),0.04)"}
+                      onMouseLeave={e => (e.currentTarget as HTMLAnchorElement).style.background = ""}
                     >
                       <div className="flex items-center gap-2 min-w-0 shrink">
-                        <span className="text-[8px] font-bold uppercase tracking-widest text-blue-400/60 shrink-0">Param</span>
+                        <span className="text-[8px] font-bold uppercase tracking-widest shrink-0" style={{ color: "rgba(var(--c-blue-rgb),0.6)" }}>Param</span>
                         <span className="text-[13px] font-medium text-white/65 group-hover:text-white transition-colors truncate">{v.name}</span>
                       </div>
                       {v.operation ? (
                         <div className="relative shrink-0 ml-4 max-w-[45%]">
                           <code
-                            className="text-[10px] font-mono text-blue-400/70 hover:text-blue-300/85 transition-colors truncate block cursor-pointer"
+                            className="text-[10px] font-mono transition-colors truncate block cursor-pointer"
+                            style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}
                             onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpenFormulaId(openFormulaId === v.id ? null : v.id); }}
                           >{v.operation}</code>
                           {openFormulaId === v.id && (
                             <div className="absolute right-0 top-full mt-1.5 z-[100]">
                               <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenFormulaId(null); }} />
-                              <div className="px-3 py-2.5 rounded-xl border border-blue-500/25 shadow-2xl shadow-black/60 max-w-[280px]" style={{ background: "var(--bg-overlay)" }}>
-                                <p className="text-[8px] font-bold uppercase tracking-widest text-blue-400/70 mb-1.5">Formula</p>
-                                <code className="text-[11px] font-mono text-blue-200/90 whitespace-pre-wrap break-all leading-relaxed">
+                              <div className="px-3 py-2.5 rounded-xl shadow-2xl shadow-black/60 max-w-[280px]" style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--c-blue-rgb),0.25)" }}>
+                                <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}>Formula</p>
+                                <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: "rgba(var(--c-blue-rgb),0.9)" }}>
                                   {tokenizeFormula(v.operation!, stocks, allVars).map((t, i) => (
                                     <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                                   ))}
@@ -383,7 +390,7 @@ export default function ParameterDetailPage() {
                           )}
                         </div>
                       ) : (
-                        <code className="text-[10px] font-mono text-blue-400/65 shrink-0 ml-4">{formatNumber(v.value)}</code>
+                        <code className="text-[10px] font-mono shrink-0 ml-4" style={{ color: "rgba(var(--c-blue-rgb),0.65)" }}>{formatNumber(v.value)}</code>
                       )}
                     </Link>
                   );

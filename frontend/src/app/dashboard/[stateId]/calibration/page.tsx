@@ -1449,7 +1449,6 @@ export default function CalibrationPage() {
         sessionId={agentSessionId}
         onDataChanged={() => {}}
       />
-      <UserSettingsWidget />
     </Shell>
   );
 }

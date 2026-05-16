@@ -142,7 +142,7 @@ export default function StockDetailPage() {
           {/* Header */}
           <div className="flex items-start justify-between mb-6">
             <div>
-              <span className="text-[9px] font-bold uppercase tracking-widest text-amber-500/70 block mb-1.5">Stock</span>
+              <span className="text-[9px] font-bold uppercase tracking-widest block mb-1.5" style={{ color: "rgba(var(--c-amber-rgb),0.7)" }}>Stock</span>
               <h1 className="text-2xl font-bold text-white tracking-tight">{stock.name}</h1>
             </div>
             <div className="flex items-center gap-1.5 shrink-0 mt-1">
@@ -178,8 +178,8 @@ export default function StockDetailPage() {
           {/* Stats */}
           <div className="flex items-center gap-6 mb-6 pb-6 border-b border-white/[0.06]">
             <div>
-              <p className="text-[8px] font-bold uppercase tracking-widest text-amber-500/70 mb-0.5">Initial Value</p>
-              <p className="text-[18px] font-bold font-mono text-amber-400 tabular-nums">{formatNumber(stock.initial_value)}</p>
+              <p className="text-[8px] font-bold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--c-amber-rgb),0.7)" }}>Initial Value</p>
+              <p className="text-[18px] font-bold font-mono tabular-nums" style={{ color: "rgba(var(--c-amber-rgb),1)" }}>{formatNumber(stock.initial_value)}</p>
               {stock.data_source && (
                 <div className="relative inline-flex items-center gap-1.5 mt-1">
                   {showSourceInfo && (
@@ -274,10 +274,10 @@ export default function StockDetailPage() {
                   <InfoButton text="Shows how this stock evolved across time steps in the last simulation run." />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-xl px-3 pt-2 pb-2.5" style={{ background: "var(--bg-raised)", border: "1px solid rgba(251,191,36,0.14)" }}>
+                  <div className="rounded-xl px-3 pt-2 pb-2.5" style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--c-amber-rgb),0.14)" }}>
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="text-[9px] font-mono text-white/40 truncate">{stock.name}</span>
-                      <span className="text-[9px] font-mono tabular-nums shrink-0 ml-1 text-amber-400/80">{formatNumber(last)}</span>
+                      <span className="text-[9px] font-mono tabular-nums shrink-0 ml-1" style={{ color: "rgba(var(--c-amber-rgb),0.8)" }}>{formatNumber(last)}</span>
                     </div>
                     <Sparkline name={stock.name} values={nums} color="rgba(251,191,36,0.8)" />
                   </div>
@@ -300,10 +300,11 @@ export default function StockDetailPage() {
                       key={f.id}
                       href={`/dashboard/${stateId}/flows/${f.id}`}
                       className={`grid grid-cols-[20px_1fr_1fr] gap-3 items-center px-4 py-2.5 transition-colors group
-                        ${isInflow ? "hover:bg-emerald-500/[0.04]" : "hover:bg-red-500/[0.04]"}
                         ${i > 0 ? "border-t border-white/[0.04]" : ""}
                         ${isFirst ? "rounded-t-xl" : ""}
                         ${isLast ? "rounded-b-xl" : ""}`}
+                      onMouseEnter={e => (e.currentTarget as HTMLAnchorElement).style.background = isInflow ? "rgba(var(--c-pos-rgb),0.04)" : "rgba(var(--c-neg-rgb),0.04)"}
+                      onMouseLeave={e => (e.currentTarget as HTMLAnchorElement).style.background = ""}
                     >
                       <span
                         className="text-sm leading-none"
@@ -311,10 +312,11 @@ export default function StockDetailPage() {
                       >
                         {isInflow ? "↑" : "↓"}
                       </span>
-                      <span className="text-[13px] font-medium text-white/65 group-hover:text-white transition-colors truncate">{f.name}</span>
+                      <span className="text-[13px] font-medium transition-colors truncate" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.8)" : "rgba(var(--c-neg-rgb),0.8)" }}>{f.name}</span>
                       <div className="relative min-w-0">
                         <code
-                          className={`text-[10px] font-mono truncate block leading-relaxed transition-colors cursor-pointer ${isInflow ? "text-emerald-400 hover:text-emerald-300" : "text-red-400 hover:text-red-300"}`}
+                          className="text-[10px] font-mono truncate block leading-relaxed transition-colors cursor-pointer"
+                          style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.85)" : "rgba(var(--c-neg-rgb),0.85)" }}
                           onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpenFormulaId(openFormulaId === f.id ? null : f.id); }}
                         >
                           {tokenizeFormula(f.operation, allStocks, auxVars).map((t, i) => (
@@ -326,10 +328,10 @@ export default function StockDetailPage() {
                             <div className="fixed inset-0 z-[-1]" onClick={(e) => { e.stopPropagation(); setOpenFormulaId(null); }} />
                             <div
                               className="px-3 py-2 rounded-xl border shadow-2xl shadow-black/60 max-w-xs"
-                              style={{ background: "#0d1121", borderColor: isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)" }}
+                              style={{ background: "var(--bg-overlay)", borderColor: isInflow ? "rgba(var(--c-pos-rgb),0.25)" : "rgba(var(--c-neg-rgb),0.25)" }}
                             >
                               <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.7)" : "rgba(var(--c-neg-rgb),0.7)" }}>Full formula</p>
-                              <code className={`text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed ${isInflow ? "text-emerald-200/90" : "text-red-200/90"}`}>
+                              <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: isInflow ? "rgba(var(--c-pos-rgb),0.9)" : "rgba(var(--c-neg-rgb),0.9)" }}>
                                 {tokenizeFormula(f.operation, allStocks, auxVars).map((t, i) => (
                                   <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                                 ))}

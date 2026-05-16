@@ -614,9 +614,9 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                     "update_auxiliary_variable: variable_id (int, required), name (str, optional), value (float, optional), operation (str, optional), description (str, optional);\n"
                                     "create_flow: stock_id (int, required), name (str, required), operation (str, required), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
                                     "update_flow: flow_id (int, required), stock_id (int, optional), name (str, optional), operation (str, optional), description (str, optional);\n"
-                                    "create_flow_operand: flow_id (int, required), position (int, required), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
+                                    "create_flow_operand: flow_id (int for existing flows OR the flow's name string for new flows created in the same proposal — resolved at execution time), position (int, required), operand_stock_id (int, optional), operand_auxiliary_variable_id (int for existing params OR param name string for new params in the same proposal);\n"
                                     "update_flow_operand: operand_id (int, required), position (int, optional), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
-                                    "create_auxiliary_variable_operand: auxiliary_variable_id (int, required), position (int, required), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
+                                    "create_auxiliary_variable_operand: auxiliary_variable_id (int for existing params OR the param's name string for new params created in the same proposal — resolved at execution time), position (int, required), operand_stock_id (int, optional), operand_auxiliary_variable_id (int for existing params OR param name string for new params in the same proposal);\n"
                                     "update_auxiliary_variable_operand: operand_id (int, required), position (int, optional), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
                                     "schedule_operation: steps (int, required), start_time (str ISO 8601, required — e.g. '2026-06-01T09:00:00'), timestep_unit (str, required — one of hour/day/week/month/quarter/year), delta_t (int, default 1), name (str, optional), state_id (int, optional — omit to use current model)."
                                 ),
@@ -667,7 +667,7 @@ Apply this to every entity name in every response — in prose, tables, bullet l
 
 - **Stock** — an accumulator that holds a quantity over time (customers, cash, inventory, headcount…). Has `initial_value`.
 - **Flow** — a rate that increases or decreases a stock each timestep. Belongs to exactly one stock via `stock_id`. Its `operation` is a formula that should reference entity names to capture real dynamics (e.g. `customers * churn_rate`, `capital * interest_rate`, `susceptible * infected * contact_rate`). Hardcoded constants are a last resort.
-- **Auxiliary variable** — a named intermediate quantity. Can be a plain constant (`churn_rate`, value=0.03) **or a fully dynamic expression** that references other stocks and aux vars (e.g. `operation = revenue - costs`, `operation = inventory / demand_rate`). Use dynamic aux vars to encode derived metrics, ratios, and feedback signals — not just fixed coefficients.
+- **Parameter** (internally called auxiliary variable) — a named intermediate quantity. Can be a plain constant (`churn_rate`, value=0.03) **or a fully dynamic expression** that references other stocks and parameters (e.g. `operation = revenue - costs`, `operation = inventory / demand_rate`). Use dynamic parameters to encode derived metrics, ratios, and feedback signals — not just fixed coefficients. **Always refer to these as "parameters" when talking to the user — never say "variable" or "auxiliary variable".**
 - **Operand** — wires a stock or aux var as an input to a flow/aux-var formula. Every entity name that appears in the `operation` string must have a corresponding operand. Maps each name to its DB ID.
 
 Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces, no hyphens.
@@ -1023,13 +1023,15 @@ _FETCH_SYSTEM = (
     "- User asks to build a full model from scratch → get_state_snapshot, then get_stocks + get_flows + get_auxiliary_variables.\n"
     "- User asks to wire operands to an existing flow/variable → also call get_operands_by_flow or get_operands_by_auxiliary_variable.\n"
     "- User asks to view, show, present, display, visualise, or describe the model structure, graph, components, variables, or entities → call get_stocks + get_flows + get_auxiliary_variables.\n"
-    "- User asks a conceptual question or gives a short confirmation ('yes', 'go ahead', 'create them') → fetch nothing, respond with NO tool calls.\n"
+    "- User asks a conceptual question or gives a short confirmation ('yes', 'go ahead', 'sounds good') without referencing any entity creation → fetch nothing, respond with NO tool calls.\n"
+    "- User says 'create them', 'do it', 'go ahead and build', 'now create', or any phrasing that implies creating entities → treat as a write request: fetch get_stocks, get_flows, and get_auxiliary_variables to verify what currently exists before planning.\n"
     "- User asks to run, simulate, or execute the model (with or without steps, constraints, or overrides) → call run_simulation directly. Do NOT fetch get_stocks or get_auxiliary_variables first.\n"
     "- User asks to calibrate, run calibration, or provides observed real-world values and asks to compare against the simulation → call run_calibration directly with the observed variable names and values extracted from the conversation. If the user mentions a specific step (e.g. 'at step 4', 'month 12'), include `step` in the call. Do NOT fetch get_last_simulation or list_simulations first.\n"
     "- User asks about scheduled or recurring operations, what is coming up, or operation status → call list_operations directly.\n\n"
     "## Hard rules\n"
     "- Never call propose_changes or any write tool.\n"
     "- Never fetch data you do not need — fetch only what resolves the IDs required for the request.\n"
+    "- **Never announce your intent to fetch without acting on it.** If you decide data is needed, call the tool immediately — writing text like 'I need to fetch X' without calling the tool leaves the planner with no data and wastes the turn.\n"
     "- When you have everything needed, respond with NO tool calls and NO text.\n"
     "- Do not re-fetch data already present in the conversation history."
 )
@@ -1162,7 +1164,8 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
     "   - Use `update_stock` when kind == 'stock', `update_auxiliary_variable` when kind == 'auxiliary_variable'\n\n"
 
     "### ID rules (critical)\n"
-    "- `create_stock`, `create_auxiliary_variable`, `create_flow` accept an optional `state_id` (integer). Omit it to use the currently open model. Pass it explicitly only when the user asks to build in a *different* model — first call `get_states` to find the correct id.\n"
+    "- `create_stock`, `create_auxiliary_variable`, `create_flow` accept an optional `state_id` (integer). Omit it to use the currently open model. Pass it explicitly only when the user asks to build in an *existing* different model — call `get_states` to find its id.\n"
+    "- **Building a new model and populating it in one turn**: plan `create_state` as the FIRST action (no `state_id` needed anywhere else). All subsequent `create_stock` / `create_auxiliary_variable` / `create_flow` actions must omit `state_id` — the system automatically routes them to the newly created state. Never guess or invent the new state's id.\n"
     "- `create_stock` requires: `name` (string). NOT `stock_id`.\n"
     "- `create_auxiliary_variable` requires: `name` (string), `value` (float). NOT `auxiliary_variable_id`. The field `auxiliary_variable_id` does not exist on this tool.\n"
     "- `create_flow` requires: `name` (string), `stock_id` (integer), `operation` (string). NOT `flow_id`.\n"
@@ -1193,14 +1196,19 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
     "### Formula quality\n"
     "- Every new flow must have a meaningful formula — never `operation='x0'` pointing at nothing.\n"
     "- **Use dynamic formulas when they reflect real causal relationships** — `customers * churn_rate` captures the feedback that larger customer bases produce more churn. Use common sense: if a quantity genuinely depends on another, wire them together. If it's a true external constant (e.g. a fixed tax rate, a market price you don't model), a plain value is fine.\n"
-    "- Auxiliary variables can be dynamic when the quantity they represent is derived from other model entities. Examples: `runway = cash / monthly_burn`, `profit_margin = (revenue - cogs) / revenue`, `effective_rate = base_rate * market_factor`. Only do this when the relationship is real and interpretable — not just to avoid constants.\n"
-    "- Prefer creating a named aux var coefficient over hardcoding constants in formulas.\n"
-    "- If creating an aux var that drives a flow, create the operand that wires it in the same proposal.\n\n"
+    "- Parameters can be dynamic when the quantity they represent is derived from other model entities. Examples: `runway = cash / monthly_burn`, `profit_margin = (revenue - cogs) / revenue`, `effective_rate = base_rate * market_factor`. Only do this when the relationship is real and interpretable — not just to avoid constants.\n"
+    "- Prefer creating a named parameter coefficient over hardcoding constants in formulas.\n"
+    "- If creating a parameter that drives a flow, create the operand that wires it in the same proposal.\n\n"
 
     "### Missing information\n"
     "- If the user did not specify a numeric value, use a realistic domain default — not 0. Examples: a growth rate = 0.03, a cost = 50, a satisfaction score = 0.7, a probability = 0.1. State what you chose in your message. 0 is only acceptable when the variable is genuinely zero by definition.\n"
     "- If you genuinely cannot determine which stock a flow belongs to (multiple candidates, no context), ask one specific question.\n"
     "- Do not ask for confirmation before calling propose_changes. Call the tool — the platform handles the confirmation UI.\n\n"
+    "### Reality check — always verify the DB snapshot\n"
+    "- The [DB snapshot] reflects what is ACTUALLY in the database right now. The conversation history describes what was *planned* or *discussed* — not necessarily what exists.\n"
+    "- **If the user asks to create entities (flows, stocks, parameters) and the DB snapshot does not contain them → they have NOT been created yet. Call propose_changes.**\n"
+    "- Never assume entities exist just because they were described in previous conversation turns. Check the snapshot.\n"
+    "- If the snapshot shows 0 flows and the conversation describes flows that should be created → call propose_changes to create them.\n\n"
 
     "### Proposal format reminder\n"
     "- One `propose_changes` call per turn. All related entities in a single call.\n"
@@ -1236,11 +1244,21 @@ async def _node_plan_actions(state: AgentState, config: RunnableConfig) -> dict:
         messages.append(m)
 
     validation_errors = state.get("validation_errors", [])
-    err_ctx = (
-        "\n\n**VALIDATION ERRORS — fix before proposing again:**\n"
-        + "\n".join(f"- {e}" for e in validation_errors)
-        if validation_errors else ""
-    )
+    prev_actions      = state.get("planned_actions", [])  # actions from prior iteration, if any
+
+    err_ctx = ""
+    if validation_errors:
+        err_ctx = (
+            "\n\n**VALIDATION ERRORS — your previous proposal had issues. Fix them and re-propose:**\n"
+            + "\n".join(f"- {e}" for e in validation_errors)
+        )
+        if prev_actions:
+            prev_json = _jdumps([{"tool_name": a.tool_name, "parameters": a.parameters} for a in prev_actions])
+            err_ctx += (
+                f"\n\n**Previous proposal (keep ALL valid actions, only add/fix the items flagged above):**\n{prev_json}"
+                "\n\nIMPORTANT: Include every action from the previous proposal in your new propose_changes call. "
+                "Only add the missing operands or fix the flagged items — do NOT drop existing actions."
+            )
     cal_ctx = f"\n\n[Calibration result: {calibration_result_json}]" if calibration_result_json else ""
 
     plan_system = _build_system_prompt(_PLAN_SYSTEM, cfg.get("global_context", {}))
@@ -1252,6 +1270,18 @@ async def _node_plan_actions(state: AgentState, config: RunnableConfig) -> dict:
 
     if not resp.tool_calls:
         _trace(trace_id, "plan_no_proposals", iteration=plan_iter)
+        # If this is a re-plan after validation errors and the LLM gave up,
+        # fall back to the previous plan so we don't lose the valid actions.
+        if plan_iter > 0 and prev_actions:
+            logger.warning("agent [%s] plan re-plan returned 0 actions — falling back to previous %d actions",
+                           trace_id, len(prev_actions))
+            return {
+                "messages": [resp],
+                "planned_actions": prev_actions,
+                "validation_errors": [],
+                "direct_answer": _msg_text(resp) or None,
+                "plan_iteration": plan_iter + 1,
+            }
         return {
             "messages": [resp],
             "planned_actions": [],
@@ -1509,25 +1539,25 @@ def _node_stage_proposals(state: AgentState) -> dict:
             t = a.tool_name
             if t == "create_stock":
                 val = a.parameters.get("initial_value")
-                summary_parts.append(f"• Stock **{name}**" + (f" = {val}" if val is not None else ""))
+                summary_parts.append(f"• Stock `{name}`" + (f" = `{val}`" if val is not None else ""))
             elif t == "update_stock":
-                summary_parts.append(f"• Update stock **{name}**")
+                summary_parts.append(f"• Update stock `{name}`")
             elif t == "create_auxiliary_variable":
                 op  = a.parameters.get("operation")
                 val = a.parameters.get("value")
                 if op:
                     human = _resolve_formula(op, operand_map.get(name, {}))
-                    summary_parts.append(f"• Variable **{name}** = {human}")
+                    summary_parts.append(f"• Parameter `{name}` = `{human}`")
                 else:
-                    summary_parts.append(f"• Variable **{name}** = {val}")
+                    summary_parts.append(f"• Parameter `{name}` = `{val}`")
             elif t == "update_auxiliary_variable":
-                summary_parts.append(f"• Update variable **{name}**")
+                summary_parts.append(f"• Update parameter `{name}`")
             elif t == "create_flow":
                 op = a.parameters.get("operation", "")
                 human = _resolve_formula(op, operand_map.get(name, {})) if op else ""
-                summary_parts.append(f"• Flow **{name}**" + (f" — {human}" if human else ""))
+                summary_parts.append(f"• Flow `{name}`" + (f" — `{human}`" if human else ""))
             elif t == "update_flow":
-                summary_parts.append(f"• Update flow **{name}**")
+                summary_parts.append(f"• Update flow `{name}`")
             # Operand actions are folded into parent lines above — skip
 
         n_actions = len(actions)
@@ -1570,6 +1600,11 @@ def _route_fetch(state: AgentState) -> str:
     #  so fetch_iteration > 0 means the LLM already decided what data it needs.)
     fetch_iter = state.get("fetch_iteration", 0)
     if fetch_iter > 0:
+        # For write_plan intent: if no data was loaded at all after the first fetch attempt,
+        # retry once — the LLM may have described its intent without calling tools.
+        if state.get("intent") == "write_plan" and not state.get("db_snapshot") and fetch_iter < 2:
+            logger.info("agent: route_fetch → fetch_context (write_plan with no data, retry fetch iter=%d)", fetch_iter)
+            return "fetch_context"
         logger.info("agent: route_fetch → plan_actions (fetch_iteration=%d)", fetch_iter)
         return "plan_actions"
 
@@ -1686,14 +1721,14 @@ _WRITE_DISPATCH: dict[str, tuple[type[BaseModel], Any, bool, str, bool]] = {
     "update_state":                       (UpdateStateInput,                    update_state_tool,                     False, "State updated.",            True),
     "create_stock":                       (CreateStockInput,                    create_stock_tool,                     True,  "Stock '{name}' created.",   False),
     "update_stock":                       (UpdateStockInput,                    update_stock_tool,                     False, "Stock updated.",            True),
-    "create_auxiliary_variable":          (CreateAuxiliaryVariableInput,        create_auxiliary_variable_tool,        True,  "Variable '{name}' created.", False),
-    "update_auxiliary_variable":          (UpdateAuxiliaryVariableInput,        update_auxiliary_variable_tool,        False, "Variable updated.",         True),
+    "create_auxiliary_variable":          (CreateAuxiliaryVariableInput,        create_auxiliary_variable_tool,        True,  "Parameter '{name}' created.", False),
+    "update_auxiliary_variable":          (UpdateAuxiliaryVariableInput,        update_auxiliary_variable_tool,        False, "Parameter updated.",         True),
     "create_flow":                        (CreateFlowInput,                     create_flow_tool,                      True,  "Flow '{name}' created.",    False),
     "update_flow":                        (UpdateFlowInput,                     update_flow_tool,                      False, "Flow updated.",             True),
     "create_flow_operand":                (FlowOperandCreate,              create_flow_operand_tool,              False, "Flow operand created.",     False),
     "update_flow_operand":                (UpdateOperandInput,              update_flow_operand_tool,              False, "Flow operand updated.",     True),
-    "create_auxiliary_variable_operand":  (AuxiliaryVariableOperandCreate, create_auxiliary_variable_operand_tool, False, "Variable operand created.", False),
-    "update_auxiliary_variable_operand":  (UpdateOperandInput,             update_auxiliary_variable_operand_tool, False, "Variable operand updated.", True),
+    "create_auxiliary_variable_operand":  (AuxiliaryVariableOperandCreate, create_auxiliary_variable_operand_tool, False, "Parameter operand created.", False),
+    "update_auxiliary_variable_operand":  (UpdateOperandInput,             update_auxiliary_variable_operand_tool, False, "Parameter operand updated.", True),
 }
 
 
@@ -2524,21 +2559,19 @@ async def run_agent_stream(
             for action in pending_actions:
                 if action.action_id in selected:
                     action = _resolve_operand_placeholders(action, executed_actions)
-                    executed_actions.append(await _execute_action(
+                    executed_action = await _execute_action(
                         db_session=db_session, user_id=user_id,
                         state_id=effective_state_id, action=action, trace_id=trace_id,
-                    ))
+                    )
+                    executed_actions.append(executed_action)
+                    if executed_action.tool_name == "create_state" and executed_action.status == "executed" and isinstance(executed_action.payload, dict):
+                        new_sid = executed_action.payload.get("id")
+                        if isinstance(new_sid, int):
+                            context["active_state_id"] = new_sid
+                            effective_state_id = new_sid
                 else:
                     remaining.append(action)
             pending_actions = remaining
-            # If create_state just ran, carry the new id forward for subsequent turns
-            for act in executed_actions:
-                if act.tool_name == "create_state" and act.status == "executed" and isinstance(act.payload, dict):
-                    new_sid = act.payload.get("id")
-                    if isinstance(new_sid, int):
-                        context["active_state_id"] = new_sid
-                        effective_state_id = new_sid
-                    break
             if not pending_actions:
                 context.pop("_pending_created_at", None)
         else:
@@ -2673,10 +2706,16 @@ async def run_agent_stream(
                 yield {"type": "thinking", "text": "Applying changes…"}
                 for action in write_proposals[:_MAX_PENDING_ACTIONS]:
                     action = _resolve_operand_placeholders(action, executed_actions)
-                    executed_actions.append(await _execute_action(
+                    executed_action = await _execute_action(
                         db_session=db_session, user_id=user_id,
                         state_id=effective_state_id, action=action, trace_id=trace_id,
-                    ))
+                    )
+                    executed_actions.append(executed_action)
+                    if executed_action.tool_name == "create_state" and executed_action.status == "executed" and isinstance(executed_action.payload, dict):
+                        new_sid = executed_action.payload.get("id")
+                        if isinstance(new_sid, int):
+                            context["active_state_id"] = new_sid
+                            effective_state_id = new_sid
                 done_names = [a.tool_name for a in executed_actions if a.status == "executed"]
                 if done_names and effective_state_id:
                     from services.operations.simulation import _write_notification as _wn
@@ -2691,10 +2730,16 @@ async def run_agent_stream(
                     yield {"type": "thinking", "text": "Applying changes…"}
                     for action in auto:
                         action = _resolve_operand_placeholders(action, executed_actions)
-                        executed_actions.append(await _execute_action(
+                        executed_action = await _execute_action(
                             db_session=db_session, user_id=user_id,
                             state_id=effective_state_id, action=action, trace_id=trace_id,
-                        ))
+                        )
+                        executed_actions.append(executed_action)
+                        if executed_action.tool_name == "create_state" and executed_action.status == "executed" and isinstance(executed_action.payload, dict):
+                            new_sid = executed_action.payload.get("id")
+                            if isinstance(new_sid, int):
+                                context["active_state_id"] = new_sid
+                                effective_state_id = new_sid
                     auto_done = [a.tool_name for a in executed_actions if a.status == "executed"]
                     if auto_done and effective_state_id:
                         from services.operations.simulation import _write_notification as _wn
