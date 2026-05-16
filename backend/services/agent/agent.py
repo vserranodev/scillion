@@ -1609,25 +1609,25 @@ def _node_stage_proposals(state: AgentState) -> dict:
             t = a.tool_name
             if t == "create_stock":
                 val = a.parameters.get("initial_value")
-                summary_parts.append(f"• Stock `{name}`" + (f" = `{val}`" if val is not None else ""))
+                summary_parts.append(f"- Stock `{name}`" + (f" = `{val}`" if val is not None else ""))
             elif t == "update_stock":
-                summary_parts.append(f"• Update stock `{name}`")
+                summary_parts.append(f"- Update stock `{name}`")
             elif t == "create_auxiliary_variable":
                 op  = a.parameters.get("operation")
                 val = a.parameters.get("value")
                 if op:
                     human = _resolve_formula(op, operand_map.get(name, {}))
-                    summary_parts.append(f"• Parameter `{name}` = `{human}`")
+                    summary_parts.append(f"- Parameter `{name}` = `{human}`")
                 else:
-                    summary_parts.append(f"• Parameter `{name}` = `{val}`")
+                    summary_parts.append(f"- Parameter `{name}` = `{val}`")
             elif t == "update_auxiliary_variable":
-                summary_parts.append(f"• Update parameter `{name}`")
+                summary_parts.append(f"- Update parameter `{name}`")
             elif t == "create_flow":
                 op = a.parameters.get("operation", "")
                 human = _resolve_formula(op, operand_map.get(name, {})) if op else ""
-                summary_parts.append(f"• Flow `{name}`" + (f" — `{human}`" if human else ""))
+                summary_parts.append(f"- Flow `{name}`" + (f" — `{human}`" if human else ""))
             elif t == "update_flow":
-                summary_parts.append(f"• Update flow `{name}`")
+                summary_parts.append(f"- Update flow `{name}`")
             # Operand actions are folded into parent lines above — skip
 
         n_actions = len(actions)
@@ -2442,14 +2442,16 @@ async def _execute_action(
     except Exception as exc:
         from pydantic import ValidationError as _PydanticValidationError
         from sqlalchemy.exc import IntegrityError as _IntegrityError
+        from fastapi import HTTPException as _HTTPException
         elapsed_ms = int((datetime.now(timezone.utc) - t0).total_seconds() * 1000)
         await db_session.rollback()
         action.status = "failed"
-        if isinstance(exc, _PydanticValidationError):
-            # Surface the first validation message so the user knows what to fix
+        if isinstance(exc, _HTTPException):
+            detail = exc.detail
+            action.result_message = detail if isinstance(detail, str) else _SAFE_ERROR_MESSAGE
+        elif isinstance(exc, _PydanticValidationError):
             first = exc.errors()[0]
             raw = first.get("msg", "")
-            # Strip pydantic's "Value error, " prefix if present
             action.result_message = raw.removeprefix("Value error, ").strip() or _SAFE_ERROR_MESSAGE
         elif isinstance(exc, _IntegrityError):
             detail = str(getattr(exc, "orig", exc)).lower()

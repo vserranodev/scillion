@@ -41,6 +41,7 @@ import { EditFlowModal } from "./edit-flow-modal";
 type ChatRole = "user" | "assistant";
 
 type ThinkingStep = { text: string; kind?: "tool_call"; ok?: boolean };
+type SessionLogEntry = { action: AgentAction; timestamp: string };
 
 type ChatMessage = {
   role: ChatRole;
@@ -48,6 +49,7 @@ type ChatMessage = {
   createdAt: string;
   thinking?: ThinkingStep[];
   blocks?: RichBlock[];
+  appliedActions?: AgentAction[];
 };
 
 type ActionLocalStatus = "pending" | "accepted" | "rejected";
@@ -874,10 +876,42 @@ function UserMessageInner() {
   );
 }
 
+function AppliedActionsLog({ actions }: { actions: AgentAction[] }) {
+  const writes = actions.filter(a => a.write_action);
+  if (!writes.length) return null;
+  function describe(a: AgentAction): string {
+    const pl = (a.payload ?? {}) as Record<string, unknown>;
+    if (typeof pl.human_summary === "string") return pl.human_summary;
+    const p = a.parameters ?? {};
+    const label = ENTITY_LABELS[a.tool_name] ?? a.tool_name.replace(/_/g, " ");
+    return `${label}${typeof p.name === "string" ? ` ${p.name}` : ""}`;
+  }
+  const failed = writes.filter(a => a.status === "failed").length;
+  return (
+    <div className="mt-1 rounded-xl overflow-hidden" style={{ border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
+      <div className="flex items-center justify-between px-3 py-1.5" style={{ background: "rgba(var(--fg-rgb),0.04)", borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
+        <span className="text-[9.5px] font-semibold tracking-wider uppercase" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+          {failed === 0 ? `${writes.length} change${writes.length === 1 ? "" : "s"} applied` : `${writes.length - failed} applied · ${failed} failed`}
+        </span>
+      </div>
+      <div className="divide-y" style={{ ["--tw-divide-opacity" as string]: "1", borderColor: "rgba(var(--fg-rgb),0.05)" }}>
+        {writes.map((a, i) => (
+          <div key={i} className="flex items-center gap-2 px-3 py-1.5">
+            <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: a.status === "failed" ? "var(--error, #ef4444)" : "var(--success, #22c55e)" }} />
+            <span className="text-[10.5px] flex-1 min-w-0 truncate" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>{describe(a)}</span>
+            {a.status === "failed" && <span className="text-[9px] flex-shrink-0" style={{ color: "var(--error, #ef4444)" }}>{a.result_message ?? "failed"}</span>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AssistantMessageInner() {
   const message = useMessage();
   const thinking = message.metadata?.custom?.thinking as ThinkingStep[] | undefined;
   const blocks = message.metadata?.custom?.blocks as RichBlock[] | undefined;
+  const appliedActions = message.metadata?.custom?.appliedActions as AgentAction[] | undefined;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const isRunning = (message as any).status?.type === "running";
   const rawText = message.content
@@ -921,8 +955,11 @@ function AssistantMessageInner() {
         {/* Tool calls (collapsed by default) */}
         <ToolCallSteps blocks={toolBlocks} />
 
-        {/* Answer bubble */}
-        {text ? (
+        {/* Applied actions log (replaces text bubble for confirm responses) */}
+        {!!appliedActions?.length && <AppliedActionsLog actions={appliedActions} />}
+
+        {/* Answer bubble — hidden when applied actions are shown inline */}
+        {!appliedActions?.length && (text ? (
           <div
             className="rounded-[18px] rounded-tl-[4px] px-4 py-3"
             style={{
@@ -946,7 +983,7 @@ function AssistantMessageInner() {
                 style={{ background: "rgba(var(--accent-rgb),0.5)", animation: `dvThinkPulse 1.2s ease-in-out ${i * 0.2}s infinite` }} />
             ))}
           </div>
-        )}
+        ))}
 
         {/* Rich blocks (simulation chart, metric cards) */}
         {!!blocks?.length && !isRunning && <RichBlockRenderer blocks={blocks} />}
@@ -1301,6 +1338,52 @@ function ComposerBox({
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+function SessionLogPanel({ entries, onClear }: { entries: SessionLogEntry[]; onClear: () => void }) {
+  function describe(a: AgentAction): string {
+    const pl = (a.payload ?? {}) as Record<string, unknown>;
+    if (typeof pl.human_summary === "string") return pl.human_summary;
+    const p = a.parameters ?? {};
+    const label = ENTITY_LABELS[a.tool_name] ?? a.tool_name.replace(/_/g, " ");
+    const name = typeof p.name === "string" ? ` ${p.name}` : "";
+    return `${label}${name}`;
+  }
+  function relTime(iso: string): string {
+    const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+    if (m < 1) return "just now";
+    if (m < 60) return `${m}m ago`;
+    return `${Math.floor(m / 60)}h ago`;
+  }
+  return (
+    <div className="flex flex-col h-full" style={{ borderLeft: "1px solid rgba(var(--fg-rgb),0.06)", background: "var(--bg-surface)" }}>
+      <div className="flex items-center justify-between px-3 py-2.5 flex-shrink-0" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
+        <span className="text-[10px] font-semibold tracking-wider uppercase" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Session Log</span>
+        {entries.length > 0 && (
+          <button type="button" onClick={onClear} className="text-[9px] transition-colors" style={{ color: "rgba(var(--fg-rgb),0.3)" }}
+            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.6)"; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.3)"; }}>
+            Clear
+          </button>
+        )}
+      </div>
+      <div className="flex-1 overflow-y-auto custom-scrollbar px-2 py-2 space-y-1">
+        {entries.length === 0 ? (
+          <p className="text-[10px] text-center mt-8 px-3 leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>No changes applied yet this session</p>
+        ) : entries.map((e, i) => (
+          <div key={i} className="flex items-start gap-2 px-2 py-1.5 rounded-lg" style={{ background: "rgba(var(--fg-rgb),0.03)" }}>
+            <span className="mt-[3px] w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: e.action.status === "failed" ? "var(--error, #ef4444)" : "var(--success, #22c55e)" }} />
+            <div className="flex-1 min-w-0">
+              <p className="text-[10.5px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.82)" }}>{describe(e.action)}</p>
+              <p className="text-[9px] mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>{relTime(e.timestamp)}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 export function AIChatWidget(props: AIChatWidgetProps) {
 
   const [open, setOpen] = useState(props.initialOpen ?? false);
@@ -1447,6 +1530,9 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const [noticeAction, setNoticeAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
   const [pendingActions, setPendingActions] = useState<AgentAction[]>([]);
   const [actionStatuses, setActionStatuses] = useState<Record<string, ActionLocalStatus>>({});
+  const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>([]);
+  const [showLogPanel, setShowLogPanel] = useState(false);
+  const [unreadLogCount, setUnreadLogCount] = useState(0);
   const [editingFromActionId, setEditingFromActionId] = useState<string | null>(null);
   const [selectedChatId, setSelectedChatId] = useState<number | undefined>(props.chatId);
   const [selectedChatName, setSelectedChatName] = useState<string | undefined>(props.chatName);
@@ -1495,7 +1581,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
           ? { type: "running" as const }
           : { type: "complete" as const, reason: "stop" as const },
       }),
-      metadata: { custom: { thinking: msg.thinking, blocks: msg.blocks } },
+      metadata: { custom: { thinking: msg.thinking, blocks: msg.blocks, appliedActions: msg.appliedActions } },
     }),
     onNew: async () => { /* managed by our own SSE handler */ },
   });
@@ -1638,6 +1724,12 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             // If create_state was just executed, persist the new state id so the next
             // chat turn (and the dashboard page) automatically targets the right model
             const executedActions = Array.isArray(data.executed_actions) ? (data.executed_actions as AgentAction[]) : [];
+            const writeExecuted = executedActions.filter(a => a.write_action && a.status !== "cancelled");
+            if (writeExecuted.length) {
+              const ts = new Date().toISOString();
+              setSessionLog(prev => [...writeExecuted.map(a => ({ action: a, timestamp: ts })), ...prev]);
+              if (!showLogPanel) setUnreadLogCount(c => c + writeExecuted.length);
+            }
             const createdStateAction = executedActions.find(
               (a) => a.tool_name === "create_state" && a.status === "executed"
             );
@@ -1697,40 +1789,21 @@ export function AIChatWidget(props: AIChatWidgetProps) {
 
       const payload = res.data;
       const executed = Array.isArray(payload?.executed_actions) ? (payload.executed_actions as AgentAction[]) : [];
-
-      let content: string;
-      if (kind === "cancel") {
-        content = "Changes cancelled.";
-      } else if (executed.length > 0) {
-        const writeActions = executed.filter((a) => a.write_action);
-        const successCount = writeActions.filter((a) => a.status !== "failed").length;
-
-        const describeAction = (a: AgentAction): string => {
-          const pl = (a.payload ?? {}) as Record<string, unknown>;
-          const failed = a.status === "failed";
-          const icon = failed ? "✗" : "✓";
-          const failNote = failed ? ` — ${a.result_message ?? "check values and retry"}` : "";
-          if (typeof pl.human_summary === "string") {
-            return `${icon} ${pl.human_summary}${failNote}`;
-          }
-          // Fallback for actions without enriched payload
-          const p = a.parameters ?? {};
-          const label = ENTITY_LABELS[a.tool_name] ?? a.tool_name.replace(/_/g, " ");
-          const name = typeof p.name === "string" ? ` \`${p.name}\`` : "";
-          const stateName = typeof pl.state_name === "string" ? ` · ${pl.state_name}` : "";
-          return `${icon} ${label}${name}${stateName}${failNote}`;
-        };
-
-        const lines = writeActions.map(describeAction);
-        const header = successCount === writeActions.length
-          ? `**Changes applied** (${successCount})`
-          : `**Changes applied** — ${successCount} succeeded, ${writeActions.length - successCount} failed`;
-        content = `${header}\n\n${lines.join("\n")}`;
-      } else {
-        content = payload?.answer ?? "No response.";
+      const writeConfirmed = executed.filter(a => a.write_action && a.status !== "cancelled");
+      if (writeConfirmed.length) {
+        const ts = new Date().toISOString();
+        setSessionLog(prev => [...writeConfirmed.map(a => ({ action: a, timestamp: ts })), ...prev]);
       }
 
-      setMessages((prev) => [...prev, { role: "assistant", content, createdAt: new Date().toISOString() }]);
+      const writeActions = executed.filter((a) => a.write_action);
+      if (kind === "cancel") {
+        setMessages((prev) => [...prev, { role: "assistant", content: "Changes cancelled.", createdAt: new Date().toISOString() }]);
+      } else if (writeActions.length > 0) {
+        setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), appliedActions: writeActions }]);
+        if (!showLogPanel) setUnreadLogCount(c => c + writeActions.length);
+      } else {
+        setMessages((prev) => [...prev, { role: "assistant", content: payload?.answer ?? "No response.", createdAt: new Date().toISOString() }]);
+      }
       const remaining = kind === "cancel" ? [] : Array.isArray(payload?.proposed_actions) ? (payload.proposed_actions as AgentAction[]) : [];
       setPendingActions(remaining);
       const initStatuses: Record<string, ActionLocalStatus> = {};
@@ -1986,6 +2059,13 @@ return (
                 </div>
               )}
 
+              {/* Session log side panel */}
+              {!minimized && showLogPanel && (
+                <div className="w-[32%] min-w-[180px] max-w-[240px] flex-shrink-0 overflow-hidden flex flex-col">
+                  <SessionLogPanel entries={sessionLog} onClear={() => setSessionLog([])} />
+                </div>
+              )}
+
               {/* Main thread panel — flex col, fills remaining width */}
               <div className="flex-1 flex flex-col min-h-0 min-w-0">
 
@@ -1999,7 +2079,7 @@ return (
                   {/* Left — hamburger */}
                   <button
                     type="button"
-                    onClick={() => setShowChatManagerPanel((prev) => !prev)}
+                    onClick={() => { setShowChatManagerPanel((prev) => !prev); setShowLogPanel(false); }}
                     className="h-7 w-7 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors duration-150"
                     style={{ color: "rgba(var(--fg-rgb),0.58)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}
                     onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.12)"; }}
@@ -2021,8 +2101,26 @@ return (
                     </div>
                   </div>
 
-                  {/* Right — duplicate + minimize + close */}
+                  {/* Right — log + duplicate + minimize + close */}
                   <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => { setShowLogPanel(v => !v); setShowChatManagerPanel(false); setUnreadLogCount(0); }}
+                      className="h-7 w-7 flex-shrink-0 flex items-center justify-center rounded-lg transition-colors duration-150"
+                      style={{ color: showLogPanel ? "rgba(var(--fg-rgb),0.85)" : "rgba(var(--fg-rgb),0.45)", border: `1px solid ${showLogPanel ? "rgba(var(--fg-rgb),0.25)" : "rgba(var(--fg-rgb),0.08)"}`, background: showLogPanel ? "rgba(var(--fg-rgb),0.06)" : "transparent" }}
+                      onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.85)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.25)"; }}
+                      onMouseLeave={(e) => { if (!showLogPanel) { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.45)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.08)"; e.currentTarget.style.background = "transparent"; } }}
+                      title="Session log"
+                    >
+                      {unreadLogCount > 0 && !showLogPanel && (
+                        <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-[3px] rounded-full text-[8px] font-bold flex items-center justify-center" style={{ background: "var(--accent)", color: "var(--bg-base)" }}>
+                          {unreadLogCount > 99 ? "99+" : unreadLogCount}
+                        </span>
+                      )}
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+                      </svg>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setExtraWidgets((ids) => [...ids, Date.now()])}
