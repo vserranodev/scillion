@@ -154,7 +154,9 @@ class Element:
         output.backpropagation = backward
         return output
 
-    # 
+    def __rpow__(self, other):
+        return Element(other) ** self
+
     def __bool__(self):
         """
         Why is this method necessary?
