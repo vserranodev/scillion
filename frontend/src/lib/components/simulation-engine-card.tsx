@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, type FormEvent as ReactFormEvent } from "react";
 import { createPortal } from "react-dom";
-import { simulateState, simulateBulk, getStocks, getAuxiliaryVariables, type StockRead, type AuxiliaryVariableRead, type FlowRead, type StateRead, type SimulationExecutionRequest } from "@/lib/api";
+import { simulateState, simulateBulk, getStocks, getAuxiliaryVariables, updateState, type StockRead, type AuxiliaryVariableRead, type FlowRead, type StateRead, type SimulationExecutionRequest } from "@/lib/api";
 import { Card, CardHeader, Input, GoldBtn, InfoButton } from "./ui";
 import { type SimRun } from "./simulation-results";
 import { NoticeToast } from "./notice-toast";
@@ -23,6 +23,7 @@ interface SimulationEngineCardProps {
   hasExternalSources?: boolean;
   onSyncSources?: () => Promise<void>;
   availableStates?: StateRead[];
+  initialConstraints?: Record<string, { min?: number | null; max?: number | null }>;
 }
 
 interface ConstraintInputProps {
@@ -113,6 +114,7 @@ export function SimulationEngineCard({
   hasExternalSources = false,
   onSyncSources,
   availableStates = [],
+  initialConstraints,
 }: SimulationEngineCardProps) {
   const [simName, setSimName] = useState("");
   const [simSteps, setSimSteps] = useState("10");
@@ -131,10 +133,13 @@ export function SimulationEngineCard({
     [key: string]: { min?: number; max?: number };
   }>(() => {
     const defaults: { [key: string]: { min?: number; max?: number } } = {};
-    for (const s of stocks) defaults[s.name] = { min: 0 };
-    for (const a of auxVars) defaults[a.name] = { min: 0 };
+    const norm = (c: { min?: number | null; max?: number | null }) => ({ min: c.min ?? undefined, max: c.max ?? undefined });
+    for (const s of stocks) defaults[s.name] = initialConstraints?.[s.name] ? norm(initialConstraints[s.name]) : { min: 0 };
+    for (const a of auxVars) defaults[a.name] = initialConstraints?.[a.name] ? norm(initialConstraints[a.name]) : { min: 0 };
     return defaults;
   });
+  const [savingConstraints, setSavingConstraints] = useState(false);
+  const [constraintsSaved, setConstraintsSaved] = useState(false);
 
 
   // Info panels (click-toggle, mobile-safe)
@@ -696,6 +701,64 @@ export function SimulationEngineCard({
                   }
                 />
               ))}
+            </div>
+            <div className="flex justify-end mt-3">
+              <button
+                type="button"
+                disabled={savingConstraints || constraintsSaved}
+                onClick={async () => {
+                  setSavingConstraints(true);
+                  try {
+                    const constraintsToSave = Object.fromEntries(
+                      Object.entries(simConstraints).filter(([, v]) => v.min !== undefined || v.max !== undefined)
+                    );
+                    await updateState({ path: { state_id: stateId }, body: { constraints: constraintsToSave } });
+                    setConstraintsSaved(true);
+                    setTimeout(() => setConstraintsSaved(false), 2200);
+                  } finally {
+                    setSavingConstraints(false);
+                  }
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-all duration-200 disabled:cursor-default"
+                style={constraintsSaved ? {
+                  background: "rgba(var(--fg-rgb),0.04)",
+                  border: "1px solid rgba(34,197,94,0.25)",
+                  color: "light-dark(rgb(21,128,61), rgb(74,222,128))",
+                } : {
+                  background: "rgba(var(--fg-rgb),0.04)",
+                  border: "1px solid rgba(var(--fg-rgb),0.10)",
+                  color: "rgba(var(--fg-rgb),0.45)",
+                }}
+                onMouseEnter={e => {
+                  if (constraintsSaved) return;
+                  (e.currentTarget as HTMLElement).style.background = "rgba(var(--fg-rgb),0.07)";
+                  (e.currentTarget as HTMLElement).style.borderColor = "rgba(var(--fg-rgb),0.18)";
+                  (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.75)";
+                }}
+                onMouseLeave={e => {
+                  if (constraintsSaved) return;
+                  (e.currentTarget as HTMLElement).style.background = "rgba(var(--fg-rgb),0.04)";
+                  (e.currentTarget as HTMLElement).style.borderColor = "rgba(var(--fg-rgb),0.10)";
+                  (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.45)";
+                }}
+              >
+                {savingConstraints ? (
+                  <>
+                    <svg className="animate-spin h-3 w-3 flex-shrink-0" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+                    Saving…
+                  </>
+                ) : constraintsSaved ? (
+                  <>
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0"><polyline points="20 6 9 17 4 12"/></svg>
+                    Saved
+                  </>
+                ) : (
+                  <>
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="flex-shrink-0"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                    Save constraints
+                  </>
+                )}
+              </button>
             </div>
           </div>
         )}

@@ -405,13 +405,11 @@ export type BulkSimulationRequest = {
     /**
      * Constraints
      *
-     * Per-state constraints keyed by state_id: {state_id: {'Variable name': {'min': 0, 'max': 1000}}}
+     * Per-state constraints keyed by state_id: {state_id: {'variable_name': {'min': 0, 'max': 1000}}}
      */
     constraints?: {
         [key: string]: {
-            [key: string]: {
-                [key: string]: number;
-            };
+            [key: string]: ValueConstraints;
         };
     } | null;
 };
@@ -1540,12 +1538,10 @@ export type SimulationExecutionRequest = {
     /**
      * Constraints
      *
-     * Value constraints: {'Variable name': {'min': 0, 'max': 1000000}}
+     * Per-variable bounds applied during simulation: {'variable_name': {'min': 0, 'max': 1000}}
      */
     constraints?: {
-        [key: string]: {
-            [key: string]: number;
-        };
+        [key: string]: ValueConstraints;
     } | null;
     /**
      * Stock Overrides
@@ -1615,9 +1611,7 @@ export type SimulationExecutionResponse = {
      * Constraints
      */
     constraints?: {
-        [key: string]: {
-            [key: string]: number;
-        };
+        [key: string]: ValueConstraints;
     } | null;
     /**
      * Scheduled At
@@ -1776,9 +1770,19 @@ export type StateRead = {
      */
     dimensionality?: number;
     /**
+     * Constraints
+     */
+    constraints?: {
+        [key: string]: ValueConstraints;
+    } | null;
+    /**
      * Created At
      */
     created_at: string;
+    /**
+     * Last Opened At
+     */
+    last_opened_at?: string | null;
 };
 
 /**
@@ -1797,6 +1801,12 @@ export type StateUpdate = {
      * Dimensionality
      */
     dimensionality?: number | null;
+    /**
+     * Constraints
+     */
+    constraints?: {
+        [key: string]: ValueConstraints;
+    } | null;
 };
 
 /**
@@ -2061,6 +2071,30 @@ export type ValidationError = {
     ctx?: {
         [key: string]: unknown;
     };
+};
+
+/**
+ * ValueConstraints
+ */
+export type ValueConstraints = {
+    /**
+     * Variable Type
+     *
+     * Whether the target is a stock or a parameter. Omit to apply to whichever matches by name.
+     */
+    variable_type?: 'stock' | 'parameter' | null;
+    /**
+     * Min
+     *
+     * Lower bound (inclusive).
+     */
+    min?: number | null;
+    /**
+     * Max
+     *
+     * Upper bound (inclusive).
+     */
+    max?: number | null;
 };
 
 /**

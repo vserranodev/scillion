@@ -57,10 +57,18 @@ from schemas.simulation import (
     SimulationRead,
     SimulationSummary,
     SimulationUpdate,
+    ValueConstraints,
 )
 from models.simulation import BulkSimulation as bulk_simulation_model, Simulation as simulation_model, Optimization as optimization_model
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
+
+
+def _serialize_constraints(constraints: dict[str, ValueConstraints] | None) -> dict[str, dict] | None:
+    """Convert ValueConstraints objects to plain dicts for the engine's simulate() call."""
+    if not constraints:
+        return None
+    return {name: vc.model_dump(exclude_none=True) for name, vc in constraints.items()}
 
 
 async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id: int):
@@ -174,7 +182,7 @@ async def simulate_endpoint(
 
         logger.info(f"Running simulation for {request.steps} steps with dt={request.dt}")
         try:
-            history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=request.constraints)
+            history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=_serialize_constraints(request.constraints))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         logger.info(f"Simulation completed successfully")
@@ -299,7 +307,7 @@ async def simulate_bulk_endpoint(
                 history = simulation_state.simulate(
                     steps=request.steps,
                     dt=request.dt,
-                    constraints=state_constraints,
+                    constraints=_serialize_constraints(state_constraints),
                 )
                 result = SimulationExecutionResponse(
                     state_id=state_id,

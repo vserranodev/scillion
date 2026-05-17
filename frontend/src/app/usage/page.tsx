@@ -195,7 +195,10 @@ export default function UsagePage() {
             <div>
               <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Constraints and boundaries</h3>
               <p>
-                Constraints are optional minimum and maximum boundaries you can place on stocks, parameters or flows to keep them realistic. For example, you might constrain cash reserves to never go below zero (you can't have negative cash) or never exceed $1,000,000 (perhaps a realistic maximum). Constraints are applied during simulation: if a value would exceed its bounds, it gets clipped to the limit. This prevents unrealistic scenarios like exponential growth that defies logic. Constraints are flexible—you can set just a minimum, just a maximum, or both. They're not saved permanently; they apply only during that simulation run, letting you quickly test "what if" scenarios with different bounds.
+                Constraints are optional minimum and maximum boundaries you can place on any stock or parameter to keep simulation values within realistic ranges. For example, you might constrain cash reserves to never go below zero, or an oscillator component to stay within [−1.5, 1.5]. Constraints are enforced at every simulation step: if a value would exceed its bounds it gets clipped to the limit, preventing compounding errors like exponential growth that defies physical reality.
+              </p>
+              <p style={{ marginTop: "0.75rem" }}>
+                You can set just a minimum, just a maximum, or both. In the playground's simulation panel, expand the <strong>Constraints</strong> section to adjust bounds before running. Once you're happy with a set of constraints, click <strong>Save to model</strong> — the bounds are stored on the model and will be pre-loaded every time you open the playground, so you never have to re-enter them. Blueprints can also ship with constraints baked in, which are applied automatically when the template is loaded.
               </p>
             </div>
           </div>

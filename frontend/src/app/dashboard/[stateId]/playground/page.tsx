@@ -1120,6 +1120,10 @@ export default function PlaygroundPage() {
 
   useEffect(() => { void load(); }, [load]);
 
+  useEffect(() => {
+    return () => { router.refresh(); };
+  }, [router]);
+
 
   const hasExternalSources = stocks.some(s => s.data_source) || auxVars.some(v => v.data_source);
 
@@ -1379,6 +1383,7 @@ export default function PlaygroundPage() {
             hasExternalSources={hasExternalSources}
             onSyncSources={handleSyncSources}
             availableStates={availableStates}
+            initialConstraints={state?.constraints ?? undefined}
           />
           </div>
 

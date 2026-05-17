@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Literal, TypeAlias
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class TimeConfig(BaseModel):
@@ -10,15 +10,37 @@ class TimeConfig(BaseModel):
 
 value_types: TypeAlias = float | list[float] | list[list[float]]
 
+
+class ValueConstraints(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    variable_type: Literal["stock", "parameter"] | None = Field(
+        default=None,
+        description="Whether the target is a stock or a parameter. Omit to apply to whichever matches by name.",
+    )
+    min: float | None = Field(default=None, description="Lower bound (inclusive).")
+    max: float | None = Field(default=None, description="Upper bound (inclusive).")
+
+    @model_validator(mode="after")
+    def validate_bounds(self) -> "ValueConstraints":
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError(f"min ({self.min}) must be <= max ({self.max})")
+        return self
+
+    def model_dump(self, **kwargs):
+        kwargs.setdefault("exclude_none", True)
+        return super().model_dump(**kwargs)
+
+
 class SimulationCreate(BaseModel):
     state_id: int
     steps: int = Field(default=10, ge=1)
     dt: float = Field(default=1.0, gt=0)
     time_config: TimeConfig | None = None
     name: str | None = None
-    constraints: dict[str, dict[str, float]] | None = Field(
+    constraints: dict[str, ValueConstraints] | None = Field(
         default=None,
-        description="Value constraints: {'Variable name': {'min': 0, 'max': 1000000}}"
+        description="Per-variable bounds applied during simulation: {'variable_name': {'min': 0, 'max': 1000}}"
     )
 
 
@@ -126,9 +148,9 @@ class SimulationExecutionRequest(BaseModel):
     with_agent: bool = False
     time_config: TimeConfig | None = Field(default=None, description="When set, schedules execution at start_time instead of running immediately.")
     save: bool = Field(default=True, description="Persist the simulation to the database. Pass false for ephemeral runs (e.g. model comparison).")
-    constraints: dict[str, dict[str, float]] | None = Field(
+    constraints: dict[str, ValueConstraints] | None = Field(
         default=None,
-        description="Value constraints: {'Variable name': {'min': 0, 'max': 1000000}}"
+        description="Per-variable bounds applied during simulation: {'variable_name': {'min': 0, 'max': 1000}}"
     )
     stock_overrides: dict[int, float] | None = Field(
         default=None,
@@ -148,7 +170,7 @@ class SimulationExecutionResponse(BaseModel):
     gradients: dict[str, value_types]
     gradient_matrix: dict[str, dict[str, float]] = Field(default_factory=dict)
     agent_suggestion: dict | None = None
-    constraints: dict[str, dict[str, float]] | None = None
+    constraints: dict[str, ValueConstraints] | None = None
     scheduled_at: str | None = None
 
 
@@ -156,9 +178,9 @@ class BulkSimulationRequest(BaseModel):
     state_ids: list[int] = Field(min_length=2, max_length=5)
     steps: int = Field(default=10, ge=1)
     dt: float = Field(default=1.0, gt=0)
-    constraints: dict[int, dict[str, dict[str, float]]] | None = Field(
+    constraints: dict[int, dict[str, ValueConstraints]] | None = Field(
         default=None,
-        description="Per-state constraints keyed by state_id: {state_id: {'Variable name': {'min': 0, 'max': 1000}}}",
+        description="Per-state constraints keyed by state_id: {state_id: {'variable_name': {'min': 0, 'max': 1000}}}",
     )
 
 class BulkSimulationResponse(BaseModel):

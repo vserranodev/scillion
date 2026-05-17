@@ -1,4 +1,5 @@
-from sqlalchemy import select
+from datetime import datetime, timezone
+from sqlalchemy import select, nulls_last
 from sqlalchemy.ext.asyncio import AsyncSession
 from models.state import State
 from schemas.state import StateCreate, StateUpdate
@@ -13,16 +14,23 @@ async def create_state(db_session: AsyncSession, state_schema: StateCreate, user
     await db_session.refresh(db_object)
     return db_object
 
-async def get_state(db_session: AsyncSession, state_id: int, user_id: int | None = None):
+async def get_state(db_session: AsyncSession, state_id: int, user_id: int | None = None, touch: bool = False):
     statement = select(State).where(State.id == state_id)
     if user_id is not None:
         statement = statement.where(State.user_id == user_id)
     result = await db_session.execute(statement)
-    return result.scalar_one_or_none()
+    db_object = result.scalar_one_or_none()
+    if db_object and touch:
+        db_object.last_opened_at = datetime.now(timezone.utc)
+        await db_session.flush()
+    return db_object
 
 
 async def get_states(db_session: AsyncSession, user_id: int | None = None):
-    statement = select(State)
+    statement = select(State).order_by(
+        nulls_last(State.last_opened_at.desc()),
+        State.created_at.desc(),
+    )
     if user_id is not None:
         statement = statement.where(State.user_id == user_id)
     result = await db_session.execute(statement)

@@ -184,10 +184,14 @@ export default function DashboardPage() {
 
   const orderedStates = [...states].sort((a, b) => {
     const ai = cardOrder.indexOf(a.id), bi = cardOrder.indexOf(b.id);
+    // both in saved order: use saved positions
+    if (ai !== -1 && bi !== -1) return ai - bi;
+    // both absent from saved order: preserve server order (stable, both return 0)
     if (ai === -1 && bi === -1) return 0;
-    if (ai === -1) return 1;
-    if (bi === -1) return -1;
-    return ai - bi;
+    // one absent: the absent one is "new" — it goes before any saved-order card
+    // so server-ordered items float to top, manually-ordered trail behind
+    if (ai === -1) return -1;
+    return 1;
   });
 
   function handleDrop() {
@@ -263,8 +267,13 @@ export default function DashboardPage() {
   useEffect(() => {
     void loadStates();
     const onFocus = () => void loadStates();
+    const onVisible = () => { if (document.visibilityState === "visible") void loadStates(); };
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

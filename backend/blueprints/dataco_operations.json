@@ -1,0 +1,253 @@
+{
+  "id": "dataco_operations",
+  "name": "DataCo Operations",
+  "description": "Supply chain operations model derived from the DataCo Global Supply Chain dataset (2015–2017, 36 monthly observations). Three interacting stocks across five confirmed causal chains. Chain 1: slower shipping reduces next-month demand (r=−0.67). Chain 2: higher demand improves shipping efficiency (r=−0.56), forming a reinforcing loop with Chain 1. Chain 3: order pipeline drives revenue with one-period lag (r=0.74). Chain 4: discount pressure continuously erodes margin (r=−0.35 at lag-2). Chain 5: high-margin (low-volume) periods degrade operational efficiency (r=+0.60), connecting all three stocks into a closed feedback structure. Seasonality modelled via an exact harmonic oscillator (sin/cos stock pair) — no formula evaluator extensions required.",
+  "category": "operations",
+  "stocks": [
+    {
+      "name": "order_pipeline",
+      "initial_value": 427,
+      "deviation": 0.12,
+      "description": "Active orders being processed this month. High persistence (AC1=0.75). Accumulates from new order inflow and depletes as orders are fulfilled. Central demand stock — all revenue and profit flows originate here."
+    },
+    {
+      "name": "shipping_lag",
+      "initial_value": 65,
+      "deviation": 0.10,
+      "description": "Average shipping lag in days. Operational efficiency proxy (DataCo corrected mean=64.9d, AC1=0.70). Falls when order volume is high (capacity scales efficiently), rises when volume is low (underutilization). Key leading indicator — predicts next month's demand (r=−0.67, p<0.05 at monthly lag-1)."
+    },
+    {
+      "name": "margin_health",
+      "initial_value": 0.122,
+      "deviation": 0.08,
+      "description": "Current average profit ratio per order (0 to 1). Mean-reverting around 0.122 (AC1=0.24). Eroded continuously by discount pressure. Captures the discount-to-margin erosion mechanism confirmed at lag-2 (r=−0.353) in DataCo data."
+    },
+    {
+      "name": "sin_component",
+      "initial_value": -1.0,
+      "deviation": 0.0,
+      "description": "Sine component of the annual seasonal oscillator. Initializes at −1 (January trough, phase −π/2). Coupled with cos_component via harmonic oscillator flows. Encodes sin(2πt/12 − π/2) for t months elapsed. Amplitude preserved by the stabilized Euler damping term in each flow."
+    },
+    {
+      "name": "cos_component",
+      "initial_value": 0.0,
+      "deviation": 0.0,
+      "description": "Cosine component of the annual seasonal oscillator. Initializes at 0 (January trough phase). Coupled with sin_component. Together they trace the unit circle over 12 simulation steps, completing one seasonal cycle per year."
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "name": "avg_order_value",
+      "value": 200,
+      "description": "Average net revenue per order in USD. Calibrated from DataCo: total revenue ÷ total orders ≈ $200."
+    },
+    {
+      "name": "baseline_order_rate",
+      "value": 427,
+      "deviation": 0,
+      "description": "Baseline monthly order volume. 36-month mean from DataCo (Jan 2015–Dec 2017). Used as the equilibrium reference point for efficiency and inflow calculations."
+    },
+    {
+      "name": "discount_rate",
+      "value": 0.103,
+      "description": "Average discount rate applied to orders. Near-constant (DataCo mean=0.103, std=0.004, CV=3.9%). Policy lever — represents company-wide promotional policy."
+    },
+    {
+      "name": "discount_margin_sensitivity",
+      "value": 0.35,
+      "description": "Erosion multiplier: calibrated so equilibrium margin sits near 0.108 (close to DataCo baseline 0.122). Reduced from initial 3.5 — that value destroyed margin at 36% per month vs 15% recovery."
+    },
+    {
+      "name": "fulfillment_rate",
+      "value": 0.90,
+      "deviation": 0,
+      "description": "Fraction of the order pipeline fulfilled each month. 90% monthly clearance — pipeline turns over approximately monthly. Fixed structural constant — not a policy variable."
+    },
+    {
+      "name": "efficiency_demand_sensitivity",
+      "value": 0.002,
+      "description": "Each extra day of shipping lag above the 65-day baseline reduces monthly order inflow by 0.2%. Reduced from 0.008 to prevent compounding collapse when lag hits floor."
+    },
+    {
+      "name": "demand_efficiency_sensitivity",
+      "value": 0.003,
+      "description": "Each extra 100 orders above baseline reduces shipping lag by 0.3 days per month. Captures capacity-utilization efficiency confirmed at quarterly level (r=−0.84, p=0.0006)."
+    },
+    {
+      "name": "margin_recovery_rate",
+      "value": 0.15,
+      "description": "Speed of margin mean-reversion per month. At 0.15, margin recovers toward 0.122 baseline at 15% of the remaining gap per period — consistent with DataCo AC1=0.24 (moderate persistence)."
+    },
+    {
+      "name": "lag_mean_reversion_rate",
+      "value": 0.20,
+      "description": "Speed at which shipping lag reverts toward its 65-day structural baseline. 20% per month — increased from 0.05 to provide sufficient restoring force when margin_lag_sensitivity pulls lag below baseline."
+    },
+    {
+      "name": "margin_lag_sensitivity",
+      "value": 50,
+      "description": "Sensitivity of shipping lag to margin deviation from baseline (days/month per unit of margin). Reduced from 500 to 50 — the original value produced a -12 d/month pull when margin settled below baseline, overwhelming mean reversion. Chain 5 (r=+0.598) is preserved structurally."
+    },
+    {
+      "name": "osc_amplitude",
+      "value": 0.35,
+      "description": "Amplitude of the seasonal demand cycle. At 0.35 the multiplier swings between 0.65 (trough) and 1.35 (peak) — matching the 2.0× seasonal ratio observed in DataCo data. Adjust to widen or narrow the seasonal band."
+    },
+    {
+      "name": "omega",
+      "value": 0.5236,
+      "deviation": 0,
+      "description": "Angular frequency of the seasonal oscillator in radians per month. Fixed at 2π/12 ≈ 0.5236 for an exact 12-month cycle. Do not modify unless changing the cycle period."
+    },
+    {
+      "name": "osc_damping",
+      "value": 0.148,
+      "deviation": 0,
+      "description": "Euler-stabilization damping for the harmonic oscillator. Computed as 1 − √(1 − ω²) ≈ 0.148. Makes the forward Euler transition matrix have unit eigenvalues, keeping oscillator amplitude exactly constant for any number of simulation steps. Purely a numerical correction — not a physical parameter."
+    },
+    {
+      "name": "seasonal_multiplier",
+      "operation": "1.0 + osc_amplitude * sin_component",
+      "operands": [
+        { "position": 0, "aux_name": "osc_amplitude" },
+        { "position": 1, "stock_name": "sin_component" }
+      ],
+      "description": "Active seasonal demand multiplier. Derived from the harmonic oscillator: 1.0 + 0.35×sin_component. Ranges from 0.65 (January/trough) to 1.35 (July/peak). Drives order_inflow each period."
+    },
+    {
+      "name": "order_fulfillment",
+      "operation": "order_pipeline * fulfillment_rate",
+      "operands": [
+        { "position": 0, "stock_name": "order_pipeline" },
+        { "position": 1, "aux_name": "fulfillment_rate" }
+      ],
+      "description": "Orders fulfilled this month. 90% of active pipeline clears monthly. Drives revenue recognition downstream."
+    },
+    {
+      "name": "revenue_flow",
+      "operation": "order_fulfillment * avg_order_value * (1 - discount_rate)",
+      "operands": [
+        { "position": 0, "aux_name": "order_fulfillment" },
+        { "position": 1, "aux_name": "avg_order_value" },
+        { "position": 2, "aux_name": "discount_rate" }
+      ],
+      "description": "Monthly revenue from fulfilled orders at net price (after discount). Output metric — not a stock. Tracks Chain 3: orders(T) → revenue(T+1), r=0.74."
+    },
+    {
+      "name": "total_profit_flow",
+      "operation": "revenue_flow * margin_health",
+      "operands": [
+        { "position": 0, "aux_name": "revenue_flow" },
+        { "position": 1, "stock_name": "margin_health" }
+      ],
+      "description": "Monthly profit. Revenue scaled by current profit ratio. Final output metric of the model."
+    }
+  ],
+  "flows": [
+    {
+      "name": "order_inflow",
+      "stock_name": "order_pipeline",
+      "operation": "baseline_order_rate * seasonal_multiplier * (1 - efficiency_demand_sensitivity * (shipping_lag - 65))",
+      "operands": [
+        { "position": 0, "aux_name": "baseline_order_rate" },
+        { "position": 1, "aux_name": "seasonal_multiplier" },
+        { "position": 2, "aux_name": "efficiency_demand_sensitivity" },
+        { "position": 3, "stock_name": "shipping_lag" }
+      ],
+      "description": "New orders arriving per month. Baseline rate modulated by the live seasonal multiplier and penalized when shipping lag exceeds 65 days. Encodes Chain 1: shipping_lag(T) → orders(T+1), r=−0.67."
+    },
+    {
+      "name": "order_fulfillment_outflow",
+      "stock_name": "order_pipeline",
+      "operation": "0 - order_pipeline * fulfillment_rate",
+      "operands": [
+        { "position": 0, "stock_name": "order_pipeline" },
+        { "position": 1, "aux_name": "fulfillment_rate" }
+      ],
+      "description": "Orders fulfilled and removed from the pipeline each month. 90% clearance rate — the pipeline turns over approximately monthly."
+    },
+    {
+      "name": "lag_efficiency_pull",
+      "stock_name": "shipping_lag",
+      "operation": "0 - demand_efficiency_sensitivity * (order_pipeline - baseline_order_rate)",
+      "operands": [
+        { "position": 0, "aux_name": "demand_efficiency_sensitivity" },
+        { "position": 1, "stock_name": "order_pipeline" },
+        { "position": 2, "aux_name": "baseline_order_rate" }
+      ],
+      "description": "Demand-driven efficiency adjustment. When order volume exceeds baseline, lag decreases (operation scales). When volume falls below baseline, lag increases (underutilization). Encodes Chain 2: orders(T) → shipping_lag(T+1), r=−0.56. Bidirectional reinforcing loop with order_inflow."
+    },
+    {
+      "name": "lag_mean_reversion",
+      "stock_name": "shipping_lag",
+      "operation": "lag_mean_reversion_rate * (65 - shipping_lag)",
+      "operands": [
+        { "position": 0, "aux_name": "lag_mean_reversion_rate" },
+        { "position": 1, "stock_name": "shipping_lag" }
+      ],
+      "description": "Structural pull toward the 65-day operational baseline. Positive when lag < 65, negative when lag > 65. Prevents unbounded divergence from the efficiency loop."
+    },
+    {
+      "name": "margin_erosion",
+      "stock_name": "margin_health",
+      "operation": "0 - discount_rate * discount_margin_sensitivity * margin_health",
+      "operands": [
+        { "position": 0, "aux_name": "discount_rate" },
+        { "position": 1, "aux_name": "discount_margin_sensitivity" },
+        { "position": 2, "stock_name": "margin_health" }
+      ],
+      "description": "Continuous erosion of profit margin from discount pressure. Approximates the 2-month lag effect (Chain 4: discount_rate → profit_ratio, r=−0.353) as a proportional continuous drain on current margin."
+    },
+    {
+      "name": "margin_recovery",
+      "stock_name": "margin_health",
+      "operation": "margin_recovery_rate * (0.122 - margin_health)",
+      "operands": [
+        { "position": 0, "aux_name": "margin_recovery_rate" },
+        { "position": 1, "stock_name": "margin_health" }
+      ],
+      "description": "Mean-reversion toward 0.122 baseline profit ratio. Positive when margin is below baseline (recovery), negative when above. Balancing loop that prevents margin from collapsing under sustained discount pressure."
+    },
+    {
+      "name": "lag_margin_pull",
+      "stock_name": "shipping_lag",
+      "operation": "margin_lag_sensitivity * (margin_health - 0.122)",
+      "operands": [
+        { "position": 0, "aux_name": "margin_lag_sensitivity" },
+        { "position": 1, "stock_name": "margin_health" }
+      ],
+      "description": "Chain 5: margin_health(T) → shipping_lag(T+1), r=+0.598. High-margin (low-volume) periods leave logistics capacity underutilized, increasing lag. Connects margin_health to the efficiency stock, completing the three-stock feedback structure."
+    },
+    {
+      "name": "sin_oscillator_update",
+      "stock_name": "sin_component",
+      "operation": "omega * cos_component - osc_damping * sin_component",
+      "operands": [
+        { "position": 0, "aux_name": "omega" },
+        { "position": 1, "stock_name": "cos_component" },
+        { "position": 2, "aux_name": "osc_damping" },
+        { "position": 3, "stock_name": "sin_component" }
+      ],
+      "description": "Harmonic oscillator flow for sin_component. Standard rotation term (ω×cos) plus Euler-stabilization term (−d×sin). Together with cos_oscillator_update, traces the unit circle at 2π/12 rad/month. The damping coefficient d=0.148 makes the forward Euler matrix have unit eigenvalues, keeping amplitude exactly 1.0 indefinitely."
+    },
+    {
+      "name": "cos_oscillator_update",
+      "stock_name": "cos_component",
+      "operation": "0 - omega * sin_component - osc_damping * cos_component",
+      "operands": [
+        { "position": 0, "aux_name": "omega" },
+        { "position": 1, "stock_name": "sin_component" },
+        { "position": 2, "aux_name": "osc_damping" },
+        { "position": 3, "stock_name": "cos_component" }
+      ],
+      "description": "Harmonic oscillator flow for cos_component. Rotation term (−ω×sin) plus Euler-stabilization term (−d×cos). Paired with sin_oscillator_update to produce a stable, amplitude-preserving seasonal cycle for any simulation length."
+    }
+  ],
+  "constraints": {
+    "order_pipeline":  { "min": 0 },
+    "shipping_lag":    { "min": 1 },
+    "margin_health":   { "min": 0, "max": 1 },
+    "sin_component":   { "min": -1.5, "max": 1.5 },
+    "cos_component":   { "min": -1.5, "max": 1.5 }
+  }
+}

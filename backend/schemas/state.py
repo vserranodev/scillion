@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Literal, Optional
 from pydantic import BaseModel, Field, ConfigDict
+from schemas.simulation import ValueConstraints
 
 class StateCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
@@ -13,7 +14,9 @@ class StateRead(BaseModel):
     name: str
     description: str | None
     dimensionality: int = 1
+    constraints: dict[str, ValueConstraints] | None = None
     created_at: datetime
+    last_opened_at: datetime | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -21,6 +24,7 @@ class StateUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     dimensionality: int | None = Field(default=None, ge=1)
+    constraints: dict[str, ValueConstraints] | None = None
 
 
 class DataSourceConfig(BaseModel):

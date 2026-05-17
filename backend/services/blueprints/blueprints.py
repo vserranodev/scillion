@@ -82,6 +82,11 @@ class BlueprintMapper:
                 ),
                 user_id=user_id,
             )
+            if blueprint.constraints:
+                db_state.constraints = {
+                    k: v.model_dump(exclude_none=True)
+                    for k, v in blueprint.constraints.items()
+                }
 
             # 2. Create stocks and maintain name->id mapping
             stock_name_map: dict[str, int] = {}
@@ -186,6 +191,7 @@ class BlueprintMapper:
                 "stocks_created": len(stock_name_map),
                 "aux_variables_created": len(blueprint.auxiliary_variables),
                 "flows_created": len(blueprint.flows),
+                "constraints": {k: v.model_dump(exclude_none=True) for k, v in blueprint.constraints.items()} if blueprint.constraints else None,
             }
         except Exception as e:
             logger.error(f"[ERROR] Exception in execute_blueprint: {type(e).__name__}: {e}")

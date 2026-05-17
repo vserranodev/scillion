@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from schemas.auxiliary_variable import AuxiliaryVariableBase
 from schemas.flow import FlowBase
+from schemas.simulation import ValueConstraints
 from schemas.stock import StockBase
 
 
@@ -42,6 +43,10 @@ class Blueprint(BaseModel):
     stocks: list[BlueprintStock] = Field(default_factory=list)
     auxiliary_variables: list[BlueprintAuxiliaryVariable] = Field(default_factory=list)
     flows: list[BlueprintFlow] = Field(default_factory=list)
+    constraints: dict[str, ValueConstraints] | None = Field(
+        default=None,
+        description="Variable constraints applied on every simulation run: {variable_name: {min: float, max: float}}",
+    )
 
     @model_validator(mode="after")
     def validate_references(self) -> "Blueprint":

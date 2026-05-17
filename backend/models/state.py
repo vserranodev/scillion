@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from backend.database import Base
 from sqlalchemy.sql import func
@@ -12,7 +13,9 @@ class State(Base):
     name = Column(String(120), nullable=False)
     description = Column(Text, nullable=True)
     dimensionality = Column(Integer, nullable=False, default=1, server_default="1")
+    constraints = Column(JSONB, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    last_opened_at = Column(DateTime(timezone=True), nullable=True)
 
     user = relationship("User", back_populates="states")
     auxiliary_variables = relationship("AuxiliaryVariable", back_populates="state", cascade="all, delete-orphan")

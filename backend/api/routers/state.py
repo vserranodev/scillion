@@ -29,9 +29,10 @@ async def create_state_endpoint(schema: StateCreate, db_session: AsyncSession = 
 
 @router.get("/{state_id}", response_model=StateRead, summary="get_state", operation_id="get_state")
 async def get_state_endpoint(state_id: int, db_session: AsyncSession = Depends(get_db), current_user: User = Depends(current_active_user)):
-    db_object = await get_state(db_session, state_id, user_id=current_user.id)
+    db_object = await get_state(db_session, state_id, user_id=current_user.id, touch=True)
     if not db_object:
         raise HTTPException(status_code=404, detail="State not found")
+    await db_session.commit()
     return db_object
 
 
