@@ -266,7 +266,7 @@ export function ModelInfluenceGraph({
       pdf.setFontSize(9);
       pdf.setTextColor(subRgb[0], subRgb[1], subRgb[2]);
       pdf.text(
-        `Generated ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })} · System Dynamics Influence Graph`,
+        `Generated ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })} · Causal Dynamics Influence Graph`,
         margin, margin + 20
       );
 

@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     SUPERUSER_EMAIL: str | None = None
     FERNET_KEY: str | None = None
     REDIS_URL: str = "redis://localhost:6379/0"
+    MCP_TOKEN: str | None = None
 
     # Read the single .env file from the repository root.
     model_config = SettingsConfigDict(

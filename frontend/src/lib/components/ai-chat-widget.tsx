@@ -475,7 +475,7 @@ const QUICK_ACTIONS: QuickAction[] = [
     ),
     label: "Build a model",
     description: "Design a system from scratch with AI guidance",
-    prompt: "I want to build a new system dynamics model from scratch. Start by asking me what kind of system I want to model — give me 4–5 concrete domain examples to choose from.",
+    prompt: "I want to build a new causal dynamics model from scratch. Start by asking me what kind of system I want to model — give me 4–5 concrete domain examples to choose from.",
     immediate: true,
   },
   {

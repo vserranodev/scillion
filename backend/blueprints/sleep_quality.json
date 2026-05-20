@@ -13,7 +13,7 @@
     },
     {
       "name": "sleep_debt",
-      "initial_value": 5.5,
+      "initial_value": 3.0,
       "description": "Cumulative sleep debt (hours). Builds when nightly sleep falls short of biological target; compounds over time and directly erodes cognitive performance and cortisol."
     },
     {
@@ -23,7 +23,7 @@
     },
     {
       "name": "cortisol_level",
-      "initial_value": 48,
+      "initial_value": 42,
       "description": "Chronic cortisol and stress hormone burden (0–100). Elevated cortisol delays sleep onset, suppresses slow-wave sleep, and creates a negative feedback loop with sleep debt."
     },
     {
@@ -149,11 +149,11 @@
     },
     {
       "name": "thermal_comfort",
-      "operation": "1 - (bedroom_temp_celsius - 18.5) * 0.06",
+      "operation": "1 - ((bedroom_temp_celsius - 18.5) ** 2) * 0.012",
       "operands": [
         { "position": 0, "aux_name": "bedroom_temp_celsius" }
       ],
-      "description": "Sleep environment comfort from bedroom temperature (0–1). Optimal at 18.5°C; each degree above reduces sleep comfort by ~6%."
+      "description": "Sleep environment comfort from bedroom temperature (0–1). Optimal at 18.5°C — bidirectional quadratic penalty: both too warm and too cold impair sleep onset and continuity. At 22°C ≈ 0.85, at 15°C ≈ 0.84, at 25°C ≈ 0.49. The body needs to drop core temperature to enter sleep; extremes in either direction fragment architecture."
     },
     {
       "name": "meal_timing_quality",
@@ -165,14 +165,14 @@
     },
     {
       "name": "pre_sleep_arousal",
-      "operation": "caffeine_at_bedtime * 0.5 + light_disruption * 0.25 + cortisol_level * 0.004 + alcohol_disruption * 0.15",
+      "operation": "0.05 + caffeine_at_bedtime * 0.5 + light_disruption * 0.25 + cortisol_level * 0.004 + alcohol_disruption * 0.15",
       "operands": [
         { "position": 0, "aux_name": "caffeine_at_bedtime" },
         { "position": 1, "aux_name": "light_disruption" },
         { "position": 2, "stock_name": "cortisol_level" },
         { "position": 3, "aux_name": "alcohol_disruption" }
       ],
-      "description": "Total physiological and psychological arousal at bedtime (0–1+). The primary gating variable for sleep onset latency — high arousal delays sleep onset and reduces slow-wave proportion."
+      "description": "Total physiological and psychological arousal at bedtime (0–1+). The 0.05 baseline represents irreducible resting arousal — even under ideal conditions the nervous system is never fully quiescent at sleep onset. Additional contributions from caffeine, blue light, chronic cortisol load, and alcohol-disrupted adenosine. The primary gating variable for sleep onset latency and slow-wave sleep proportion."
     },
     {
       "name": "sleep_efficiency",
@@ -227,7 +227,7 @@
     {
       "name": "sleep_quality_restoration",
       "stock_name": "sleep_quality",
-      "operation": "sleep_efficiency * sleep_hours_nightly * 2.5 * (1 + circadian_rhythm / 200)",
+      "operation": "sleep_efficiency * sleep_hours_nightly * 2.8 * (1 + circadian_rhythm / 200)",
       "description": "Daily sleep quality gain from restorative sleep. Scales with efficiency, total duration, and circadian rhythm strength — a strong circadian rhythm amplifies restorative depth.",
       "operands": [
         { "position": 0, "aux_name": "sleep_efficiency" },
@@ -276,12 +276,13 @@
     {
       "name": "rhythm_disruption",
       "stock_name": "circadian_rhythm",
-      "operation": "0 - light_disruption * 5 - (1 - sleep_schedule_consistency) * 4 - alcohol_disruption * 3",
-      "description": "Circadian rhythm disruption from evening screen use, irregular sleep timing, and alcohol — all directly inhibit melatonin secretion and circadian phase coherence.",
+      "operation": "0 - light_disruption * 5 - (1 - sleep_schedule_consistency) * 4 - alcohol_disruption * 3 - circadian_rhythm * 0.005",
+      "description": "Circadian rhythm disruption from evening screen use, irregular timing, and alcohol. The 0.005 proportional decay term represents daily re-entrainment costs — it is calibrated so that the rhythm sits near equilibrium with typical habits, and prevents unbounded growth under ideal conditions.",
       "operands": [
         { "position": 0, "aux_name": "light_disruption" },
         { "position": 1, "aux_name": "sleep_schedule_consistency" },
-        { "position": 2, "aux_name": "alcohol_disruption" }
+        { "position": 2, "aux_name": "alcohol_disruption" },
+        { "position": 3, "stock_name": "circadian_rhythm" }
       ]
     },
     {
@@ -345,5 +346,13 @@
         { "position": 2, "stock_name": "cognitive_performance" }
       ]
     }
-  ]
+  ],
+  "constraints": {
+    "sleep_quality":         { "min": 0, "max": 100 },
+    "sleep_debt":            { "min": 0, "max": 30  },
+    "circadian_rhythm":      { "min": 5, "max": 100 },
+    "cortisol_level":        { "min": 5, "max": 100 },
+    "physical_recovery":     { "min": 0, "max": 100 },
+    "cognitive_performance": { "min": 0, "max": 100 }
+  }
 }

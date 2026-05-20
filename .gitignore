@@ -35,6 +35,9 @@ build/
 # Legacy
 .legacy/
 
+# Local modelling / validation (datasets + scripts, not for deployment)
+backend/tests/modelling/
+
 # Cursor
 claude.md
 .claude

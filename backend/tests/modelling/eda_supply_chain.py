@@ -4,23 +4,24 @@ from scipy import stats
 import warnings
 warnings.filterwarnings('ignore')
 
-CSV_PATH = "/Users/victorserranogarcia/Documents/startups/scillion/backend/tests/modelling/supply_chain.csv"
+CSV_PATH = "/Users/victorserranogarcia/Documents/startups/scillion/backend/tests/modelling/supply_chain_dataco.csv"
 
 # ─────────────────────────────────────────────────────────────────
 # LOAD & PARSE
 # ─────────────────────────────────────────────────────────────────
-df = pd.read_csv(CSV_PATH)
+df = pd.read_csv(CSV_PATH, encoding='latin1')
 print(f"Loaded {len(df):,} rows, {df.shape[1]} columns")
 
 # Parse dates (strip timezone offset)
 for col in ['order_date', 'shipping_date']:
     df[col] = pd.to_datetime(df[col], utc=True).dt.tz_localize(None)
 
-df['order_year'] = df['order_date'].dt.year
+# order_id is stored as float (e.g. 15081.289) — integer part is the real order ID
+df['order_id_int'] = df['order_id'].astype(int)
+df['shipping_lag_days'] = (df['shipping_date'] - df['order_date']).dt.days.abs().clip(upper=365)
+
+df['order_year']  = df['order_date'].dt.year
 df['order_month'] = df['order_date'].dt.month
-df['shipping_lag_days'] = (df['shipping_date'] - df['order_date']).dt.days
-# Fix: swapped dates produce negative lags — correct with abs(), cap at 365
-df['shipping_lag_days'] = df['shipping_lag_days'].abs().clip(upper=365)
 
 # ─────────────────────────────────────────────────────────────────
 # 1. AGGREGATION — Jan 2015 – Dec 2017
@@ -29,23 +30,32 @@ print("\n" + "="*70)
 print("1. MONTHLY AGGREGATION (Jan 2015 – Dec 2017)")
 print("="*70)
 
-df_filt = df[df['order_year'].isin([2015, 2016, 2017])].copy()
+items  = df[df['order_year'].isin([2015, 2016, 2017])].copy()
+orders = items.drop_duplicates('order_id_int')
 
-monthly = df_filt.groupby(['order_year', 'order_month']).agg(
-    revenue=('sales', 'sum'),
-    orders=('order_id', 'nunique'),
-    avg_discount_rate=('order_item_discount_rate', 'mean'),
-    avg_profit_ratio=('order_item_profit_ratio', 'mean'),
-    total_profit=('order_profit_per_order', 'sum'),
-    avg_shipping_lag=('shipping_lag_days', 'mean'),
-    units_sold=('order_item_quantity', 'sum'),
+# Item-level aggregations (all rows)
+item_agg = items.groupby(['order_year', 'order_month']).agg(
+    revenue          = ('sales',                    'sum'),
+    avg_discount_rate= ('order_item_discount_rate', 'mean'),
+    avg_profit_ratio = ('order_item_profit_ratio',  'mean'),
+    units_sold       = ('order_item_quantity',       'sum'),
 ).reset_index()
+
+# Order-level aggregations (deduplicated by real order ID)
+order_agg = orders.groupby(['order_year', 'order_month']).agg(
+    orders           = ('order_id_int',             'nunique'),
+    total_profit     = ('order_profit_per_order',   'sum'),
+    avg_shipping_lag = ('shipping_lag_days',         'mean'),
+).reset_index()
+
+monthly = item_agg.merge(order_agg, on=['order_year', 'order_month'])
 
 # Build proper datetime index
 monthly['date'] = pd.to_datetime(
     monthly['order_year'].astype(str) + '-' + monthly['order_month'].astype(str).str.zfill(2)
 )
 monthly = monthly.sort_values('date').reset_index(drop=True)
+print(f"  {len(items):,} item rows → {orders['order_id_int'].nunique():,} unique orders")
 
 VARS = ['revenue', 'orders', 'avg_discount_rate', 'avg_profit_ratio',
         'total_profit', 'avg_shipping_lag', 'units_sold']
@@ -292,16 +302,20 @@ print("\n" + "="*70)
 print("9. QUARTERLY SHIPPING LAG ANALYSIS (2015–2017)")
 print("="*70)
 
-df_filt['order_quarter'] = df_filt['order_date'].dt.quarter
+items['order_quarter'] = items['order_date'].dt.quarter
+orders['order_quarter'] = orders['order_date'].dt.quarter
 
-quarterly = df_filt.groupby(['order_year', 'order_quarter']).agg(
-    revenue=('sales', 'sum'),
-    orders=('order_id', 'nunique'),
-    avg_lag=('shipping_lag_days', 'mean'),
-    median_lag=('shipping_lag_days', 'median'),
-    std_lag=('shipping_lag_days', 'std'),
-    units=('order_item_quantity', 'sum'),
+q_item_agg = items.groupby(['order_year', 'order_quarter']).agg(
+    revenue = ('sales',                'sum'),
+    units   = ('order_item_quantity',  'sum'),
 ).reset_index()
+q_order_agg = orders.groupby(['order_year', 'order_quarter']).agg(
+    orders     = ('order_id_int',       'nunique'),
+    avg_lag    = ('shipping_lag_days',  'mean'),
+    median_lag = ('shipping_lag_days',  'median'),
+    std_lag    = ('shipping_lag_days',  'std'),
+).reset_index()
+quarterly = q_item_agg.merge(q_order_agg, on=['order_year', 'order_quarter'])
 quarterly['quarter_label'] = quarterly['order_year'].astype(str) + '-Q' + quarterly['order_quarter'].astype(str)
 quarterly_sorted = quarterly.sort_values(['order_year', 'order_quarter']).reset_index(drop=True)
 
@@ -340,7 +354,7 @@ print(f"    avg_lag(t) -> orders(t+1):   r={float(r_lo1):+.4f}  p={float(p_lo1):
       f"  {'** SIGNIFICANT **' if abs(float(r_lo1)) > 0.4 and float(p_lo1) < 0.10 else '(not significant)'}")
 
 print("\n  Year-over-year mean lag (structural trend check):")
-yearly_lag = df_filt.groupby('order_year')['shipping_lag_days'].agg(['mean', 'median', 'std'])
+yearly_lag = items.groupby('order_year')['shipping_lag_days'].agg(['mean', 'median', 'std'])
 print(f"    {'Year':<8} {'Mean':>8} {'Median':>8} {'Std':>8}")
 print("    " + "-"*34)
 for yr, row in yearly_lag.iterrows():
@@ -350,9 +364,9 @@ print("\n  Within-quarter percentile distribution:")
 print(f"    {'Quarter':<10} {'p10':>7} {'p25':>7} {'p50':>7} {'p75':>7} {'p90':>7} {'p95':>7}")
 print("    " + "-"*52)
 for _, row_q in quarterly_sorted.iterrows():
-    sub_q = df_filt[
-        (df_filt['order_year'] == row_q['order_year']) &
-        (df_filt['order_quarter'] == row_q['order_quarter'])
+    sub_q = items[
+        (items['order_year'] == row_q['order_year']) &
+        (items['order_quarter'] == row_q['order_quarter'])
     ]['shipping_lag_days']
     p = np.percentile(sub_q, [10, 25, 50, 75, 90, 95])
     print(f"    {row_q['quarter_label']:<10} {p[0]:>7.1f} {p[1]:>7.1f} {p[2]:>7.1f} {p[3]:>7.1f} {p[4]:>7.1f} {p[5]:>7.1f}")

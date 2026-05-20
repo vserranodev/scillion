@@ -1,7 +1,8 @@
-from fastapi import Depends
+from fastapi import Depends, HTTPException, Request, status
 from fastapi_users import FastAPIUsers, IntegerIDMixin, BaseUserManager
 from fastapi_users.authentication import AuthenticationBackend, BearerTransport, JWTStrategy
 from fastapi_users.db import SQLAlchemyUserDatabase
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.database import get_db
 from backend.config import settings
@@ -32,7 +33,30 @@ auth_backend = AuthenticationBackend(
 
 fastapi_users = FastAPIUsers[User, int](get_user_manager, [auth_backend])
 
-current_active_user = fastapi_users.current_user(active=True)
+current_user = fastapi_users.current_user(active=True)
+
+async def current_active_user(
+    request: Request,
+    user_manager: UserManager = Depends(get_user_manager),
+) -> User:
+    auth_header = request.headers.get("Authorization", "")
+    token = auth_header.removeprefix("Bearer ").strip() if auth_header.startswith("Bearer ") else ""
+
+    # MCP internal service token — bypasses JWT, resolves to superuser
+    if token and settings.MCP_TOKEN and token == settings.MCP_TOKEN:
+        if not settings.SUPERUSER_EMAIL:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="SUPERUSER_EMAIL not configured")
+        result = await user_manager.user_db.session.execute(select(User).where(User.email == settings.SUPERUSER_EMAIL))
+        user = result.scalar_one_or_none()
+        if user and user.is_active:
+            return user
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Superuser not found")
+
+    # Normal JWT path
+    user = await get_jwt_strategy().read_token(token or None, user_manager)
+    if not user or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    return user
 
 # ── Testing-route auth ────────────────────────────────────────────────────────
 # When SUPERUSER_EMAIL is set, testing routes don't need a JWT — the email in

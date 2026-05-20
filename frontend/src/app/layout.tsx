@@ -16,13 +16,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Vectorized and autodifferentiable System Dynamics Modeling",
-  description: "System dynamics modeling & optimization platform for complex system analysis and simulation",
-  keywords: ["system dynamics", "modeling", "optimization", "simulation"],
+  title: "Scillion — Causal Dynamics Engine",
+  description: "Causal dynamics engine for building, simulating, and optimizing complex models — vectorized and autodifferentiable",
+  keywords: ["causal dynamics", "causal modeling", "simulation", "optimization"],
   authors: [{ name: "Scillion Team" }],
   openGraph: {
     title: "Scillion",
-    description: "System dynamics modeling & optimization platform",
+    description: "Causal dynamics engine for modeling, simulation, and optimization",
     url: "https://scillion.com",
     siteName: "Scillion",
     images: [
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
         url: "/favicon.png",
         width: 512,
         height: 512,
-        alt: "Scillion - System dynamics modeling",
+        alt: "Scillion - Causal Dynamics Engine",
       },
     ],
     type: "website",
@@ -38,7 +38,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Scillion",
-    description: "System dynamics modeling & optimization",
+    description: "Causal dynamics engine — modeling & optimization",
     images: ["/favicon.png"],
   },
 };

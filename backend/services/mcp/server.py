@@ -13,15 +13,12 @@ from mcp.server.fastmcp import FastMCP
 # Config
 # ---------------------------------------------------------------------------
 
-base = os.getenv("FRONTEND_URL", "https://scillion.com")
+base = os.getenv("FRONTEND_URL", "http://localhost:8000")
 BASE_URL = base.rstrip("/") + "/api/v1"
-JWT = os.getenv("SCILLION_JWT", "")
+TOKEN = os.getenv("MCP_TOKEN", "")
 
-if not JWT:
-    print(
-        "ERROR: SCILLIONº_JWT environment variable is not set.",
-        file=sys.stderr,
-    )
+if not TOKEN:
+    print("ERROR: MCP_TOKEN environment variable is not set.", file=sys.stderr)
     sys.exit(1)
 
 mcp = FastMCP("scillion")
@@ -31,7 +28,7 @@ mcp = FastMCP("scillion")
 # ---------------------------------------------------------------------------
 
 def _headers() -> dict[str, str]:
-    return {"Authorization": f"Bearer {JWT}", "Content-Type": "application/json"}
+    return {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
 
 
 def _get(path: str, params: dict[str, Any] | None = None) -> Any:
@@ -175,4 +172,17 @@ def chat(
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    mcp.run()
+    import uvicorn
+    from starlette.middleware.base import BaseHTTPMiddleware
+    from starlette.responses import Response as StarletteResponse
+
+    class BearerAuthMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request, call_next):
+            auth = request.headers.get("Authorization", "")
+            if not (auth.startswith("Bearer ") and auth[7:] == TOKEN):
+                return StarletteResponse("Unauthorized", status_code=401)
+            return await call_next(request)
+
+    app = mcp.streamable_http_app()
+    app.add_middleware(BearerAuthMiddleware)
+    uvicorn.run(app, host="0.0.0.0", port=8001)

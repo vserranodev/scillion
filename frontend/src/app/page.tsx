@@ -19,8 +19,8 @@ const DEMO_CONFIGS = [
 const FEATURES = [
   {
     icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/></svg>,
-    title: "System Dynamics",
-    desc: "Build causal models with stocks, flows, and parameters. Wire feedback loops and time delays the way real systems actually work.",
+    title: "Causal Dynamics Engine",
+    desc: "Build causal dynamics models with stocks, flows, and parameters. Wire feedback loops and time delays the way real systems actually work.",
   },
   {
     icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>,
@@ -110,11 +110,11 @@ export default async function HomePage() {
           <h2 className="mt-6 mx-auto max-w-[420px] text-[clamp(1.1rem,2.2vw,1.5rem)] font-bold tracking-tight leading-tight text-center"
             style={{ color: "var(--fg)" }}>
             Take the lead on spotting<br />
-            <span style={{ color: "var(--accent)" }}>causal & explainable relations</span>
+            <span style={{ color: "var(--accent)" }}>causal & explainable dynamics</span>
           </h2>
           <p className="mx-auto mt-4 max-w-[240px] text-[13px] font-medium leading-relaxed text-center"
             style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-            Build causal models, run simulations and optimize with AI.
+            Build causal dynamics models, run simulations and optimize with AI.
           </p>
           <div className="mt-10 flex items-center justify-center gap-3">
             <Link href="/auth" className="rounded-full px-7 py-2.5 text-[13px] font-semibold hover:brightness-110 transition-all duration-200"

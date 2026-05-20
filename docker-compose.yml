@@ -43,6 +43,20 @@ services:
       - db
       - redis
 
+  mcp:
+    build:
+      context: backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - PYTHONPATH=/app
+      - FRONTEND_URL=http://backend:8000
+    working_dir: /app
+    command: python services/mcp/server.py
+    depends_on:
+      - backend
+
   frontend:
     build:
       context: ./frontend
@@ -68,6 +82,7 @@ services:
     depends_on:
       - frontend
       - backend
+      - mcp
 
   certbot:
     image: certbot/certbot

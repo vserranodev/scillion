@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { Navbar, NoticeToast, BlueprintSection } from "@/lib/components";
 import { applyBlueprint } from "@/lib/api";
 import { getAccessToken } from "@/lib/utils";
@@ -62,9 +63,19 @@ export default function UsagePage() {
           <h1 className="text-5xl font-bold mb-4" style={{ color: "var(--fg)" }}>
             User's guide
           </h1>
-          <p className="text-sm" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>
+          <p className="text-sm mb-5" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>
             A comprehensive guide to understanding and modeling complex dynamic systems using Scillion
           </p>
+          <Link
+            href="/demo"
+            className="inline-flex items-center gap-2 rounded-full px-5 py-2 text-[12px] font-semibold hover:brightness-110 transition-all"
+            style={{ background: "var(--accent-subtle)", border: "1px solid rgba(var(--accent-rgb),0.25)", color: "var(--accent)" }}
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+            </svg>
+            See demo →
+          </Link>
         </div>
       </div>
 
@@ -100,13 +111,13 @@ export default function UsagePage() {
           {expandedSections.introduction && (
             <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              Scillion is a system dynamics modeling platform designed to help you understand and predict how complex systems evolve over time. Whether you're managing a business, forecasting market behavior, or analyzing organizational dynamics, this tool provides a structured approach to capturing cause-and-effect relationships and simulating their outcomes.
+              Scillion is a causal dynamics engine designed to help you understand and predict how complex systems evolve over time. Whether you're managing a business, forecasting market behavior, or analyzing organizational dynamics, this tool provides a structured approach to capturing causal relationships and simulating their outcomes.
             </p>
             <p>
               The platform addresses a fundamental challenge: real-world systems are interconnected. Changes in one area ripple through others in ways that aren't always obvious. Traditional spreadsheets make it difficult to model these interdependencies. Scillion solves this by providing a visual, equation-based modeling framework where you define how different elements of your system interact, then watch how they evolve through time.
             </p>
             <p>
-              At its core, scillion follows the system dynamics methodology, a proven approach used by researchers, strategists, and planners to understand complex problems in business, economics, public policy, and environmental science. You'll build models by defining stocks (things that accumulate), flows (what causes change), and parameters (the rules that govern behavior), then run simulations to see what happens.
+              At its core, Scillion follows a causal dynamics methodology — a proven approach used by researchers, strategists, and planners to understand complex problems in business, economics, public policy, and environmental science. You'll build models by defining stocks (things that accumulate), flows (what causes change), and parameters (the rules that govern behavior), then run simulations to see what happens.
             </p>
 
             <p>
@@ -114,7 +125,7 @@ export default function UsagePage() {
             </p>
 
             <p>
-              The engine is built on differentiable equations. Every relationship in your model is structured mathematically, enabling capabilities that go beyond standard simulation. While classical system dynamics models excel at describing behaviour, they are typically hard to optimize. Scillion addresses this by making every model <strong><i>autodifferentiable</i></strong>: sensitivity gradients are computed automatically, showing exactly how each assumption propagates through the system. Want to know which inputs drive a given outcome? The engine computes it in a single backward pass. The result is the interpretability of classical system dynamics combined with the computational power of modern automatic differentiation.
+              The engine is built on differentiable equations. Every relationship in your model is structured mathematically, enabling capabilities that go beyond standard simulation. While classical causal dynamics models excel at describing behaviour, they are typically hard to optimize. Scillion addresses this by making every model <strong><i>autodifferentiable</i></strong>: sensitivity gradients are computed automatically, showing exactly how each assumption propagates through the system. Want to know which inputs drive a given outcome? The engine computes it in a single backward pass. The result is the interpretability of causal dynamics combined with the computational power of modern automatic differentiation.
             </p>
 
             <p>
@@ -160,7 +171,7 @@ export default function UsagePage() {
             <div>
               <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Stocks</h3>
               <p>
-                Stocks are the core elements of your model.They represent quantities that accumulate or drain over time. Think of stocks as tanks or stores: they hold amounts that can increase or decrease over time. A stock has an initial value (where it starts) and changes based on the flows connected to it. Examples include cash in a bank account, number of customers, inventory levels, workforce size or even abstract quantities like team morale or market share. The key characteristic of a stock is that it persists. It doesn't reset each time step; it carries its value forward. This is why stocks form the backbone of any system dynamics model.
+                Stocks are the core elements of your model.They represent quantities that accumulate or drain over time. Think of stocks as tanks or stores: they hold amounts that can increase or decrease over time. A stock has an initial value (where it starts) and changes based on the flows connected to it. Examples include cash in a bank account, number of customers, inventory levels, workforce size or even abstract quantities like team morale or market share. The key characteristic of a stock is that it persists. It doesn't reset each time step; it carries its value forward. This is why stocks form the backbone of any causal dynamics model.
               </p>
             </div>
 
@@ -708,7 +719,7 @@ export default function UsagePage() {
             <div style={{ background: "rgba(var(--accent-rgb),0.04)", border: "1px solid rgba(var(--accent-rgb),0.12)", borderRadius: "10px", padding: "20px" }}>
               <h3 className="font-semibold mb-3" style={{ color: "var(--accent)", fontSize: "13px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How influence is measured</h3>
               <p className="mb-3">
-                Scillion's simulation engine is fully <strong style={{ color: "var(--fg)" }}>differentiable</strong>. Every formula you write — flows, computed parameters, stock updates — is evaluated as a node in a computational graph where every operation tracks its partial derivatives automatically. This is the same principle behind modern deep learning frameworks, applied directly to your system dynamics model.
+                Scillion's simulation engine is fully <strong style={{ color: "var(--fg)" }}>differentiable</strong>. Every formula you write — flows, computed parameters, stock updates — is evaluated as a node in a computational graph where every operation tracks its partial derivatives automatically. This is the same principle behind modern deep learning frameworks, applied directly to your causal dynamics model.
               </p>
               <p className="mb-3">
                 When the influence graph is built, the engine performs a <strong style={{ color: "var(--fg)" }}>backward pass</strong> (reverse-mode automatic differentiation) from each target variable back through the entire formula graph. The result for each upstream variable is its <strong style={{ color: "var(--fg)" }}>gradient</strong> — ∂(target) / ∂(variable) — the exact rate at which a small change in that variable propagates to the output at each simulation step. This is not a statistical estimate: it is an analytic derivative computed directly from your equations.
@@ -934,7 +945,7 @@ export default function UsagePage() {
             </div>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Iterate, don't predict</h3>
-              <p>The value of system dynamics modeling isn't perfect prediction—the future is inherently uncertain. Rather, the value is in understanding your system's structure and behavior. By building a model, you clarify cause-and-effect relationships, identify critical assumptions, and gain insight into how different levers affect outcomes. Use simulations to inform decisions, not to predict the future with certainty.</p>
+              <p>The value of causal dynamics modeling isn't perfect prediction — the future is inherently uncertain. Rather, the value is in understanding your system's structure and behavior. By building a model, you clarify causal relationships, identify critical assumptions, and gain insight into how different levers affect outcomes. Use simulations to inform decisions, not to predict the future with certainty.</p>
             </div>
           </div>
           )}
@@ -1163,7 +1174,7 @@ export default function UsagePage() {
           {expandedSections.assistant && (
           <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              Scillion includes an AI-powered chat assistant that can help you build and refine your models more efficiently. The AI widget is integrated into every model workspace and can help you understand system dynamics, suggest stocks and flows, write equations, and debug your models.
+              Scillion includes an AI-powered chat assistant that can help you build and refine your models more efficiently. The AI widget is integrated into every model workspace and can help you understand causal dynamics, suggest stocks and flows, write equations, and debug your models.
             </p>
 
             <div>

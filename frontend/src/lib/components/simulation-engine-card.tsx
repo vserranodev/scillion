@@ -385,7 +385,7 @@ export function SimulationEngineCard({
           <InfoButton
             text={isBulkMode
               ? "Run multiple models in parallel to compare how they co-evolve over time. Best used with the same base model under different initial values or parameter tweaks — each model is an independent scenario. A yellow warning appears when a selected model has a different variable count from the base."
-              : "Run your system dynamics model forward in time. Set the number of steps and time interval (Δt), apply value constraints to keep variables in range."}
+              : "Run your causal dynamics model forward in time. Set the number of steps and time interval (Δt), apply value constraints to keep variables in range."}
           />
         </div>
 
