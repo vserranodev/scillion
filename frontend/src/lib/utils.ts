@@ -124,9 +124,14 @@ export function tokenizeFormula(
   }));
 }
 
-client.setConfig({
-  baseUrl: getApiBaseUrl(),
-  auth: () => getAccessToken() ?? undefined,
+client.setConfig({ baseUrl: getApiBaseUrl() });
+
+client.interceptors.request.use((request) => {
+  const token = getAccessToken();
+  if (token) {
+    request.headers.set("Authorization", `Bearer ${token}`);
+  }
+  return request;
 });
 
 export { client };

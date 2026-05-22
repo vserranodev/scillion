@@ -34,29 +34,34 @@ auth_backend = AuthenticationBackend(
 fastapi_users = FastAPIUsers[User, int](get_user_manager, [auth_backend])
 
 current_user = fastapi_users.current_user(active=True)
+_optional_user = fastapi_users.current_user(active=True, optional=True)
 
 async def current_active_user(
     request: Request,
     user_manager: UserManager = Depends(get_user_manager),
+    jwt_user: User | None = Depends(_optional_user),
 ) -> User:
     auth_header = request.headers.get("Authorization", "")
     token = auth_header.removeprefix("Bearer ").strip() if auth_header.startswith("Bearer ") else ""
 
+    print(f"[AUTH] path={request.url.path} token_present={bool(token)} token_prefix={token[:12] if token else 'none'}")
+
     # MCP internal service token — bypasses JWT, resolves to superuser
     if token and settings.MCP_TOKEN and token == settings.MCP_TOKEN:
+        print(f"[AUTH] MCP token matched, looking up superuser email={settings.SUPERUSER_EMAIL}")
         if not settings.SUPERUSER_EMAIL:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="SUPERUSER_EMAIL not configured")
         result = await user_manager.user_db.session.execute(select(User).where(User.email == settings.SUPERUSER_EMAIL))
         user = result.scalar_one_or_none()
+        print(f"[AUTH] superuser lookup result={user}")
         if user and user.is_active:
             return user
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Superuser not found")
 
-    # Normal JWT path
-    user = await get_jwt_strategy().read_token(token or None, user_manager)
-    if not user or not user.is_active:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-    return user
+    print(f"[AUTH] JWT path — jwt_user={jwt_user}")
+    if jwt_user:
+        return jwt_user
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
 
 # ── Testing-route auth ────────────────────────────────────────────────────────
 # When SUPERUSER_EMAIL is set, testing routes don't need a JWT — the email in
