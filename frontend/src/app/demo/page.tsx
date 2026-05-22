@@ -540,17 +540,16 @@ export default function DemoPage() {
         {/* Why it works */}
         <section>
           <p className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: "var(--accent)", opacity: 0.7 }}>The approach</p>
-          <h2 className="text-[1.6rem] font-bold mb-2" style={{ color: "var(--fg)" }}>Causal dynamics vs. pattern matching</h2>
+          <h2 className="text-[1.6rem] font-bold mb-2" style={{ color: "var(--fg)" }}>The approach</h2>
           <p className="text-[13.5px] leading-relaxed mb-6" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-            Statistical models find patterns in historical data and extrapolate them. Scillion instead encodes
-            the causal relationships you believe govern the system, then calibrates their strength
-            against the data. At 1-step horizons, AR and XGBoost are roughly equivalent. At longer horizons,
-            the results suggest the causal dynamics approach may hold better — though that depends on whether the
-            encoded relationships actually reflect how the system works.
+            Statistical models find patterns in historical data and extrapolate them. Scillion encodes
+            the causal relationships you know (or test) govern the system, then calibrates their strength
+            against the data. At 1-step horizons, AR and XGBoost are roughly equivalent. Results at
+            longer horizons depend on whether the encoded relationships actually reflect how the system works.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {[
-              { n: "01", title: "Find the causes",  desc: "We analyse your historical data to discover which variables actually drive which outcomes — and by how much." },
+              { n: "01", title: "Find the causes",  desc: "Analyse historical data to discover which variables actually drive which outcomes — and by how much." },
               { n: "02", title: "Build the model",  desc: "Those relationships get encoded as a causal dynamics model, not a statistical fit. Parameters are grounded in evidence." },
               { n: "03", title: "Simulate forward", desc: "The model runs forward in time — or under any what-if scenario — producing forecasts and uncertainty ranges." },
             ].map(s => (
@@ -572,11 +571,10 @@ export default function DemoPage() {
             color: "rgba(var(--fg-rgb),0.65)",
           }}
         >
-          We took a publicly available real-world operational dataset, built a causal dynamics model from it,
-          calibrated it on two years of data, and evaluated it on nine months it had never seen —
+          A publicly available real-world operational dataset, a causal dynamics model built from it,
+          calibrated on two years of data, and evaluated on nine months it had never seen —
           alongside AR, XGBoost, LSTM, and naive seasonal. On most variables the results are comparable.
-          On some, the causal dynamics approach appears to do something the others don&rsquo;t.
-          We think that&rsquo;s worth exploring for your system too.
+          On some variables the results differ from the other approaches.
           <footer className="mt-3 not-italic text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.32)" }}>
           </footer>
         </blockquote>

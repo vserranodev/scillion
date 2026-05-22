@@ -105,7 +105,7 @@ export default async function HomePage() {
           </div>
           <h1 className="whitespace-nowrap font-bold leading-[1.04] tracking-[-0.035em] text-center w-full"
             style={{ fontSize: "clamp(1.6rem, 4vw, 3.25rem)", color: "var(--fg)" }}>
-            Decision intelligence engine
+            Causal dynamics engine
           </h1>
           <h2 className="mt-6 mx-auto max-w-[420px] text-[clamp(1.1rem,2.2vw,1.5rem)] font-bold tracking-tight leading-tight text-center"
             style={{ color: "var(--fg)" }}>
@@ -119,7 +119,7 @@ export default async function HomePage() {
           <div className="mt-10 flex items-center justify-center gap-3">
             <Link href="/auth" className="rounded-full px-7 py-2.5 text-[13px] font-semibold hover:brightness-110 transition-all duration-200"
               style={{ background: "var(--accent)", color: "var(--bg-base)" }}>
-              Get started
+              Start
             </Link>
           </div>
         </div>
@@ -132,10 +132,10 @@ export default async function HomePage() {
           <div className="text-center mb-12">
             <p className="text-[10px] font-bold uppercase tracking-widest mb-3" style={{ color: "var(--accent)", opacity: 0.7 }}>Plug-and-play blueprints</p>
             <h2 className="text-[clamp(1.5rem,3vw,2.25rem)] font-bold tracking-tight" style={{ color: "var(--fg)" }}>
-              Load a model. Run it instantly.
+              Load a model. Run it. Prevent.
             </h2>
             <p className="mt-3 text-[14px] max-w-lg mx-auto leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>
-              Pre-built blueprints for finance, operations and growth. Computed live on our engine every time you load this page. Pick one, adjust parameters and simulate in seconds.
+              Pre-built blueprints for finance, operations, growth... Pick one, adjust parameters and simulate in seconds.
             </p>
             
           </div>
@@ -183,7 +183,7 @@ export default async function HomePage() {
           </p>
           <Link href="/auth" className="inline-flex items-center gap-2 rounded-full px-8 py-3 text-[14px] font-semibold hover:brightness-110 transition-all duration-200"
             style={{ background: "var(--accent)", color: "var(--bg-base)" }}>
-            Get started free
+            Get started
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
           </Link>
         </div>

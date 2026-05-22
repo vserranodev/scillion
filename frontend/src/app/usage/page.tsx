@@ -121,11 +121,11 @@ export default function UsagePage() {
             </p>
 
             <p>
-              Scillion is built on two core principles: transparency and interpretability. Every relationship in your model is explicit and visible — the rules are defined, equations are readable, and the behaviour of your system is always traceable. Strategic decisions should rest on justifiable assumptions, not black boxes.
+              Every relationship in your model is explicit and visible — the rules are defined, equations are readable, and the behaviour of your system is always traceable.
             </p>
 
             <p>
-              The engine is built on differentiable equations. Every relationship in your model is structured mathematically, enabling capabilities that go beyond standard simulation. While classical causal dynamics models excel at describing behaviour, they are typically hard to optimize. Scillion addresses this by making every model <strong><i>autodifferentiable</i></strong>: sensitivity gradients are computed automatically, showing exactly how each assumption propagates through the system. Want to know which inputs drive a given outcome? The engine computes it in a single backward pass. The result is the interpretability of causal dynamics combined with the computational power of modern automatic differentiation.
+              The engine is built on differentiable equations. Every relationship in your model is structured mathematically — sensitivity gradients are computed automatically, showing exactly how each assumption propagates through the system. Every model is <strong><i>autodifferentiable</i></strong>: the engine computes which inputs drive a given outcome in a single backward pass.
             </p>
 
             <p>

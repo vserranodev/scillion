@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   title: "Scillion — Causal Dynamics Engine",
   description: "Causal dynamics engine for building, simulating, and optimizing complex models — vectorized and autodifferentiable",
   keywords: ["causal dynamics", "causal modeling", "simulation", "optimization"],
-  authors: [{ name: "Scillion Team" }],
+  authors: [{ name: "Scillion" }],
   openGraph: {
     title: "Scillion",
     description: "Causal dynamics engine for modeling, simulation, and optimization",
