@@ -86,10 +86,12 @@ async def build_state_from_db(db_session: AsyncSession, state_id: int, user_id: 
         raise ValueError(f"State {state_id} not found for user {user_id}")
 
     try:
-        stocks_by_id: dict = {
-            s.id: engine_stock(name=s.name, value=s.initial_value, flows=[])
-            for s in db_state.stocks
-        }
+        stocks_by_id: dict = {}
+        for s in db_state.stocks:
+            eng = engine_stock(name=s.name, value=s.initial_value, flows=[])
+            if s.initial_values:
+                eng.initial_values = s.initial_values
+            stocks_by_id[s.id] = eng
 
         variables_by_id: dict = {}
         db_vars_by_id = {v.id: v for v in db_state.auxiliary_variables}
@@ -100,9 +102,12 @@ async def build_state_from_db(db_session: AsyncSession, state_id: int, user_id: 
             for vid in list(pending):
                 db_var = db_vars_by_id[vid]
                 if db_var.operation is None:
-                    variables_by_id[vid] = engine_auxiliary_variable(
+                    eng_var = engine_auxiliary_variable(
                         name=db_var.name, operands=[db_var.value], operation=None,
                     )
+                    if db_var.values:
+                        eng_var.values = db_var.values
+                    variables_by_id[vid] = eng_var
                     pending.remove(vid)
                     built = True
                     continue
@@ -161,6 +166,8 @@ async def build_state_from_db(db_session: AsyncSession, state_id: int, user_id: 
             auxiliary_variables=list(variables_by_id.values()),
             dimensionality=db_state.dimensionality,
             deviations=deviations,
+            labels=db_state.labels,
+            dimension_deviations=db_state.dimension_deviations,
         )
         return simulation_state, stocks_by_id, variables_by_id
 

@@ -679,8 +679,8 @@ export default function UsagePage() {
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Override behaviour with Monte Carlo realizations</h3>
-              <p>When your simulation has more than one realization (N &gt; 1), each realization still diverges based on its deviation setting — but all realizations now start from your override value rather than the saved initial value. This means you can ask "what does the spread of outcomes look like if we begin with 10× capital?" and get all N paths anchored at the overridden starting point.</p>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Override behaviour with multiple dimensions</h3>
+              <p>When your simulation has more than one dimension (N &gt; 1), each dimension still diverges based on its deviation setting — but all dimensions now start from your override value rather than the saved initial value. This means you can ask "what does the spread of outcomes look like if we begin with 10× capital?" and get all N paths anchored at the overridden starting point.</p>
             </div>
 
             <div style={{ background: "var(--accent-subtle)", border: "1px solid var(--accent-muted)", borderRadius: "8px", padding: "16px 20px" }}>
@@ -802,7 +802,7 @@ export default function UsagePage() {
             style={{ background: expandedSections.vectorization ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
             <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
-              Vectorization: Monte Carlo simulations and realizations
+              Vectorization: Monte Carlo simulations and dimensions
             </h2>
             <svg
               width="24"
@@ -823,9 +823,9 @@ export default function UsagePage() {
           {expandedSections.vectorization && (
           <div className="space-y-4 mt-4">
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>What are realizations?</h3>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>What are dimensions?</h3>
               <p className="mb-3">
-                Setting <strong>Realizations</strong> to N on a state runs N independent Monte Carlo paths in parallel within a single simulation. Each realization starts from the same initial values and evolves under the same equations, but can diverge based on per-variable deviation. This is useful for:
+                Setting <strong>Dimensions</strong> to N on a model runs N independent paths in parallel within a single simulation. Each dimension starts from the same initial values and evolves under the same equations, but can diverge based on per-variable deviation. This is useful for:
               </p>
               <ul className="list-disc list-inside mb-3 space-y-1">
                 <li>Uncertainty quantification — understanding the spread of possible outcomes</li>
@@ -837,22 +837,45 @@ export default function UsagePage() {
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Per-variable deviation</h3>
               <p className="mb-3">
-                Each stock and parameter has its own <strong>Deviation %</strong> field (set when creating or editing the variable of the model). A deviation of 10% means each realization starts with a value drawn from a normal distribution centred on the initial value with std = 10% of that value. Flows are not directly affected as they are computed from stocks and parameters at every step.
+                Each stock and parameter has its own <strong>Deviation %</strong> field (set when creating or editing the variable of the model). A deviation of 10% means each dimension starts with a value drawn from a normal distribution centred on the initial value with std = 10% of that value. Flows are not directly affected as they are computed from stocks and parameters at every step.
               </p>
               <p className="mb-3">
-                A deviation of 0% (the default) means all realizations start from identical initial values and will produce identical trajectories unless some flow or equation introduces stochasticity.
+                A deviation of 0% means all dimensions start from identical initial values and will produce identical trajectories unless some flow or equation introduces stochasticity. The default is 25%.
+              </p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Dimension labels</h3>
+              <p className="mb-3">
+                You can assign a name to each dimension when creating or editing a model. Open the <strong>Labels</strong> section (visible when dimensions &gt; 1) and type a name per dimension — for example "Good scenario", "Base case", "Stress test". Labels are optional: any dimension without a name falls back to D1, D2, … DN automatically.
+              </p>
+              <p>
+                Labels appear wherever dimensions are displayed: the results chart legend, the results table row headers, and CSV exports. They make multi-dimension results immediately readable, especially when each dimension represents a distinct scenario rather than a random draw.
+              </p>
+            </div>
+
+            <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Dimension deviation offset</h3>
+              <p className="mb-3">
+                In addition to the per-variable deviation, you can add a <strong>dimension deviation offset</strong> to any individual dimension. Expand <strong>Advanced</strong> under a dimension's label to set it. The effective deviation applied to that dimension is:
+              </p>
+              <div style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "6px", padding: "10px 14px", fontFamily: "monospace", fontSize: "12px", color: "rgba(var(--fg-rgb),0.7)", marginBottom: "12px" }}>
+                effective deviation = variable deviation + dimension offset
+              </div>
+              <p>
+                This is additive: a dimension offset of +5% on top of a variable deviation of 10% means that dimension samples from a ±15% spread. Use this to represent scenarios where one path is structurally more volatile or starts further from the baseline than the others.
               </p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Viewing Monte Carlo results</h3>
               <p className="mb-3">
-                After running a multi-realization simulation, the results modal lets you navigate by <strong>variable</strong>. For each variable of the model (Stock/Parameter) you see all N realizations as separate lines on the same chart — giving an immediate visual sense of the outcome envelope. Use the ← → arrows to switch between variables.
+                After running a multi-dimension simulation, the results modal lets you navigate by <strong>variable</strong>. For each variable of the model (Stock/Parameter) you see all N dimensions as separate lines on the same chart — giving an immediate visual sense of the outcome envelope. Use the ← → arrows to switch between variables.
               </p>
               <ul className="list-disc list-inside mb-3 space-y-1">
-                <li>Each line is one realization (R1, R2, … RN)</li>
-                <li>The table shows rows = realizations, columns = time steps, with total change and % change</li>
-                <li>Toggle the legend on/off with the button in the chart header (hidden by default when there are more than 10 realizations)</li>
+                <li>Each line is one dimension — shown by its label if set, or D1, D2, … DN otherwise</li>
+                <li>The table shows rows = dimensions, columns = time steps, with total change and % change</li>
+                <li>Toggle the legend on/off with the button in the chart header (hidden by default when there are more than 10 dimensions)</li>
               </ul>
             </div>
           </div>

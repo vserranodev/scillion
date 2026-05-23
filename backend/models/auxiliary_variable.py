@@ -15,6 +15,7 @@ class AuxiliaryVariable(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     value = Column(Float, nullable=False, default=0.0)
     deviation = Column(Float, nullable=False, default=0.0, server_default="0.0")
+    values = Column(JSONB, nullable=True)
     operation = Column(String(500), nullable=True)
     data_source = Column(JSONB, nullable=True)
 

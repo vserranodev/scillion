@@ -201,6 +201,10 @@ export type AuxiliaryVariableCreate = {
      */
     value?: number;
     /**
+     * Values
+     */
+    values?: Array<number> | null;
+    /**
      * Deviation
      */
     deviation?: number;
@@ -291,6 +295,10 @@ export type AuxiliaryVariableRead = {
      */
     value: number;
     /**
+     * Values
+     */
+    values?: Array<number> | null;
+    /**
      * Deviation
      */
     deviation?: number;
@@ -321,6 +329,10 @@ export type AuxiliaryVariableUpdate = {
      * Value
      */
     value?: number | null;
+    /**
+     * Values
+     */
+    values?: Array<number> | null;
     /**
      * Deviation
      */
@@ -1617,6 +1629,10 @@ export type SimulationExecutionResponse = {
      * Scheduled At
      */
     scheduled_at?: string | null;
+    /**
+     * Labels
+     */
+    labels?: Array<string> | null;
 };
 
 /**
@@ -1743,6 +1759,14 @@ export type StateCreate = {
      * Dimensionality
      */
     dimensionality?: number;
+    /**
+     * Labels
+     */
+    labels?: Array<string> | null;
+    /**
+     * Dimension Deviations
+     */
+    dimension_deviations?: Array<number> | null;
 };
 
 /**
@@ -1776,6 +1800,14 @@ export type StateRead = {
         [key: string]: ValueConstraints;
     } | null;
     /**
+     * Labels
+     */
+    labels?: Array<string> | null;
+    /**
+     * Dimension Deviations
+     */
+    dimension_deviations?: Array<number> | null;
+    /**
      * Created At
      */
     created_at: string;
@@ -1807,6 +1839,14 @@ export type StateUpdate = {
     constraints?: {
         [key: string]: ValueConstraints;
     } | null;
+    /**
+     * Labels
+     */
+    labels?: Array<string> | null;
+    /**
+     * Dimension Deviations
+     */
+    dimension_deviations?: Array<number> | null;
 };
 
 /**
@@ -1821,6 +1861,10 @@ export type StockCreate = {
      * Initial Value
      */
     initial_value?: number;
+    /**
+     * Initial Values
+     */
+    initial_values?: Array<number> | null;
     /**
      * Deviation
      */
@@ -1860,6 +1904,10 @@ export type StockRead = {
      */
     initial_value: number;
     /**
+     * Initial Values
+     */
+    initial_values?: Array<number> | null;
+    /**
      * Deviation
      */
     deviation?: number;
@@ -1886,6 +1934,10 @@ export type StockUpdate = {
      * Initial Value
      */
     initial_value?: number | null;
+    /**
+     * Initial Values
+     */
+    initial_values?: Array<number> | null;
     /**
      * Deviation
      */

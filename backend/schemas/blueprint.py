@@ -47,6 +47,8 @@ class Blueprint(BaseModel):
         default=None,
         description="Variable constraints applied on every simulation run: {variable_name: {min: float, max: float}}",
     )
+    labels: list[str] | None = None
+    dimension_deviations: list[float] | None = None
 
     @model_validator(mode="after")
     def validate_references(self) -> "Blueprint":

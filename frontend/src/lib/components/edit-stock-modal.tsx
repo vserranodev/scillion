@@ -6,8 +6,8 @@ import { createStock, updateStock } from "@/lib/api";
 import { GoldBtn, Input, InfoButton } from "./ui";
 
 type Props =
-  | { mode: "create"; stateId: number; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string; suggestedDescription?: string }
-  | { mode: "edit"; stock: StockRead; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string; suggestedDescription?: string };
+  | { mode: "create"; stateId: number; dimensionality?: number; dimensionLabels?: string[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string; suggestedDescription?: string }
+  | { mode: "edit"; stock: StockRead; dimensionality?: number; dimensionLabels?: string[]; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedValue?: string; suggestedDescription?: string };
 
 export function EditStockModal(props: Props) {
   const { onClose, onSaved } = props;
@@ -15,12 +15,27 @@ export function EditStockModal(props: Props) {
   const suggestedValue = "suggestedValue" in props ? props.suggestedValue : undefined;
   const suggestedDescription = "suggestedDescription" in props ? props.suggestedDescription : undefined;
   const isCreate = props.mode === "create";
+  const dim = props.dimensionality ?? 1;
+  const dimensionLabels = props.dimensionLabels;
   const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? props.stock.name));
   const [value, setValue] = useState(isCreate ? (suggestedValue ?? "0") : (suggestedValue ?? String(props.stock.initial_value)));
   const [deviation, setDeviation] = useState(isCreate ? "0" : String((props.stock.deviation ?? 0) * 100));
   const [description, setDescription] = useState(isCreate ? (suggestedDescription ?? "") : (suggestedDescription ?? props.stock.description ?? ""));
+  const existingInitialValues = !isCreate ? (props.stock.initial_values ?? null) : null;
+  const [dimValues, setDimValues] = useState<(string | undefined)[]>(
+    existingInitialValues ? existingInitialValues.map(String) : []
+  );
+  const [dimValuesOpen, setDimValuesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function setDimValue(index: number, val: string) {
+    setDimValues((prev) => {
+      const next = [...prev];
+      next[index] = val === "" ? undefined : val;
+      return next;
+    });
+  }
 
   async function handleSave() {
     if (!name.trim()) return;
@@ -28,16 +43,20 @@ export function EditStockModal(props: Props) {
     setError(null);
 
     const dev = Math.max(0, Math.min(1, (parseFloat(deviation) || 0) / 100));
+    const scalar = parseFloat(value) || 0;
+    const resolvedDimValues = dim > 1 && dimValues.some((v) => v !== undefined && parseFloat(v) !== scalar)
+      ? Array.from({ length: dim }, (_, i) => parseFloat(dimValues[i] ?? String(scalar)) || scalar)
+      : null;
 
     if (props.mode === "edit") {
       const result = await updateStock({
         path: { stock_id: props.stock.id },
-        body: { name: name.trim(), initial_value: parseFloat(value) || 0, deviation: dev, description: description.trim() || null },
+        body: { name: name.trim(), initial_value: scalar, deviation: dev, description: description.trim() || null, initial_values: resolvedDimValues },
       });
       if (result.error) { setError("Failed to update stock."); setBusy(false); return; }
     } else {
       const result = await createStock({
-        body: { state_id: props.stateId, name: name.trim(), initial_value: parseFloat(value) || 0, deviation: dev, description: description.trim() || null },
+        body: { state_id: props.stateId, name: name.trim(), initial_value: scalar, deviation: dev, description: description.trim() || null, initial_values: resolvedDimValues },
       });
       if (result.error) { setError("Failed to create stock."); setBusy(false); return; }
     }
@@ -47,7 +66,7 @@ export function EditStockModal(props: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4 pt-16 sm:pt-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-6" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
         className="relative w-full max-w-md rounded-2xl p-6 space-y-4 dv-scale-in"

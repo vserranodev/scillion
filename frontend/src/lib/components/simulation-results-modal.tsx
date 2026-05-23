@@ -39,7 +39,7 @@ interface StatEntry {
   type: 'stock' | 'flow' | 'parameter';
 }
 
-export function downloadSimulationCSV(history: SimulationHistory, label?: string) {
+export function downloadSimulationCSV(history: SimulationHistory, label?: string, dimensionLabels?: string[] | null) {
   const varNames = Object.keys(history);
   if (varNames.length === 0) return;
   const numSteps = history[varNames[0]].length;
@@ -57,7 +57,7 @@ export function downloadSimulationCSV(history: SimulationHistory, label?: string
   for (const name of varNames) {
     const { isVec, numDims } = varMeta[name];
     if (isVec) {
-      for (let d = 0; d < numDims; d++) headers.push(`${name}[R${d + 1}]`);
+      for (let d = 0; d < numDims; d++) headers.push(`${name}[${dimensionLabels?.[d] ?? `D${d + 1}`}]`);
     } else {
       headers.push(name);
     }
@@ -444,6 +444,12 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
     return results?.history ?? null;
   }, [isComparison, simRun, simulation?.results]);
 
+  const dimensionLabels = useMemo((): string[] | null => {
+    if (simRun) return simRun.labels ?? null;
+    const results = simulation?.results as { labels?: string[] } | null;
+    return results?.labels ?? null;
+  }, [simRun, simulation?.results]);
+
   const gradientMatrix = useMemo(() => {
     if (isComparison || simRun) return null;
     const results = simulation?.results as { gradient_matrix?: Record<string, Record<string, number>> } | null;
@@ -497,7 +503,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
       const vals = raw as number[][];
       const numDims = vals[0]?.length ?? 0;
       return Array.from({ length: numDims }, (_, d) => ({
-        name: `R${d + 1}`,
+        name: dimensionLabels?.[d] ?? `D${d + 1}`,
         values: vals.map(step => step[d]),
       }));
     }
@@ -841,10 +847,10 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                     })()}
                     <p className="text-[10px] mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
                       {isVectorized
-                        ? `Each line is one Monte Carlo path (realization/observation). X = step, Y = value.`
+                        ? `Each line is one dimension. X = step, Y = value.`
                         : scalar1DPage === -1
                           ? `Each line is one variable. X = simulation step, Y = value. ${chartSeries[0]?.values.length ?? 0} steps.`
-                          : `${varNames[scalar1DPage]} · 1 realization. X = time step, Y = value. ${chartSeries[0]?.values.length ?? 0} steps.`}
+                          : `${varNames[scalar1DPage]} · 1 dimension. X = time step, Y = value. ${chartSeries[0]?.values.length ?? 0} steps.`}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 flex-shrink-0">
@@ -898,7 +904,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                     <div className="flex items-center gap-2 mb-3">
                       <div className="h-px flex-1 bg-white/10" />
                       <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: typeColor(selectedVarType), opacity: 0.6 }}>
-                        {selectedVarName} · {numDims} realizations/paths
+                        {selectedVarName} · {numDims} dimensions
                       </span>
                       <div className="h-px flex-1 bg-white/10" />
                     </div>
@@ -907,7 +913,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                         <table className="text-[10px] border-collapse w-full">
                           <thead>
                             <tr style={{ background: "rgba(var(--fg-rgb),0.03)", borderBottom: "1px solid rgba(var(--fg-rgb),0.08)" }}>
-                              <th className="text-left py-2 px-3 whitespace-nowrap font-bold" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>Realization</th>
+                              <th className="text-left py-2 px-3 whitespace-nowrap font-bold" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>Dimension</th>
                               {stepIndices.map((si) => {
                                 const isFirst = si === 0;
                                 const isLast = si === numSteps - 1;
@@ -936,7 +942,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                               const maxVal = Math.max(...dimVals);
                               return (
                                 <tr key={d} className="border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors group">
-                                  <td className="py-1.5 px-3 font-bold whitespace-nowrap group-hover:opacity-100 transition-opacity" style={{ color: typeColor(selectedVarType), opacity: 0.6 }}>R{d + 1}</td>
+                                  <td className="py-1.5 px-3 font-bold whitespace-nowrap group-hover:opacity-100 transition-opacity" style={{ color: typeColor(selectedVarType), opacity: 0.6 }}>{dimensionLabels?.[d] ?? `D${d + 1}`}</td>
                                   {stepIndices.map((si) => {
                                     const isLast = si === numSteps - 1;
                                     return (

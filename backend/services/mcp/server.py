@@ -31,13 +31,6 @@ def _headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
 
 
-def _get(path: str, params: dict[str, Any] | None = None) -> Any:
-    url = BASE_URL + path
-    with httpx.Client(timeout=30) as client:
-        response = client.get(url, headers=_headers(), params=params)
-        response.raise_for_status()
-        return response.json()
-
 def _post(path: str, body: dict[str, Any]) -> Any:
     url = BASE_URL + path
     with httpx.Client(timeout=60) as client:
@@ -47,81 +40,7 @@ def _post(path: str, body: dict[str, Any]) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# Tools — read
-# ---------------------------------------------------------------------------
-
-@mcp.tool()
-def list_models() -> str:
-    """List all simulation models (states) belonging to your account."""
-    data = _get("/states")
-    return json.dumps(data, indent=2)
-
-
-@mcp.tool()
-def get_model(state_id: int) -> str:
-    """Get a single simulation model by its ID."""
-    data = _get(f"/states/{state_id}")
-    return json.dumps(data, indent=2)
-
-
-@mcp.tool()
-def get_stocks(state_id: int) -> str:
-    """Get all stocks (accumulators) of a model."""
-    data = _get("/stocks", {"state_id": state_id})
-    return json.dumps(data, indent=2)
-
-
-@mcp.tool()
-def get_flows(state_id: int) -> str:
-    """Get all flows (rates that change stocks over time) of a model."""
-    data = _get("/flows", {"state_id": state_id})
-    return json.dumps(data, indent=2)
-
-
-@mcp.tool()
-def get_variables(state_id: int) -> str:
-    """Get all auxiliary variables (coefficients / intermediate values) of a model."""
-    data = _get("/auxiliary-variables", {"state_id": state_id})
-    return json.dumps(data, indent=2)
-
-
-@mcp.tool()
-def get_simulations(state_id: int) -> str:
-    """List all simulation runs for a model, most recent first."""
-    data = _get("/simulation", {"state_id": state_id})
-    return json.dumps(data, indent=2)
-
-
-# ---------------------------------------------------------------------------
-# Tools — simulate
-# ---------------------------------------------------------------------------
-
-@mcp.tool()
-def run_simulation(
-    state_id: int,
-    steps: int = 12,
-    monte_carlo_runs: int = 1,
-) -> str:
-    """
-    Run a simulation for a model.
-
-    Args:
-        state_id:          ID of the simulation model to run.
-        steps:             Number of time steps (1 step = 1 month).  Default 12.
-        monte_carlo_runs:  Number of Monte Carlo realizations.  Default 1 (deterministic).
-                           Use 15 for probabilistic analysis.
-    """
-    body = {
-        "state_id": state_id,
-        "steps": steps,
-        "monte_carlo_runs": monte_carlo_runs,
-    }
-    data = _post("/simulation/simulate", body)
-    return json.dumps(data, indent=2)
-
-
-# ---------------------------------------------------------------------------
-# Tools — agent chat
+# Tools
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
@@ -160,7 +79,6 @@ def chat(
 
     data = _post("/agent/chat", body)
 
-    # Surface session_id so the caller can continue the thread
     if isinstance(data, dict) and "session_id" not in data:
         data["session_id"] = sid
 

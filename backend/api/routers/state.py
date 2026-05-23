@@ -78,20 +78,20 @@ async def duplicate_state_endpoint(state_id: int, db_session: AsyncSession = Dep
         n += 1
         candidate = f"{src.name} (+{n})"
 
-    new_state = State(name=candidate, description=src.description, dimensionality=src.dimensionality, user_id=current_user.id)
+    new_state = State(name=candidate, description=src.description, dimensionality=src.dimensionality, user_id=current_user.id, labels=src.labels, dimension_deviations=src.dimension_deviations)
     db_session.add(new_state)
     await db_session.flush()
 
     stock_map: dict[int, int] = {}
     for s in stocks:
-        ns = Stock(state_id=new_state.id, name=s.name, initial_value=s.initial_value, deviation=s.deviation, description=s.description)
+        ns = Stock(state_id=new_state.id, name=s.name, initial_value=s.initial_value, deviation=s.deviation, description=s.description, initial_values=s.initial_values)
         db_session.add(ns)
         await db_session.flush()
         stock_map[s.id] = ns.id
 
     param_map: dict[int, int] = {}
     for param in parameters:
-        new_param = AuxiliaryVariable(state_id=new_state.id, name=param.name, value=param.value, deviation=param.deviation, description=param.description, operation=param.operation)
+        new_param = AuxiliaryVariable(state_id=new_state.id, name=param.name, value=param.value, deviation=param.deviation, description=param.description, operation=param.operation, values=param.values)
         db_session.add(new_param)
         await db_session.flush()
         param_map[param.id] = new_param.id

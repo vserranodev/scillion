@@ -174,6 +174,7 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                 "history": accumulated_history,
                 "gradients": {},
                 "gradient_matrix": {},
+                "labels": simulation_state.labels,
             }
 
             timestamps = _compute_timestamps(sim, new_step)

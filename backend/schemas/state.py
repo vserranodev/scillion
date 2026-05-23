@@ -7,6 +7,8 @@ class StateCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
     dimensionality: int = Field(default=1, ge=1)
+    labels: list[str] | None = None
+    dimension_deviations: list[float] | None = None
 
 class StateRead(BaseModel):
     id: int
@@ -15,6 +17,8 @@ class StateRead(BaseModel):
     description: str | None
     dimensionality: int = 1
     constraints: dict[str, ValueConstraints] | None = None
+    labels: list[str] | None = None
+    dimension_deviations: list[float] | None = None
     created_at: datetime
     last_opened_at: datetime | None = None
 
@@ -25,6 +29,8 @@ class StateUpdate(BaseModel):
     description: str | None = Field(default=None, max_length=2000)
     dimensionality: int | None = Field(default=None, ge=1)
     constraints: dict[str, ValueConstraints] | None = None
+    labels: list[str] | None = None
+    dimension_deviations: list[float] | None = None
 
 
 class DataSourceConfig(BaseModel):

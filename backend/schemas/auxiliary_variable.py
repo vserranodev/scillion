@@ -8,6 +8,7 @@ from schemas.state import ExternalLoadRequest as _ExternalLoadRequest, DataSourc
 class AuxiliaryVariableBase(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     value: float = 0.0
+    values: list[float] | None = None
     deviation: float = Field(default=0.35, ge=0.0, le=1.0)
     operation: str | None = Field(default=None, min_length=1, max_length=1000)
     description: str | None = None
@@ -23,6 +24,7 @@ class AuxiliaryVariableRead(BaseModel):
     name: str
     description: str | None
     value: float
+    values: list[float] | None = None
     deviation: float = 0.0
     operation: str | None
     created_at: datetime | None = None
@@ -42,6 +44,7 @@ class AuxiliaryVariableUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = None
     value: float | None = None
+    values: list[float] | None = None
     deviation: float | None = Field(default=None, ge=0.0, le=1.0)
     operation: str | None = Field(default=None, min_length=1, max_length=1000)
     data_source: DataSourceConfig | None = None

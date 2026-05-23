@@ -231,6 +231,7 @@ async def simulate_endpoint(
             } if request.attach_graph else {},
             gradient_matrix=gradient_matrix,
             constraints=request.constraints,
+            labels=simulation_state.labels,
         )
 
         if request.with_agent:

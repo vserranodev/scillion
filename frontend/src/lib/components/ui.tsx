@@ -645,7 +645,7 @@ export function ConfirmModal({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 pt-16 sm:pt-4">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center p-6">
       <div className="absolute inset-0 bg-black/60" onClick={onCancel} />
       <div
         className="relative w-full max-w-sm rounded-2xl p-6 flex flex-col gap-5 animate-fadeIn"

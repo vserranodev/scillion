@@ -417,24 +417,51 @@ class Stock:
         self.value = Element(self.initial_value.value.copy(), label=self.name)
 
 class State:
-    def __init__(self, stocks, auxiliary_variables, dimensionality=1, deviations: dict | None = None):
-        self.dimensionality = dimensionality
+    def __init__(self, stocks, auxiliary_variables, dimensionality=1, deviations: dict | None = None, labels: list | None = None, dimension_deviations: list | None = None):
         self.stocks = stocks if isinstance(stocks, list) else [stocks]
+        self.labels = labels
+        self.dimension_deviations = dimension_deviations
         aux_list = auxiliary_variables if isinstance(auxiliary_variables, list) else [auxiliary_variables]
         dev = lambda name: (deviations or {}).get(name, 0.0)
+        self.dimensionality = dimensionality
+
         if dimensionality > 1:
             for stock in self.stocks:
-                base_value = stock.initial_value.value
-                deviation = dev(stock.name)
-                vectorized_value = np.random.normal(base_value, abs(base_value) * deviation, dimensionality) if deviation > 0 else np.ones(dimensionality) * base_value
-                stock.initial_value = Element(vectorized_value, label=stock.name)
+                variable_deviation = dev(stock.name)
+                dim_deviations = np.array([
+                    variable_deviation + (dimension_deviations[index] if dimension_deviations else 0.0)
+                    for index in range(dimensionality)
+                ], dtype=np.float64)
+
+                values = getattr(stock, "initial_values", None)
+                if values is not None:
+                    base_value = np.array(values, dtype=np.float64)
+                else:
+                    base_value = np.ones(dimensionality) * stock.initial_value.value
+
+                deviated_value = np.random.normal(base_value, np.abs(base_value) * dim_deviations) if np.any(dim_deviations > 0) else base_value.copy()
+                stock.initial_value = Element(deviated_value, label=stock.name)
                 stock.reset()
+
             for aux in aux_list:
                 if aux.operation is None:
-                    base_value = aux.value.value
-                    deviation = dev(aux.name)
-                    vectorized_value = np.random.normal(base_value, abs(base_value) * deviation, dimensionality) if deviation > 0 else np.ones(dimensionality) * base_value
-                    aux.value = Element(vectorized_value, label=aux.name)
+                    variable_deviation = dev(aux.name)
+                    dim_deviations = np.array([
+                        variable_deviation + (dimension_deviations[index] if dimension_deviations else 0.0)
+                        for index in range(dimensionality)
+                    ], dtype=np.float64)
+
+                    values = getattr(aux, "values", None)
+                    if values is not None:
+                        base_value = np.array(values, dtype=np.float64)
+                    else:
+                        base_value = np.ones(dimensionality) * aux.value.value
+
+                    aux.value = Element(
+                        np.random.normal(base_value, np.abs(base_value) * dim_deviations) if np.any(dim_deviations > 0) else base_value.copy(),
+                        label=aux.name
+                    )
+
             for flow in [f for s in self.stocks for f in s.flows]:
                 flow.update()
         self.auxiliary_variables = self._topological_order(aux_list)

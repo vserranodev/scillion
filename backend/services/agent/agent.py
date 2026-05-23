@@ -635,8 +635,8 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                 "type": "object",
                                 "description": (
                                     "Key-value parameters for the chosen tool. Required fields per tool_name:\n"
-                                    "create_state: name (str, required), description (str, optional);\n"
-                                    "update_state: state_id (int, required), name (str, optional), description (str, optional);\n"
+                                    "create_state: name (str, required), description (str, optional), dimensionality (int, default 1 — number of parallel simulation paths);\n"
+                                    "update_state: state_id (int, required), name (str, optional), description (str, optional), dimensionality (int, optional), labels (list[str], optional — names for each dimension e.g. ['Good', 'Base', 'Stress']), dimension_deviations (list[float], optional — per-dimension deviation offset added on top of each variable's own deviation);\n"
                                     "create_stock: name (str, required), initial_value (float, default 0), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
                                     "update_stock: stock_id (int, required), name (str, optional), initial_value (float, optional), description (str, optional);\n"
                                     "create_auxiliary_variable: name (str, required), value (float, required — use a realistic domain default, NEVER 0 unless the variable is genuinely zero; e.g. rate=0.03, cost=50, score=0.7, probability=0.1), operation (str, optional), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"

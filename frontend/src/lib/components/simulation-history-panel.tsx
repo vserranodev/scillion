@@ -377,8 +377,9 @@ export function SimulationHistoryPanel({
     try {
       const res = await getSimulation({ path: { simulation_id: sim.id } });
       if (res.data?.results) {
-        const history = (res.data.results as { history?: Record<string, number[] | number[][]> }).history;
-        if (history) downloadSimulationCSV(history, sim.name?.trim() || defaultLabel(sim));
+        const results = res.data.results as { history?: Record<string, number[] | number[][]>; labels?: string[] };
+        const { history, labels } = results;
+        if (history) downloadSimulationCSV(history, sim.name?.trim() || defaultLabel(sim), labels);
       }
     } finally { setDownloadingId(null); }
   }

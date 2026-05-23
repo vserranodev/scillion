@@ -908,7 +908,7 @@ export default function CalibrationPage() {
                     </p>
                     <pre className="text-[10px] font-mono px-2.5 py-2 rounded-lg leading-relaxed whitespace-pre" style={{ background: "rgba(var(--fg-rgb),0.05)", color: "rgba(var(--fg-rgb),0.6)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>{`step,revenue,customers\n0,95000,480\n1,102000,510\n2,110000,543`}</pre>
                     <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
-                      You can upload a downloaded simulation CSV directly — the last row becomes the observed baseline. For vector variables the header uses <code className="text-[10px] px-1 rounded" style={{ background: "rgba(var(--fg-rgb),0.07)" }}>[R1]</code>, <code className="text-[10px] px-1 rounded" style={{ background: "rgba(var(--fg-rgb),0.07)" }}>[R2]</code>… and the components are averaged to a scalar automatically.
+                      You can upload a downloaded simulation CSV directly — the last row becomes the observed baseline. For vector variables the header uses <code className="text-[10px] px-1 rounded" style={{ background: "rgba(var(--fg-rgb),0.07)" }}>[D1]</code>, <code className="text-[10px] px-1 rounded" style={{ background: "rgba(var(--fg-rgb),0.07)" }}>[D2]</code>… and the components are averaged to a scalar automatically.
                     </p>
                     <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
                       Variable names must match exactly. Unrecognised columns are silently skipped.

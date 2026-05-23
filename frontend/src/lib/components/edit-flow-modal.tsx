@@ -154,7 +154,7 @@ export function EditFlowModal(props: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-4 pt-16 sm:pt-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center dv-overlay-in p-6" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
         className="relative w-full max-w-sm rounded-2xl p-4 space-y-3 dv-scale-in flex flex-col max-h-[85vh]"

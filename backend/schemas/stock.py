@@ -6,6 +6,7 @@ from schemas.state import DataSourceConfig
 class StockBase(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     initial_value: float = 0.0
+    initial_values: list[float] | None = None
     deviation: float = Field(default=0.35, ge=0.0, le=1.0)
     description: str | None = None
 
@@ -20,6 +21,7 @@ class StockRead(BaseModel):
     created_at: datetime | None
     description: str | None
     initial_value: float
+    initial_values: list[float] | None = None
     deviation: float = 0.0
     state_id: int
     data_source: DataSourceConfig | None = None
@@ -38,5 +40,6 @@ class StockUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = None
     initial_value: float | None = None
+    initial_values: list[float] | None = None
     deviation: float | None = Field(default=None, ge=0.0, le=1.0)
     data_source: DataSourceConfig | None = None

@@ -65,7 +65,7 @@ export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true 
   }
 
   return (
-    <div className="fixed inset-0 z-[200] dv-overlay-in flex items-center justify-center pt-16 sm:pt-0" onClick={onClose}>
+    <div className="fixed inset-0 z-[200] dv-overlay-in flex items-center justify-center p-6" onClick={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
         className="relative rounded-2xl p-4 dv-scale-in max-h-[80vh] flex flex-col overflow-hidden"

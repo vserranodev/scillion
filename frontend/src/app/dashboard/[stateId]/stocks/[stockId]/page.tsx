@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  getState, getStocks, getFlows, deleteStock, getSimulations, getAuxiliaryVariables, loadExternalValues,
+  getState, getStocks, getFlows, deleteStock, getSimulations, getAuxiliaryVariables, loadExternalValues, updateStock,
   type StateRead, type StockRead, type FlowRead, type AuxiliaryVariableRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeFormula } from "@/lib/utils";
@@ -92,6 +92,9 @@ export default function StockDetailPage() {
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncToast, setSyncToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [openFormulaId, setOpenFormulaId] = useState<number | null>(null);
+  const [dimValues, setDimValues] = useState<(string | undefined)[]>([]);
+  const [dimValuesBusy, setDimValuesBusy] = useState(false);
+  const [dimValuesOpen, setDimValuesOpen] = useState(false);
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -252,6 +255,82 @@ export default function StockDetailPage() {
               <p className="text-[18px] font-bold font-mono text-white/55 tabular-nums">±{Math.round((stock.deviation ?? 0) * 100)}%</p>
             </div>
           </div>
+
+          {/* Per-dimension initial values */}
+          {(state.dimensionality ?? 1) > 1 && (() => {
+            const dim = state.dimensionality!;
+            const labels = state.labels ?? [];
+            const s = stock!;
+            const savedValues = s.initial_values;
+
+            const getVal = (i: number) =>
+              dimValues[i] !== undefined ? dimValues[i]! : String(savedValues?.[i] ?? s.initial_value);
+
+            const allSameAsScalar = Array.from({ length: dim }, (_, i) => parseFloat(getVal(i))).every(v => v === s.initial_value);
+
+            async function saveDimValues() {
+              setDimValuesBusy(true);
+              const resolved = Array.from({ length: dim }, (_, i) => parseFloat(getVal(i)) || s.initial_value);
+              const allSame = resolved.every(v => v === s.initial_value);
+              await updateStock({
+                path: { stock_id: s.id },
+                body: { initial_values: allSame ? null : resolved },
+              });
+              setDimValues([]);
+              await load();
+              setDimValuesBusy(false);
+            }
+
+            const isDirty = dimValues.some(v => v !== undefined);
+
+            return (
+              <div className="mb-6" style={{ border: "1px solid rgba(var(--fg-rgb),0.08)", borderRadius: "10px", overflow: "hidden" }}>
+                <button
+                  type="button"
+                  onClick={() => setDimValuesOpen(v => !v)}
+                  className="w-full flex items-center justify-between px-3 py-2 text-[11px] font-semibold uppercase tracking-widest transition-colors duration-150"
+                  style={{ color: "rgba(var(--fg-rgb),0.5)", background: "rgba(var(--fg-rgb),0.02)" }}
+                >
+                  <span>Per-dimension values{!allSameAsScalar && !dimValuesOpen ? " ·" : ""}</span>
+                  <span style={{ opacity: 0.4 }}>{dimValuesOpen ? "▲" : "▼"}</span>
+                </button>
+                {dimValuesOpen && (
+                  <div className="px-3 py-2 space-y-0">
+                    <div className="divide-y divide-white/[0.04]">
+                      {Array.from({ length: dim }, (_, i) => (
+                        <div key={i} className="flex items-center justify-between py-2">
+                          <span className="text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
+                            {labels[i] ?? `D${i + 1}`}
+                          </span>
+                          <input
+                            type="number"
+                            step="any"
+                            value={getVal(i)}
+                            onChange={(e) => setDimValues(prev => { const n = [...prev]; n[i] = e.target.value; return n; })}
+                            className="w-28 h-[28px] rounded-lg px-2 text-[12px] font-mono text-right"
+                            style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.9)" }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    {isDirty && (
+                      <div className="pt-2 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={saveDimValues}
+                          disabled={dimValuesBusy}
+                          className="h-[24px] rounded-lg px-2.5 text-[10px] font-semibold transition-opacity"
+                          style={{ background: "rgba(var(--accent-rgb),0.15)", border: "1px solid rgba(var(--accent-rgb),0.35)", color: "var(--accent)" }}
+                        >
+                          {dimValuesBusy ? "Saving…" : "Save"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Description */}
           {stock.description && (

@@ -2233,13 +2233,13 @@ return (
                 {creatingState && (
                   <EditStateModal mode="create"
                     onClose={() => { setCreatingState(false); setParsedContext(null); }}
-                    onSaved={() => { setCreatingState(false); setParsedContext(null); setNotice("✓ State created"); props.onDataChanged?.(); }}
+                    onSaved={() => { setCreatingState(false); setParsedContext(null); setNotice("✓ Model created"); props.onDataChanged?.(); }}
                     suggestedName={parsedContext?.suggestedName} suggestedDescription={parsedContext?.suggestedDescription} />
                 )}
                 {editingState && (
                   <EditStateModal mode="edit" state={editingState}
                     onClose={() => setEditingState(null)}
-                    onSaved={() => { setEditingState(null); setNotice("✓ State updated"); loadEntityData(); props.onDataChanged?.(); }}
+                    onSaved={() => { setEditingState(null); setNotice("✓ Model updated"); loadEntityData(); props.onDataChanged?.(); }}
                     suggestedName={parsedContext?.suggestedName} suggestedDescription={parsedContext?.suggestedDescription} />
                 )}
                 {creatingStock && props.stateId !== null && (

@@ -79,6 +79,8 @@ class BlueprintMapper:
                     description=blueprint.description,
                     dimensionality=blueprint.dimensionality,
                     deviation=blueprint.deviation,
+                    labels=blueprint.labels,
+                    dimension_deviations=blueprint.dimension_deviations,
                 ),
                 user_id=user_id,
             )

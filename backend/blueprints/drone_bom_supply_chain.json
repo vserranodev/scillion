@@ -1,0 +1,861 @@
+{
+  "id": "drone_bom_supply_chain",
+  "name": "Drone BOM · Fleet · Revenue",
+  "description": "Three-layer causal model for a drone-as-a-service manufacturer. Layer 1 — BOM production: critical (flight controllers + motors, 8-week lead time) and standard (ESCs + propellers, 3-week) components feed an assembly pipeline at ~6 drones/month. Repair events consume the same components as production, creating hidden competing demand. Layer 2 — Fleet lifecycle: deployed drones fail (seasonally driven), enter repair (geography-scaled repair time), and exit either repaired (consuming spare parts) or written off (consuming a replacement drone and recovering 35% of BOM components). Layer 3 — Revenue: pay-per-use clients open 30-day billing windows only when their drone is operational AND they fly — short repairs (<2 weeks) partially preserve window potential, long repairs block it entirely. Annual contracts churn faster when fleet downtime exceeds 10% (dynamic churn). PPU clients under prolonged downtime convert to annual (SLA negotiation). Both revenue streams are constrained by finished_drones availability. Seasonal oscillator drives inspection demand peaks in May–June and troughs in November–January. Scenario: raise monthly_failure_rate to 0.08 and watch the cascade — repair demand competes with production for components, stockouts slow new drone output, fleet can't replace writeoffs, uptime falls, PPU windows collapse, churn accelerates, annual pipeline stalls for lack of drones. Time step: 1 month.",
+  "category": "operations",
+  "stocks": [
+    {
+      "name": "critical_component_inventory",
+      "initial_value": 104,
+      "deviation": 0.15,
+      "description": "Critical components on hand (flight controllers, motors — 4/drone new build, 2/repair event). Safety stock: 4 months × 26 units/month = 104. Trapped capital: $15,600. When coverage drops below lead_time (2 months), a stockout is unavoidable regardless of ordering."
+    },
+    {
+      "name": "critical_order_pipeline",
+      "initial_value": 52,
+      "deviation": 0.10,
+      "description": "Critical components ordered and in transit. Baseline: 26/month × 2-month lead time = 52 units ($7,800 committed). The dominant 8-week structural delay."
+    },
+    {
+      "name": "standard_component_inventory",
+      "initial_value": 191,
+      "deviation": 0.15,
+      "description": "Standard components on hand (ESCs, propellers, structural — 20/drone, 8/repair). Safety stock: 1.5 months × 127/month = 191. Trapped capital: $4,775."
+    },
+    {
+      "name": "standard_order_pipeline",
+      "initial_value": 95,
+      "deviation": 0.10,
+      "description": "Standard components in transit. Baseline: 127/month × 0.75-month lead time = 95 units ($2,375)."
+    },
+    {
+      "name": "production_wip",
+      "initial_value": 5,
+      "deviation": 0.10,
+      "description": "Drones in assembly. ~6.4/month × 0.75-month assembly = 4.8 → 5. 3-week lag between component consumption and finished goods."
+    },
+    {
+      "name": "finished_drones",
+      "initial_value": 3,
+      "deviation": 0.15,
+      "description": "Completed drones available for new deployments and writeoff replacements. The resource that directly gates both new contract signing and fleet replacement — when this hits zero, neither is possible."
+    },
+    {
+      "name": "fleet_operational",
+      "initial_value": 20,
+      "deviation": 0.10,
+      "description": "Drones deployed and operational. Each generates pay-per-use window potential. Drives new contract demand. Drains on failure (seasonally), replenishes through repairs and replacements."
+    },
+    {
+      "name": "fleet_in_repair",
+      "initial_value": 1,
+      "deviation": 0.20,
+      "description": "Drones grounded for repair. Each grounded drone simultaneously: consumes spare parts, blocks its PPU client from flying (long repairs block windows entirely), and accelerates churn if downtime is sustained. Steady-state: 20 × 0.05 × 0.5 = 0.5 → initial 1."
+    },
+    {
+      "name": "payperuse_active_windows",
+      "initial_value": 10,
+      "deviation": 0.15,
+      "description": "Open 30-day billing windows. Each = one client in an active billing period paying window_price. At January baseline (seasonal trough): 15 × 0.981 effective_uptime × 0.8 flight_prob × 0.83 seasonal = ~9.7 → 10. Peaks in May–June at ~14."
+    },
+    {
+      "name": "annual_contracts",
+      "initial_value": 10,
+      "deviation": 0.10,
+      "description": "Active annual subscription contracts. Revenue: 10 × $800/month = $8,000/month. Stable base that doesn't respond to fleet downtime — but grows faster when PPU clients convert due to prolonged downtime."
+    },
+    {
+      "name": "payperuse_clients",
+      "initial_value": 15,
+      "deviation": 0.10,
+      "description": "Active pay-per-use clients (each has one drone in fleet). Grows with new PPU signings (constrained by drone availability). Shrinks when clients convert to annual contracts due to prolonged downtime. Drives window opening potential."
+    },
+    {
+      "name": "cash_balance",
+      "initial_value": 80000,
+      "deviation": 0.10,
+      "description": "Company cash on hand (USD). Inflow: revenue collected ~30 days after earned (same month in monthly model). Outflow: supplier payments when components arrive (lead-time-lagged). Baseline net cash flow: $13,000 revenue − $7,700 component costs − $320 repair labor = +$5,000/month. Starting at $80,000 = ~16 months of current net burn rate. The CFO question: when does a failure-rate spike or demand shock turn this stock negative?"
+    },
+    {
+      "name": "sin_component",
+      "initial_value": -0.866,
+      "deviation": 0.0,
+      "description": "Sine component of the annual seasonal oscillator. Initialized at -0.866 (phase = -π/3) so the peak (sin=1) aligns with month 5 (June), representing peak inspection-drone demand for outdoor infrastructure work. Trough in November (sin=-1)."
+    },
+    {
+      "name": "cos_component",
+      "initial_value": 0.5,
+      "deviation": 0.0,
+      "description": "Cosine component of the annual seasonal oscillator. Initialized at 0.5. Paired with sin=-0.866 to place the oscillator at phase -π/3 in January, peaking in June. omega=2π/12 rad/month, Euler-stabilized with damping=0.1481."
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "name": "base_production_capacity",
+      "value": 8,
+      "description": "Max drones started per month at full component availability. At production_feasibility=0.8, actual = 6.4/month."
+    },
+    {
+      "name": "assembly_time_months",
+      "value": 0.75,
+      "description": "Mean drone assembly time (3 weeks)."
+    },
+    {
+      "name": "critical_lead_time_months",
+      "value": 2,
+      "description": "Critical component supplier lead time (8 weeks). Dominant structural delay."
+    },
+    {
+      "name": "standard_lead_time_months",
+      "value": 0.75,
+      "description": "Standard component supplier lead time (3 weeks)."
+    },
+    {
+      "name": "critical_bom_qty",
+      "value": 4,
+      "description": "Critical units per NEW drone (BOM)."
+    },
+    {
+      "name": "standard_bom_qty",
+      "value": 20,
+      "description": "Standard units per NEW drone (BOM)."
+    },
+    {
+      "name": "critical_repair_qty",
+      "value": 2,
+      "description": "Critical units consumed per repair event. Hidden competing demand — a spreadsheet BOM model ignores this."
+    },
+    {
+      "name": "standard_repair_qty",
+      "value": 8,
+      "description": "Standard units consumed per repair event."
+    },
+    {
+      "name": "critical_unit_cost",
+      "value": 150,
+      "description": "Cost per critical component unit (USD)."
+    },
+    {
+      "name": "standard_unit_cost",
+      "value": 25,
+      "description": "Cost per standard component unit (USD)."
+    },
+    {
+      "name": "monthly_failure_rate",
+      "value": 0.05,
+      "description": "Fraction of operational fleet failing per month (5%). Multiplied by seasonal_demand_multiplier — peak inspection season raises effective failure rate. Raise to 0.08 to model Q3 reliability degradation."
+    },
+    {
+      "name": "repair_fraction",
+      "value": 0.80,
+      "description": "Fraction of failures that are repairable (80%). The remaining 20% are written off and replaced from finished_drones."
+    },
+    {
+      "name": "repair_time_months",
+      "value": 0.50,
+      "description": "Base mean repair time (2 weeks). Multiplied by repair_geography_multiplier to get effective_repair_time — a drone grounded in Asia takes 1.5 months instead of 0.5."
+    },
+    {
+      "name": "repair_geography_multiplier",
+      "value": 1.0,
+      "description": "Regional repair time multiplier. Set to 1.0 (Europe/HQ), 2.0 (Americas), 3.0 (Asia) to model geographic fleet distribution. Scales effective_repair_time and all downstream repair dynamics."
+    },
+    {
+      "name": "long_repair_fraction",
+      "value": 0.40,
+      "description": "Fraction of repair events lasting >15 days (more than half the 30-day billing window). These drones block their PPU client from opening a window that month. Short repairs (<15d, 60% of cases) still allow window opening."
+    },
+    {
+      "name": "safety_months_critical",
+      "value": 4,
+      "description": "Target safety stock for critical components in months of coverage. Monte Carlo lever — halving to 2 months frees ~$7,800 but raises stockout probability."
+    },
+    {
+      "name": "safety_months_standard",
+      "value": 1.5,
+      "description": "Target safety stock for standard components in months."
+    },
+    {
+      "name": "reorder_speed",
+      "value": 0.40,
+      "description": "Fraction of inventory position gap closed per month through reordering."
+    },
+    {
+      "name": "delivery_speed",
+      "value": 1.0,
+      "description": "Fraction of finished drones deployed per month. At 1.0, all available drones deploy within the month."
+    },
+    {
+      "name": "monthly_flight_probability",
+      "value": 0.80,
+      "description": "Baseline probability a client with an operational drone opens a billing window in a given month. Scaled by seasonal_demand_multiplier."
+    },
+    {
+      "name": "window_price",
+      "value": 500,
+      "description": "Revenue per 30-day billing window (USD)."
+    },
+    {
+      "name": "window_monthly_close_rate",
+      "value": 1.0,
+      "description": "Rate at which billing windows expire (all close after 30 days). Next flight reopens — if drone is in long repair, that window is permanently lost."
+    },
+    {
+      "name": "monthly_churn_rate",
+      "value": 0.02,
+      "description": "Baseline annual contract churn (2%/month). Amplified by churn_downtime_sensitivity when uptime falls — see effective_churn_rate."
+    },
+    {
+      "name": "churn_downtime_sensitivity",
+      "value": 0.20,
+      "description": "Extra churn per unit of downtime fraction. effective_churn = 0.02 + 0.20 × (1−uptime). At 10% downtime: 4%/month. At 20% downtime: 6%/month. Captures the client confidence erosion that a fixed-churn model misses."
+    },
+    {
+      "name": "monthly_annual_fee",
+      "value": 800,
+      "description": "Monthly revenue per annual contract (USD). Does not respond to fleet downtime — the stable hedge against PPU volatility."
+    },
+    {
+      "name": "annual_new_contract_rate",
+      "value": 0.5,
+      "description": "Max annual contracts signed per month (commercial velocity). Constrained by drone_availability_factor — cannot sign without a drone to deliver."
+    },
+    {
+      "name": "new_ppu_client_rate",
+      "value": 0.8,
+      "description": "Max new PPU clients signed per month. Also constrained by drone_availability_factor."
+    },
+    {
+      "name": "ppu_to_annual_conversion_base",
+      "value": 0.03,
+      "description": "Base monthly rate at which PPU clients convert to annual contracts (3%/month at full uptime). Amplified when downtime is high — clients negotiate annual SLAs to guarantee availability."
+    },
+    {
+      "name": "conversion_downtime_sensitivity",
+      "value": 0.10,
+      "description": "Extra conversion rate per unit of downtime fraction. effective_conversion = 0.03 + 0.10 × (1−uptime). At 20% downtime: 5%/month conversion."
+    },
+    {
+      "name": "component_recovery_fraction",
+      "value": 0.35,
+      "description": "Fraction of BOM components salvageable from written-off drones (35%). Partially offsets the component drain from writeoffs. Critical components recovered: writeoff_rate × 4 × 0.35; standard: × 20 × 0.35."
+    },
+    {
+      "name": "monthly_critical_demand_baseline",
+      "value": 26,
+      "description": "Reference monthly critical consumption: 6 drones/month × 4 + 1 repair/month × 0.8 × 2 = 25.6 ≈ 26. Fixed baseline for reorder targeting — avoids circular dependency with production_feasibility."
+    },
+    {
+      "name": "monthly_standard_demand_baseline",
+      "value": 127,
+      "description": "Reference monthly standard consumption: 6×20 + 1×0.8×8 = 126.4 ≈ 127."
+    },
+    {
+      "name": "repair_labor_cost_per_event",
+      "value": 200,
+      "description": "Labor cost per repair event (USD). Paid when the repair completes — not a component cost, not captured by the BOM. At baseline ~1.6 repairs/month: $320/month outflow."
+    },
+    {
+      "name": "osc_amplitude",
+      "value": 0.20,
+      "description": "Seasonal demand oscillation amplitude (±20%). Multiplier swings between 0.80 (January trough) and 1.20 (June peak). Drives both failure rate and PPU window openings."
+    },
+    {
+      "name": "omega_monthly",
+      "value": 0.5236,
+      "description": "Angular frequency of seasonal oscillator: 2π/12 ≈ 0.5236 rad/month for a 12-month cycle."
+    },
+    {
+      "name": "osc_damping_monthly",
+      "value": 0.1481,
+      "description": "Euler-stabilization damping: 1 − √(1−ω²) where ω=2π/12. Keeps oscillator amplitude exactly constant under monthly forward Euler integration."
+    },
+    {
+      "name": "effective_repair_time",
+      "operation": "repair_time_months * repair_geography_multiplier",
+      "operands": [
+        {"position": 0, "aux_name": "repair_time_months"},
+        {"position": 1, "aux_name": "repair_geography_multiplier"}
+      ],
+      "description": "Actual repair time after geographic adjustment. Baseline (Europe): 0.5 months. Asia scenario (multiplier=3): 1.5 months — triples the grounded drone count at steady state and multiplies revenue-at-risk accordingly."
+    },
+    {
+      "name": "repair_completions_per_month",
+      "operation": "fleet_in_repair * repair_fraction / effective_repair_time",
+      "operands": [
+        {"position": 0, "stock_name": "fleet_in_repair"},
+        {"position": 1, "aux_name": "repair_fraction"},
+        {"position": 2, "aux_name": "effective_repair_time"}
+      ],
+      "description": "Successful repairs per month. Each repair consumes critical_repair_qty and standard_repair_qty — competing with production for the same inventory."
+    },
+    {
+      "name": "writeoff_rate_per_month",
+      "operation": "fleet_in_repair * (1 - repair_fraction) / effective_repair_time",
+      "operands": [
+        {"position": 0, "stock_name": "fleet_in_repair"},
+        {"position": 1, "aux_name": "repair_fraction"},
+        {"position": 2, "aux_name": "effective_repair_time"}
+      ],
+      "description": "Drone writeoffs per month (20% of repair exits). Each writeoff: consumes one replacement drone from finished_drones stock AND recovers component_recovery_fraction of the BOM back to inventory."
+    },
+    {
+      "name": "critical_coverage_months",
+      "operation": "critical_component_inventory / monthly_critical_demand_baseline",
+      "operands": [
+        {"position": 0, "stock_name": "critical_component_inventory"},
+        {"position": 1, "aux_name": "monthly_critical_demand_baseline"}
+      ],
+      "description": "Weeks of critical component coverage at baseline demand. Initial: 104/26 = 4.0 months. Below 2 months (lead time): stockout is certain."
+    },
+    {
+      "name": "standard_coverage_months",
+      "operation": "standard_component_inventory / monthly_standard_demand_baseline",
+      "operands": [
+        {"position": 0, "stock_name": "standard_component_inventory"},
+        {"position": 1, "aux_name": "monthly_standard_demand_baseline"}
+      ],
+      "description": "Months of standard component coverage. Initial: 191/127 = 1.5 months."
+    },
+    {
+      "name": "production_feasibility",
+      "operation": "critical_coverage_months / (critical_coverage_months + 1)",
+      "operands": [
+        {"position": 0, "aux_name": "critical_coverage_months"}
+      ],
+      "description": "Production throttle [0,1]: coverage/(coverage+1). At 4 months: 0.80. At 1 month: 0.50. At zero: halts. The +1 buffer ensures smooth degradation as inventory depletes."
+    },
+    {
+      "name": "critical_reorder_target",
+      "operation": "monthly_critical_demand_baseline * (critical_lead_time_months + safety_months_critical)",
+      "operands": [
+        {"position": 0, "aux_name": "monthly_critical_demand_baseline"},
+        {"position": 1, "aux_name": "critical_lead_time_months"},
+        {"position": 2, "aux_name": "safety_months_critical"}
+      ],
+      "description": "Target total critical position: 26 × (2+4) = 156 units."
+    },
+    {
+      "name": "standard_reorder_target",
+      "operation": "monthly_standard_demand_baseline * (standard_lead_time_months + safety_months_standard)",
+      "operands": [
+        {"position": 0, "aux_name": "monthly_standard_demand_baseline"},
+        {"position": 1, "aux_name": "standard_lead_time_months"},
+        {"position": 2, "aux_name": "safety_months_standard"}
+      ],
+      "description": "Target total standard position: 127 × (0.75+1.5) = 286 units."
+    },
+    {
+      "name": "total_fleet",
+      "operation": "fleet_operational + fleet_in_repair",
+      "operands": [
+        {"position": 0, "stock_name": "fleet_operational"},
+        {"position": 1, "stock_name": "fleet_in_repair"}
+      ],
+      "description": "Total drones in field (operational + grounded)."
+    },
+    {
+      "name": "fleet_uptime_fraction",
+      "operation": "fleet_operational / total_fleet",
+      "operands": [
+        {"position": 0, "stock_name": "fleet_operational"},
+        {"position": 1, "aux_name": "total_fleet"}
+      ],
+      "description": "Fraction of fleet operational. Initial: 20/21 = 0.952. Drives dynamic churn and conversion rates."
+    },
+    {
+      "name": "ppu_effective_uptime",
+      "operation": "(fleet_operational + fleet_in_repair * (1 - long_repair_fraction)) / total_fleet",
+      "operands": [
+        {"position": 0, "stock_name": "fleet_operational"},
+        {"position": 1, "stock_name": "fleet_in_repair"},
+        {"position": 2, "aux_name": "long_repair_fraction"},
+        {"position": 3, "aux_name": "total_fleet"}
+      ],
+      "description": "Effective uptime fraction for PPU revenue. Short repairs (<15 days, 60% of cases) still allow window opening that month. Long repairs (>15 days, 40%) fully block windows. Initial: (20 + 1×0.6)/21 = 0.981 — slightly better than raw uptime (0.952)."
+    },
+    {
+      "name": "effective_churn_rate",
+      "operation": "monthly_churn_rate + churn_downtime_sensitivity * (1 - fleet_uptime_fraction)",
+      "operands": [
+        {"position": 0, "aux_name": "monthly_churn_rate"},
+        {"position": 1, "aux_name": "churn_downtime_sensitivity"},
+        {"position": 2, "aux_name": "fleet_uptime_fraction"}
+      ],
+      "description": "Dynamic annual contract churn. At 5% downtime (baseline): 0.02 + 0.20×0.05 = 3%/month. At 10% downtime: 4%/month. At 20% downtime: 6%/month. Non-linear sensitivity that a fixed-churn model systematically underestimates."
+    },
+    {
+      "name": "effective_conversion_rate",
+      "operation": "ppu_to_annual_conversion_base + conversion_downtime_sensitivity * (1 - fleet_uptime_fraction)",
+      "operands": [
+        {"position": 0, "aux_name": "ppu_to_annual_conversion_base"},
+        {"position": 1, "aux_name": "conversion_downtime_sensitivity"},
+        {"position": 2, "aux_name": "fleet_uptime_fraction"}
+      ],
+      "description": "Monthly rate at which PPU clients convert to annual. At full uptime: 3%/month. At 20% downtime: 5%/month. Prolonged downtime forces SLA negotiation — clients move to annual to guarantee availability. This is revenue-mix rebalancing, not pure churn."
+    },
+    {
+      "name": "seasonal_demand_multiplier",
+      "operation": "1 + osc_amplitude * sin_component",
+      "operands": [
+        {"position": 0, "aux_name": "osc_amplitude"},
+        {"position": 1, "stock_name": "sin_component"}
+      ],
+      "description": "Active seasonal demand multiplier. Ranges from 0.80 (January trough) to 1.20 (June peak). Drives both failure rate (more flights = more wear) and PPU window opening probability. Initialized at January with sin=-0.866, giving multiplier=0.83."
+    },
+    {
+      "name": "drone_availability_factor",
+      "operation": "finished_drones / (finished_drones + 2)",
+      "operands": [
+        {"position": 0, "stock_name": "finished_drones"}
+      ],
+      "description": "Smooth [0,1] constraint on new contract signing from drone stock availability. At 0 drones: 0 (can't sign). At 2 drones: 0.5. At 10 drones: 0.83. Gates both annual and PPU new signings — creates the endogenous production→sales constraint."
+    },
+    {
+      "name": "windows_opened_per_month",
+      "operation": "payperuse_clients * ppu_effective_uptime * monthly_flight_probability * seasonal_demand_multiplier",
+      "operands": [
+        {"position": 0, "stock_name": "payperuse_clients"},
+        {"position": 1, "aux_name": "ppu_effective_uptime"},
+        {"position": 2, "aux_name": "monthly_flight_probability"},
+        {"position": 3, "aux_name": "seasonal_demand_multiplier"}
+      ],
+      "description": "New billing windows opened this month. Accounts for: (1) long vs short repair blocking, (2) seasonal flight probability variation. January baseline: 15 × 0.981 × 0.8 × 0.83 = 9.7. June peak: 15 × 0.981 × 0.8 × 1.20 = 14.1."
+    },
+    {
+      "name": "payperuse_monthly_revenue",
+      "operation": "payperuse_active_windows * window_price",
+      "operands": [
+        {"position": 0, "stock_name": "payperuse_active_windows"},
+        {"position": 1, "aux_name": "window_price"}
+      ],
+      "description": "Monthly PPU revenue. January baseline: 10 × $500 = $5,000. June peak: ~14 × $500 = $7,000. Volatile — seasonally driven and directly impacted by fleet reliability."
+    },
+    {
+      "name": "annual_monthly_revenue",
+      "operation": "annual_contracts * monthly_annual_fee",
+      "operands": [
+        {"position": 0, "stock_name": "annual_contracts"},
+        {"position": 1, "aux_name": "monthly_annual_fee"}
+      ],
+      "description": "Monthly annual contract revenue. Baseline: 10 × $800 = $8,000. Grows as PPU clients convert under downtime pressure."
+    },
+    {
+      "name": "total_monthly_revenue",
+      "operation": "payperuse_monthly_revenue + annual_monthly_revenue",
+      "operands": [
+        {"position": 0, "aux_name": "payperuse_monthly_revenue"},
+        {"position": 1, "aux_name": "annual_monthly_revenue"}
+      ],
+      "description": "Total monthly revenue. Baseline January: $5,000 + $8,000 = $13,000. June seasonal peak: ~$15,000. Revenue mix shift: as downtime pushes PPU→annual, the total stabilises but the volatility profile changes."
+    },
+    {
+      "name": "revenue_at_risk_monthly",
+      "operation": "(1 - ppu_effective_uptime) * payperuse_clients * monthly_flight_probability * seasonal_demand_multiplier * window_price",
+      "operands": [
+        {"position": 0, "aux_name": "ppu_effective_uptime"},
+        {"position": 1, "stock_name": "payperuse_clients"},
+        {"position": 2, "aux_name": "monthly_flight_probability"},
+        {"position": 3, "aux_name": "seasonal_demand_multiplier"},
+        {"position": 4, "aux_name": "window_price"}
+      ],
+      "description": "Monthly PPU revenue unrealized due to fleet downtime and long repairs. January baseline: (1-0.981)×15×0.8×0.83×$500 = $95/month. In June with 20% downtime: (0.20)×15×0.8×1.20×$500 = $1,440/month — the hidden cost of reliability failures beyond repair parts."
+    },
+    {
+      "name": "monthly_cash_outflow",
+      "operation": "critical_order_pipeline / critical_lead_time_months * critical_unit_cost + standard_order_pipeline / standard_lead_time_months * standard_unit_cost + repair_completions_per_month * repair_labor_cost_per_event",
+      "operands": [
+        {"position": 0, "stock_name": "critical_order_pipeline"},
+        {"position": 1, "aux_name": "critical_lead_time_months"},
+        {"position": 2, "aux_name": "critical_unit_cost"},
+        {"position": 3, "stock_name": "standard_order_pipeline"},
+        {"position": 4, "aux_name": "standard_lead_time_months"},
+        {"position": 5, "aux_name": "standard_unit_cost"},
+        {"position": 6, "aux_name": "repair_completions_per_month"},
+        {"position": 7, "aux_name": "repair_labor_cost_per_event"}
+      ],
+      "description": "Total monthly cash out: component deliveries (paid on arrival, naturally lead-time-lagged) + repair labor. Baseline: 26×$150 + 127×$25 + 1.6×$200 = $3,900 + $3,175 + $320 = $7,395/month. Spikes when a demand shock or failure surge forces large pipeline orders — the CFO sees the cash impact 8 weeks before the components even arrive."
+    },
+    {
+      "name": "trapped_capital_on_hand",
+      "operation": "critical_component_inventory * critical_unit_cost + standard_component_inventory * standard_unit_cost",
+      "operands": [
+        {"position": 0, "stock_name": "critical_component_inventory"},
+        {"position": 1, "aux_name": "critical_unit_cost"},
+        {"position": 2, "stock_name": "standard_component_inventory"},
+        {"position": 3, "aux_name": "standard_unit_cost"}
+      ],
+      "description": "Capital immobilised in physical inventory. Baseline: $15,600 + $4,775 = $20,375."
+    },
+    {
+      "name": "total_committed_capital",
+      "operation": "trapped_capital_on_hand + critical_order_pipeline * critical_unit_cost + standard_order_pipeline * standard_unit_cost",
+      "operands": [
+        {"position": 0, "aux_name": "trapped_capital_on_hand"},
+        {"position": 1, "stock_name": "critical_order_pipeline"},
+        {"position": 2, "aux_name": "critical_unit_cost"},
+        {"position": 3, "stock_name": "standard_order_pipeline"},
+        {"position": 4, "aux_name": "standard_unit_cost"}
+      ],
+      "description": "Total working capital committed to BOM: on-hand + in-transit. Baseline: $20,375 + $7,800 + $2,375 = $30,550. Spikes after failure-rate shock as repair demand forces emergency orders."
+    }
+  ],
+  "flows": [
+    {
+      "name": "critical_arrival",
+      "stock_name": "critical_component_inventory",
+      "operation": "critical_order_pipeline / critical_lead_time_months",
+      "operands": [
+        {"position": 0, "stock_name": "critical_order_pipeline"},
+        {"position": 1, "aux_name": "critical_lead_time_months"}
+      ],
+      "description": "Critical components arriving (52/2 = 26/month baseline). The 8-week lag is the reason stockouts are unavoidable once coverage drops below 2 months."
+    },
+    {
+      "name": "critical_production_drain",
+      "stock_name": "critical_component_inventory",
+      "operation": "0 - base_production_capacity * production_feasibility * critical_bom_qty",
+      "operands": [
+        {"position": 0, "aux_name": "base_production_capacity"},
+        {"position": 1, "aux_name": "production_feasibility"},
+        {"position": 2, "aux_name": "critical_bom_qty"}
+      ],
+      "description": "Critical components consumed in new drone assembly (8×0.8×4 = 25.6/month baseline)."
+    },
+    {
+      "name": "critical_repair_drain",
+      "stock_name": "critical_component_inventory",
+      "operation": "0 - repair_completions_per_month * critical_repair_qty",
+      "operands": [
+        {"position": 0, "aux_name": "repair_completions_per_month"},
+        {"position": 1, "aux_name": "critical_repair_qty"}
+      ],
+      "description": "Critical components consumed by repairs (~1.6/month × 2 = 3.2 units/month baseline). This invisible BOM demand accelerates stockouts when failure rate spikes."
+    },
+    {
+      "name": "critical_writeoff_recovery",
+      "stock_name": "critical_component_inventory",
+      "operation": "writeoff_rate_per_month * critical_bom_qty * component_recovery_fraction",
+      "operands": [
+        {"position": 0, "aux_name": "writeoff_rate_per_month"},
+        {"position": 1, "aux_name": "critical_bom_qty"},
+        {"position": 2, "aux_name": "component_recovery_fraction"}
+      ],
+      "description": "Critical components salvaged from written-off drones (0.4 writeoffs/month × 4 BOM × 0.35 recovery = 0.56 units/month). Partially offsets the replacement drone consumed from finished_drones."
+    },
+    {
+      "name": "critical_reorder",
+      "stock_name": "critical_order_pipeline",
+      "operation": "reorder_speed * (critical_reorder_target - critical_component_inventory - critical_order_pipeline)",
+      "operands": [
+        {"position": 0, "aux_name": "reorder_speed"},
+        {"position": 1, "aux_name": "critical_reorder_target"},
+        {"position": 2, "stock_name": "critical_component_inventory"},
+        {"position": 3, "stock_name": "critical_order_pipeline"}
+      ],
+      "description": "Net critical reorder signal. Zero at baseline: 0.4×(156−104−52)=0. After a failure-rate spike, repair demand pushes position below target → bullwhip oscillation over the 2-month lead time."
+    },
+    {
+      "name": "critical_pipeline_drain",
+      "stock_name": "critical_order_pipeline",
+      "operation": "0 - critical_order_pipeline / critical_lead_time_months",
+      "operands": [
+        {"position": 0, "stock_name": "critical_order_pipeline"},
+        {"position": 1, "aux_name": "critical_lead_time_months"}
+      ],
+      "description": "Critical pipeline draining as ordered units arrive in inventory."
+    },
+    {
+      "name": "standard_arrival",
+      "stock_name": "standard_component_inventory",
+      "operation": "standard_order_pipeline / standard_lead_time_months",
+      "operands": [
+        {"position": 0, "stock_name": "standard_order_pipeline"},
+        {"position": 1, "aux_name": "standard_lead_time_months"}
+      ],
+      "description": "Standard components arriving (95/0.75 = 127/month baseline)."
+    },
+    {
+      "name": "standard_production_drain",
+      "stock_name": "standard_component_inventory",
+      "operation": "0 - base_production_capacity * production_feasibility * standard_bom_qty",
+      "operands": [
+        {"position": 0, "aux_name": "base_production_capacity"},
+        {"position": 1, "aux_name": "production_feasibility"},
+        {"position": 2, "aux_name": "standard_bom_qty"}
+      ],
+      "description": "Standard components consumed in assembly (8×0.8×20 = 128/month baseline)."
+    },
+    {
+      "name": "standard_repair_drain",
+      "stock_name": "standard_component_inventory",
+      "operation": "0 - repair_completions_per_month * standard_repair_qty",
+      "operands": [
+        {"position": 0, "aux_name": "repair_completions_per_month"},
+        {"position": 1, "aux_name": "standard_repair_qty"}
+      ],
+      "description": "Standard components consumed by repairs (~1.6/month × 8 = 12.8/month baseline). Total standard consumption ≈ 141/month vs 127 baseline — the system runs slightly hot, making standard the first to show stress after a shock."
+    },
+    {
+      "name": "standard_writeoff_recovery",
+      "stock_name": "standard_component_inventory",
+      "operation": "writeoff_rate_per_month * standard_bom_qty * component_recovery_fraction",
+      "operands": [
+        {"position": 0, "aux_name": "writeoff_rate_per_month"},
+        {"position": 1, "aux_name": "standard_bom_qty"},
+        {"position": 2, "aux_name": "component_recovery_fraction"}
+      ],
+      "description": "Standard components salvaged from writeoffs (0.4/month × 20 × 0.35 = 2.8 units/month). More significant than critical recovery — materially buffers standard inventory during high-failure scenarios."
+    },
+    {
+      "name": "standard_reorder",
+      "stock_name": "standard_order_pipeline",
+      "operation": "reorder_speed * (standard_reorder_target - standard_component_inventory - standard_order_pipeline)",
+      "operands": [
+        {"position": 0, "aux_name": "reorder_speed"},
+        {"position": 1, "aux_name": "standard_reorder_target"},
+        {"position": 2, "stock_name": "standard_component_inventory"},
+        {"position": 3, "stock_name": "standard_order_pipeline"}
+      ],
+      "description": "Net standard reorder signal. Zero at baseline: 0.4×(286−191−95)=0. 0.75-month lead time means oscillations damp faster than critical."
+    },
+    {
+      "name": "standard_pipeline_drain",
+      "stock_name": "standard_order_pipeline",
+      "operation": "0 - standard_order_pipeline / standard_lead_time_months",
+      "operands": [
+        {"position": 0, "stock_name": "standard_order_pipeline"},
+        {"position": 1, "aux_name": "standard_lead_time_months"}
+      ],
+      "description": "Standard pipeline draining as units arrive."
+    },
+    {
+      "name": "assembly_start",
+      "stock_name": "production_wip",
+      "operation": "base_production_capacity * production_feasibility",
+      "operands": [
+        {"position": 0, "aux_name": "base_production_capacity"},
+        {"position": 1, "aux_name": "production_feasibility"}
+      ],
+      "description": "Drones entering assembly (8×0.8 = 6.4/month baseline). Throttled by critical component coverage — the choke point linking BOM shortages to revenue loss."
+    },
+    {
+      "name": "assembly_completion",
+      "stock_name": "production_wip",
+      "operation": "0 - production_wip / assembly_time_months",
+      "operands": [
+        {"position": 0, "stock_name": "production_wip"},
+        {"position": 1, "aux_name": "assembly_time_months"}
+      ],
+      "description": "Drones completing assembly (5/0.75 = 6.7/month at initial WIP)."
+    },
+    {
+      "name": "drones_completed",
+      "stock_name": "finished_drones",
+      "operation": "production_wip / assembly_time_months",
+      "operands": [
+        {"position": 0, "stock_name": "production_wip"},
+        {"position": 1, "aux_name": "assembly_time_months"}
+      ],
+      "description": "Completed drones entering finished goods stock."
+    },
+    {
+      "name": "drone_leaves_inventory",
+      "stock_name": "finished_drones",
+      "operation": "0 - finished_drones * delivery_speed",
+      "operands": [
+        {"position": 0, "stock_name": "finished_drones"},
+        {"position": 1, "aux_name": "delivery_speed"}
+      ],
+      "description": "Finished drones deployed to new clients. Also buffers replacement demand — when writeoffs and new deployments compete, this stock drains from both sides."
+    },
+    {
+      "name": "replacement_from_stock",
+      "stock_name": "finished_drones",
+      "operation": "0 - writeoff_rate_per_month",
+      "operands": [
+        {"position": 0, "aux_name": "writeoff_rate_per_month"}
+      ],
+      "description": "Finished drones consumed as direct replacements for written-off fleet drones (0.4/month baseline). When failure rate spikes, this drain competes with new_ppu_clients and annual_new_contracts for the same finished stock."
+    },
+    {
+      "name": "drone_deployment_to_fleet",
+      "stock_name": "fleet_operational",
+      "operation": "finished_drones * delivery_speed",
+      "operands": [
+        {"position": 0, "stock_name": "finished_drones"},
+        {"position": 1, "aux_name": "delivery_speed"}
+      ],
+      "description": "New drones joining the operational fleet. Drives future window-opening potential and annual contract capacity."
+    },
+    {
+      "name": "fleet_failure",
+      "stock_name": "fleet_operational",
+      "operation": "0 - fleet_operational * monthly_failure_rate * seasonal_demand_multiplier",
+      "operands": [
+        {"position": 0, "stock_name": "fleet_operational"},
+        {"position": 1, "aux_name": "monthly_failure_rate"},
+        {"position": 2, "aux_name": "seasonal_demand_multiplier"}
+      ],
+      "description": "Drones failing each month (20×0.05×0.83 = 0.83/month in January; 1.2/month in June). Seasonal multiplier captures that peak inspection demand means more flight hours and more wear — failures are highest exactly when missing drones hurts revenue most."
+    },
+    {
+      "name": "repair_completion_to_fleet",
+      "stock_name": "fleet_operational",
+      "operation": "fleet_in_repair / effective_repair_time",
+      "operands": [
+        {"position": 0, "stock_name": "fleet_in_repair"},
+        {"position": 1, "aux_name": "effective_repair_time"}
+      ],
+      "description": "All drones exiting repair returning to fleet (repaired 80% + replacements 20%). Geography-adjusted: Asian fleet takes 3× longer to return (1.5 months vs 0.5)."
+    },
+    {
+      "name": "failure_to_repair",
+      "stock_name": "fleet_in_repair",
+      "operation": "fleet_operational * monthly_failure_rate * seasonal_demand_multiplier",
+      "operands": [
+        {"position": 0, "stock_name": "fleet_operational"},
+        {"position": 1, "aux_name": "monthly_failure_rate"},
+        {"position": 2, "aux_name": "seasonal_demand_multiplier"}
+      ],
+      "description": "Failed drones entering repair queue. Each grounded drone: consumes spare parts, blocks PPU client, pressures churn. Peak season doubles the flow rate relative to winter."
+    },
+    {
+      "name": "repair_completion_outflow",
+      "stock_name": "fleet_in_repair",
+      "operation": "0 - fleet_in_repair / effective_repair_time",
+      "operands": [
+        {"position": 0, "stock_name": "fleet_in_repair"},
+        {"position": 1, "aux_name": "effective_repair_time"}
+      ],
+      "description": "Drones exiting repair queue (all cases: successful repair and writeoff). Geography-adjusted rate."
+    },
+    {
+      "name": "windows_opened",
+      "stock_name": "payperuse_active_windows",
+      "operation": "windows_opened_per_month",
+      "operands": [
+        {"position": 0, "aux_name": "windows_opened_per_month"}
+      ],
+      "description": "New billing windows opened. Incorporates (1) long/short repair distinction, (2) seasonal flight probability, (3) dynamic PPU client count. Responds immediately to fleet changes — no lag unlike component replenishment."
+    },
+    {
+      "name": "windows_closed",
+      "stock_name": "payperuse_active_windows",
+      "operation": "0 - payperuse_active_windows * window_monthly_close_rate",
+      "operands": [
+        {"position": 0, "stock_name": "payperuse_active_windows"},
+        {"position": 1, "aux_name": "window_monthly_close_rate"}
+      ],
+      "description": "Billing windows expiring after 30 days. Each missed window due to long repair is permanently lost revenue — not deferred."
+    },
+    {
+      "name": "new_annual_contracts",
+      "stock_name": "annual_contracts",
+      "operation": "annual_new_contract_rate * drone_availability_factor",
+      "operands": [
+        {"position": 0, "aux_name": "annual_new_contract_rate"},
+        {"position": 1, "aux_name": "drone_availability_factor"}
+      ],
+      "description": "New annual contracts signed, gated by drone availability. When finished_drones = 0: no contracts can be signed (0×0 = 0). This closes the production→revenue loop: BOM shortages that slow production eventually stall commercial growth."
+    },
+    {
+      "name": "annual_contract_churn",
+      "stock_name": "annual_contracts",
+      "operation": "0 - annual_contracts * effective_churn_rate",
+      "operands": [
+        {"position": 0, "stock_name": "annual_contracts"},
+        {"position": 1, "aux_name": "effective_churn_rate"}
+      ],
+      "description": "Annual contracts churning monthly at the dynamic rate (baseline 3%/month, up to 6% at 20% downtime). The non-linearity that a fixed-churn model misses: a single bad quarter of reliability can double the annual churn rate."
+    },
+    {
+      "name": "ppu_to_annual_inflow",
+      "stock_name": "annual_contracts",
+      "operation": "payperuse_clients * effective_conversion_rate",
+      "operands": [
+        {"position": 0, "stock_name": "payperuse_clients"},
+        {"position": 1, "aux_name": "effective_conversion_rate"}
+      ],
+      "description": "PPU clients converting to annual contracts (downtime-accelerated). Baseline: 15×0.031 = 0.46/month. At 20% downtime: 15×0.05 = 0.75/month. Revenue-mix shift: total revenue may hold while PPU share falls — the SLA negotiation dynamic."
+    },
+    {
+      "name": "new_ppu_clients",
+      "stock_name": "payperuse_clients",
+      "operation": "new_ppu_client_rate * drone_availability_factor",
+      "operands": [
+        {"position": 0, "aux_name": "new_ppu_client_rate"},
+        {"position": 1, "aux_name": "drone_availability_factor"}
+      ],
+      "description": "New PPU clients onboarded per month, gated by drone availability (0.8/month max). When finished_drones = 0, PPU growth stalls — production shortage directly limits commercial velocity."
+    },
+    {
+      "name": "ppu_to_annual_outflow",
+      "stock_name": "payperuse_clients",
+      "operation": "0 - payperuse_clients * effective_conversion_rate",
+      "operands": [
+        {"position": 0, "stock_name": "payperuse_clients"},
+        {"position": 1, "aux_name": "effective_conversion_rate"}
+      ],
+      "description": "PPU clients leaving PPU pool due to annual conversion. Mirrors ppu_to_annual_inflow — each converted client reduces the PPU window pool and joins the annual base. Baseline: -0.46/month; accelerates under downtime."
+    },
+    {
+      "name": "cash_from_revenue",
+      "stock_name": "cash_balance",
+      "operation": "total_monthly_revenue",
+      "operands": [
+        {"position": 0, "aux_name": "total_monthly_revenue"}
+      ],
+      "description": "Cash collected from clients. PPU windows close and pay on 30-day terms; annual contracts pay monthly. In the monthly model this is same-period collection — the 30-day lag is within the time step. January baseline: $13,000/month."
+    },
+    {
+      "name": "cash_to_suppliers",
+      "stock_name": "cash_balance",
+      "operation": "0 - monthly_cash_outflow",
+      "operands": [
+        {"position": 0, "aux_name": "monthly_cash_outflow"}
+      ],
+      "description": "Cash leaving the company. Components paid on delivery — payment is naturally lead-time-lagged because the order pipeline stock delays the cash event by 2 months (critical) or 3 weeks (standard). Repair labor paid on job completion. Baseline: −$7,395/month. After a failure spike, bulging order pipelines generate outsized cash draws 8 weeks later even if production has already slowed."
+    },
+    {
+      "name": "sin_oscillator_update",
+      "stock_name": "sin_component",
+      "operation": "omega_monthly * cos_component - osc_damping_monthly * sin_component",
+      "operands": [
+        {"position": 0, "aux_name": "omega_monthly"},
+        {"position": 1, "stock_name": "cos_component"},
+        {"position": 2, "aux_name": "osc_damping_monthly"},
+        {"position": 3, "stock_name": "sin_component"}
+      ],
+      "description": "Harmonic oscillator update for sin. Rotation term (ω×cos) minus Euler-stabilization (d×sin). With ω=2π/12 and d=0.1481, traces a 12-month cycle with exactly constant amplitude — peak in June (month 5), trough in November."
+    },
+    {
+      "name": "cos_oscillator_update",
+      "stock_name": "cos_component",
+      "operation": "0 - omega_monthly * sin_component - osc_damping_monthly * cos_component",
+      "operands": [
+        {"position": 0, "aux_name": "omega_monthly"},
+        {"position": 1, "stock_name": "sin_component"},
+        {"position": 2, "aux_name": "osc_damping_monthly"},
+        {"position": 3, "stock_name": "cos_component"}
+      ],
+      "description": "Harmonic oscillator update for cos. Paired with sin_oscillator_update for stable 12-month annual cycle."
+    }
+  ],
+  "constraints": {
+    "critical_component_inventory": {"min": 0},
+    "critical_order_pipeline":      {"min": 0},
+    "standard_component_inventory": {"min": 0},
+    "standard_order_pipeline":      {"min": 0},
+    "production_wip":               {"min": 0},
+    "finished_drones":              {"min": 0},
+    "fleet_operational":            {"min": 0},
+    "fleet_in_repair":              {"min": 0},
+    "payperuse_active_windows":     {"min": 0},
+    "annual_contracts":             {"min": 0},
+    "payperuse_clients":            {"min": 0},
+    "sin_component":                {"min": -1.5, "max": 1.5},
+    "cos_component":                {"min": -1.5, "max": 1.5},
+    "cash_balance":                 {"min": -500000}
+  }
+}
