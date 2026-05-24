@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import re
@@ -1817,20 +1818,20 @@ async def _run_tool(
     state_id: int | None,
     action: AgentAction,
 ) -> AgentToolResult:
-    tool = action.tool_name
-    p    = action.parameters
-    sc   = {"db_session": db_session, "state_id": state_id, "user_id": user_id}
-    uc   = {"db_session": db_session, "user_id": user_id}
+    tool          = action.tool_name
+    action_params = action.parameters
+    state_context = {"db_session": db_session, "state_id": state_id, "user_id": user_id}
+    user_context  = {"db_session": db_session, "user_id": user_id}
 
     # ── Reads ─────────────────────────────────────────────────────────────────
     if tool == "get_state_snapshot":
         if state_id is None:
             return _err_result(tool, "No model is open. Navigate to a model page first, or use get_states to list available models.")
-        return success_result(tool, await get_state_snapshot_tool(**sc), "State snapshot loaded.")
+        return success_result(tool, await get_state_snapshot_tool(**state_context), "State snapshot loaded.")
     if tool == "get_last_simulation":
         if state_id is None:
             return _err_result(tool, "No model is open. Navigate to a model page first, or use get_states to list available models.")
-        payload = await get_last_simulation_tool(**sc)
+        payload = await get_last_simulation_tool(**state_context)
         if not payload:
             return _err_result(tool, "No simulation found for this state. Run a simulation or start an operation first.")
         raw_hist = payload.pop("history", None)
@@ -1850,7 +1851,7 @@ async def _run_tool(
         from models.crud.simulation import create_simulation
         from schemas.simulation import SimulationCreate
         from backend.engine import display_value
-        steps = int(p.get("steps", 12))
+        steps = int(action_params.get("steps", 12))
         if steps > 50:
             return _err_result(
                 tool,
@@ -1858,10 +1859,10 @@ async def _run_tool(
                 "Tell the user to run the full simulation from the Simulate panel in the UI, "
                 "then ask you to analyse it — you can fetch the results with get_last_simulation.",
             )
-        dt = float(p.get("dt", 1.0))
-        show_table: bool = bool(p.get("show_table", False))
-        constraints = p.get("constraints") or None
-        overrides: dict = p.get("overrides") or {}
+        dt = float(action_params.get("dt", 1.0))
+        show_table: bool = bool(action_params.get("show_table", False))
+        constraints = action_params.get("constraints") or None
+        overrides: dict = action_params.get("overrides") or {}
         db_sim = await create_simulation(db_session, SimulationCreate(state_id=state_id, steps=steps, dt=dt), user_id=user_id)
         try:
             # Use _load_state_graph directly to avoid HTTPException from _build_state_from_db
@@ -1943,7 +1944,7 @@ async def _run_tool(
     if tool == "run_calibration":
         if state_id is None:
             return _err_result(tool, "No model is open. Open a model first.")
-        observed: dict[str, float] = {k: float(v) for k, v in (p.get("observed") or {}).items()}
+        observed: dict[str, float] = {k: float(v) for k, v in (action_params.get("observed") or {}).items()}
         if not observed:
             return _err_result(tool, "No observed values provided.")
         from sqlalchemy import select as _select
@@ -1954,7 +1955,7 @@ async def _run_tool(
         from api.routers.calibration import _calibrate_pure, _scalar as _cal_scalar, _compute_bptt_gradients
         from api.routers.simulation import _build_state_from_db as _agent_build_state
         from schemas.calibration import ObservedPoint as _ObservedPoint
-        simulation_id = p.get("simulation_id")
+        simulation_id = action_params.get("simulation_id")
         if simulation_id is not None:
             qr = await db_session.execute(
                 _select(_Sim)
@@ -1984,7 +1985,7 @@ async def _run_tool(
         stock_by_name = {s.name: s for s in db_stocks}
         leaf_param_by_name = {av.name: av for av in db_params if av.operation is None}
         # Resolve observed values to drift dicts at the requested step (default: last step)
-        _raw_step = p.get("step")
+        _raw_step = action_params.get("step")
         _initial_step_idx: int = int(_raw_step) if _raw_step is not None else -1
         drift_by_name: dict[str, float] = {}
         observed_final_by_name: dict[str, float] = {}
@@ -2044,7 +2045,7 @@ async def _run_tool(
             )
         return success_result(tool, payload, msg)
     if tool == "get_states":
-        payload = await get_states_tool(**uc)
+        payload = await get_states_tool(**user_context)
         return success_result(tool, payload, f"States loaded: {len(payload)}.")
     if tool == "list_operations":
         from models.crud.simulation import get_all_operations as _get_all_ops
@@ -2058,8 +2059,8 @@ async def _run_tool(
         return success_result(tool, payload_list, f"Checkpoints loaded: {len(payload_list)}.")
     if tool == "get_operation":
         from models.crud.simulation import get_operation as _get_operation
-        op_id  = p.get("operation_id")
-        op_name = p.get("name")
+        op_id  = action_params.get("operation_id")
+        op_name = action_params.get("name")
         if not op_id and not op_name:
             return _err_result(tool, "Provide either operation_id or name.")
         row = await _get_operation(db_session, user_id=user_id, operation_id=op_id, name=op_name)
@@ -2071,21 +2072,21 @@ async def _run_tool(
     if tool in _STATE_CTX_TOOLS and state_id is None:
         return _err_result(tool, "No model is open. Navigate to a model page first, or use get_states to list available models.")
     if tool in _LIST_READS_SC:
-        fn, label = _LIST_READS_SC[tool]
-        payload = await fn(**sc)
+        tool_function, label = _LIST_READS_SC[tool]
+        payload = await tool_function(**state_context)
         return success_result(tool, payload, f"{label} loaded: {len(payload)}.")
     if tool in _SINGLE_READS_SC:
-        fn, key, label = _SINGLE_READS_SC[tool]
-        payload = await fn(**sc, **{key: p[key]})
+        tool_function, key, label = _SINGLE_READS_SC[tool]
+        payload = await tool_function(**state_context, **{key: action_params[key]})
         return (success_result(tool, payload, f"{label} loaded.") if payload
                 else _err_result(tool, f"{label} not found."))
     if tool in _OPERAND_READS_UC:
-        fn, key = _OPERAND_READS_UC[tool]
-        payload = await fn(**uc, **{key: p[key]})
+        tool_function, key = _OPERAND_READS_UC[tool]
+        payload = await tool_function(**user_context, **{key: action_params[key]})
         return success_result(tool, payload, f"Operands loaded: {len(payload)}.")
 
     if tool == "render":
-        return success_result(tool, p, f"Block rendered ({p.get('format', 'unknown')}).")
+        return success_result(tool, action_params, f"Block rendered ({action_params.get('format', 'unknown')}).")
 
     # ── load_external_values ──────────────────────────────────────────────────
     if tool == "load_external_values":
@@ -2205,53 +2206,55 @@ async def _run_tool(
         from models.crud.simulation import create_simulation as _create_sim
         from schemas.simulation import SimulationCreate, TimeConfig
         from datetime import datetime as _dt
-        target_state_id = p.get("state_id") or state_id
+        target_state_id = action_params.get("state_id") or state_id
         if target_state_id is None:
             return _err_result(tool, "No model specified. Open a model or provide state_id.")
-        w = ScheduleOperationInput.model_validate(p)
+        validated_input = ScheduleOperationInput.model_validate(action_params)
         try:
-            start_dt = _dt.fromisoformat(w.start_time)
+            start_dt = _dt.fromisoformat(validated_input.start_time)
         except ValueError:
-            return _err_result(tool, f"Invalid start_time '{w.start_time}'. Use ISO 8601 format, e.g. '2026-06-01T09:00:00'.")
-        tc = TimeConfig(start_time=start_dt, timestep_unit=w.timestep_unit, delta_t=w.delta_t)
+            return _err_result(tool, f"Invalid start_time '{validated_input.start_time}'. Use ISO 8601 format, e.g. '2026-06-01T09:00:00'.")
+        tc = TimeConfig(start_time=start_dt, timestep_unit=validated_input.timestep_unit, delta_t=validated_input.delta_t)
         db_sim = await _create_sim(
             db_session,
-            SimulationCreate(state_id=target_state_id, steps=w.steps, dt=1.0, time_config=tc, name=w.name),
+            SimulationCreate(state_id=target_state_id, steps=validated_input.steps, dt=1.0, time_config=tc, name=validated_input.name),
             user_id=user_id,
         )
         # Schedule Celery task
         from services.operations.simulation import run_simulation as _run_op
         _run_op.apply_async(args=[db_sim.id], eta=start_dt)  # type: ignore[attr-defined]
         await db_session.commit()
-        label = w.name or f"{w.steps} steps · {w.timestep_unit}"
+        label = validated_input.name or f"{validated_input.steps} steps · {validated_input.timestep_unit}"
         return success_result(
             tool,
-            {"id": db_sim.id, "state_id": target_state_id, "steps": w.steps,
-             "start_time": w.start_time, "timestep_unit": w.timestep_unit, "status": "pending"},
-            f"Operation '{label}' scheduled for {w.start_time}.",
+            {"id": db_sim.id, "state_id": target_state_id, "steps": validated_input.steps,
+             "start_time": validated_input.start_time, "timestep_unit": validated_input.timestep_unit, "status": "pending"},
+            f"Operation '{label}' scheduled for {validated_input.start_time}.",
         )
 
     # ── create_state (uses StateCreate wrapper, not a tool fn) ────────────────
     if tool == "create_state":
-        w = StateCreate.model_validate(p)
-        obj = await create_state(db_session=db_session, state_schema=StateCreate(**w.model_dump()), user_id=user_id)
-        return success_result(tool, {"id": obj.id, "name": obj.name, "description": obj.description}, f"State '{w.name}' created.")
+        validated_input = StateCreate.model_validate(action_params)
+        obj = await create_state(db_session=db_session, state_schema=StateCreate(**validated_input.model_dump()), user_id=user_id)
+        return success_result(tool, {"id": obj.id, "name": obj.name, "description": obj.description}, f"State '{validated_input.name}' created.")
 
     # ── All other writes: validate → unpack → call ────────────────────────────
     if tool in _WRITE_DISPATCH:
-        schema_cls, fn, use_sc, msg_tpl, nullable = _WRITE_DISPATCH[tool]
-        w        = schema_cls.model_validate(p)
+        schema_cls, tool_function, needs_state, message_template, nullable = _WRITE_DISPATCH[tool]
+        validated_input = schema_cls.model_validate(action_params)
         # Allow LLM to target any model by passing state_id explicitly in the tool call;
         # falls back to the session state_id resolved at request time.
-        tool_sid = getattr(w, "state_id", None) if "state_id" in w.model_fields_set else None
-        active_sc = {**sc, "state_id": tool_sid} if (use_sc and isinstance(tool_sid, int)) else sc
-        params   = w.model_dump(exclude={"state_id"})
-        payload  = await fn(**(active_sc if use_sc else uc), **params)
+        tool_state_id  = getattr(validated_input, "state_id", None) if "state_id" in validated_input.model_fields_set else None
+        active_context = {**state_context, "state_id": tool_state_id} if (needs_state and isinstance(tool_state_id, int)) else state_context
+        parameters     = validated_input.model_dump(exclude={"state_id"})
+        accepted_keys  = inspect.signature(tool_function).parameters.keys()
+        parameters     = {key: value for key, value in parameters.items() if key in accepted_keys}
+        payload        = await tool_function(**(active_context if needs_state else user_context), **parameters)
         if nullable and payload is None:
             entity = tool.split("_", 1)[1].replace("_", " ")
             return _err_result(tool, f"{entity} not found.")
-        name = p.get("name", "")
-        return success_result(tool, payload, msg_tpl.format(name=name) if name else msg_tpl.replace(" '{name}'", ""))
+        name = action_params.get("name", "")
+        return success_result(tool, payload, message_template.format(name=name) if name else message_template.replace(" '{name}'", ""))
 
     return _err_result(tool, f"Unsupported tool '{tool}'.")
 

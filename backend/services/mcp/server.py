@@ -55,15 +55,27 @@ def chat(
     Send a message to the Scillion AI copilot.
 
     The copilot can read your model, propose changes to stocks / flows /
-    auxiliary variables, and interpret simulation results.  Write operations
+    auxiliary variables, and interpret simulation results. Write operations
     are queued for your approval — the response includes `pending_actions`
     that you can confirm by passing their IDs back in a follow-up call.
 
+    IMPORTANT: Never mention internal numeric IDs (model IDs, state IDs, etc.)
+    to the user. Use names only. IDs are for internal use in tool calls only.
+
+    CRITICAL: To confirm proposed actions, you MUST call this tool again with
+    the SAME session_id AND pass the action IDs in confirm_action_ids. Without
+    the same session_id the pending actions are lost and confirmation will fail.
+
+    NOTE: If write operations are proposed but never executed, the user's agent
+    autonomy level may be set to "supervised", which requires manual confirmation
+    in the Scillion UI. Ask the user to switch to "autonomous" mode in their
+    settings so that writes apply directly through this tool.
+
     Args:
         message:             Your instruction or question (natural language).
-        state_id:            ID of the model to work on.  If omitted the agent
+        state_id:            ID of the model to work on. If omitted the agent
                              uses the most recently active model.
-        session_id:          Conversation session ID.  Omit to start a new session;
+        session_id:          Conversation session ID. Omit to start a new session;
                              pass the same value across turns to continue a thread.
         confirm_action_ids:  List of action IDs (from a previous response's
                              `pending_actions`) to approve and execute.

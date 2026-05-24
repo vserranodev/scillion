@@ -8,8 +8,8 @@ from langgraph.graph.message import add_messages
 
 from schemas.state import StateUpdate
 from schemas.stock import StockBase, StockUpdate
-from schemas.flow import FlowBase, FlowUpdate, FlowOperandCreate, OperandUpdate
-from schemas.auxiliary_variable import AuxiliaryVariableBase, AuxiliaryVariableUpdate, AuxiliaryVariableOperandCreate
+from schemas.flow import FlowBase, FlowUpdate, OperandUpdate
+from schemas.auxiliary_variable import AuxiliaryVariableBase, AuxiliaryVariableUpdate
 import operator
 
 class AgentState(TypedDict, total=False):
@@ -107,7 +107,7 @@ class CreateFlowInput(FlowBase):
     state_id: int | None = Field(default=None, description="Target model id. Omit to use the currently open model; pass explicitly to create in a different model.")
     # LLM-specific guidance overrides
     name: str = Field(min_length=1, max_length=120, description="REQUIRED. Descriptive snake_case name (e.g. 'births', 'deaths'). Never omit.")
-    operation: str = Field(min_length=1, max_length=255, description="Use ONLY x0, x1, x2… placeholders (e.g. 'x0 * x1'). Never use words.")
+    operation: str = Field(min_length=1, max_length=255, description="REQUIRED. Use readable entity names (e.g. 'population * birth_rate'). Never use x0/x1 placeholders.")
 
 
 class UpdateStateInput(StateUpdate):
@@ -124,13 +124,13 @@ class UpdateAuxiliaryVariableInput(AuxiliaryVariableUpdate):
     variable_id: int
     name: str | None = Field(default=None, min_length=1, max_length=120, description="Only provide if renaming. NEVER pass null.")
     value: float | None = Field(default=None, description="Only provide if changing the value.")
-    operation: str | None = Field(default=None, min_length=1, max_length=255, description="Use ONLY x0, x1, x2… placeholders. Omit if not changing.")
+    operation: str | None = Field(default=None, min_length=1, max_length=255, description="Use readable entity names in the formula (e.g. 'sleep_hours * quality_factor'). Omit if not changing.")
 
 
 class UpdateFlowInput(FlowUpdate):
     flow_id: int
     name: str | None = Field(default=None, min_length=1, max_length=120, description="Only provide if renaming. NEVER pass null.")
-    operation: str | None = Field(default=None, min_length=1, max_length=255, description="Use ONLY x0, x1, x2… placeholders. Omit if not changing.")
+    operation: str | None = Field(default=None, min_length=1, max_length=255, description="Use readable entity names in the formula (e.g. 'population * birth_rate'). Omit if not changing.")
     stock_id: int | None = Field(default=None, description="Only provide if changing the target stock.")
 
 
