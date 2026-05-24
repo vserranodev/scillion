@@ -61,9 +61,13 @@ export async function registerWithPassword(
   email: string,
   password: string,
   name: string,
+  accessCode?: string,
 ): Promise<void> {
-  const res = await registerUser({ body: { email, password, name: name || null } });
-  if (res.error) throw new Error("Unable to register user");
+  const res = await registerUser({ body: { email, password, name: name || null, registration_password: accessCode || null } });
+  if (res.error) {
+    if ((res.response as Response)?.status === 403) throw new Error("ACCESS_CODE_INVALID");
+    throw new Error("Unable to register user");
+  }
 }
 
 export async function logoutSession(): Promise<void> {

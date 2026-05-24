@@ -1,10 +1,8 @@
-from __future__ import annotations
-
 import json
 import os
 import sys
 from contextvars import ContextVar
-from typing import Any
+from typing import Any, List, Optional
 from uuid import uuid4
 
 import httpx
@@ -49,9 +47,9 @@ def _post(path: str, body: dict[str, Any]) -> Any:
 @mcp.tool()
 def chat(
     message: str,
-    state_id: int | None = None,
-    session_id: str | None = None,
-    confirm_action_ids: list[str] | None = None,
+    state_id: Optional[int] = None,
+    session_id: Optional[str] = None,
+    confirm_action_ids: Optional[List[str]] = None,
 ) -> str:
     """
     Send a message to the Scillion AI copilot.
@@ -83,10 +81,12 @@ def chat(
 
     data = _post("/agent/chat", body)
 
-    if isinstance(data, dict) and "session_id" not in data:
-        data["session_id"] = sid
-
-    return json.dumps(data, indent=2)
+    return json.dumps({
+        "answer": data.get("answer", "") if isinstance(data, dict) else str(data),
+        "session_id": data.get("session_id", sid) if isinstance(data, dict) else sid,
+        "pending_confirmation": data.get("pending_confirmation", False) if isinstance(data, dict) else False,
+        "proposed_actions": data.get("proposed_actions", []) if isinstance(data, dict) else [],
+    }, indent=2)
 
 
 # ---------------------------------------------------------------------------

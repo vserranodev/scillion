@@ -15,6 +15,7 @@ class UserCreate(BaseUserCreate):
     name: str | None = None
     company: str | None = None
     email: EmailStr
+    registration_password: str | None = None
 
 class UserUpdate(BaseUserUpdate):
     name: str | None = None

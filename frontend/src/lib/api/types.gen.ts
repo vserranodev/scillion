@@ -400,6 +400,10 @@ export type BlueprintSummary = {
      * Flow Count
      */
     flow_count: number;
+    /**
+     * Restricted
+     */
+    restricted?: boolean;
 };
 
 /**
@@ -2023,6 +2027,10 @@ export type UserCreate = {
      * Company
      */
     company?: string | null;
+    /**
+     * Registration Password
+     */
+    registration_password?: string | null;
 };
 
 /**

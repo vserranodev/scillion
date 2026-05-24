@@ -49,6 +49,7 @@ class Blueprint(BaseModel):
     )
     labels: list[str] | None = None
     dimension_deviations: list[float] | None = None
+    restricted: bool = False
 
     @model_validator(mode="after")
     def validate_references(self) -> "Blueprint":
@@ -95,3 +96,4 @@ class BlueprintSummary(BaseModel):
     stock_count: int
     aux_variable_count: int
     flow_count: int
+    restricted: bool = False

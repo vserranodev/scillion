@@ -20,10 +20,20 @@ class Settings(BaseSettings):
     OPENAI_MODEL: str = "gpt-4o"
     ANTHROPIC_API_KEY: str | None = None
     ANTHROPIC_MODEL: str = "claude-sonnet-4-5"
-    SUPERUSER_EMAIL: str | None = None
+    SUPERUSER_EMAIL: str | None = None  # kept for auth; also parsed as comma-separated superuser list
+
+    @property
+    def superuser_emails(self) -> list[str]:
+        if not self.SUPERUSER_EMAIL:
+            return []
+        return [e.strip() for e in self.SUPERUSER_EMAIL.split(",") if e.strip()]
+
+    def is_superuser(self, email: str) -> bool:
+        return email in self.superuser_emails
     FERNET_KEY: str | None = None
     REDIS_URL: str = "redis://localhost:6379/0"
     MCP_TOKEN: str | None = None
+    ACCESS_CODE: str | None = None
 
     # Read the single .env file from the repository root.
     model_config = SettingsConfigDict(

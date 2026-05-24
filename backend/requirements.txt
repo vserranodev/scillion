@@ -16,7 +16,7 @@ python-multipart
 passlib[bcrypt]
 fastapi-users[sqlalchemy]==14.0.0
 pgvector
-mcp
+mcp==1.9.4
 httpx
 jsonpath-ng
 cryptography

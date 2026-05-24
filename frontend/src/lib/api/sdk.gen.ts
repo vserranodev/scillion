@@ -235,7 +235,11 @@ export const duplicateAgentChat = <ThrowOnError extends boolean = false>(options
 /**
  * list_blueprints
  */
-export const listBlueprints = <ThrowOnError extends boolean = false>(options?: Options<ListBlueprintsData, ThrowOnError>) => (options?.client ?? client).get<ListBlueprintsResponses, unknown, ThrowOnError>({ url: '/api/v1/blueprints', ...options });
+export const listBlueprints = <ThrowOnError extends boolean = false>(options?: Options<ListBlueprintsData, ThrowOnError>) => (options?.client ?? client).get<ListBlueprintsResponses, unknown, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/blueprints',
+    ...options
+});
 
 /**
  * apply_blueprint

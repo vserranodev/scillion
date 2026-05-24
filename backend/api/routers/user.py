@@ -9,6 +9,7 @@ from slowapi.util import get_remote_address
 from sqlalchemy import update as _sql_update, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from services.cryptography.crypto import encrypt_token, decrypt_token
+from backend.config import settings
 
 _limiter = Limiter(key_func=get_remote_address)
 from fastapi_users.exceptions import UserAlreadyExists
@@ -117,6 +118,8 @@ async def register_user_endpoint(
     schema: UserCreate,
     user_manager=Depends(get_user_manager),
 ):
+    if settings.ACCESS_CODE and schema.registration_password != settings.ACCESS_CODE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid registration password")
     try:
         return await user_manager.create(schema, safe=True)
     except UserAlreadyExists as exc:

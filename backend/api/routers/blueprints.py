@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.authentication.authentication import current_active_user
 from services.blueprints.blueprints import BlueprintMapper
+from backend.config import settings
 from backend.database import get_db
 from models.user import User
 from schemas.blueprint import BlueprintSummary
@@ -15,7 +16,8 @@ router = APIRouter(prefix="/blueprints", tags=["blueprints"])
 
 
 @router.get("", summary="list_blueprints", operation_id="list_blueprints")
-async def list_blueprints() -> list[BlueprintSummary]:
+async def list_blueprints(current_user: User = Depends(current_active_user)) -> list[BlueprintSummary]:
+    is_super = settings.is_superuser(current_user.email)
     return [
         BlueprintSummary(
             id=bp.id,
@@ -25,8 +27,10 @@ async def list_blueprints() -> list[BlueprintSummary]:
             stock_count=len(bp.stocks),
             aux_variable_count=len(bp.auxiliary_variables),
             flow_count=len(bp.flows),
+            restricted=bp.restricted,
         )
         for bp in BlueprintMapper.load_all_blueprints()
+        if not bp.restricted or is_super
     ]
 
 
@@ -44,5 +48,8 @@ async def apply_blueprint(
     bp = BlueprintMapper.load_blueprint(blueprint_id)
     if bp is None:
         raise HTTPException(status_code=404, detail=f"Blueprint '{blueprint_id}' not found")
+
+    if bp.restricted and not settings.is_superuser(current_user.email):
+        raise HTTPException(status_code=403, detail="This blueprint is restricted.")
 
     return await BlueprintMapper.execute_blueprint(db_session, bp, current_user.id)

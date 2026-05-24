@@ -11,6 +11,7 @@ export default function AuthPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [accessCode, setAccessCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,16 +21,17 @@ export default function AuthPage() {
     setError(null);
     try {
       if (mode === "register") {
-        await registerWithPassword(email, password, name);
+        await registerWithPassword(email, password, name, accessCode);
       }
       await loginWithPassword(email, password);
       await new Promise(resolve => setTimeout(resolve, 1000));
       window.location.href = "/dashboard";
 
     } catch (submitError) {
+      const msg = submitError instanceof Error ? submitError.message : "";
       setError(
-        submitError instanceof Error
-          ? submitError.message
+        msg === "ACCESS_CODE_INVALID"
+          ? "Access code is incorrect. Ask for one."
           : mode === "login"
             ? "Unable to login"
             : "Unable to register",
@@ -41,7 +43,7 @@ export default function AuthPage() {
 
   return (
     <main
-      className="flex min-h-screen items-center justify-center px-4"
+      className="flex min-h-screen items-center justify-center px-4 overflow-y-auto py-8"
       style={{ background: "var(--bg-base)" }}
     >
       {/* Ambient glow */}
@@ -119,6 +121,12 @@ export default function AuthPage() {
             )}
             <InputGroup label="Email" type="email" value={email} onChange={setEmail} placeholder="maria@acme.com" required />
             <InputGroup label="Password" type="password" value={password} onChange={setPassword} placeholder="••••••••" required />
+            {mode === "register" && (
+              <div>
+                <InputGroup label="Access code" type="password" value={accessCode} onChange={setAccessCode} placeholder="••••••••" />
+                <p className="mt-1.5 text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>Provide your given access code.</p>
+              </div>
+            )}
 
             {error && (
               <div
