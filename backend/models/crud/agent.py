@@ -163,7 +163,8 @@ async def update_stock_tool(
     name: str | None = None, initial_value: float | None = None, deviation: float | None = None,
     description: str | None = None, initial_values: list[float] | None = None,
 ) -> dict | None:
-    obj = await update_stock(db_session=db_session, stock_id=stock_id, stock_schema=StockUpdate(name=name, initial_value=initial_value, deviation=deviation, description=description, initial_values=initial_values), user_id=user_id)
+    update_fields = {k: v for k, v in {"name": name, "initial_value": initial_value, "deviation": deviation, "description": description, "initial_values": initial_values}.items() if v is not None}
+    obj = await update_stock(db_session=db_session, stock_id=stock_id, stock_schema=StockUpdate(**update_fields), user_id=user_id)
     return await _commit_execution(db_session, obj, stock_keys)
 
 
@@ -180,7 +181,8 @@ async def update_auxiliary_variable_tool(
     name: str | None = None, value: float | None = None, deviation: float | None = None,
     operation: str | None = None, description: str | None = None, values: list[float] | None = None,
 ) -> dict | None:
-    obj = await update_auxiliary_variable(db_session=db_session, variable_id=variable_id, variable_schema=AuxiliaryVariableUpdate(name=name, value=value, deviation=deviation, operation=operation, description=description, values=values), user_id=user_id)
+    update_fields = {k: v for k, v in {"name": name, "value": value, "deviation": deviation, "operation": operation, "description": description, "values": values}.items() if v is not None}
+    obj = await update_auxiliary_variable(db_session=db_session, variable_id=variable_id, variable_schema=AuxiliaryVariableUpdate(**update_fields), user_id=user_id)
     return await _commit_execution(db_session, obj, aux_variables_keys)
 
 
@@ -196,7 +198,8 @@ async def update_flow_tool(
     db_session: AsyncSession, flow_id: int, user_id: int,
     stock_id: int | None = None, name: str | None = None, operation: str | None = None, description: str | None = None,
 ) -> dict | None:
-    obj = await update_flow(db_session=db_session, flow_id=flow_id, flow_schema=FlowUpdate(stock_ids=[stock_id] if stock_id is not None else None, name=name, operation=operation, description=description), user_id=user_id)
+    update_fields = {k: v for k, v in {"stock_ids": [stock_id] if stock_id is not None else None, "name": name, "operation": operation, "description": description}.items() if v is not None}
+    obj = await update_flow(db_session=db_session, flow_id=flow_id, flow_schema=FlowUpdate(**update_fields), user_id=user_id)
     return await _commit_execution(db_session, obj, flow_keys)
 
 
@@ -212,7 +215,8 @@ async def update_auxiliary_variable_operand_tool(
     db_session: AsyncSession, operand_id: int, user_id: int,
     position: int | None = None, operand_stock_id: int | None = None, operand_auxiliary_variable_id: int | None = None,
 ) -> dict | None:
-    obj = await update_auxiliary_variable_operand(db_session=db_session, operand_id=operand_id, operand_schema=OperandUpdate(position=position, operand_stock_id=operand_stock_id, operand_auxiliary_variable_id=operand_auxiliary_variable_id), user_id=user_id)
+    update_fields = {k: v for k, v in {"position": position, "operand_stock_id": operand_stock_id, "operand_auxiliary_variable_id": operand_auxiliary_variable_id}.items() if v is not None}
+    obj = await update_auxiliary_variable_operand(db_session=db_session, operand_id=operand_id, operand_schema=OperandUpdate(**update_fields), user_id=user_id)
     return await _commit_execution(db_session, obj, aux_variables_operand_keys)
 
 
@@ -228,7 +232,8 @@ async def update_flow_operand_tool(
     db_session: AsyncSession, operand_id: int, user_id: int,
     position: int | None = None, operand_stock_id: int | None = None, operand_auxiliary_variable_id: int | None = None,
 ) -> dict | None:
-    obj = await update_flow_operand(db_session=db_session, operand_id=operand_id, operand_schema=OperandUpdate(position=position, operand_stock_id=operand_stock_id, operand_auxiliary_variable_id=operand_auxiliary_variable_id), user_id=user_id)
+    update_fields = {k: v for k, v in {"position": position, "operand_stock_id": operand_stock_id, "operand_auxiliary_variable_id": operand_auxiliary_variable_id}.items() if v is not None}
+    obj = await update_flow_operand(db_session=db_session, operand_id=operand_id, operand_schema=OperandUpdate(**update_fields), user_id=user_id)
     return await _commit_execution(db_session, obj, flow_operand_keys)
 
 
@@ -243,7 +248,8 @@ async def update_state_tool(
     dimensionality: int | None = None, labels: list[str] | None = None,
     dimension_deviations: list[float] | None = None,
 ) -> dict | None:
-    obj = await update_state(db_session=db_session, state_id=state_id, state_schema=StateUpdate(name=name, description=description, dimensionality=dimensionality, labels=labels, dimension_deviations=dimension_deviations), user_id=user_id)
+    update_fields = {k: v for k, v in {"name": name, "description": description, "dimensionality": dimensionality, "labels": labels, "dimension_deviations": dimension_deviations}.items() if v is not None}
+    obj = await update_state(db_session=db_session, state_id=state_id, state_schema=StateUpdate(**update_fields), user_id=user_id)
     return await _commit_execution(db_session, obj, ("id", "name", "description", "dimensionality", "labels"))
 
 

@@ -2168,7 +2168,8 @@ async def _run_tool(
             return _err_result(tool, "No model open. Navigate to a model page first.")
         from models.crud.calibration import get_calibrations_by_state as _get_cals
         from models.crud.agent import update_stock_tool as _upd_stock, update_auxiliary_variable_tool as _upd_av
-        from schemas.simulation import StockUpdate, AuxiliaryVariableUpdate
+        from schemas.stock import StockUpdate
+        from schemas.auxiliary_variable import AuxiliaryVariableUpdate
         records = await _get_cals(db_session, state_id, user_id=user_id, limit=1)
         if not records:
             return _err_result(tool, "No calibration records found. Run run_calibration first.")
