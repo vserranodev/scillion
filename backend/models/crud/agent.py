@@ -61,10 +61,10 @@ async def get_state_snapshot_tool(db_session: AsyncSession, state_id: int, user_
     aux_vars = await get_auxiliary_variables_by_state(db_session, state_id=state_id, user_id=user_id)
     flows = await get_flows_by_state(db_session, state_id=state_id, user_id=user_id)
     return {
-        "state": {"id": db_state.id, "name": db_state.name, "description": db_state.description},
+        "state": {"id": db_state.id, "name": db_state.name, "description": db_state.description, "dimensionality": db_state.dimensionality, "labels": db_state.labels},
         "counts": {"stocks": len(stocks), "aux_variables": len(aux_vars), "flows": len(flows)},
-        "stocks": [{"id": s.id, "name": s.name, "initial_value": s.initial_value} for s in stocks],
-        "auxiliary_variables": [{"id": v.id, "name": v.name, "value": v.value, "operation": v.operation} for v in aux_vars],
+        "stocks": [{"id": s.id, "name": s.name, "initial_value": s.initial_value, "initial_values": s.initial_values} for s in stocks],
+        "auxiliary_variables": [{"id": v.id, "name": v.name, "value": v.value, "values": v.values, "operation": v.operation} for v in aux_vars],
         "flows": [{"id": f.id, "name": f.name, "operation": f.operation} for f in flows],
     }
 
@@ -140,12 +140,12 @@ async def list_simulations_tool(db_session: AsyncSession, state_id: int, user_id
 
 async def get_stocks_tool(db_session: AsyncSession, state_id: int, user_id: int) -> list[dict]:
     stocks = await get_all_stocks_from_state(db_session, state_id=state_id, user_id=user_id)
-    return [{"id": s.id, "name": s.name, "initial_value": s.initial_value, "description": s.description} for s in stocks]
+    return [{"id": s.id, "name": s.name, "initial_value": s.initial_value, "initial_values": s.initial_values, "description": s.description} for s in stocks]
 
 
 async def get_auxiliary_variables_tool(db_session: AsyncSession, state_id: int, user_id: int) -> list[dict]:
     aux_vars = await get_auxiliary_variables_by_state(db_session, state_id=state_id, user_id=user_id)
-    return [{"id": a.id, "name": a.name, "value": a.value, "operation": a.operation, "description": a.description} for a in aux_vars]
+    return [{"id": a.id, "name": a.name, "value": a.value, "values": a.values, "operation": a.operation, "description": a.description} for a in aux_vars]
 
 
 async def get_flows_tool(db_session: AsyncSession, state_id: int, user_id: int) -> list[dict]:
@@ -234,7 +234,7 @@ async def update_flow_operand_tool(
 
 async def get_states_tool(db_session: AsyncSession, user_id: int) -> list[dict]:
     states = await get_states(db_session, user_id=user_id)
-    return [{"id": s.id, "name": s.name, "description": s.description} for s in states]
+    return [{"id": s.id, "name": s.name, "description": s.description, "dimensionality": s.dimensionality, "labels": s.labels} for s in states]
 
 
 async def update_state_tool(
