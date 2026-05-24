@@ -106,6 +106,10 @@ export type AgentChatRequest = {
      * Cancel Pending
      */
     cancel_pending?: boolean;
+    /**
+     * Mcp Token
+     */
+    mcp_token?: string | null;
 };
 
 /**
@@ -969,6 +973,20 @@ export type LoginTokenResponse = {
      * Token Type
      */
     token_type?: string;
+};
+
+/**
+ * McpTokenResponse
+ */
+export type McpTokenResponse = {
+    /**
+     * Mcp Token
+     */
+    mcp_token: string;
+    /**
+     * Mcp Url
+     */
+    mcp_url: string;
 };
 
 /**
@@ -2479,6 +2497,38 @@ export type RegisterUserResponses = {
 };
 
 export type RegisterUserResponse = RegisterUserResponses[keyof RegisterUserResponses];
+
+export type GetMcpTokenData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/me/mcp-token';
+};
+
+export type GetMcpTokenResponses = {
+    /**
+     * Successful Response
+     */
+    200: McpTokenResponse;
+};
+
+export type GetMcpTokenResponse = GetMcpTokenResponses[keyof GetMcpTokenResponses];
+
+export type RegenerateMcpTokenData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/me/mcp-token/regenerate';
+};
+
+export type RegenerateMcpTokenResponses = {
+    /**
+     * Successful Response
+     */
+    200: McpTokenResponse;
+};
+
+export type RegenerateMcpTokenResponse = RegenerateMcpTokenResponses[keyof RegenerateMcpTokenResponses];
 
 export type AgentChatData = {
     body: AgentChatRequest;

@@ -1,9 +1,14 @@
+import hashlib
+import secrets
+
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, status
 from fastapi.routing import APIRoute
+from pydantic import BaseModel
 from slowapi import Limiter
 from slowapi.util import get_remote_address
-from sqlalchemy import update as _sql_update
+from sqlalchemy import update as _sql_update, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from services.cryptography.crypto import encrypt_token, decrypt_token
 
 _limiter = Limiter(key_func=get_remote_address)
 from fastapi_users.exceptions import UserAlreadyExists
@@ -119,6 +124,50 @@ async def register_user_endpoint(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="User already exists",
         ) from exc
+
+
+class McpTokenResponse(BaseModel):
+    mcp_token: str
+    mcp_url: str
+
+
+def _issue_mcp_token(plaintext: str) -> tuple[str, str]:
+    encrypted = encrypt_token(plaintext)
+    token_hash = hashlib.sha256(plaintext.encode()).hexdigest()
+    return encrypted, token_hash
+
+
+@router.get("/users/me/mcp-token", response_model=McpTokenResponse, tags=["users"], operation_id="getMcpToken")
+async def get_mcp_token(
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    if current_user.mcp_token:
+        plaintext = decrypt_token(current_user.mcp_token)
+    else:
+        plaintext = secrets.token_urlsafe(32)
+        encrypted, token_hash = _issue_mcp_token(plaintext)
+        await db_session.execute(
+            _sql_update(User).where(User.id == current_user.id)
+            .values(mcp_token=encrypted, mcp_token_hash=token_hash)
+        )
+        await db_session.commit()
+    return McpTokenResponse(mcp_token=plaintext, mcp_url=f"https://scillion.com/mcp?token={plaintext}")
+
+
+@router.post("/users/me/mcp-token/regenerate", response_model=McpTokenResponse, tags=["users"], operation_id="regenerateMcpToken")
+async def regenerate_mcp_token(
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    plaintext = secrets.token_urlsafe(32)
+    encrypted, token_hash = _issue_mcp_token(plaintext)
+    await db_session.execute(
+        _sql_update(User).where(User.id == current_user.id)
+        .values(mcp_token=encrypted, mcp_token_hash=token_hash)
+    )
+    await db_session.commit()
+    return McpTokenResponse(mcp_token=plaintext, mcp_url=f"https://scillion.com/mcp?token={plaintext}")
 
 
 def rename_user_routes(app: FastAPI, api_prefix: str = "/api/v1") -> None:

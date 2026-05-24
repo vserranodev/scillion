@@ -160,9 +160,10 @@ async def create_stock_tool(db_session: AsyncSession, state_id: int, user_id: in
 
 async def update_stock_tool(
     db_session: AsyncSession, stock_id: int, user_id: int,
-    name: str | None = None, initial_value: float | None = None, deviation: float | None = None, description: str | None = None,
+    name: str | None = None, initial_value: float | None = None, deviation: float | None = None,
+    description: str | None = None, initial_values: list[float] | None = None,
 ) -> dict | None:
-    obj = await update_stock(db_session=db_session, stock_id=stock_id, stock_schema=StockUpdate(name=name, initial_value=initial_value, deviation=deviation, description=description), user_id=user_id)
+    obj = await update_stock(db_session=db_session, stock_id=stock_id, stock_schema=StockUpdate(name=name, initial_value=initial_value, deviation=deviation, description=description, initial_values=initial_values), user_id=user_id)
     return await _commit_execution(db_session, obj, stock_keys)
 
 
@@ -176,9 +177,10 @@ async def create_auxiliary_variable_tool(
 
 async def update_auxiliary_variable_tool(
     db_session: AsyncSession, variable_id: int, user_id: int,
-    name: str | None = None, value: float | None = None, deviation: float | None = None, operation: str | None = None, description: str | None = None,
+    name: str | None = None, value: float | None = None, deviation: float | None = None,
+    operation: str | None = None, description: str | None = None, values: list[float] | None = None,
 ) -> dict | None:
-    obj = await update_auxiliary_variable(db_session=db_session, variable_id=variable_id, variable_schema=AuxiliaryVariableUpdate(name=name, value=value, deviation=deviation, operation=operation, description=description), user_id=user_id)
+    obj = await update_auxiliary_variable(db_session=db_session, variable_id=variable_id, variable_schema=AuxiliaryVariableUpdate(name=name, value=value, deviation=deviation, operation=operation, description=description, values=values), user_id=user_id)
     return await _commit_execution(db_session, obj, aux_variables_keys)
 
 
@@ -238,9 +240,11 @@ async def get_states_tool(db_session: AsyncSession, user_id: int) -> list[dict]:
 async def update_state_tool(
     db_session: AsyncSession, state_id: int, user_id: int,
     name: str | None = None, description: str | None = None,
+    dimensionality: int | None = None, labels: list[str] | None = None,
+    dimension_deviations: list[float] | None = None,
 ) -> dict | None:
-    obj = await update_state(db_session=db_session, state_id=state_id, state_schema=StateUpdate(name=name, description=description), user_id=user_id)
-    return await _commit_execution(db_session, obj, ("id", "name", "description"))
+    obj = await update_state(db_session=db_session, state_id=state_id, state_schema=StateUpdate(name=name, description=description, dimensionality=dimensionality, labels=labels, dimension_deviations=dimension_deviations), user_id=user_id)
+    return await _commit_execution(db_session, obj, ("id", "name", "description", "dimensionality", "labels"))
 
 
 async def get_stock_tool(db_session: AsyncSession, state_id: int, user_id: int, stock_id: int) -> dict | None:

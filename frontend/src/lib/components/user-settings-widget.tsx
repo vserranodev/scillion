@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { getCurrentUser, getUserSettings, updateUserSettings, type UserSettings } from "@/lib/api";
+import { getCurrentUser, getUserSettings, updateUserSettings, getMcpToken, regenerateMcpToken, type UserSettings } from "@/lib/api";
 
 type UserProfile = {
   email: string;
@@ -27,20 +27,40 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [mcpToken, setMcpToken] = useState<string | null>(null);
+  const [mcpUrl, setMcpUrl] = useState<string | null>(null);
+  const [mcpCopied, setMcpCopied] = useState(false);
+  const [mcpRegenerating, setMcpRegenerating] = useState(false);
+  const [mcpOpen, setMcpOpen] = useState(false);
 
   useEffect(() => {
-    Promise.all([getCurrentUser(), getUserSettings()])
-      .then(([me, s]) => {
+    Promise.all([getCurrentUser(), getUserSettings(), getMcpToken()])
+      .then(([me, s, mcp]) => {
         if (me.data) setProfile({ email: me.data.email, name: me.data.name });
         if (s.data) setSettings({
           custom_instructions: s.data.custom_instructions ?? "",
           preferred_domain: s.data.preferred_domain ?? "",
           agent_autonomy_level: s.data.agent_autonomy_level ?? "supervised",
         });
+        if (mcp.data) { setMcpToken(mcp.data.mcp_token); setMcpUrl(mcp.data.mcp_url); }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, []);
+
+  async function handleRegenerateMcp() {
+    setMcpRegenerating(true);
+    const res = await regenerateMcpToken();
+    if (res.data) { setMcpToken(res.data.mcp_token); setMcpUrl(res.data.mcp_url); }
+    setMcpRegenerating(false);
+  }
+
+  function handleCopyMcpUrl() {
+    if (!mcpUrl) return;
+    navigator.clipboard.writeText(mcpUrl);
+    setMcpCopied(true);
+    setTimeout(() => setMcpCopied(false), 2000);
+  }
 
   async function handleSave() {
     setSaving(true);
@@ -159,10 +179,9 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
               <label className="text-[10px] uppercase tracking-[0.14em] font-medium" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
                 Agent autonomy
               </label>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-2 gap-1.5">
                 {([
                   { value: "supervised", label: "Supervised", desc: "All changes require confirmation" },
-                  { value: "semi_auto",  label: "Semi-auto",  desc: "Value updates apply directly, new elements ask" },
                   { value: "autonomous", label: "Autonomous", desc: "All changes apply without confirmation" },
                 ] as const).map(({ value, label, desc }) => {
                   const active = settings.agent_autonomy_level === value;
@@ -187,6 +206,68 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                   );
                 })}
               </div>
+            </div>
+
+            {/* MCP Connect */}
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMcpOpen((o) => !o)}
+                className="flex items-center gap-2 text-left"
+              >
+                <span className="text-[10px] uppercase tracking-[0.14em] font-medium" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
+                  Connect via MCP
+                </span>
+                <svg
+                  width="9" height="9" viewBox="0 0 24 24" fill="none"
+                  stroke="rgba(var(--fg-rgb),0.4)" strokeWidth="2.5"
+                  style={{ transform: mcpOpen ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 150ms" }}
+                >
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              {mcpOpen && (
+                <div
+                  className="flex flex-col gap-2 rounded-xl px-3 py-2.5"
+                  style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
+                >
+                  <p className="text-[10px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>
+                    Connect any MCP-compatible AI into Scillion AI. Paste the URL below into your AI's MCP settings.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <code
+                      className="flex-1 text-[10px] rounded-lg px-2 py-1.5 truncate font-mono"
+                      style={{ background: "rgba(var(--fg-rgb),0.06)", color: "rgba(var(--fg-rgb),0.7)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}
+                    >
+                      {mcpUrl ?? "—"}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={handleCopyMcpUrl}
+                      disabled={!mcpUrl}
+                      className="flex-shrink-0 h-7 px-3 rounded-lg text-[10px] font-medium transition-all duration-150"
+                      style={{
+                        background: mcpCopied ? "rgba(80,200,120,0.1)" : "rgba(var(--fg-rgb),0.06)",
+                        border: `1px solid ${mcpCopied ? "rgba(80,200,120,0.25)" : "rgba(var(--fg-rgb),0.09)"}`,
+                        color: mcpCopied ? "var(--success)" : "rgba(var(--fg-rgb),0.65)",
+                      }}
+                    >
+                      {mcpCopied ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRegenerateMcp}
+                    disabled={mcpRegenerating}
+                    className="self-start text-[10px] transition-colors duration-150"
+                    style={{ color: mcpRegenerating ? "rgba(var(--fg-rgb),0.35)" : "rgba(var(--fg-rgb),0.45)" }}
+                    onMouseEnter={(e) => { if (!mcpRegenerating) e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; }}
+                    onMouseLeave={(e) => { if (!mcpRegenerating) e.currentTarget.style.color = "rgba(var(--fg-rgb),0.45)"; }}
+                  >
+                    {mcpRegenerating ? "Regenerating…" : "Regenerate token"}
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Save */}

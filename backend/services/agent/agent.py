@@ -638,9 +638,9 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                     "create_state: name (str, required), description (str, optional), dimensionality (int, default 1 — number of parallel simulation paths);\n"
                                     "update_state: state_id (int, required), name (str, optional), description (str, optional), dimensionality (int, optional), labels (list[str], optional — names for each dimension e.g. ['Good', 'Base', 'Stress']), dimension_deviations (list[float], optional — per-dimension deviation offset added on top of each variable's own deviation);\n"
                                     "create_stock: name (str, required), initial_value (float, default 0), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
-                                    "update_stock: stock_id (int, required), name (str, optional), initial_value (float, optional), description (str, optional);\n"
+                                    "update_stock: stock_id (int, required), name (str, optional), initial_value (float, optional), description (str, optional), initial_values (list[float], optional — per-dimension starting values; length must equal the model's dimensionality; pass null to revert to scalar);\n"
                                     "create_auxiliary_variable: name (str, required), value (float, required — use a realistic domain default, NEVER 0 unless the variable is genuinely zero; e.g. rate=0.03, cost=50, score=0.7, probability=0.1), operation (str, optional), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
-                                    "update_auxiliary_variable: variable_id (int, required), name (str, optional), value (float, optional), operation (str, optional), description (str, optional);\n"
+                                    "update_auxiliary_variable: variable_id (int, required), name (str, optional), value (float, optional), operation (str, optional), description (str, optional), values (list[float], optional — per-dimension starting values for constant params; length must equal the model's dimensionality; pass null to revert to scalar);\n"
                                     "create_flow: stock_id (int, required), name (str, required), operation (str, required), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
                                     "update_flow: flow_id (int, required), stock_id (int, optional), name (str, optional), operation (str, optional), description (str, optional);\n"
                                     "create_flow_operand: flow_id (int for existing flows OR the flow's name string for new flows created in the same proposal — resolved at execution time), position (int, required), operand_stock_id (int, optional), operand_auxiliary_variable_id (int for existing params OR param name string for new params in the same proposal);\n"
@@ -2717,8 +2717,6 @@ async def run_agent_stream(
     )).scalars().first()
     _user_settings: dict = dict(_user_row.settings or {}) if _user_row else {}
     _autonomy_level: str = _user_settings.get("agent_autonomy_level", "supervised")
-    # Tools auto-approved in semi_auto: value-only updates (no structural changes)
-    _SEMI_AUTO_TOOLS = {"update_stock", "update_auxiliary_variable", "update_flow", "update_state"}
 
     messages:        list[ChatMessage]  = [ChatMessage(**message) for message in (memory.messages or [])]
     pending_actions: list[AgentAction]  = [AgentAction(**a) for a in (memory.pending_actions or [])]
@@ -2777,8 +2775,6 @@ async def run_agent_stream(
         if not selected:
             if _autonomy_level == "autonomous":
                 selected = {a.action_id for a in pending_actions}
-            elif _autonomy_level == "semi_auto":
-                selected = {a.action_id for a in pending_actions if a.tool_name in _SEMI_AUTO_TOOLS}
 
         if selected:
             yield {"type": "thinking", "text": "Executing changes…"}
@@ -2956,35 +2952,6 @@ async def run_agent_stream(
                     await _wn(db_session, effective_state_id, event="agent_action",
                               message=f"AI applied {len(done_names)} model change(s) automatically.",
                               data={"actions": done_names})
-            elif _autonomy_level == "semi_auto":
-                # Auto-execute safe updates; queue structural changes for confirmation
-                auto = [a for a in write_proposals if a.tool_name in _SEMI_AUTO_TOOLS]
-                ask  = [a for a in write_proposals if a.tool_name not in _SEMI_AUTO_TOOLS]
-                if auto:
-                    yield {"type": "thinking", "text": "Applying changes…"}
-                    for action in auto:
-                        action = _resolve_operand_placeholders(action, executed_actions)
-                        executed_action = await _execute_action(
-                            db_session=db_session, user_id=user_id,
-                            state_id=effective_state_id, action=action, trace_id=trace_id,
-                        )
-                        executed_actions.append(executed_action)
-                        if executed_action.tool_name == "create_state" and executed_action.status == "executed" and isinstance(executed_action.payload, dict):
-                            new_sid = executed_action.payload.get("id")
-                            if isinstance(new_sid, int):
-                                context["active_state_id"] = new_sid
-                                effective_state_id = new_sid
-                    auto_done = [a.tool_name for a in executed_actions if a.status == "executed"]
-                    if auto_done and effective_state_id:
-                        from services.operations.simulation import _write_notification as _wn
-                        await _wn(db_session, effective_state_id, event="agent_action",
-                                  message=f"AI applied {len(auto_done)} model update(s) automatically.",
-                                  data={"actions": auto_done})
-                if ask:
-                    pending_actions = ask[:_MAX_PENDING_ACTIONS]
-                    context["_pending_created_at"] = datetime.now(timezone.utc).isoformat()
-                    pending_confirmation = True
-                    proposed_actions     = pending_actions
             else:
                 # supervised — default: queue all for user confirmation
                 pending_actions      = write_proposals[:_MAX_PENDING_ACTIONS]

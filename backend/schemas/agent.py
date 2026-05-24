@@ -157,6 +157,7 @@ class AgentChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     confirm_action_ids: list[str] | None = None
     cancel_pending: bool = False
+    mcp_token: str | None = None  # per-user MCP identity token; resolved to user by agent router
 
 
 class ChatBase(BaseModel):

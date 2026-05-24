@@ -1,10 +1,11 @@
+import hashlib
 import json
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
-from sqlalchemy import update
+from sqlalchemy import update, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from services.agent.agent import run_agent, run_agent_stream
 from models.crud.agent import get_memory_tool, get_chat, create_chat, list_chats, get_memory_by_chat_id
@@ -13,6 +14,17 @@ from services.authentication.authentication import current_active_user
 from backend.database import get_db
 from models.user import User
 from schemas.agent import AgentChatRequest, AgentChatResponse, ChatCreate, ChatRead
+
+
+async def _resolve_user(body: AgentChatRequest, db_session: AsyncSession, current_user: User) -> User:
+    if not body.mcp_token:
+        return current_user
+    token_hash = hashlib.sha256(body.mcp_token.encode()).hexdigest()
+    result = await db_session.execute(select(User).where(User.mcp_token_hash == token_hash, User.is_active == True))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid MCP token")
+    return user
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 _limiter = Limiter(key_func=get_remote_address)
@@ -26,9 +38,11 @@ async def agent_chat(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
+    user = await _resolve_user(body, db_session, current_user)
+
     memory_record = await get_memory_tool(
         db_session=db_session,
-        user_id=current_user.id,
+        user_id=user.id,
         session_id=body.session_id,
         chat_id=body.chat_id,
         state_id=body.state_id,
@@ -36,7 +50,7 @@ async def agent_chat(
 
     response = await run_agent(
         db_session=db_session,
-        user_id=current_user.id,
+        user_id=user.id,
         state_id=body.state_id,
         session_id=body.session_id,
         message=body.message,

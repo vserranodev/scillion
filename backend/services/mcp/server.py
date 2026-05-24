@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from contextvars import ContextVar
 from typing import Any
 from uuid import uuid4
 
@@ -15,20 +16,22 @@ from mcp.server.fastmcp import FastMCP
 
 base = os.getenv("FRONTEND_URL", "http://localhost:8000")
 BASE_URL = base.rstrip("/") + "/api/v1"
-TOKEN = os.getenv("MCP_TOKEN", "")
+SERVICE_TOKEN = os.getenv("MCP_TOKEN", "")
 
-if not TOKEN:
+if not SERVICE_TOKEN:
     print("ERROR: MCP_TOKEN environment variable is not set.", file=sys.stderr)
     sys.exit(1)
 
 mcp = FastMCP("scillion")
+
+_user_token: ContextVar[str] = ContextVar("user_token", default="")
 
 # ---------------------------------------------------------------------------
 # HTTP helpers
 # ---------------------------------------------------------------------------
 
 def _headers() -> dict[str, str]:
-    return {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
+    return {"Authorization": f"Bearer {SERVICE_TOKEN}", "Content-Type": "application/json"}
 
 
 def _post(path: str, body: dict[str, Any]) -> Any:
@@ -71,6 +74,7 @@ def chat(
     body: dict[str, Any] = {
         "message": message,
         "session_id": sid,
+        "mcp_token": _user_token.get(),
     }
     if state_id is not None:
         body["state_id"] = state_id
@@ -94,13 +98,14 @@ if __name__ == "__main__":
     from starlette.middleware.base import BaseHTTPMiddleware
     from starlette.responses import Response as StarletteResponse
 
-    class BearerAuthMiddleware(BaseHTTPMiddleware):
+    class UserTokenMiddleware(BaseHTTPMiddleware):
         async def dispatch(self, request, call_next):
-            auth = request.headers.get("Authorization", "")
-            if not (auth.startswith("Bearer ") and auth[7:] == TOKEN):
+            token = request.query_params.get("token", "")
+            if not token:
                 return StarletteResponse("Unauthorized", status_code=401)
+            _user_token.set(token)
             return await call_next(request)
 
     app = mcp.streamable_http_app()
-    app.add_middleware(BearerAuthMiddleware)
+    app.add_middleware(UserTokenMiddleware)
     uvicorn.run(app, host="0.0.0.0", port=8001)
