@@ -38,7 +38,7 @@ class Blueprint(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = None
     category: str = "general"
-    dimensionality: int = Field(default=1, ge=1)
+    dimensionality: int | list[int] = Field(default=1)
     deviation: float = Field(default=0.0, ge=0.0, le=1.0)
     stocks: list[BlueprintStock] = Field(default_factory=list)
     auxiliary_variables: list[BlueprintAuxiliaryVariable] = Field(default_factory=list)
@@ -47,9 +47,10 @@ class Blueprint(BaseModel):
         default=None,
         description="Variable constraints applied on every simulation run: {variable_name: {min: float, max: float}}",
     )
-    labels: list[str] | None = None
+    labels: list[str] | list[list[str]] | None = None
     dimension_deviations: list[float] | None = None
     restricted: bool = False
+    inherit: str | None = None
 
     @model_validator(mode="after")
     def validate_references(self) -> "Blueprint":

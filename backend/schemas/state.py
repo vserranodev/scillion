@@ -6,8 +6,8 @@ from schemas.simulation import ValueConstraints
 class StateCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
-    dimensionality: int = Field(default=1, ge=1)
-    labels: list[str] | None = None
+    dimensionality: int | list[int] = Field(default=1)
+    labels: list[str] | list[list[str]] | None = None
     dimension_deviations: list[float] | None = None
 
 class StateRead(BaseModel):
@@ -17,7 +17,7 @@ class StateRead(BaseModel):
     description: str | None
     dimensionality: int = 1
     constraints: dict[str, ValueConstraints] | None = None
-    labels: list[str] | None = None
+    labels: list[str] | list[list[str]] | None = None
     dimension_deviations: list[float] | None = None
     created_at: datetime
     last_opened_at: datetime | None = None
@@ -27,9 +27,9 @@ class StateRead(BaseModel):
 class StateUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=2000)
-    dimensionality: int | None = Field(default=None, ge=1)
+    dimensionality: int | list[int] | None = Field(default=None)
     constraints: dict[str, ValueConstraints] | None = None
-    labels: list[str] | None = None
+    labels: list[str] | list[list[str]] | None = None
     dimension_deviations: list[float] | None = None
 
 

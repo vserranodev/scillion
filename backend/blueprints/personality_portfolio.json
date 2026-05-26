@@ -1,0 +1,2692 @@
+{
+  "id": "personality_portfolio",
+  "name": "Investor Personality \u00d7 Portfolio Dynamics",
+  "description": "Fusion model coupling Big Five personality dynamics with multi-strategy asset management. Each of the 10 dimensions represents a distinct investor personality profile. Psychological stocks (anxiety, impulse, trust, wellbeing, etc.) evolve per-profile under shared macro conditions, feeding back into portfolio behavior: allocation targets, churn rates, rebalancing discipline, and satisfaction trajectories. The same market shock cascades differently through each personality profile \u2014 a bear market that causes a Neurotic Conservative to panic-sell leaves an Endowment Model investor unaffected. Time step: 1 month.",
+  "category": "finance_psychology",
+  "dimensionality": 10,
+  "labels": [
+    "Conservative \u00b7 High-N/Low-O",
+    "Balanced \u00b7 Medium OCEAN",
+    "Aggressive Growth \u00b7 High-O/Low-N",
+    "Income Seeker \u00b7 High-C/Low-E",
+    "Impact/ESG \u00b7 High-A/High-O",
+    "Speculative \u00b7 Low-C/High-O",
+    "Capital Preservationist \u00b7 High-N/High-C",
+    "Momentum Trader \u00b7 Low-A/High-E",
+    "Endowment Model \u00b7 High-C/Low-N",
+    "Retiree Conservative \u00b7 High-N/Low-C"
+  ],
+  "stocks": [
+    {
+      "name": "anxiety_level",
+      "initial_values": [
+        55,
+        30,
+        15,
+        20,
+        25,
+        35,
+        60,
+        30,
+        12,
+        65
+      ],
+      "deviation": 0.1,
+      "description": "NEUROTICISM \u2014 Per-profile anxiety accumulator (0-100). High-N profiles (Conservative=55, Capital Preservationist=60, Retiree=65) reach panic-sell behavior quickly under market stress. Low-N profiles (Aggressive Growth=15, Endowment=12) sustain large drawdowns without behavioral disruption. When anxiety fires above anxiety_threshold_dynamic, triggers equity_panic_outflow \u2014 flight to bonds/cash proportional to panic_allocation_shift_sensitivity."
+    },
+    {
+      "name": "impulse_charge",
+      "initial_values": [
+        20,
+        25,
+        30,
+        15,
+        20,
+        55,
+        18,
+        45,
+        12,
+        22
+      ],
+      "deviation": 0.12,
+      "description": "NEUROTICISM/LOW-C \u2014 Per-profile impulsiveness accumulator (0-100). Speculative (55) and Momentum Trader (45) are structurally prone to impulsive allocation changes. Income Seeker (15) and Endowment (12) have strong discipline buffers. When impulse fires, triggers alternatives_allocation_appetite and deviation_from_target_allocation."
+    },
+    {
+      "name": "frustration_charge",
+      "initial_values": [
+        25,
+        20,
+        15,
+        18,
+        12,
+        35,
+        20,
+        40,
+        10,
+        30
+      ],
+      "deviation": 0.1,
+      "description": "NEUROTICISM/LOW-A \u2014 Per-profile frustrated hostility accumulator. Momentum Trader (40) and Speculative (35) escalate quickly into complaints or redemption demands when portfolio underperforms. Impact/ESG (12) and Endowment (10) are highly patient. When frustration fires, erodes trust_reserve and accelerates churn."
+    },
+    {
+      "name": "social_battery",
+      "initial_values": [
+        45,
+        60,
+        65,
+        40,
+        70,
+        70,
+        45,
+        80,
+        50,
+        40
+      ],
+      "deviation": 0.08,
+      "description": "EXTRAVERSION \u2014 Per-profile social energy and marketing engagement appetite. Momentum Trader (80) and Impact/ESG (70) respond strongly to advisor contact, events, and peer narratives. Conservative (45) and Retiree (40) prefer low-touch relationships. Drives marketing_responsiveness_multiplier \u2014 high-E profiles generate more AUM per marketing dollar through referrals."
+    },
+    {
+      "name": "self_discipline_energy",
+      "initial_values": [
+        55,
+        65,
+        60,
+        80,
+        70,
+        25,
+        75,
+        35,
+        85,
+        35
+      ],
+      "deviation": 0.06,
+      "description": "CONSCIENTIOUSNESS \u2014 Per-profile investment discipline reserve. Income Seeker (80) and Endowment (85) maintain allocation targets through volatile periods. Speculative (25) and Retiree Conservative (35) have chronic discipline collapse \u2014 they drift from mandates persistently. Gates rebalancing_discipline_multiplier."
+    },
+    {
+      "name": "creative_tension",
+      "initial_values": [
+        20,
+        35,
+        65,
+        25,
+        60,
+        75,
+        18,
+        50,
+        30,
+        15
+      ],
+      "deviation": 0.1,
+      "description": "OPENNESS \u2014 Per-profile appetite for novel strategies and alternatives. Speculative (75) and Aggressive Growth (65) are chronically restless with traditional portfolios. Conservative (20) and Retiree (15) resist novel instruments. When creative tension fires above threshold (72), drives alternatives_allocation_appetite."
+    },
+    {
+      "name": "trust_reserve",
+      "initial_values": [
+        55,
+        65,
+        70,
+        75,
+        80,
+        45,
+        60,
+        40,
+        80,
+        60
+      ],
+      "deviation": 0.08,
+      "description": "AGREEABLENESS \u2014 Per-profile interpersonal trust in the investment manager. Impact/ESG (80) and Endowment (80) give managers long leashes on underperformance. Momentum Trader (40) and Speculative (45) churn at first underperformance. Feeds churn_trust_multiplier: low-trust profiles generate 1.3-1.5x the baseline churn rate."
+    },
+    {
+      "name": "mood_state",
+      "initial_values": [
+        50,
+        60,
+        68,
+        62,
+        65,
+        58,
+        52,
+        62,
+        70,
+        48
+      ],
+      "deviation": 0.1,
+      "description": "EXTRAVERSION/POSITIVE EMOTIONS \u2014 Per-profile affective tone toward investment experience. Retiree (48) and Conservative (50) experience investing as primarily anxiety-producing. Endowment (70) and Aggressive Growth (68) find investing inherently satisfying. Mood amplifies satisfaction gains from positive returns."
+    },
+    {
+      "name": "goal_momentum",
+      "initial_values": [
+        40,
+        50,
+        60,
+        65,
+        55,
+        35,
+        50,
+        45,
+        70,
+        35
+      ],
+      "deviation": 0.08,
+      "description": "CONSCIENTIOUSNESS \u2014 Per-profile motivational momentum toward long-term financial goals. Endowment (70) and Income Seeker (65) maintain long-term discipline. Speculative (35) and Retiree (35) are reactive, susceptible to goal demotivation. When goal momentum collapses below 20, triggers allocation_plan_abandonment."
+    },
+    {
+      "name": "wellbeing",
+      "initial_values": [
+        55,
+        65,
+        70,
+        68,
+        72,
+        55,
+        58,
+        60,
+        75,
+        50
+      ],
+      "deviation": 0.06,
+      "description": "INTEGRATIVE \u2014 Per-profile subjective wellbeing as an investor. The top-level retention predictor. Endowment (75) and Impact/ESG (72) have high wellbeing \u2014 investing aligns with their identity. Retiree (50) and Conservative (55) experience investing as stressful even in good conditions. Wellbeing determines long-horizon retention beyond short-term satisfaction."
+    },
+    {
+      "name": "cortisol_level",
+      "initial_values": [
+        50,
+        30,
+        15,
+        20,
+        22,
+        30,
+        55,
+        28,
+        12,
+        60
+      ],
+      "deviation": 0.08,
+      "description": "BIOLOGY \u2014 Per-profile HPA cortisol proxy. Tracks anxiety with asymmetric lag: rises quickly (0.4), falls slowly (0.05). High-N profiles carry chronically elevated cortisol \u2014 prolonged physiological activation after market stress. Continuously erodes wellbeing via wellbeing_anxiety_erosion long after subjective anxiety resolves."
+    },
+    {
+      "name": "physiological_reserve",
+      "initial_values": [
+        55,
+        70,
+        80,
+        75,
+        72,
+        60,
+        65,
+        65,
+        82,
+        50
+      ],
+      "deviation": 0.06,
+      "description": "BIOLOGY \u2014 Per-profile accumulated resilience to financial stress. Endowment (82) and Aggressive Growth (80) absorb volatility without behavioral disruption. Retiree (50) and Conservative (55) have depleted capacity. Modulates physiological_sensitivity_factor (amplifies accumulation when depleted) and physiological_recovery_factor (slows recovery when depleted)."
+    },
+    {
+      "name": "trait_neuroticism_dynamic",
+      "initial_values": [
+        65,
+        45,
+        20,
+        35,
+        30,
+        50,
+        70,
+        42,
+        18,
+        72
+      ],
+      "deviation": 0.04,
+      "description": "DYNAMIC TRAIT N \u2014 Per-profile neuroticism as slowly evolving stock. Sensitizes upward from repeated bear market anxiety in low-wellbeing contexts (permanent trauma-driven reactivity increase). Reverts toward baseline at 0.005. Conservative and Retiree may drift from 65/72 toward 75+ after prolonged bear markets \u2014 becoming progressively more difficult to retain."
+    },
+    {
+      "name": "trait_conscientiousness_dynamic",
+      "initial_values": [
+        50,
+        60,
+        58,
+        80,
+        68,
+        25,
+        72,
+        35,
+        85,
+        30
+      ],
+      "deviation": 0.04,
+      "description": "DYNAMIC TRAIT C \u2014 Per-profile conscientiousness as slowly evolving stock. Builds when goal_momentum is sustained above 70 \u2014 successful investment behavior reinforces discipline. Endowment and Income Seeker develop a growing advantage in allocation discipline over time. Speculative and Retiree drift lower without sustained success."
+    },
+    {
+      "name": "anxiety_threshold_dynamic",
+      "initial_values": [
+        62,
+        70,
+        82,
+        75,
+        78,
+        68,
+        58,
+        70,
+        85,
+        55
+      ],
+      "deviation": 0.0,
+      "description": "ADAPTIVE THRESHOLD \u2014 Per-profile anxiety firing threshold. Conservative (62) and Retiree (55) panic from mild market events. Endowment (85) and Aggressive Growth (82) require severe dislocations to trigger behavioral response. Habituates upward in high-wellbeing contexts (experienced investor becomes more resilient). Sensitizes downward in low-wellbeing contexts (losses permanently lower panic threshold)."
+    },
+    {
+      "name": "impulse_threshold_dynamic",
+      "initial_values": [
+        60,
+        65,
+        68,
+        75,
+        70,
+        45,
+        72,
+        50,
+        78,
+        55
+      ],
+      "deviation": 0.0,
+      "description": "ADAPTIVE THRESHOLD \u2014 Per-profile impulsivity firing threshold. Speculative (45) and Momentum Trader (50) act impulsively with minimal deliberation. Endowment (78) and Income Seeker (75) maintain mandates under strong market signals. Habituates upward with high-discipline, sensitizes downward with low-discipline failures."
+    },
+    {
+      "name": "sin_component",
+      "initial_value": -0.866,
+      "deviation": 0.0,
+      "description": "Sine component of annual market sentiment seasonal oscillator. Phase -pi/3 so peak aligns with May/June (spring rally, peak retail activity). Trough in November. Shared across all profiles."
+    },
+    {
+      "name": "cos_component",
+      "initial_value": 0.5,
+      "deviation": 0.0,
+      "description": "Cosine component of seasonal oscillator. omega=2pi/12, Euler-stabilized damping=0.1481."
+    },
+    {
+      "name": "equities_aum",
+      "initial_value": 55000000,
+      "deviation": 0.12,
+      "description": "PORTFOLIO \u2014 Total equities AUM ($55M, 55% of total). Each profile contributes proportional to personality-driven target_equity_allocation. Panic selling (equity_panic_outflow) temporarily reduces this when high-N profiles fire anxiety episodes."
+    },
+    {
+      "name": "fixed_income_aum",
+      "initial_value": 30000000,
+      "deviation": 0.04,
+      "description": "PORTFOLIO \u2014 Total fixed income AUM ($30M, 30% of total). Conservative and Retiree dominate. Panic inflows (flight-to-safety) temporarily inflate this in bear markets \u2014 right when bonds are most likely losing real value in stagflation."
+    },
+    {
+      "name": "alternatives_aum",
+      "initial_value": 10000000,
+      "deviation": 0.15,
+      "description": "PORTFOLIO \u2014 Total alternatives AUM ($10M, 10% of total). Speculative, Aggressive Growth, and Impact/ESG drive demand via alternatives_appetite_inflow when creative tension fires."
+    },
+    {
+      "name": "real_assets_aum",
+      "initial_value": 5000000,
+      "deviation": 0.06,
+      "description": "PORTFOLIO \u2014 Total real assets AUM ($5M, 5% of total). Inflation hedge. Endowment and Retiree hold most. Best performing strategy in stagflation."
+    },
+    {
+      "name": "retail_clients",
+      "initial_value": 120,
+      "deviation": 0.08,
+      "description": "FIRM \u2014 Active HNW retail clients. Acquisition gated by brand_equity \u00d7 marketing_responsiveness_multiplier (personality-driven). Churn driven by effective_churn_rate which incorporates base_retail_churn_rate \u00d7 downtime_sensitivity \u00d7 churn_trust_multiplier."
+    },
+    {
+      "name": "institutional_clients",
+      "initial_value": 8,
+      "deviation": 0.2,
+      "description": "FIRM \u2014 Institutional mandates. Dominated by Endowment and Income Seeker profiles. Each departure removes $8M AUM."
+    },
+    {
+      "name": "agency_cash",
+      "initial_value": 3000000,
+      "deviation": 0.05,
+      "description": "FIRM \u2014 Operating reserves ($3M at t=0). Inflows: management + performance fees. Outflows: payroll + marketing + overhead. Cash runway = agency_cash / monthly_burn."
+    },
+    {
+      "name": "analyst_headcount",
+      "initial_value": 18,
+      "deviation": 0.05,
+      "description": "FIRM \u2014 PMs, analysts, relationship managers. Target = total_aum / $5M per analyst."
+    },
+    {
+      "name": "client_satisfaction",
+      "initial_values": [
+        60,
+        75,
+        80,
+        72,
+        78,
+        62,
+        65,
+        68,
+        82,
+        55
+      ],
+      "deviation": 0.08,
+      "description": "CLIENTS \u2014 Per-profile satisfaction score (0-100). Endowment (82) and Aggressive Growth (80) start highly satisfied. Retiree (55) and Conservative (60) start stressed. Drives per-profile churn rates. Shaped by real returns, personality-amplified anxiety drag, and satisfaction decay rates."
+    },
+    {
+      "name": "brand_equity",
+      "initial_value": 65,
+      "deviation": 0.06,
+      "description": "FIRM \u2014 Brand and reputation score (0-100). Shared across all profiles. Builds faster when high-E satisfied clients amplify word-of-mouth. Erodes faster when high-N dissatisfied clients generate negative narratives."
+    },
+    {
+      "name": "high_water_mark_aum",
+      "initial_value": 100000000,
+      "deviation": 0.0,
+      "description": "FIRM \u2014 All-time peak total AUM ($100M). Performance fees only charged above this mark. Ratchets up at new peaks."
+    }
+  ],
+  "auxiliary_variables": [
+    {
+      "name": "trait_neuroticism",
+      "values": [
+        65,
+        45,
+        20,
+        35,
+        30,
+        50,
+        70,
+        42,
+        18,
+        72
+      ],
+      "deviation": 0.0,
+      "description": "BIG FIVE N (stable) \u2014 Per-profile baseline neuroticism. Primary determinant of anxiety sensitivity, panic_allocation_shift magnitude, and churn_downtime_sensitivity."
+    },
+    {
+      "name": "trait_conscientiousness",
+      "values": [
+        50,
+        60,
+        58,
+        80,
+        68,
+        25,
+        72,
+        35,
+        85,
+        30
+      ],
+      "deviation": 0.0,
+      "description": "BIG FIVE C (stable) \u2014 Per-profile baseline conscientiousness. Controls rebalancing discipline and resistance to impulsive portfolio changes."
+    },
+    {
+      "name": "trait_extraversion",
+      "values": [
+        35,
+        55,
+        60,
+        40,
+        70,
+        65,
+        38,
+        80,
+        48,
+        35
+      ],
+      "deviation": 0.0,
+      "description": "BIG FIVE E (stable) \u2014 Per-profile extraversion. Controls marketing_responsiveness_multiplier and social_battery dynamics. High-E profiles generate more referrals per satisfied client."
+    },
+    {
+      "name": "trait_agreeableness",
+      "values": [
+        55,
+        65,
+        60,
+        70,
+        85,
+        35,
+        65,
+        30,
+        78,
+        60
+      ],
+      "deviation": 0.0,
+      "description": "BIG FIVE A (stable) \u2014 Per-profile agreeableness. Controls trust_build_rate, frustration tolerance, and churn under underperformance. Low-A profiles interpret every underperformance as a betrayal."
+    },
+    {
+      "name": "trait_openness",
+      "values": [
+        25,
+        50,
+        82,
+        35,
+        78,
+        88,
+        22,
+        60,
+        55,
+        20
+      ],
+      "deviation": 0.0,
+      "description": "BIG FIVE O (stable) \u2014 Per-profile openness. Controls alternatives_allocation_appetite and creative_tension dynamics. High-O profiles demand novel strategies and become dissatisfied with traditional portfolios."
+    },
+    {
+      "name": "target_equity_allocation",
+      "values": [
+        0.3,
+        0.5,
+        0.72,
+        0.4,
+        0.45,
+        0.6,
+        0.25,
+        0.65,
+        0.38,
+        0.28
+      ],
+      "deviation": 0.0,
+      "description": "STRATEGY \u2014 Per-profile stated target equity allocation. Conservative=30%, Balanced=50%, Aggressive Growth=72%, Retiree=28%. Deviates when anxiety or impulse fires."
+    },
+    {
+      "name": "target_fixed_income_allocation",
+      "values": [
+        0.5,
+        0.3,
+        0.15,
+        0.45,
+        0.25,
+        0.12,
+        0.55,
+        0.15,
+        0.3,
+        0.52
+      ],
+      "deviation": 0.0,
+      "description": "STRATEGY \u2014 Per-profile fixed income target. Conservative=50% and Retiree=52% are bond-heavy. Aggressive Growth=15% and Speculative=12% hold minimal bonds."
+    },
+    {
+      "name": "target_alternatives_allocation",
+      "values": [
+        0.05,
+        0.12,
+        0.18,
+        0.08,
+        0.22,
+        0.25,
+        0.08,
+        0.15,
+        0.22,
+        0.05
+      ],
+      "deviation": 0.0,
+      "description": "STRATEGY \u2014 Per-profile alternatives target. Speculative=25% and Impact/ESG=22% have high alternatives mandates. Conservative=5% and Retiree=5% hold minimal alternatives."
+    },
+    {
+      "name": "target_real_assets_allocation",
+      "values": [
+        0.08,
+        0.08,
+        0.05,
+        0.07,
+        0.08,
+        0.03,
+        0.07,
+        0.05,
+        0.1,
+        0.1
+      ],
+      "deviation": 0.0,
+      "description": "STRATEGY \u2014 Per-profile real assets target. Four allocations per profile sum to 1.0."
+    },
+    {
+      "name": "rebalancing_speed",
+      "values": [
+        0.3,
+        0.5,
+        0.55,
+        0.8,
+        0.6,
+        0.15,
+        0.7,
+        0.2,
+        0.85,
+        0.18
+      ],
+      "deviation": 0.0,
+      "description": "STRATEGY \u2014 Per-profile annual fraction of allocation deviation corrected. Endowment=0.85, Income Seeker=0.80 (highly disciplined). Speculative=0.15, Retiree=0.18 (nearly never rebalance)."
+    },
+    {
+      "name": "base_retail_churn_rate",
+      "values": [
+        0.025,
+        0.015,
+        0.01,
+        0.012,
+        0.008,
+        0.03,
+        0.018,
+        0.035,
+        0.007,
+        0.028
+      ],
+      "deviation": 0.0,
+      "description": "CLIENTS \u2014 Per-profile monthly base churn rate. Momentum Trader=3.5% (performance chaser), Endowment=0.7% (extremely sticky). Amplified by churn_downtime_sensitivity under stress."
+    },
+    {
+      "name": "churn_downtime_sensitivity",
+      "values": [
+        0.04,
+        0.02,
+        0.01,
+        0.015,
+        0.008,
+        0.05,
+        0.035,
+        0.06,
+        0.005,
+        0.045
+      ],
+      "deviation": 0.0,
+      "description": "CLIENTS \u2014 Extra churn per unit of portfolio downtime fraction. Momentum Trader=0.06 (10% downtime doubles churn), Endowment=0.005 (nearly immune). The core personality\u2192retention coupling."
+    },
+    {
+      "name": "satisfaction_decay_rate",
+      "values": [
+        0.03,
+        0.02,
+        0.015,
+        0.018,
+        0.014,
+        0.028,
+        0.025,
+        0.022,
+        0.012,
+        0.032
+      ],
+      "deviation": 0.0,
+      "description": "CLIENTS \u2014 Per-profile monthly satisfaction decay from rising expectations. Retiree=3.2%/month (perpetually anxious), Endowment=1.2%/month (patient). Highest-anxiety profiles decay fastest \u2014 structural retention difficulty."
+    },
+    {
+      "name": "marketing_responsiveness_multiplier",
+      "values": [
+        0.6,
+        1.0,
+        1.2,
+        0.7,
+        1.3,
+        1.4,
+        0.7,
+        1.6,
+        0.8,
+        0.5
+      ],
+      "deviation": 0.0,
+      "description": "CLIENTS \u2014 Per-profile marketing acquisition efficiency multiplier from social_battery and trait_extraversion. Momentum Trader=1.6x, Retiree=0.5x. Optimizing toward high-E profiles generates more volume but attracts highest-churn segments."
+    },
+    {
+      "name": "panic_allocation_shift_sensitivity",
+      "values": [
+        0.08,
+        0.02,
+        0.005,
+        0.015,
+        0.01,
+        0.025,
+        0.09,
+        0.02,
+        0.003,
+        0.1
+      ],
+      "deviation": 0.0,
+      "description": "BEHAVIOR \u2014 Per-profile equity-to-bonds/cash reallocation magnitude per unit of anxiety above threshold. Retiree=0.10 (massive panic selling). Endowment=0.003 (investment policy statement prevents panic). The critical personality\u2192portfolio coupling."
+    },
+    {
+      "name": "alternatives_appetite_sensitivity",
+      "values": [
+        0.01,
+        0.03,
+        0.07,
+        0.02,
+        0.06,
+        0.09,
+        0.01,
+        0.04,
+        0.05,
+        0.008
+      ],
+      "deviation": 0.0,
+      "description": "BEHAVIOR \u2014 Per-profile alternatives allocation push per unit of creative tension above threshold. Speculative=0.09, Aggressive Growth=0.07. Conservative=0.01, Retiree=0.008 (reject complexity)."
+    },
+    {
+      "name": "interest_rate",
+      "value": 0.045,
+      "deviation": 0.0,
+      "description": "MACRO \u2014 Central bank policy rate (4.5%). Shared across all profiles."
+    },
+    {
+      "name": "inflation_rate",
+      "value": 0.032,
+      "deviation": 0.0,
+      "description": "MACRO \u2014 Annual CPI (3.2%). Stagflation scenario: 7%."
+    },
+    {
+      "name": "gdp_growth_rate",
+      "value": 0.025,
+      "deviation": 0.0,
+      "description": "MACRO \u2014 Annual real GDP growth (2.5%)."
+    },
+    {
+      "name": "employment_rate",
+      "value": 0.96,
+      "deviation": 0.0,
+      "description": "MACRO \u2014 Employment rate (96%)."
+    },
+    {
+      "name": "credit_spread",
+      "value": 0.012,
+      "deviation": 0.0,
+      "description": "MACRO \u2014 Corporate bond spread (120bps). Stagflation: 300bps."
+    },
+    {
+      "name": "equity_risk_premium",
+      "value": 0.055,
+      "deviation": 0.0,
+      "description": "MACRO \u2014 Expected equity excess return over risk-free (5.5%)."
+    },
+    {
+      "name": "fx_volatility",
+      "value": 0.15,
+      "deviation": 0.0,
+      "description": "MACRO \u2014 Currency volatility (15%). Dampens alternatives returns."
+    },
+    {
+      "name": "real_estate_cap_rate",
+      "value": 0.055,
+      "deviation": 0.0,
+      "description": "MACRO \u2014 Property cap rate (5.5%)."
+    },
+    {
+      "name": "seasonal_amplitude",
+      "value": 0.15,
+      "deviation": 0.0,
+      "description": "Seasonal oscillator amplitude (+-15%). Spring rally / autumn selloff."
+    },
+    {
+      "name": "omega_monthly",
+      "value": 0.5236,
+      "deviation": 0.0,
+      "description": "Angular frequency: 2pi/12 for annual cycle."
+    },
+    {
+      "name": "osc_damping_monthly",
+      "value": 0.1481,
+      "deviation": 0.0,
+      "description": "Euler-stabilization damping for constant-amplitude oscillator."
+    },
+    {
+      "name": "anxiety_accumulation_rate",
+      "value": 4.0,
+      "deviation": 0.0,
+      "description": "Anxiety buildup rate constant. Same market stress generates 3.6x more anxiety for Conservative (N=65) vs Endowment (N=18)."
+    },
+    {
+      "name": "anxiety_decay_rate",
+      "value": 0.1,
+      "deviation": 0.0,
+      "description": "Natural anxiety decay rate. Gated by physiological_recovery_factor."
+    },
+    {
+      "name": "anxiety_burst_rate",
+      "value": 0.6,
+      "deviation": 0.0,
+      "description": "Fast discharge rate at anxiety episode firing."
+    },
+    {
+      "name": "impulse_accumulation_rate",
+      "value": 3.5,
+      "deviation": 0.0,
+      "description": "Impulse charge buildup rate constant."
+    },
+    {
+      "name": "impulse_decay_rate",
+      "value": 0.12,
+      "deviation": 0.0,
+      "description": "Natural impulse decay rate."
+    },
+    {
+      "name": "impulse_burst_rate",
+      "value": 0.7,
+      "deviation": 0.0,
+      "description": "Fast discharge at impulse firing."
+    },
+    {
+      "name": "trust_build_rate",
+      "value": 1.5,
+      "deviation": 0.0,
+      "description": "Trust build rate per unit positive return x agreeableness. High-A profiles build trust 2-3x faster than Low-A under identical returns."
+    },
+    {
+      "name": "trust_erosion_rate",
+      "value": 20.0,
+      "deviation": 0.0,
+      "description": "Trust erosion rate per frustration burst. Asymmetric: one bad quarter can destroy months of trust-building."
+    },
+    {
+      "name": "cortisol_rise_rate",
+      "value": 0.4,
+      "deviation": 0.0,
+      "description": "Cortisol tracks anxiety upward quickly (2-3 steps). HPA activation phase."
+    },
+    {
+      "name": "cortisol_fall_rate",
+      "value": 0.05,
+      "deviation": 0.0,
+      "description": "Cortisol falls slowly after anxiety resolves. Half-life ~14 steps. Persistent physiological stress."
+    },
+    {
+      "name": "wellbeing_decay_rate",
+      "value": 0.04,
+      "deviation": 0.0,
+      "description": "Hedonic treadmill rate. Half-life ~17 steps."
+    },
+    {
+      "name": "trait_reversion_rate",
+      "value": 0.005,
+      "deviation": 0.0,
+      "description": "Rate at which dynamic traits revert toward stable baselines. Half-life ~140 steps."
+    },
+    {
+      "name": "neuroticism_sensitization_rate",
+      "value": 0.02,
+      "deviation": 0.0,
+      "description": "Bear market trauma sensitization rate for trait_neuroticism_dynamic."
+    },
+    {
+      "name": "conscientiousness_growth_rate",
+      "value": 0.01,
+      "deviation": 0.0,
+      "description": "Investment success reinforcement rate for trait_conscientiousness_dynamic."
+    },
+    {
+      "name": "anxiety_habituation_rate",
+      "value": 0.05,
+      "deviation": 0.0,
+      "description": "Anxiety threshold habituation rate in high-wellbeing contexts."
+    },
+    {
+      "name": "anxiety_sensitization_rate",
+      "value": 0.08,
+      "deviation": 0.0,
+      "description": "Anxiety threshold sensitization rate in low-wellbeing contexts. Faster than habituation (negativity bias)."
+    },
+    {
+      "name": "threshold_reversion_rate",
+      "value": 0.01,
+      "deviation": 0.0,
+      "description": "Adaptive threshold reversion toward constitutional baseline."
+    },
+    {
+      "name": "monthly_marketing_budget",
+      "value": 60000,
+      "deviation": 0.0,
+      "description": "Monthly client acquisition spend ($60k)."
+    },
+    {
+      "name": "monthly_salary_per_analyst",
+      "value": 12000,
+      "deviation": 0.0,
+      "description": "Fully-loaded monthly analyst cost ($12k)."
+    },
+    {
+      "name": "monthly_overhead",
+      "value": 50000,
+      "deviation": 0.0,
+      "description": "Fixed monthly non-payroll costs ($50k)."
+    },
+    {
+      "name": "retail_acquisition_cost",
+      "value": 3000,
+      "deviation": 0.0,
+      "description": "Cost per retail client acquisition ($3k). Effective cost varies by profile responsiveness."
+    },
+    {
+      "name": "institutional_acquisition_cost",
+      "value": 30000,
+      "deviation": 0.0,
+      "description": "Cost per institutional mandate acquisition ($30k)."
+    },
+    {
+      "name": "aum_per_analyst",
+      "value": 5000000,
+      "deviation": 0.0,
+      "description": "AUM per analyst ($5M). Target headcount = total_aum / this."
+    },
+    {
+      "name": "hiring_speed",
+      "value": 0.3,
+      "deviation": 0.0,
+      "description": "Annual fraction of headcount gap closed (30%)."
+    },
+    {
+      "name": "base_attrition_rate",
+      "value": 0.02,
+      "deviation": 0.0,
+      "description": "Monthly analyst attrition at neutral satisfaction."
+    },
+    {
+      "name": "retail_management_fee_rate",
+      "value": 0.015,
+      "deviation": 0.0,
+      "description": "Annual retail management fee (1.5%)."
+    },
+    {
+      "name": "institutional_management_fee_rate",
+      "value": 0.008,
+      "deviation": 0.0,
+      "description": "Annual institutional fee (0.8%)."
+    },
+    {
+      "name": "performance_fee_rate",
+      "value": 0.15,
+      "deviation": 0.0,
+      "description": "Performance fee above hurdle (15%)."
+    },
+    {
+      "name": "average_retail_client_aum",
+      "value": 250000,
+      "deviation": 0.0,
+      "description": "Average HNW retail client AUM ($250k)."
+    },
+    {
+      "name": "average_institutional_client_aum",
+      "value": 8000000,
+      "deviation": 0.0,
+      "description": "Average institutional mandate AUM ($8M)."
+    },
+    {
+      "name": "market_stress_index",
+      "operation": "(0 - equity_monthly_return) * 10 + credit_spread * 100 / 3",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "equity_monthly_return"
+        },
+        {
+          "position": 1,
+          "aux_name": "credit_spread"
+        }
+      ],
+      "description": "Composite market stress signal (0-100). Negative equity returns and wide spreads increase stress. Input to anxiety_buildup across all profiles."
+    },
+    {
+      "name": "equity_monthly_return",
+      "operation": "(equity_risk_premium + gdp_growth_rate * 2 + employment_rate * 0.05 - inflation_rate) / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "equity_risk_premium"
+        },
+        {
+          "position": 1,
+          "aux_name": "gdp_growth_rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "employment_rate"
+        },
+        {
+          "position": 3,
+          "aux_name": "inflation_rate"
+        }
+      ],
+      "description": "Monthly gross equity return. Shared macro signal \u2014 personality determines how each profile responds, not the return itself."
+    },
+    {
+      "name": "fixed_income_monthly_return",
+      "operation": "(interest_rate - credit_spread * 0.3 - inflation_rate) / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "interest_rate"
+        },
+        {
+          "position": 1,
+          "aux_name": "credit_spread"
+        },
+        {
+          "position": 2,
+          "aux_name": "inflation_rate"
+        }
+      ],
+      "description": "Monthly fixed income return. Negative in stagflation. Hits Conservative and Retiree hardest \u2014 bond-heavy and least able to absorb losses."
+    },
+    {
+      "name": "alternatives_monthly_return",
+      "operation": "(equity_risk_premium * 0.7 + credit_spread * 0.5 - fx_volatility * 0.1) / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "equity_risk_premium"
+        },
+        {
+          "position": 1,
+          "aux_name": "credit_spread"
+        },
+        {
+          "position": 2,
+          "aux_name": "fx_volatility"
+        }
+      ],
+      "description": "Monthly alternatives return including credit alpha. Partially defensive in rate shock scenarios."
+    },
+    {
+      "name": "real_assets_monthly_return",
+      "operation": "(real_estate_cap_rate + inflation_rate * 0.8 + gdp_growth_rate * 0.5 - interest_rate * 0.3) / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "real_estate_cap_rate"
+        },
+        {
+          "position": 1,
+          "aux_name": "inflation_rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "gdp_growth_rate"
+        },
+        {
+          "position": 3,
+          "aux_name": "interest_rate"
+        }
+      ],
+      "description": "Monthly real assets return. Inflation hedge \u2014 best strategy in stagflation. Benefits Endowment and Retiree most."
+    },
+    {
+      "name": "total_aum_aux",
+      "operation": "equities_aum + fixed_income_aum + alternatives_aum + real_assets_aum",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "equities_aum"
+        },
+        {
+          "position": 1,
+          "stock_name": "fixed_income_aum"
+        },
+        {
+          "position": 2,
+          "stock_name": "alternatives_aum"
+        },
+        {
+          "position": 3,
+          "stock_name": "real_assets_aum"
+        }
+      ],
+      "description": "Total AUM ($100M at t=0). Scalar sum for fee revenue, rebalancing, and headcount."
+    },
+    {
+      "name": "portfolio_return",
+      "operation": "(equities_aum * equity_monthly_return + fixed_income_aum * fixed_income_monthly_return + alternatives_aum * alternatives_monthly_return + real_assets_aum * real_assets_monthly_return) / total_aum_aux",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "equities_aum"
+        },
+        {
+          "position": 1,
+          "aux_name": "equity_monthly_return"
+        },
+        {
+          "position": 2,
+          "stock_name": "fixed_income_aum"
+        },
+        {
+          "position": 3,
+          "aux_name": "fixed_income_monthly_return"
+        },
+        {
+          "position": 4,
+          "stock_name": "alternatives_aum"
+        },
+        {
+          "position": 5,
+          "aux_name": "alternatives_monthly_return"
+        },
+        {
+          "position": 6,
+          "stock_name": "real_assets_aum"
+        },
+        {
+          "position": 7,
+          "aux_name": "real_assets_monthly_return"
+        },
+        {
+          "position": 8,
+          "aux_name": "total_aum_aux"
+        }
+      ],
+      "description": "AUM-weighted blended monthly portfolio return. Same signal for all profiles \u2014 personality determines response."
+    },
+    {
+      "name": "real_portfolio_return",
+      "operation": "portfolio_return - inflation_rate / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "portfolio_return"
+        },
+        {
+          "position": 1,
+          "aux_name": "inflation_rate"
+        }
+      ],
+      "description": "Real inflation-adjusted monthly return. Negative real returns trigger satisfaction_stress_decay, amplified by trait_neuroticism."
+    },
+    {
+      "name": "benchmark_return",
+      "operation": "(equity_risk_premium * 0.6 + interest_rate * 0.3) / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "equity_risk_premium"
+        },
+        {
+          "position": 1,
+          "aux_name": "interest_rate"
+        }
+      ],
+      "description": "Passive 60/40 benchmark monthly return. Performance hurdle for frustration buildup and brand calculations."
+    },
+    {
+      "name": "blended_fee_rate",
+      "operation": "(retail_clients * retail_management_fee_rate + institutional_clients * institutional_management_fee_rate) / (retail_clients + institutional_clients + 0.01)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "retail_clients"
+        },
+        {
+          "position": 1,
+          "aux_name": "retail_management_fee_rate"
+        },
+        {
+          "position": 2,
+          "stock_name": "institutional_clients"
+        },
+        {
+          "position": 3,
+          "aux_name": "institutional_management_fee_rate"
+        }
+      ],
+      "description": "Client-count-weighted average annual fee rate."
+    },
+    {
+      "name": "hurdle_rate",
+      "operation": "interest_rate / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "interest_rate"
+        }
+      ],
+      "description": "Monthly performance fee hurdle."
+    },
+    {
+      "name": "target_analyst_count",
+      "operation": "total_aum_aux / aum_per_analyst",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "total_aum_aux"
+        },
+        {
+          "position": 1,
+          "aux_name": "aum_per_analyst"
+        }
+      ],
+      "description": "Required analyst headcount based on AUM."
+    },
+    {
+      "name": "employee_satisfaction",
+      "operation": "50 + (agency_cash / 1000000) * 5 + real_portfolio_return * 500",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "agency_cash"
+        },
+        {
+          "position": 1,
+          "aux_name": "real_portfolio_return"
+        }
+      ],
+      "description": "Analyst morale proxy driven by firm financial health and real portfolio performance."
+    },
+    {
+      "name": "seasonal_sentiment_multiplier",
+      "operation": "1 + seasonal_amplitude * sin_component",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "seasonal_amplitude"
+        },
+        {
+          "position": 1,
+          "stock_name": "sin_component"
+        }
+      ],
+      "description": "Seasonal market sentiment multiplier (0.85 Jan trough, 1.15 June peak). Applied to satisfaction_gain."
+    },
+    {
+      "name": "physiological_sensitivity_factor",
+      "operation": "2 - physiological_reserve / 70",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "physiological_reserve"
+        }
+      ],
+      "description": "Multiplier on negative accumulation rates. At reserve=70: 1.0. At reserve=35: 1.5. Low-reserve profiles react more intensely to identical market events."
+    },
+    {
+      "name": "physiological_recovery_factor",
+      "operation": "physiological_reserve / 70",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "physiological_reserve"
+        }
+      ],
+      "description": "Multiplier on recovery rates. At reserve=70: 1.0. At reserve=35: 0.5. Conservative and Retiree stay anxious twice as long as Endowment after the same market shock."
+    },
+    {
+      "name": "anxiety_response",
+      "operation": "(anxiety_level - anxiety_threshold_dynamic > 0) * (anxiety_level - anxiety_threshold_dynamic) / (100 - anxiety_threshold_dynamic + 0.01)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "anxiety_level"
+        },
+        {
+          "position": 1,
+          "stock_name": "anxiety_threshold_dynamic"
+        }
+      ],
+      "description": "BEHAVIORAL OUTPUT \u2014 Per-profile panic episode intensity (0-1). When non-zero, drives equity_panic_outflow at panic_allocation_shift_sensitivity rate. The critical fusion output that converts psychological state into portfolio action."
+    },
+    {
+      "name": "rebalancing_discipline_multiplier",
+      "operation": "self_discipline_energy / 100",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "self_discipline_energy"
+        }
+      ],
+      "description": "Per-profile rebalancing effectiveness multiplier [0-1]. At full discipline (100): rebalances at stated speed. When collapsed below 25: near-zero rebalancing. Speculative with low discipline barely corrects allocation drift."
+    },
+    {
+      "name": "alternatives_allocation_appetite",
+      "operation": "(creative_tension - 72 > 0) * (creative_tension - 72) / 28 * alternatives_appetite_sensitivity",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "creative_tension"
+        },
+        {
+          "position": 1,
+          "aux_name": "alternatives_appetite_sensitivity"
+        }
+      ],
+      "description": "BEHAVIORAL OUTPUT \u2014 Per-profile impulse toward alternatives above target when creative tension fires. Drives alternatives_appetite_inflow. Speculative fires frequently; Conservative almost never."
+    },
+    {
+      "name": "churn_trust_multiplier",
+      "operation": "(65 - trust_reserve > 0) * (65 - trust_reserve) / 65 * 0.5 + 1",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "trust_reserve"
+        }
+      ],
+      "description": "Per-profile churn multiplier from trust damage (1.0-1.5). At trust=30: multiplier=1.27. Compounds with satisfaction-based churn. Low-trust profiles under stress generate 2-3x baseline churn."
+    },
+    {
+      "name": "effective_churn_rate",
+      "operation": "base_retail_churn_rate * (1 + churn_downtime_sensitivity * (1 - equities_aum / total_aum_aux / target_equity_allocation)) * churn_trust_multiplier",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "base_retail_churn_rate"
+        },
+        {
+          "position": 1,
+          "aux_name": "churn_downtime_sensitivity"
+        },
+        {
+          "position": 2,
+          "stock_name": "equities_aum"
+        },
+        {
+          "position": 3,
+          "aux_name": "total_aum_aux"
+        },
+        {
+          "position": 4,
+          "aux_name": "target_equity_allocation"
+        },
+        {
+          "position": 5,
+          "aux_name": "churn_trust_multiplier"
+        }
+      ],
+      "description": "Per-profile composite churn rate combining base rate \u00d7 downtime sensitivity \u00d7 trust multiplier. Momentum Trader in stress: ~4.7%/month. Endowment: 0.7% regardless of conditions. The full personality\u2192retention fusion."
+    }
+  ],
+  "flows": [
+    {
+      "name": "anxiety_buildup",
+      "stock_name": "anxiety_level",
+      "operation": "market_stress_index / 100 * trait_neuroticism_dynamic / 100 * anxiety_accumulation_rate * physiological_sensitivity_factor",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "market_stress_index"
+        },
+        {
+          "position": 1,
+          "stock_name": "trait_neuroticism_dynamic"
+        },
+        {
+          "position": 2,
+          "aux_name": "anxiety_accumulation_rate"
+        },
+        {
+          "position": 3,
+          "aux_name": "physiological_sensitivity_factor"
+        }
+      ],
+      "description": "N \u2014 Core anxiety accumulation from market stress \u00d7 dynamic neuroticism \u00d7 physiological sensitivity. Same bear market hits Conservative 4.7x harder than Endowment. The personality-differentiated stress response foundation."
+    },
+    {
+      "name": "anxiety_natural_decay",
+      "stock_name": "anxiety_level",
+      "operation": "-(anxiety_level - 30) * anxiety_decay_rate * physiological_recovery_factor",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "anxiety_level"
+        },
+        {
+          "position": 1,
+          "aux_name": "anxiety_decay_rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "physiological_recovery_factor"
+        }
+      ],
+      "description": "N \u2014 Natural anxiety decay gated by physiological recovery. Depleted reserve halves recovery speed."
+    },
+    {
+      "name": "anxiety_threshold_burst",
+      "stock_name": "anxiety_level",
+      "operation": "-(anxiety_level - anxiety_threshold_dynamic > 0) * (anxiety_level - anxiety_threshold_dynamic) * anxiety_burst_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "anxiety_level"
+        },
+        {
+          "position": 1,
+          "stock_name": "anxiety_threshold_dynamic"
+        },
+        {
+          "position": 2,
+          "aux_name": "anxiety_burst_rate"
+        }
+      ],
+      "description": "N \u2014 Panic episode discharge. Simultaneously triggers equity_panic_outflow via anxiety_response."
+    },
+    {
+      "name": "impulse_buildup",
+      "stock_name": "impulse_charge",
+      "operation": "0.45 * (1 - trait_conscientiousness_dynamic / 100) * impulse_accumulation_rate * physiological_sensitivity_factor",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "trait_conscientiousness_dynamic"
+        },
+        {
+          "position": 1,
+          "aux_name": "impulse_accumulation_rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "physiological_sensitivity_factor"
+        }
+      ],
+      "description": "C/N \u2014 Impulse charge from market novelty (0.45 baseline) \u00d7 (1-conscientiousness) \u00d7 physiological sensitivity. Speculative accumulates 3-4x faster than Endowment."
+    },
+    {
+      "name": "impulse_natural_decay",
+      "stock_name": "impulse_charge",
+      "operation": "-(impulse_charge - 20) * impulse_decay_rate * physiological_recovery_factor",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "impulse_charge"
+        },
+        {
+          "position": 1,
+          "aux_name": "impulse_decay_rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "physiological_recovery_factor"
+        }
+      ],
+      "description": "Natural impulse decay gated by physiological recovery."
+    },
+    {
+      "name": "impulse_threshold_burst",
+      "stock_name": "impulse_charge",
+      "operation": "-(impulse_charge - impulse_threshold_dynamic > 0) * (impulse_charge - impulse_threshold_dynamic) * impulse_burst_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "impulse_charge"
+        },
+        {
+          "position": 1,
+          "stock_name": "impulse_threshold_dynamic"
+        },
+        {
+          "position": 2,
+          "aux_name": "impulse_burst_rate"
+        }
+      ],
+      "description": "Fast discharge at impulse firing \u2014 the impulsive allocation action."
+    },
+    {
+      "name": "discipline_impulse_suppression",
+      "stock_name": "impulse_charge",
+      "operation": "-(self_discipline_energy / 100 * 0.50)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "self_discipline_energy"
+        }
+      ],
+      "description": "C \u2014 Discipline actively suppresses impulse charge. Endowment: -0.425/step. Speculative: -0.125/step. When discipline collapses, impulse accumulates unchecked."
+    },
+    {
+      "name": "frustration_buildup",
+      "stock_name": "frustration_charge",
+      "operation": "(benchmark_return - portfolio_return > 0) * (benchmark_return - portfolio_return) * 100 * (1 - trait_agreeableness / 100) * 3.0 * physiological_sensitivity_factor",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "benchmark_return"
+        },
+        {
+          "position": 1,
+          "aux_name": "portfolio_return"
+        },
+        {
+          "position": 2,
+          "aux_name": "trait_agreeableness"
+        },
+        {
+          "position": 3,
+          "aux_name": "physiological_sensitivity_factor"
+        }
+      ],
+      "description": "N/A \u2014 Frustration from underperformance \u00d7 low agreeableness. Momentum Trader accumulates 2.8x more frustration than Impact/ESG from identical underperformance."
+    },
+    {
+      "name": "frustration_natural_decay",
+      "stock_name": "frustration_charge",
+      "operation": "-(frustration_charge - 15) * 0.08 * physiological_recovery_factor",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "frustration_charge"
+        },
+        {
+          "position": 1,
+          "aux_name": "physiological_recovery_factor"
+        }
+      ],
+      "description": "Slow frustration decay gated by physiological recovery. Depleted profiles hold grudges longer."
+    },
+    {
+      "name": "frustration_threshold_burst",
+      "stock_name": "frustration_charge",
+      "operation": "-(frustration_charge - 75 > 0) * (frustration_charge - 75) * 0.65",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "frustration_charge"
+        }
+      ],
+      "description": "Hostile outburst discharge. Simultaneously erodes trust_reserve and accelerates churn."
+    },
+    {
+      "name": "trust_social_building",
+      "stock_name": "trust_reserve",
+      "operation": "real_portfolio_return * 100 * (trait_agreeableness / 100) * trust_build_rate * seasonal_sentiment_multiplier",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "real_portfolio_return"
+        },
+        {
+          "position": 1,
+          "aux_name": "trait_agreeableness"
+        },
+        {
+          "position": 2,
+          "aux_name": "trust_build_rate"
+        },
+        {
+          "position": 3,
+          "aux_name": "seasonal_sentiment_multiplier"
+        }
+      ],
+      "description": "A \u2014 Trust builds from positive real returns \u00d7 agreeableness. High-A profiles build trust 2.8x faster under identical returns."
+    },
+    {
+      "name": "trust_hostility_erosion",
+      "stock_name": "trust_reserve",
+      "operation": "-(frustration_charge - 75 > 0) * (frustration_charge - 75) / 100 * trust_erosion_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "frustration_charge"
+        },
+        {
+          "position": 1,
+          "aux_name": "trust_erosion_rate"
+        }
+      ],
+      "description": "A/N \u2014 Sharp trust erosion from frustration bursts. Asymmetric: months to build, one event to destroy."
+    },
+    {
+      "name": "trust_natural_decay",
+      "stock_name": "trust_reserve",
+      "operation": "-(trust_reserve - 65) * 0.02",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "trust_reserve"
+        }
+      ],
+      "description": "Passive trust erosion absent positive interaction."
+    },
+    {
+      "name": "social_battery_dynamics",
+      "stock_name": "social_battery",
+      "operation": "(2 * trait_extraversion / 100 - 1) * (2 * 0.50 - 1) * 5.0",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "trait_extraversion"
+        }
+      ],
+      "description": "E \u2014 Social battery charge/drain. High-E charges from ambient social context; Low-E drains. Drives marketing referral generation."
+    },
+    {
+      "name": "social_battery_reversion",
+      "stock_name": "social_battery",
+      "operation": "-(social_battery - 60) * 0.08",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "social_battery"
+        }
+      ],
+      "description": "Natural reversion of social battery toward baseline."
+    },
+    {
+      "name": "creative_tension_buildup",
+      "stock_name": "creative_tension",
+      "operation": "0.55 * (trait_openness / 100) * 4.0",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "trait_openness"
+        }
+      ],
+      "description": "O \u2014 Creative tension from low novelty \u00d7 openness. Speculative (O=88) accumulates +1.94/step; Conservative (O=25) accumulates +0.55/step."
+    },
+    {
+      "name": "creative_natural_decay",
+      "stock_name": "creative_tension",
+      "operation": "-(creative_tension - 35) * 0.03",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "creative_tension"
+        }
+      ],
+      "description": "Very slow creative tension decay \u2014 restlessness is persistent without discharge."
+    },
+    {
+      "name": "creative_burst_discharge",
+      "stock_name": "creative_tension",
+      "operation": "-(creative_tension - 72 > 0) * (creative_tension - 72) * 0.80",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "creative_tension"
+        }
+      ],
+      "description": "O \u2014 Creative flow discharge when tension crosses threshold. Triggers alternatives_allocation_appetite."
+    },
+    {
+      "name": "self_discipline_recharge",
+      "stock_name": "self_discipline_energy",
+      "operation": "0.60 * (trait_conscientiousness_dynamic / 100) * 4.0 - (0.50 * 2.5)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "trait_conscientiousness_dynamic"
+        }
+      ],
+      "description": "C \u2014 Net discipline: recharge from rest (0.60 baseline) minus demand drain (0.50 challenge). Endowment net: +0.79/step. Speculative net: -0.65/step (chronic depletion)."
+    },
+    {
+      "name": "discipline_natural_reversion",
+      "stock_name": "self_discipline_energy",
+      "operation": "-(self_discipline_energy - 65) * 0.06",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "self_discipline_energy"
+        }
+      ],
+      "description": "Natural reversion of discipline toward baseline."
+    },
+    {
+      "name": "goal_progress_inflow",
+      "stock_name": "goal_momentum",
+      "operation": "(trait_conscientiousness_dynamic / 100) * 0.5 * 1.5 + (real_portfolio_return > 0) * real_portfolio_return * 100",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "trait_conscientiousness_dynamic"
+        },
+        {
+          "position": 1,
+          "aux_name": "real_portfolio_return"
+        }
+      ],
+      "description": "C \u2014 Goal momentum builds from conscientiousness \u00d7 challenge plus positive real returns. Positive returns boost all profiles equally \u2014 the shared good news effect."
+    },
+    {
+      "name": "goal_frustration_erosion",
+      "stock_name": "goal_momentum",
+      "operation": "-(frustration_charge / 100 * 0.8)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "frustration_charge"
+        }
+      ],
+      "description": "Frustration erodes goal momentum \u2014 the vicious cycle of underperformance \u2192 frustration \u2192 motivation collapse."
+    },
+    {
+      "name": "goal_natural_reversion",
+      "stock_name": "goal_momentum",
+      "operation": "-(goal_momentum - 50) * 0.06",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "goal_momentum"
+        }
+      ],
+      "description": "Slow reversion of goal momentum toward baseline."
+    },
+    {
+      "name": "wellbeing_positive_inflow",
+      "stock_name": "wellbeing",
+      "operation": "(mood_state * 0.4 + trust_reserve * 0.3 + goal_momentum * 0.3) / 100 * 1.5",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "mood_state"
+        },
+        {
+          "position": 1,
+          "stock_name": "trust_reserve"
+        },
+        {
+          "position": 2,
+          "stock_name": "goal_momentum"
+        }
+      ],
+      "description": "INTEGRATIVE \u2014 Wellbeing builds from mood (40%), trust (30%), goal momentum (30%). PERMA model structure. Endowment: +1.05/step. Retiree: +0.69/step."
+    },
+    {
+      "name": "wellbeing_anxiety_erosion",
+      "stock_name": "wellbeing",
+      "operation": "-(cortisol_level / 100 * 1.0)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "cortisol_level"
+        }
+      ],
+      "description": "N \u2014 Cortisol continuously erodes wellbeing via HPA lag. Conservative and Retiree wellbeing degrades even in sideways markets due to chronically elevated cortisol."
+    },
+    {
+      "name": "wellbeing_hedonic_decay",
+      "stock_name": "wellbeing",
+      "operation": "-(wellbeing - 60) * wellbeing_decay_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "wellbeing"
+        },
+        {
+          "position": 1,
+          "aux_name": "wellbeing_decay_rate"
+        }
+      ],
+      "description": "Hedonic treadmill reversion toward baseline (60)."
+    },
+    {
+      "name": "cortisol_rise_flow",
+      "stock_name": "cortisol_level",
+      "operation": "(anxiety_level - cortisol_level > 0) * (anxiety_level - cortisol_level) * cortisol_rise_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "anxiety_level"
+        },
+        {
+          "position": 1,
+          "stock_name": "cortisol_level"
+        },
+        {
+          "position": 2,
+          "aux_name": "cortisol_rise_rate"
+        }
+      ],
+      "description": "BIOLOGY \u2014 Cortisol tracks anxiety upward quickly (2-3 steps)."
+    },
+    {
+      "name": "cortisol_fall_flow",
+      "stock_name": "cortisol_level",
+      "operation": "-(cortisol_level - anxiety_level > 0) * (cortisol_level - anxiety_level) * cortisol_fall_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "cortisol_level"
+        },
+        {
+          "position": 1,
+          "stock_name": "anxiety_level"
+        },
+        {
+          "position": 2,
+          "aux_name": "cortisol_fall_rate"
+        }
+      ],
+      "description": "BIOLOGY \u2014 Cortisol falls slowly after anxiety resolves. Persistent physiological stress."
+    },
+    {
+      "name": "physiological_buildup",
+      "stock_name": "physiological_reserve",
+      "operation": "0.60 * 3.0 - (market_stress_index / 100 * 1.5)",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "market_stress_index"
+        }
+      ],
+      "description": "Rest replenishes reserve; market stress depletes it. Low-reserve profiles take longer to rebuild capacity."
+    },
+    {
+      "name": "physiological_reversion",
+      "stock_name": "physiological_reserve",
+      "operation": "-(physiological_reserve - 70) * 0.06",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "physiological_reserve"
+        }
+      ],
+      "description": "Reversion toward physiological baseline (70)."
+    },
+    {
+      "name": "neuroticism_sensitization",
+      "stock_name": "trait_neuroticism_dynamic",
+      "operation": "(anxiety_level - anxiety_threshold_dynamic > 0) * (anxiety_level - anxiety_threshold_dynamic) / 100 * neuroticism_sensitization_rate * (100 - wellbeing) / 100",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "anxiety_level"
+        },
+        {
+          "position": 1,
+          "stock_name": "anxiety_threshold_dynamic"
+        },
+        {
+          "position": 2,
+          "aux_name": "neuroticism_sensitization_rate"
+        },
+        {
+          "position": 3,
+          "stock_name": "wellbeing"
+        }
+      ],
+      "description": "DYNAMIC TRAIT N \u2014 Bear market trauma: repeated unresolved anxiety in low-wellbeing contexts permanently raises neuroticism. Conservative profiles become progressively more reactive through prolonged bear markets."
+    },
+    {
+      "name": "neuroticism_natural_reversion",
+      "stock_name": "trait_neuroticism_dynamic",
+      "operation": "-(trait_neuroticism_dynamic - trait_neuroticism) * trait_reversion_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "trait_neuroticism_dynamic"
+        },
+        {
+          "position": 1,
+          "aux_name": "trait_neuroticism"
+        },
+        {
+          "position": 2,
+          "aux_name": "trait_reversion_rate"
+        }
+      ],
+      "description": "DYNAMIC TRAIT N \u2014 Slow reversion toward stable neuroticism baseline."
+    },
+    {
+      "name": "conscientiousness_growth",
+      "stock_name": "trait_conscientiousness_dynamic",
+      "operation": "(goal_momentum - 70 > 0) * (goal_momentum - 70) / 100 * conscientiousness_growth_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "goal_momentum"
+        },
+        {
+          "position": 1,
+          "aux_name": "conscientiousness_growth_rate"
+        }
+      ],
+      "description": "DYNAMIC TRAIT C \u2014 Investment success builds discipline. Compounding advantage for disciplined profiles."
+    },
+    {
+      "name": "conscientiousness_natural_reversion",
+      "stock_name": "trait_conscientiousness_dynamic",
+      "operation": "-(trait_conscientiousness_dynamic - trait_conscientiousness) * trait_reversion_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "trait_conscientiousness_dynamic"
+        },
+        {
+          "position": 1,
+          "aux_name": "trait_conscientiousness"
+        },
+        {
+          "position": 2,
+          "aux_name": "trait_reversion_rate"
+        }
+      ],
+      "description": "DYNAMIC TRAIT C \u2014 Slow reversion toward stable conscientiousness baseline."
+    },
+    {
+      "name": "anxiety_habituation_flow",
+      "stock_name": "anxiety_threshold_dynamic",
+      "operation": "(anxiety_level - anxiety_threshold_dynamic > 0) * (anxiety_level - anxiety_threshold_dynamic) / 100 * anxiety_habituation_rate * wellbeing / 100",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "anxiety_level"
+        },
+        {
+          "position": 1,
+          "stock_name": "anxiety_threshold_dynamic"
+        },
+        {
+          "position": 2,
+          "aux_name": "anxiety_habituation_rate"
+        },
+        {
+          "position": 3,
+          "stock_name": "wellbeing"
+        }
+      ],
+      "description": "ADAPTIVE \u2014 In high-wellbeing contexts, anxiety episodes habituate \u2014 investors become genuinely more resilient. Experienced Endowment and Aggressive Growth profiles in bull markets raise their panic thresholds."
+    },
+    {
+      "name": "anxiety_sensitization_flow",
+      "stock_name": "anxiety_threshold_dynamic",
+      "operation": "-(anxiety_level - anxiety_threshold_dynamic > 0) * (anxiety_level - anxiety_threshold_dynamic) / 100 * anxiety_sensitization_rate * (100 - wellbeing) / 100",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "anxiety_level"
+        },
+        {
+          "position": 1,
+          "stock_name": "anxiety_threshold_dynamic"
+        },
+        {
+          "position": 2,
+          "aux_name": "anxiety_sensitization_rate"
+        },
+        {
+          "position": 3,
+          "stock_name": "wellbeing"
+        }
+      ],
+      "description": "ADAPTIVE \u2014 In low-wellbeing contexts, anxiety episodes sensitize \u2014 traumatic losses permanently lower the panic threshold. Same event habituates wellbeing=80 investor, sensitizes wellbeing=30 investor."
+    },
+    {
+      "name": "anxiety_threshold_reversion",
+      "stock_name": "anxiety_threshold_dynamic",
+      "operation": "-(anxiety_threshold_dynamic - 70) * threshold_reversion_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "anxiety_threshold_dynamic"
+        },
+        {
+          "position": 1,
+          "aux_name": "threshold_reversion_rate"
+        }
+      ],
+      "description": "Slow reversion toward constitutional baseline threshold."
+    },
+    {
+      "name": "impulse_habituation_flow",
+      "stock_name": "impulse_threshold_dynamic",
+      "operation": "(impulse_charge - impulse_threshold_dynamic > 0) * (impulse_charge - impulse_threshold_dynamic) / 100 * 0.04 * self_discipline_energy / 100",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "impulse_charge"
+        },
+        {
+          "position": 1,
+          "stock_name": "impulse_threshold_dynamic"
+        },
+        {
+          "position": 2,
+          "stock_name": "self_discipline_energy"
+        }
+      ],
+      "description": "ADAPTIVE \u2014 High-discipline context: impulse bursts habituate, investor develops investment process discipline over time."
+    },
+    {
+      "name": "impulse_sensitization_flow",
+      "stock_name": "impulse_threshold_dynamic",
+      "operation": "-(impulse_charge - impulse_threshold_dynamic > 0) * (impulse_charge - impulse_threshold_dynamic) / 100 * 0.06 * (100 - self_discipline_energy) / 100",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "impulse_charge"
+        },
+        {
+          "position": 1,
+          "stock_name": "impulse_threshold_dynamic"
+        },
+        {
+          "position": 2,
+          "stock_name": "self_discipline_energy"
+        }
+      ],
+      "description": "ADAPTIVE \u2014 Low-discipline context: each impulsive trade makes the next easier. Speculative and Momentum Trader develop progressively lower impulse thresholds in bull markets \u2014 precursor to momentum-fueled crashes."
+    },
+    {
+      "name": "impulse_threshold_reversion",
+      "stock_name": "impulse_threshold_dynamic",
+      "operation": "-(impulse_threshold_dynamic - 65) * threshold_reversion_rate",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "impulse_threshold_dynamic"
+        },
+        {
+          "position": 1,
+          "aux_name": "threshold_reversion_rate"
+        }
+      ],
+      "description": "Slow reversion of impulse threshold toward baseline."
+    },
+    {
+      "name": "sin_oscillator_update",
+      "stock_name": "sin_component",
+      "operation": "omega_monthly * cos_component - osc_damping_monthly * sin_component",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "omega_monthly"
+        },
+        {
+          "position": 1,
+          "stock_name": "cos_component"
+        },
+        {
+          "position": 2,
+          "aux_name": "osc_damping_monthly"
+        },
+        {
+          "position": 3,
+          "stock_name": "sin_component"
+        }
+      ],
+      "description": "Harmonic oscillator update. 12-month seasonal cycle with constant amplitude."
+    },
+    {
+      "name": "cos_oscillator_update",
+      "stock_name": "cos_component",
+      "operation": "0 - omega_monthly * sin_component - osc_damping_monthly * cos_component",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "omega_monthly"
+        },
+        {
+          "position": 1,
+          "stock_name": "sin_component"
+        },
+        {
+          "position": 2,
+          "aux_name": "osc_damping_monthly"
+        },
+        {
+          "position": 3,
+          "stock_name": "cos_component"
+        }
+      ],
+      "description": "Cosine oscillator update paired with sin."
+    },
+    {
+      "name": "equity_gross_return",
+      "stock_name": "equities_aum",
+      "operation": "equities_aum * equity_monthly_return",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "equities_aum"
+        },
+        {
+          "position": 1,
+          "aux_name": "equity_monthly_return"
+        }
+      ],
+      "description": "Monthly equity return compounding."
+    },
+    {
+      "name": "equity_inflation_erosion",
+      "stock_name": "equities_aum",
+      "operation": "-(equities_aum * inflation_rate / 12)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "equities_aum"
+        },
+        {
+          "position": 1,
+          "aux_name": "inflation_rate"
+        }
+      ],
+      "description": "Inflation erosion of equity AUM."
+    },
+    {
+      "name": "equity_panic_outflow",
+      "stock_name": "equities_aum",
+      "operation": "-(anxiety_response * panic_allocation_shift_sensitivity * equities_aum)",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "anxiety_response"
+        },
+        {
+          "position": 1,
+          "aux_name": "panic_allocation_shift_sensitivity"
+        },
+        {
+          "position": 2,
+          "stock_name": "equities_aum"
+        }
+      ],
+      "description": "PORTFOLIO-PSYCHOLOGY FUSION \u2014 The critical link. Per-profile panic selling: anxiety_response \u00d7 panic_sensitivity \u00d7 AUM. Retiree flees equities at 10x the rate of Endowment under identical anxiety episodes. Makes behavioral finance mechanistic and computable."
+    },
+    {
+      "name": "equity_rebalancing",
+      "stock_name": "equities_aum",
+      "operation": "(total_aum_aux * target_equity_allocation - equities_aum) * rebalancing_speed * rebalancing_discipline_multiplier / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "total_aum_aux"
+        },
+        {
+          "position": 1,
+          "aux_name": "target_equity_allocation"
+        },
+        {
+          "position": 2,
+          "stock_name": "equities_aum"
+        },
+        {
+          "position": 3,
+          "aux_name": "rebalancing_speed"
+        },
+        {
+          "position": 4,
+          "aux_name": "rebalancing_discipline_multiplier"
+        }
+      ],
+      "description": "Portfolio rebalancing modulated by per-profile discipline. Endowment: near-perfect. Speculative: barely any correction."
+    },
+    {
+      "name": "equity_client_flows",
+      "stock_name": "equities_aum",
+      "operation": "(monthly_marketing_budget * 0.7 / retail_acquisition_cost * brand_equity / 100 * marketing_responsiveness_multiplier - retail_clients * effective_churn_rate) * average_retail_client_aum * equities_aum / total_aum_aux",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "monthly_marketing_budget"
+        },
+        {
+          "position": 1,
+          "aux_name": "retail_acquisition_cost"
+        },
+        {
+          "position": 2,
+          "stock_name": "brand_equity"
+        },
+        {
+          "position": 3,
+          "aux_name": "marketing_responsiveness_multiplier"
+        },
+        {
+          "position": 4,
+          "stock_name": "retail_clients"
+        },
+        {
+          "position": 5,
+          "aux_name": "effective_churn_rate"
+        },
+        {
+          "position": 6,
+          "aux_name": "average_retail_client_aum"
+        },
+        {
+          "position": 7,
+          "stock_name": "equities_aum"
+        },
+        {
+          "position": 8,
+          "aux_name": "total_aum_aux"
+        }
+      ],
+      "description": "Net client flow to equities. Same campaign generates very different net AUM per profile due to personality-driven acquisition rate and churn rate differences."
+    },
+    {
+      "name": "fixed_income_gross_return",
+      "stock_name": "fixed_income_aum",
+      "operation": "fixed_income_aum * fixed_income_monthly_return",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "fixed_income_aum"
+        },
+        {
+          "position": 1,
+          "aux_name": "fixed_income_monthly_return"
+        }
+      ],
+      "description": "Monthly fixed income return. Negative in stagflation."
+    },
+    {
+      "name": "fixed_income_panic_inflow",
+      "stock_name": "fixed_income_aum",
+      "operation": "anxiety_response * panic_allocation_shift_sensitivity * equities_aum",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "anxiety_response"
+        },
+        {
+          "position": 1,
+          "aux_name": "panic_allocation_shift_sensitivity"
+        },
+        {
+          "position": 2,
+          "stock_name": "equities_aum"
+        }
+      ],
+      "description": "PORTFOLIO-PSYCHOLOGY FUSION \u2014 Flight-to-safety inflow. Exactly offsets equity_panic_outflow (capital conservation). In stagflation, pushes Conservative and Retiree deeper into bonds precisely when bonds lose real value \u2014 the trap."
+    },
+    {
+      "name": "fixed_income_inflation_erosion",
+      "stock_name": "fixed_income_aum",
+      "operation": "-(fixed_income_aum * inflation_rate / 12)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "fixed_income_aum"
+        },
+        {
+          "position": 1,
+          "aux_name": "inflation_rate"
+        }
+      ],
+      "description": "Inflation erosion of fixed income. Double hit in stagflation for bond-heavy profiles."
+    },
+    {
+      "name": "fixed_income_rebalancing",
+      "stock_name": "fixed_income_aum",
+      "operation": "(total_aum_aux * target_fixed_income_allocation - fixed_income_aum) * rebalancing_speed * rebalancing_discipline_multiplier / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "total_aum_aux"
+        },
+        {
+          "position": 1,
+          "aux_name": "target_fixed_income_allocation"
+        },
+        {
+          "position": 2,
+          "stock_name": "fixed_income_aum"
+        },
+        {
+          "position": 3,
+          "aux_name": "rebalancing_speed"
+        },
+        {
+          "position": 4,
+          "aux_name": "rebalancing_discipline_multiplier"
+        }
+      ],
+      "description": "Fixed income rebalancing, discipline-modulated."
+    },
+    {
+      "name": "alternatives_gross_return",
+      "stock_name": "alternatives_aum",
+      "operation": "alternatives_aum * alternatives_monthly_return",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "alternatives_aum"
+        },
+        {
+          "position": 1,
+          "aux_name": "alternatives_monthly_return"
+        }
+      ],
+      "description": "Monthly alternatives return with credit alpha."
+    },
+    {
+      "name": "alternatives_appetite_inflow",
+      "stock_name": "alternatives_aum",
+      "operation": "alternatives_allocation_appetite * total_aum_aux",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "alternatives_allocation_appetite"
+        },
+        {
+          "position": 1,
+          "aux_name": "total_aum_aux"
+        }
+      ],
+      "description": "PORTFOLIO-PSYCHOLOGY FUSION \u2014 Creative tension \u2192 alternatives push. When Speculative or Aggressive Growth fire creative tension, capital flows above target. The computable model of why high-openness investors chronically overweight alternatives."
+    },
+    {
+      "name": "alternatives_rebalancing",
+      "stock_name": "alternatives_aum",
+      "operation": "(total_aum_aux * target_alternatives_allocation - alternatives_aum) * rebalancing_speed * rebalancing_discipline_multiplier / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "total_aum_aux"
+        },
+        {
+          "position": 1,
+          "aux_name": "target_alternatives_allocation"
+        },
+        {
+          "position": 2,
+          "stock_name": "alternatives_aum"
+        },
+        {
+          "position": 3,
+          "aux_name": "rebalancing_speed"
+        },
+        {
+          "position": 4,
+          "aux_name": "rebalancing_discipline_multiplier"
+        }
+      ],
+      "description": "Alternatives rebalancing back toward target."
+    },
+    {
+      "name": "real_assets_gross_return",
+      "stock_name": "real_assets_aum",
+      "operation": "real_assets_aum * real_assets_monthly_return",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "real_assets_aum"
+        },
+        {
+          "position": 1,
+          "aux_name": "real_assets_monthly_return"
+        }
+      ],
+      "description": "Monthly real assets return. Inflation hedge: best in stagflation."
+    },
+    {
+      "name": "real_assets_rebalancing",
+      "stock_name": "real_assets_aum",
+      "operation": "(total_aum_aux * target_real_assets_allocation - real_assets_aum) * rebalancing_speed * rebalancing_discipline_multiplier / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "total_aum_aux"
+        },
+        {
+          "position": 1,
+          "aux_name": "target_real_assets_allocation"
+        },
+        {
+          "position": 2,
+          "stock_name": "real_assets_aum"
+        },
+        {
+          "position": 3,
+          "aux_name": "rebalancing_speed"
+        },
+        {
+          "position": 4,
+          "aux_name": "rebalancing_discipline_multiplier"
+        }
+      ],
+      "description": "Real assets rebalancing, discipline-modulated."
+    },
+    {
+      "name": "retail_acquisition",
+      "stock_name": "retail_clients",
+      "operation": "monthly_marketing_budget * 0.7 / retail_acquisition_cost * brand_equity / 100 * marketing_responsiveness_multiplier",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "monthly_marketing_budget"
+        },
+        {
+          "position": 1,
+          "aux_name": "retail_acquisition_cost"
+        },
+        {
+          "position": 2,
+          "stock_name": "brand_equity"
+        },
+        {
+          "position": 3,
+          "aux_name": "marketing_responsiveness_multiplier"
+        }
+      ],
+      "description": "Per-profile new retail client acquisition. Momentum Trader acquired at 1.6x rate of Retiree from same campaign."
+    },
+    {
+      "name": "retail_churn",
+      "stock_name": "retail_clients",
+      "operation": "-(retail_clients * effective_churn_rate)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "retail_clients"
+        },
+        {
+          "position": 1,
+          "aux_name": "effective_churn_rate"
+        }
+      ],
+      "description": "FIRM-PSYCHOLOGY FUSION \u2014 Per-profile churn incorporating all personality drivers. Endowment stays through crises; Momentum Trader leaves at first extended underperformance."
+    },
+    {
+      "name": "client_satisfaction_gain",
+      "stock_name": "client_satisfaction",
+      "operation": "real_portfolio_return * 200 * seasonal_sentiment_multiplier",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "real_portfolio_return"
+        },
+        {
+          "position": 1,
+          "aux_name": "seasonal_sentiment_multiplier"
+        }
+      ],
+      "description": "Satisfaction builds from real returns \u00d7 seasonal sentiment. Same return signal for all profiles."
+    },
+    {
+      "name": "client_satisfaction_decay",
+      "stock_name": "client_satisfaction",
+      "operation": "-(client_satisfaction * satisfaction_decay_rate)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "client_satisfaction"
+        },
+        {
+          "position": 1,
+          "aux_name": "satisfaction_decay_rate"
+        }
+      ],
+      "description": "Per-profile satisfaction decay from rising expectations. Retiree=3.2%/month, Endowment=1.2%/month. Highest-anxiety profiles decay fastest \u2014 structural retention difficulty."
+    },
+    {
+      "name": "client_satisfaction_anxiety_drag",
+      "stock_name": "client_satisfaction",
+      "operation": "-(anxiety_level / 100 * trait_neuroticism_dynamic / 100 * 5.0)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "anxiety_level"
+        },
+        {
+          "position": 1,
+          "stock_name": "trait_neuroticism_dynamic"
+        }
+      ],
+      "description": "CLIENTS-PSYCHOLOGY FUSION \u2014 Core coupling: per-profile anxiety \u00d7 neuroticism drags satisfaction. Conservative: -1.79/step continuously. Endowment: -0.001/step. Conservative clients require continuous outperformance just to hold satisfaction level."
+    },
+    {
+      "name": "management_fee_revenue",
+      "stock_name": "agency_cash",
+      "operation": "total_aum_aux * blended_fee_rate / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "total_aum_aux"
+        },
+        {
+          "position": 1,
+          "aux_name": "blended_fee_rate"
+        }
+      ],
+      "description": "Monthly management fee revenue."
+    },
+    {
+      "name": "performance_fee_revenue",
+      "stock_name": "agency_cash",
+      "operation": "total_aum_aux * performance_fee_rate * ((portfolio_return - hurdle_rate) > 0) * (portfolio_return - hurdle_rate) * (total_aum_aux - high_water_mark_aum >= 0)",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "total_aum_aux"
+        },
+        {
+          "position": 1,
+          "aux_name": "performance_fee_rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "portfolio_return"
+        },
+        {
+          "position": 3,
+          "aux_name": "hurdle_rate"
+        },
+        {
+          "position": 4,
+          "stock_name": "high_water_mark_aum"
+        }
+      ],
+      "description": "Performance fee gated by hurdle rate and high-water mark."
+    },
+    {
+      "name": "payroll_expense",
+      "stock_name": "agency_cash",
+      "operation": "-(analyst_headcount * monthly_salary_per_analyst)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "analyst_headcount"
+        },
+        {
+          "position": 1,
+          "aux_name": "monthly_salary_per_analyst"
+        }
+      ],
+      "description": "Monthly payroll expense."
+    },
+    {
+      "name": "marketing_expense",
+      "stock_name": "agency_cash",
+      "operation": "-(monthly_marketing_budget)",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "monthly_marketing_budget"
+        }
+      ],
+      "description": "Monthly marketing spend."
+    },
+    {
+      "name": "overhead_expense",
+      "stock_name": "agency_cash",
+      "operation": "-(monthly_overhead)",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "monthly_overhead"
+        }
+      ],
+      "description": "Fixed monthly overhead."
+    },
+    {
+      "name": "analyst_hiring",
+      "stock_name": "analyst_headcount",
+      "operation": "(target_analyst_count - analyst_headcount) * hiring_speed / 12",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "target_analyst_count"
+        },
+        {
+          "position": 1,
+          "stock_name": "analyst_headcount"
+        },
+        {
+          "position": 2,
+          "aux_name": "hiring_speed"
+        }
+      ],
+      "description": "Gradual headcount adjustment toward AUM-driven target."
+    },
+    {
+      "name": "analyst_attrition",
+      "stock_name": "analyst_headcount",
+      "operation": "-(analyst_headcount * base_attrition_rate * (1 + (60 - employee_satisfaction) * 0.01))",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "analyst_headcount"
+        },
+        {
+          "position": 1,
+          "aux_name": "base_attrition_rate"
+        },
+        {
+          "position": 2,
+          "aux_name": "employee_satisfaction"
+        }
+      ],
+      "description": "Analyst attrition modulated by satisfaction. Elevated in stagflation."
+    },
+    {
+      "name": "brand_building",
+      "stock_name": "brand_equity",
+      "operation": "(client_satisfaction - 70) * 0.05 + (portfolio_return - benchmark_return) * 12 * 0.1 * 0.02",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "client_satisfaction"
+        },
+        {
+          "position": 1,
+          "aux_name": "portfolio_return"
+        },
+        {
+          "position": 2,
+          "aux_name": "benchmark_return"
+        }
+      ],
+      "description": "Brand builds from high satisfaction and positive alpha. High-E satisfied profiles amplify word-of-mouth building."
+    },
+    {
+      "name": "brand_erosion",
+      "stock_name": "brand_equity",
+      "operation": "-(brand_equity * 0.005 + (benchmark_return - portfolio_return > 0) * (benchmark_return - portfolio_return) * 50)",
+      "operands": [
+        {
+          "position": 0,
+          "stock_name": "brand_equity"
+        },
+        {
+          "position": 1,
+          "aux_name": "benchmark_return"
+        },
+        {
+          "position": 2,
+          "aux_name": "portfolio_return"
+        }
+      ],
+      "description": "Brand erodes from passive decay and benchmark underperformance."
+    },
+    {
+      "name": "hwm_update",
+      "stock_name": "high_water_mark_aum",
+      "operation": "(total_aum_aux - high_water_mark_aum > 0) * (total_aum_aux - high_water_mark_aum)",
+      "operands": [
+        {
+          "position": 0,
+          "aux_name": "total_aum_aux"
+        },
+        {
+          "position": 1,
+          "stock_name": "high_water_mark_aum"
+        }
+      ],
+      "description": "Ratchets HWM up to new AUM peaks. One-directional."
+    }
+  ],
+  "constraints": {
+    "anxiety_level": {
+      "min": 0,
+      "max": 100
+    },
+    "impulse_charge": {
+      "min": 0,
+      "max": 100
+    },
+    "frustration_charge": {
+      "min": 0,
+      "max": 100
+    },
+    "social_battery": {
+      "min": 0,
+      "max": 100
+    },
+    "self_discipline_energy": {
+      "min": 0,
+      "max": 100
+    },
+    "creative_tension": {
+      "min": 0,
+      "max": 100
+    },
+    "trust_reserve": {
+      "min": 0,
+      "max": 100
+    },
+    "mood_state": {
+      "min": 0,
+      "max": 100
+    },
+    "goal_momentum": {
+      "min": 0,
+      "max": 100
+    },
+    "wellbeing": {
+      "min": 0,
+      "max": 100
+    },
+    "cortisol_level": {
+      "min": 0,
+      "max": 100
+    },
+    "physiological_reserve": {
+      "min": 0,
+      "max": 100
+    },
+    "trait_neuroticism_dynamic": {
+      "min": 0,
+      "max": 100
+    },
+    "trait_conscientiousness_dynamic": {
+      "min": 0,
+      "max": 100
+    },
+    "anxiety_threshold_dynamic": {
+      "min": 40,
+      "max": 95
+    },
+    "impulse_threshold_dynamic": {
+      "min": 35,
+      "max": 90
+    },
+    "client_satisfaction": {
+      "min": 10,
+      "max": 100
+    },
+    "brand_equity": {
+      "min": 0,
+      "max": 95
+    },
+    "equities_aum": {
+      "min": 0
+    },
+    "fixed_income_aum": {
+      "min": 0
+    },
+    "alternatives_aum": {
+      "min": 0
+    },
+    "real_assets_aum": {
+      "min": 0
+    },
+    "retail_clients": {
+      "min": 0
+    },
+    "institutional_clients": {
+      "min": 0
+    },
+    "agency_cash": {
+      "min": 0
+    },
+    "analyst_headcount": {
+      "min": 0
+    },
+    "high_water_mark_aum": {
+      "min": 0
+    },
+    "sin_component": {
+      "min": -1.5,
+      "max": 1.5
+    },
+    "cos_component": {
+      "min": -1.5,
+      "max": 1.5
+    }
+  }
+}

@@ -73,7 +73,8 @@ async def train_predictive_model(
     if not state:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="State not found")
 
-    dimensionality = getattr(state, "dimensionality", 1) or 1
+    raw_dimensionality = getattr(state, "dimensionality", 1) or 1
+    dimensionality = math.prod(raw_dimensionality) if isinstance(raw_dimensionality, list) else raw_dimensionality
 
     # 2. Load requested simulations — must belong to this state and user
     sim_result = await db_session.execute(

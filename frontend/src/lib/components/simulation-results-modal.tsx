@@ -39,7 +39,7 @@ interface StatEntry {
   type: 'stock' | 'flow' | 'parameter';
 }
 
-export function downloadSimulationCSV(history: SimulationHistory, label?: string, dimensionLabels?: string[] | null) {
+export function downloadSimulationCSV(history: SimulationHistory, label?: string, dimensionLabels?: string[] | string[][] | null) {
   const varNames = Object.keys(history);
   if (varNames.length === 0) return;
   const numSteps = history[varNames[0]].length;
@@ -53,11 +53,24 @@ export function downloadSimulationCSV(history: SimulationHistory, label?: string
     varMeta[name] = { isVec: firstVec !== undefined, numDims: firstVec?.length ?? 0 };
   }
 
+  const isMultiIndexLabels = Array.isArray(dimensionLabels?.[0]);
+  const axis0Labels = isMultiIndexLabels ? (dimensionLabels as string[][])[0] : null;
+  const axis1Labels = isMultiIndexLabels ? (dimensionLabels as string[][])[1] : null;
+  const axis1Length = axis1Labels?.length ?? 1;
+
   const headers: string[] = ["step"];
   for (const name of varNames) {
     const { isVec, numDims } = varMeta[name];
     if (isVec) {
-      for (let d = 0; d < numDims; d++) headers.push(`${name}[${dimensionLabels?.[d] ?? `D${d + 1}`}]`);
+      for (let d = 0; d < numDims; d++) {
+        let flatLabel: string;
+        if (isMultiIndexLabels && axis0Labels && axis1Labels) {
+          flatLabel = `${axis0Labels[Math.floor(d / axis1Length)]}_${axis1Labels[d % axis1Length]}`;
+        } else {
+          flatLabel = (dimensionLabels as string[] | null)?.[d] ?? `D${d + 1}`;
+        }
+        headers.push(`${name}[${flatLabel}]`);
+      }
     } else {
       headers.push(name);
     }
@@ -405,6 +418,8 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
   const toggleSection = (type: string) => setOpenSections(prev => ({ ...prev, [type]: !prev[type] }));
   const [view, setView] = useState<'chart' | 'graph'>('chart');
   const [openDescId, setOpenDescId] = useState<string | null>(null);
+  const [axis0Filter, setAxis0Filter] = useState<number>(0);
+  const [axis1Filter, setAxis1Filter] = useState<number>(-1);
 
   const [minimized, setMinimized] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -444,9 +459,9 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
     return results?.history ?? null;
   }, [isComparison, simRun, simulation?.results]);
 
-  const dimensionLabels = useMemo((): string[] | null => {
+  const dimensionLabels = useMemo((): string[] | string[][] | null => {
     if (simRun) return simRun.labels ?? null;
-    const results = simulation?.results as { labels?: string[] } | null;
+    const results = simulation?.results as { labels?: string[] | string[][] } | null;
     return results?.labels ?? null;
   }, [simRun, simulation?.results]);
 
@@ -462,6 +477,14 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
     const firstKey = Object.keys(history)[0];
     return firstKey ? Array.isArray(history[firstKey][0]) : false;
   }, [isComparison, history]);
+
+  const isMultiIndex = useMemo(() => Array.isArray(dimensionLabels?.[0]), [dimensionLabels]);
+
+  const axes = useMemo((): [string[], string[]] | null => {
+    if (!isMultiIndex || !dimensionLabels) return null;
+    const nested = dimensionLabels as unknown as string[][];
+    return [nested[0], nested[1]];
+  }, [isMultiIndex, dimensionLabels]);
 
   const varNames = useMemo(() => {
     if (!history) return [];
@@ -487,7 +510,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
     );
   };
 
-  useEffect(() => { setSelectedVarIdx(0); setScalar1DPage(-1); }, [simulation?.id, simRun?.simulationId]);
+  useEffect(() => { setSelectedVarIdx(0); setScalar1DPage(-1); setAxis0Filter(0); setAxis1Filter(-1); }, [simulation?.id, simRun?.simulationId]);
 
   // ── Clamp index if var list shrinks ──────────────────────────────────────
   const safeIdx = Math.min(selectedVarIdx, Math.max(0, varNames.length - 1));
@@ -501,9 +524,21 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
 
     if (isVectorized) {
       const vals = raw as number[][];
+      if (isMultiIndex && axes) {
+        const [ax0, ax1] = axes;
+        const cols = ax1.length;
+        if (axis1Filter >= 0 && axis0Filter < 0) {
+          return ax0.map((label, i) => ({ name: label, values: vals.map(step => step[i * cols + axis1Filter]) }));
+        }
+        if (axis0Filter >= 0 && axis1Filter >= 0) {
+          return [{ name: `${ax0[axis0Filter]} · ${ax1[axis1Filter]}`, values: vals.map(step => step[axis0Filter * cols + axis1Filter]) }];
+        }
+        const row = Math.max(0, axis0Filter);
+        return ax1.map((label, j) => ({ name: label, values: vals.map(step => step[row * cols + j]) }));
+      }
       const numDims = vals[0]?.length ?? 0;
       return Array.from({ length: numDims }, (_, d) => ({
-        name: dimensionLabels?.[d] ?? `D${d + 1}`,
+        name: dimensionLabels?.[d] as string ?? `D${d + 1}`,
         values: vals.map(step => step[d]),
       }));
     }
@@ -513,7 +548,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
     }
     const selName = varNames[scalar1DPage] ?? varNames[0];
     return [{ name: selName, values: (history[selName] ?? []) as number[] }];
-  }, [history, varNames, safeIdx, isVectorized, scalar1DPage]);
+  }, [history, varNames, safeIdx, isVectorized, scalar1DPage, isMultiIndex, axes, axis0Filter, axis1Filter]);
 
   // ── Scalar stats (all variables, 1D case) ────────────────────────────────
   const scalarStats = useMemo((): StatEntry[] => {
@@ -730,6 +765,49 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
               </div>
             )}
 
+            {/* Multi-index axis filters */}
+            {isMultiIndex && axes && (
+              <div className="w-full flex flex-col gap-1 pt-1 border-t" style={{ borderColor: "rgba(var(--fg-rgb),0.08)" }}>
+                <div className="flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+                  {axes[0].map((label, i) => {
+                    const isActive = axis0Filter === i;
+                    return (
+                      <button key={i} onClick={() => {
+                        const nextAxis0Filter = isActive ? -1 : i;
+                        const wouldLeaveNothingSelected = nextAxis0Filter < 0 && axis1Filter < 0;
+                        setAxis0Filter(wouldLeaveNothingSelected ? 0 : nextAxis0Filter);
+                      }}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-semibold flex-shrink-0 transition-all"
+                        style={{
+                          background: isActive ? "rgba(var(--fg-rgb),0.14)" : "rgba(var(--fg-rgb),0.05)",
+                          color: isActive ? "rgba(var(--fg-rgb),0.9)" : "rgba(var(--fg-rgb),0.4)",
+                          border: `1px solid ${isActive ? "rgba(var(--fg-rgb),0.22)" : "rgba(var(--fg-rgb),0.1)"}`,
+                        }}>{label}</button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+                  {axes[1].map((label, j) => {
+                    const isActive = axis1Filter === j;
+                    return (
+                      <button key={j} onClick={() => {
+                        const nextAxis1Filter = isActive ? -1 : j;
+                        const wouldLeaveNothingSelected = nextAxis1Filter < 0 && axis0Filter < 0;
+                        setAxis1Filter(wouldLeaveNothingSelected ? -1 : nextAxis1Filter);
+                        if (wouldLeaveNothingSelected) setAxis0Filter(0);
+                      }}
+                        className="px-2 py-0.5 rounded-full text-[10px] font-semibold flex-shrink-0 transition-all"
+                        style={{
+                          background: isActive ? "rgba(var(--fg-rgb),0.14)" : "rgba(var(--fg-rgb),0.05)",
+                          color: isActive ? "rgba(var(--fg-rgb),0.9)" : "rgba(var(--fg-rgb),0.4)",
+                          border: `1px solid ${isActive ? "rgba(var(--fg-rgb),0.22)" : "rgba(var(--fg-rgb),0.1)"}`,
+                        }}>{label}</button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Variable type pills — quick jump (hidden on mobile) */}
             <div className={`hidden sm:flex items-center gap-1 flex-wrap ml-auto ${view === 'graph' ? 'invisible' : ''}`}>
               {isVectorized && (['stock', 'flow', 'parameter'] as const).map(t => {
@@ -931,34 +1009,51 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                             </tr>
                           </thead>
                           <tbody>
-                            {Array.from({ length: numDims }, (_, d) => {
-                              const dimVals = raw.map(step => step[d]);
-                              const initial = dimVals[0] ?? 0;
-                              const final = dimVals[dimVals.length - 1] ?? 0;
-                              const delta = final - initial;
-                              const pct = initial !== 0 ? (delta / Math.abs(initial)) * 100 : 0;
-                              const dc = delta > 0 ? "rgba(var(--c-pos-rgb),0.9)" : delta < 0 ? "rgba(var(--c-neg-rgb),0.9)" : "rgba(var(--fg-rgb),0.65)";
-                              const minVal = Math.min(...dimVals);
-                              const maxVal = Math.max(...dimVals);
-                              return (
-                                <tr key={d} className="border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors group">
-                                  <td className="py-1.5 px-3 font-bold whitespace-nowrap group-hover:opacity-100 transition-opacity" style={{ color: typeColor(selectedVarType), opacity: 0.6 }}>{dimensionLabels?.[d] ?? `D${d + 1}`}</td>
-                                  {stepIndices.map((si) => {
-                                    const isLast = si === numSteps - 1;
-                                    return (
-                                      <td key={si} className="text-right py-1.5 px-3 font-mono whitespace-nowrap"
-                                        style={{ color: isLast ? "rgba(var(--fg-rgb),0.9)" : "rgba(var(--fg-rgb),0.5)", fontWeight: isLast ? 700 : 400 }}>
-                                        {formatNumber(dimVals[si])}
-                                      </td>
-                                    );
-                                  })}
-                                  <td className="text-right py-1.5 px-3 font-mono font-bold whitespace-nowrap border-l border-white/10" style={{ color: dc }}>{delta >= 0 ? "+" : ""}{formatNumber(delta)}</td>
-                                  <td className="text-right py-1.5 px-3 font-mono font-bold whitespace-nowrap" style={{ color: dc }}>{pct >= 0 ? "+" : ""}{pct.toFixed(1)}%</td>
-                                  <td className="text-right py-1.5 px-3 font-mono whitespace-nowrap border-l border-white/10" style={{ color: "rgba(var(--c-neg-rgb),0.7)" }}>{formatNumber(minVal)}</td>
-                                  <td className="text-right py-1.5 px-3 font-mono whitespace-nowrap" style={{ color: "rgba(var(--c-pos-rgb),0.7)" }}>{formatNumber(maxVal)}</td>
-                                </tr>
-                              );
-                            })}
+                            {(() => {
+                              const tableRows: { flatIndex: number; label: string }[] = [];
+                              if (isMultiIndex && axes) {
+                                const [ax0, ax1] = axes;
+                                const axis1Length = ax1.length;
+                                if (axis1Filter >= 0 && axis0Filter < 0) {
+                                  ax0.forEach((label, i) => tableRows.push({ flatIndex: i * axis1Length + axis1Filter, label }));
+                                } else if (axis0Filter >= 0 && axis1Filter >= 0) {
+                                  tableRows.push({ flatIndex: axis0Filter * axis1Length + axis1Filter, label: `${ax0[axis0Filter]} · ${ax1[axis1Filter]}` });
+                                } else {
+                                  const scenarioIndex = Math.max(0, axis0Filter);
+                                  ax1.forEach((label, j) => tableRows.push({ flatIndex: scenarioIndex * axis1Length + j, label }));
+                                }
+                              } else {
+                                Array.from({ length: numDims }, (_, d) => tableRows.push({ flatIndex: d, label: dimensionLabels?.[d] as string ?? `D${d + 1}` }));
+                              }
+                              return tableRows.map(({ flatIndex, label }) => {
+                                const dimVals = raw.map(step => step[flatIndex]);
+                                const initial = dimVals[0] ?? 0;
+                                const final = dimVals[dimVals.length - 1] ?? 0;
+                                const delta = final - initial;
+                                const pct = initial !== 0 ? (delta / Math.abs(initial)) * 100 : 0;
+                                const dc = delta > 0 ? "rgba(var(--c-pos-rgb),0.9)" : delta < 0 ? "rgba(var(--c-neg-rgb),0.9)" : "rgba(var(--fg-rgb),0.65)";
+                                const minVal = Math.min(...dimVals);
+                                const maxVal = Math.max(...dimVals);
+                                return (
+                                  <tr key={flatIndex} className="border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors group">
+                                    <td className="py-1.5 px-3 font-bold whitespace-nowrap group-hover:opacity-100 transition-opacity" style={{ color: typeColor(selectedVarType), opacity: 0.6 }}>{label}</td>
+                                    {stepIndices.map((si) => {
+                                      const isLast = si === numSteps - 1;
+                                      return (
+                                        <td key={si} className="text-right py-1.5 px-3 font-mono whitespace-nowrap"
+                                          style={{ color: isLast ? "rgba(var(--fg-rgb),0.9)" : "rgba(var(--fg-rgb),0.5)", fontWeight: isLast ? 700 : 400 }}>
+                                          {formatNumber(dimVals[si])}
+                                        </td>
+                                      );
+                                    })}
+                                    <td className="text-right py-1.5 px-3 font-mono font-bold whitespace-nowrap border-l border-white/10" style={{ color: dc }}>{delta >= 0 ? "+" : ""}{formatNumber(delta)}</td>
+                                    <td className="text-right py-1.5 px-3 font-mono font-bold whitespace-nowrap" style={{ color: dc }}>{pct >= 0 ? "+" : ""}{pct.toFixed(1)}%</td>
+                                    <td className="text-right py-1.5 px-3 font-mono whitespace-nowrap border-l border-white/10" style={{ color: "rgba(var(--c-neg-rgb),0.7)" }}>{formatNumber(minVal)}</td>
+                                    <td className="text-right py-1.5 px-3 font-mono whitespace-nowrap" style={{ color: "rgba(var(--c-pos-rgb),0.7)" }}>{formatNumber(maxVal)}</td>
+                                  </tr>
+                                );
+                              });
+                            })()}
                           </tbody>
                         </table>
                       </div>

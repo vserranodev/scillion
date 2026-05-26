@@ -96,16 +96,64 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
     if not sim or not sim.results:
         return None
     history: dict = sim.results.get("history", {})
-    # For operation sims steps_done is stored in current_step; for one-shot sims use sim.steps.
     steps_done = sim.results.get("current_step") or sim.steps
-    ret: dict = {
-        "simulation_id": sim.id,
-        "status": sim.status,
-        "steps_done": steps_done,
-        "total_steps": sim.steps,
-        "dt": sim.dt,
-        "ran_at": sim.created_at.isoformat() if sim.created_at else None,
-        "variables": {
+
+    sim_labels = sim.results.get("labels")
+    is_multi_index = isinstance(sim_labels, list) and bool(sim_labels) and isinstance(sim_labels[0], list)
+
+    if is_multi_index:
+        axis0_labels: list[str] = sim_labels[0]
+        axis1_labels: list[str] = sim_labels[1]
+        axis1_length = len(axis1_labels)
+        axis0_length = len(axis0_labels)
+        expected_length = axis0_length * axis1_length
+
+        def _reshape_to_labeled_matrix(flat_values: list) -> dict[str, dict[str, float]]:
+            return {
+                axis0_labels[i]: {
+                    axis1_labels[j]: round(float(flat_values[i * axis1_length + j]), 4)
+                    for j in range(axis1_length)
+                }
+                for i in range(axis0_length)
+            }
+
+        def _scenario_means(flat_values: list) -> dict[str, float]:
+            return {
+                axis0_labels[i]: round(float(sum(flat_values[i * axis1_length:(i + 1) * axis1_length]) / axis1_length), 4)
+                for i in range(axis0_length)
+            }
+
+        multi_index_variables: dict = {}
+        for name, vals in history.items():
+            if not vals or not isinstance(vals[-1], (list, tuple)):
+                continue
+            final_flat = vals[-1]
+            if len(final_flat) != expected_length:
+                continue
+            initial_flat = vals[0] if isinstance(vals[0], (list, tuple)) and len(vals[0]) == expected_length else final_flat
+            multi_index_variables[name] = {
+                "final": _reshape_to_labeled_matrix(final_flat),
+                "initial": _reshape_to_labeled_matrix(initial_flat),
+                "by_scenario_final": _scenario_means(final_flat),
+            }
+
+        variables_section = {
+            name: (
+                {"by_scenario_final": multi_index_variables[name]["by_scenario_final"]}
+                if name in multi_index_variables
+                else {
+                    "initial": _flat(vals[0]),
+                    "final":   _flat(vals[-1]),
+                    "min":     min(_flat(v) for v in vals),
+                    "max":     max(_flat(v) for v in vals),
+                }
+            )
+            for name, vals in history.items()
+            if isinstance(vals, list) and vals
+        }
+    else:
+        multi_index_variables = {}
+        variables_section = {
             name: {
                 "initial": _flat(vals[0]),
                 "final":   _flat(vals[-1]),
@@ -114,11 +162,27 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
             }
             for name, vals in history.items()
             if isinstance(vals, list) and vals
-        },
+        }
+
+    ret: dict = {
+        "simulation_id": sim.id,
+        "status": sim.status,
+        "steps_done": steps_done,
+        "total_steps": sim.steps,
+        "dt": sim.dt,
+        "ran_at": sim.created_at.isoformat() if sim.created_at else None,
+        "variables": variables_section,
         "history": history,
         # Operation sims store latest stock values under "stocks"; one-shot under "final_stocks".
         "final_stocks": sim.results.get("stocks") or sim.results.get("final_stocks") or {},
     }
+    if is_multi_index:
+        ret["multi_index"] = {
+            "shape": [axis0_length, axis1_length],
+            "axis0_labels": axis0_labels,
+            "axis1_labels": axis1_labels,
+            "variables": multi_index_variables,
+        }
     if sim.results.get("parameters"):
         ret["parameters"] = sim.results["parameters"]
     if sim.results.get("timestamps"):

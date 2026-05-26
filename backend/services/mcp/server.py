@@ -52,33 +52,60 @@ def chat(
     confirm_action_ids: Optional[List[str]] = None,
 ) -> str:
     """
-    Send a message to the Scillion AI copilot.
+    Send a message to the Scillion AI copilot and get a response.
 
-    The copilot can read your model, propose changes to stocks / flows /
-    auxiliary variables, and interpret simulation results. Write operations
-    are queued for your approval — the response includes `pending_actions`
-    that you can confirm by passing their IDs back in a follow-up call.
+    ## How the inner agent works
 
-    IMPORTANT: Never mention internal numeric IDs (model IDs, state IDs, etc.)
-    to the user. Use names only. IDs are for internal use in tool calls only.
+    Each call runs a multi-phase reasoning graph:
+      1. Classify — determines whether the request is a direct question, a
+         read (inspect/simulate), or a write (create/modify/schedule).
+      2. Fetch — reads live model data from the database (entity lists,
+         simulation results, IDs). Only fetches what is needed for the plan.
+      3. Plan — reasons over the fetched data and calls propose_changes with
+         the full set of write operations (stocks, flows, parameters, operands,
+         scheduled operations).
+      4. Execute — runs the proposed changes immediately (autonomous mode)
+         or queues them for user confirmation (supervised mode).
 
-    CRITICAL: To confirm proposed actions, you MUST call this tool again with
-    the SAME session_id AND pass the action IDs in confirm_action_ids. Without
-    the same session_id the pending actions are lost and confirmation will fail.
+    The agent writes formulas using readable entity names (e.g.
+    `customers * churn_rate`), never placeholder indices like `x0 * x1`.
+    Entity names in responses are wrapped as `§stock:name`, `§flow:name`,
+    or `§param:name` for UI colour rendering.
 
-    NOTE: If write operations are proposed but never executed, the user's agent
-    autonomy level may be set to "supervised", which requires manual confirmation
-    in the Scillion UI. Ask the user to switch to "autonomous" mode in their
-    settings so that writes apply directly through this tool.
+    ## Autonomy modes
+
+    **Autonomous (default for MCP):** writes execute immediately after the plan
+    phase. The response will have `proposed_actions: []` and
+    `pending_confirmation: false` — this is correct and expected. No follow-up
+    confirmation call is needed.
+
+    **Supervised:** writes are queued and returned as `proposed_actions` with
+    `pending_confirmation: true`. To execute them you MUST call this tool again
+    with the SAME `session_id` and pass the action IDs in `confirm_action_ids`.
+    Without the same session_id the pending state is lost and confirmation fails.
+
+    If writes are being proposed but never executed, the user's autonomy level
+    may be set to supervised. Ask them to switch to autonomous in their Scillion
+    settings so that writes apply immediately through this tool.
+
+    ## Important
+
+    - Never mention internal numeric IDs (state_id, stock_id, flow_id,
+      variable_id, etc.) to the user. Use names only. IDs are for tool
+      call parameters only.
+    - In supervised mode, `confirm_action_ids` must list the exact IDs from
+      `proposed_actions`. There is no magic value like "all" — pass the
+      actual ID strings.
 
     Args:
         message:             Your instruction or question (natural language).
-        state_id:            ID of the model to work on. If omitted the agent
-                             uses the most recently active model.
-        session_id:          Conversation session ID. Omit to start a new session;
-                             pass the same value across turns to continue a thread.
-        confirm_action_ids:  List of action IDs (from a previous response's
-                             `pending_actions`) to approve and execute.
+        state_id:            ID of the model to work on. Omit to use the most
+                             recently active model.
+        session_id:          Conversation thread ID. Omit to start a new thread;
+                             pass the same value across turns to continue it.
+        confirm_action_ids:  Supervised mode only — list of action ID strings
+                             from a previous response's proposed_actions to
+                             approve and execute. Not needed in autonomous mode.
     """
     sid = session_id or uuid4().hex
     body: dict[str, Any] = {

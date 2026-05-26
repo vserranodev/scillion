@@ -294,40 +294,99 @@ export default function StockDetailPage() {
                   <span>Per-dimension values{!allSameAsScalar && !dimValuesOpen ? " ·" : ""}</span>
                   <span style={{ opacity: 0.4 }}>{dimValuesOpen ? "▲" : "▼"}</span>
                 </button>
-                {dimValuesOpen && (
-                  <div className="px-3 py-2 space-y-0">
-                    <div className="divide-y divide-white/[0.04]">
-                      {Array.from({ length: dim }, (_, i) => (
-                        <div key={i} className="flex items-center justify-between py-2">
-                          <span className="text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                            {labels[i] ?? `D${i + 1}`}
-                          </span>
-                          <input
-                            type="number"
-                            step="any"
-                            value={getVal(i)}
-                            onChange={(e) => setDimValues(prev => { const n = [...prev]; n[i] = e.target.value; return n; })}
-                            className="w-28 h-[28px] rounded-lg px-2 text-[12px] font-mono text-right"
-                            style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.9)" }}
-                          />
+                {dimValuesOpen && (() => {
+                  const isMultiIndex = Array.isArray(labels[0]);
+                  if (isMultiIndex) {
+                    const axis0Labels = labels[0] as string[];
+                    const axis1Labels = labels[1] as string[];
+                    const axis1Length = axis1Labels.length;
+                    return (
+                      <div className="px-3 py-2">
+                        <div style={{ overflowX: "auto" }}>
+                          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+                            <thead>
+                              <tr>
+                                <th style={{ padding: "4px 6px", textAlign: "left", color: "rgba(var(--fg-rgb),0.35)", fontWeight: 600 }} />
+                                {axis0Labels.map(label => (
+                                  <th key={label} style={{ padding: "4px 6px", textAlign: "right", color: "rgba(var(--fg-rgb),0.55)", fontWeight: 600, whiteSpace: "nowrap" }}>{label}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {axis1Labels.map((skuLabel, j) => (
+                                <tr key={j} style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.04)" }}>
+                                  <td style={{ padding: "3px 6px", color: "rgba(var(--fg-rgb),0.45)", whiteSpace: "nowrap", fontSize: 11 }}>{skuLabel}</td>
+                                  {axis0Labels.map((_, i) => {
+                                    const flatIndex = i * axis1Length + j;
+                                    return (
+                                      <td key={i} style={{ padding: "2px 4px" }}>
+                                        <input
+                                          type="number"
+                                          step="any"
+                                          value={getVal(flatIndex)}
+                                          onChange={(e) => setDimValues(prev => { const next = [...prev]; next[flatIndex] = e.target.value; return next; })}
+                                          className="h-[24px] rounded px-1.5 text-[11px] font-mono text-right w-20"
+                                          style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.9)" }}
+                                        />
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
-                      ))}
-                    </div>
-                    {isDirty && (
-                      <div className="pt-2 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={saveDimValues}
-                          disabled={dimValuesBusy}
-                          className="h-[24px] rounded-lg px-2.5 text-[10px] font-semibold transition-opacity"
-                          style={{ background: "rgba(var(--accent-rgb),0.15)", border: "1px solid rgba(var(--accent-rgb),0.35)", color: "var(--accent)" }}
-                        >
-                          {dimValuesBusy ? "Saving…" : "Save"}
-                        </button>
+                        {isDirty && (
+                          <div className="pt-2 flex justify-end">
+                            <button
+                              type="button"
+                              onClick={saveDimValues}
+                              disabled={dimValuesBusy}
+                              className="h-[24px] rounded-lg px-2.5 text-[10px] font-semibold transition-opacity"
+                              style={{ background: "rgba(var(--accent-rgb),0.15)", border: "1px solid rgba(var(--accent-rgb),0.35)", color: "var(--accent)" }}
+                            >
+                              {dimValuesBusy ? "Saving…" : "Save"}
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                )}
+                    );
+                  }
+                  return (
+                    <div className="px-3 py-2 space-y-0">
+                      <div className="divide-y divide-white/[0.04]">
+                        {Array.from({ length: dim }, (_, i) => (
+                          <div key={i} className="flex items-center justify-between py-2">
+                            <span className="text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
+                              {labels[i] ?? `D${i + 1}`}
+                            </span>
+                            <input
+                              type="number"
+                              step="any"
+                              value={getVal(i)}
+                              onChange={(e) => setDimValues(prev => { const n = [...prev]; n[i] = e.target.value; return n; })}
+                              className="w-28 h-[28px] rounded-lg px-2 text-[12px] font-mono text-right"
+                              style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.9)" }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      {isDirty && (
+                        <div className="pt-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={saveDimValues}
+                            disabled={dimValuesBusy}
+                            className="h-[24px] rounded-lg px-2.5 text-[10px] font-semibold transition-opacity"
+                            style={{ background: "rgba(var(--accent-rgb),0.15)", border: "1px solid rgba(var(--accent-rgb),0.35)", color: "var(--accent)" }}
+                          >
+                            {dimValuesBusy ? "Saving…" : "Save"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })()}

@@ -17,7 +17,7 @@ export function EditStateModal(props: Props) {
   const [name, setName] = useState(isEdit ? props.state.name ?? "" : (suggestedName ?? ""));
   const [description, setDescription] = useState(isEdit ? (suggestedDesc ?? props.state.description ?? "") : (suggestedDesc ?? ""));
   const [dimensionality, setDimensionality] = useState(isEdit ? String(props.state.dimensionality ?? 1) : "1");
-  const [labels, setLabels] = useState<string[]>(isEdit ? (props.state.labels ?? []) : []);
+  const [labels, setLabels] = useState<string[]>(isEdit ? (Array.isArray(props.state.labels?.[0]) ? [] : (props.state.labels as string[] | null) ?? []) : []);
   const [dimensionDeviations, setDimensionDeviations] = useState<(number | undefined)[]>(isEdit ? (props.state.dimension_deviations ?? []).map((d) => d === 0 ? undefined : d) : []);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [advancedOpenDimensions, setAdvancedOpenDimensions] = useState<Set<number>>(new Set());

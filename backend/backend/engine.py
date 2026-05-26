@@ -462,6 +462,10 @@ class State:
                         label=aux.name
                     )
 
+            for auxiliary_variable in self._topological_order(aux_list):
+                if auxiliary_variable.operation is not None:
+                    auxiliary_variable.update()
+
             for flow in [f for s in self.stocks for f in s.flows]:
                 flow.update()
         self.auxiliary_variables = self._topological_order(aux_list)
@@ -779,8 +783,7 @@ class Patterns:
             expression = " + ".join(terms).replace("+ -", "- ")
             logger.debug("fit_sindy: column=%s terms=%d expr_len=%d", column, len(terms), len(expression))
 
-            # Long polynomial expressions create deeply nested ASTs; raise the recursion
-            # limit temporarily so ast.parse + compile don't hit the default 1000 cap.
+
             _prev_limit = sys.getrecursionlimit()
             sys.setrecursionlimit(max(_prev_limit, len(terms) * 200 + 1000))
             try:

@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 from pathlib import Path
 from typing import Optional
 
@@ -31,17 +32,37 @@ class BlueprintMapper:
 
     @staticmethod
     def load_blueprint(blueprint_id: str) -> Optional[Blueprint]:
-        """Load a blueprint from JSON file by ID"""
+        """Load a blueprint from JSON file by ID, resolving inheritance if present."""
         path = BLUEPRINTS_DIR / f"{blueprint_id}.json"
         if not path.exists():
             return None
         try:
             with open(path) as f:
                 data = json.load(f)
+            if "inherit" in data:
+                parent = BlueprintMapper.load_blueprint(data["inherit"])
+                if parent is None:
+                    raise ValueError(f"Parent blueprint '{data['inherit']}' not found")
+                data = BlueprintMapper._merge(parent.model_dump(), data)
             return Blueprint.model_validate(data)
         except Exception as e:
             logger.error(f"Error loading blueprint {blueprint_id}: {e}")
             raise
+
+    @staticmethod
+    def _merge(parent: dict, child: dict) -> dict:
+        """Merge a child blueprint dict on top of a parent, with child overriding by name."""
+        merged = {**parent}
+        for field in ["id", "name", "description", "category", "dimensionality", "labels", "deviation", "restricted"]:
+            if field in child:
+                merged[field] = child[field]
+        for key in ["stocks", "auxiliary_variables", "flows"]:
+            base = {item["name"]: item for item in parent.get(key, [])}
+            base.update({item["name"]: item for item in child.get(key, [])})
+            merged[key] = list(base.values())
+        merged["constraints"] = {**parent.get("constraints", {}), **child.get("constraints", {})}
+        merged.pop("inherit", None)
+        return merged
 
     @staticmethod
     def load_all_blueprints() -> list[Blueprint]:
@@ -72,12 +93,13 @@ class BlueprintMapper:
             logger.info(f"[APPLY] Creating state from blueprint {blueprint.id}")
 
             # 1. Create state with dimensionality and deviation from blueprint
+            dims = math.prod(blueprint.dimensionality) if isinstance(blueprint.dimensionality, list) else blueprint.dimensionality
             db_state = await create_state(
                 db_session,
                 StateCreate(
                     name=blueprint.name,
                     description=blueprint.description,
-                    dimensionality=blueprint.dimensionality,
+                    dimensionality=dims,
                     deviation=blueprint.deviation,
                     labels=blueprint.labels,
                     dimension_deviations=blueprint.dimension_deviations,
@@ -99,6 +121,7 @@ class BlueprintMapper:
                         state_id=db_state.id,
                         name=stock.name,
                         initial_value=stock.initial_value,
+                        initial_values=stock.initial_values,
                         deviation=stock.deviation,
                         description=stock.description,
                     ),
@@ -115,6 +138,7 @@ class BlueprintMapper:
                         state_id=db_state.id,
                         name=parameter.name,
                         value=parameter.value,
+                        values=parameter.values,
                         deviation=parameter.deviation,
                         description=parameter.description,
                         operation=parameter.operation,

@@ -172,7 +172,7 @@ class SimulationExecutionResponse(BaseModel):
     agent_suggestion: dict | None = None
     constraints: dict[str, ValueConstraints] | None = None
     scheduled_at: str | None = None
-    labels: list[str] | None = None
+    labels: list[str] | list[list[str]] | None = None
 
 
 class BulkSimulationRequest(BaseModel):

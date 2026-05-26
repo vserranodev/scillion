@@ -252,18 +252,26 @@ def analyze_simulation_context(context: SimulationContext) -> AgentSuggestion:
 # History aggregation
 # ---------------------------------------------------------------------------
 
-def _agg_history(raw: dict) -> dict[str, list[float]]:
-    """Normalize history to {name: [float, ...]} regardless of Monte Carlo format."""
+def _agg_history(raw: dict, axis0_labels: list[str] | None = None, axis1_length: int | None = None) -> dict:
+    """Normalize history to {name: [float, ...]} or {name: {scenario: [float, ...]}} for multi-index."""
     import numpy as np
-    out: dict[str, list[float]] = {}
+    is_multi_index = bool(axis0_labels and axis1_length)
+    out: dict = {}
     for name, series in raw.items():
         if not series:
             out[name] = []
         elif isinstance(series[0], (list, tuple)):
-            # Multi-dim: average across the vector dimension at each timestep
-            out[name] = [float(np.mean(v)) for v in series]
+            if is_multi_index and axis0_labels is not None and axis1_length is not None and len(series[0]) == len(axis0_labels) * axis1_length:
+                out[name] = {
+                    axis0_labels[i]: [
+                        round(float(np.mean(step[i * axis1_length:(i + 1) * axis1_length])), 4)
+                        for step in series
+                    ]
+                    for i in range(len(axis0_labels))
+                }
+            else:
+                out[name] = [float(np.mean(v)) for v in series]
         else:
-            # Scalar series — guard against stray list entries from shape changes
             out[name] = [float(np.mean(v)) if isinstance(v, (list, tuple)) else float(v) for v in series]
     return out
 
@@ -637,11 +645,11 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                 "description": (
                                     "Key-value parameters for the chosen tool. Required fields per tool_name:\n"
                                     "create_state: name (str, required), description (str, optional), dimensionality (int, default 1 — number of parallel simulation paths);\n"
-                                    "update_state: state_id (int, required), name (str, optional), description (str, optional), dimensionality (int, optional), labels (list[str], optional — names for each dimension e.g. ['Good', 'Base', 'Stress']), dimension_deviations (list[float], optional — per-dimension deviation offset added on top of each variable's own deviation);\n"
+                                    "update_state: state_id (int, required), name (str, optional), description (str, optional), dimensionality (int, optional), labels (list[str] | list[list[str]], optional — 1D: one name per dimension e.g. ['Good', 'Base', 'Stress']; multi-index: [axis0_names, axis1_names] e.g. [['scenario_a','scenario_b'],['sku_1','sku_2']]), dimension_deviations (list[float], optional — per-dimension deviation offset added on top of each variable's own deviation);\n"
                                     "create_stock: name (str, required), initial_value (float, default 0), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
-                                    "update_stock: stock_id (int, required), name (str, optional), initial_value (float, optional), description (str, optional), initial_values (list[float], optional — per-dimension starting values; length must equal the model's dimensionality; pass null to revert to scalar);\n"
+                                    "update_stock: stock_id (int, required), name (str, optional), initial_value (float, optional), description (str, optional), initial_values (list[float], optional — flat per-dimension starting values; length must equal the model's flat dimensionality i.e. product of all axes; pass null to revert to scalar);\n"
                                     "create_auxiliary_variable: name (str, required), value (float, required — use a realistic domain default, NEVER 0 unless the variable is genuinely zero; e.g. rate=0.03, cost=50, score=0.7, probability=0.1), operation (str, optional), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
-                                    "update_auxiliary_variable: variable_id (int, required), name (str, optional), value (float, optional), operation (str, optional), description (str, optional), values (list[float], optional — per-dimension starting values for constant params; length must equal the model's dimensionality; pass null to revert to scalar);\n"
+                                    "update_auxiliary_variable: variable_id (int, required), name (str, optional), value (float, optional), operation (str, optional), description (str, optional), values (list[float], optional — flat per-dimension starting values for constant params; length must equal the model's flat dimensionality; pass null to revert to scalar);\n"
                                     "create_flow: stock_id (int, required), name (str, required), operation (str, required), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
                                     "update_flow: flow_id (int, required), stock_id (int, optional), name (str, optional), operation (str, optional), description (str, optional);\n"
                                     "create_flow_operand: flow_id (int for existing flows OR the flow's name string for new flows created in the same proposal — resolved at execution time), position (int, required), operand_stock_id (int, optional), operand_auxiliary_variable_id (int for existing params OR param name string for new params in the same proposal);\n"
@@ -708,7 +716,7 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 ## Your tools
 
 **Read tools** (call when you need fresh data or an ID):
-- `get_last_simulation` — per-variable summary of the most recent run (initial, final, min, max). Use when the user asks about results or simulation behaviour.
+- `get_last_simulation` — per-variable summary of the most recent run (initial, final, min, max). For multi-index models the payload also contains a `multi_index` key with `shape`, `axis0_labels`, `axis1_labels`, and `variables[name].final` as a fully labeled matrix keyed by axis0 then axis1, plus `by_scenario_final` means per axis0 entry — use these to answer cross-dimensional questions about which combination of dimensions leads to the most critical outcomes. History is also structured per axis0 entry for multi-index models.
 - `list_simulations` — list all saved simulations for the current model (ID, name, steps, timestamp). Use to find a specific simulation by name or date before calling `run_calibration` with a `simulation_id`.
 - `list_operations` — list all scheduled operations across all models (ID, model name, steps, status, current_step, timestep_unit, start_time). Use when the user asks about scheduled runs, wants to check what is coming up, or asks about operation status.
 - `list_checkpoints` — recent simulation checkpoints across all models including anomaly signals (variables that changed >30% in one step). Use when the user asks about drift, anomalies, daily performance, or whether anything looks off — especially from the Operations page where no model is open.
@@ -1836,7 +1844,12 @@ async def _run_tool(
             return _err_result(tool, "No simulation found for this state. Run a simulation or start an operation first.")
         raw_hist = payload.pop("history", None)
         if raw_hist:
-            payload["history"] = _agg_history(raw_hist)
+            multi_index_info = payload.get("multi_index")
+            payload["history"] = _agg_history(
+                raw_hist,
+                axis0_labels=multi_index_info["axis0_labels"] if multi_index_info else None,
+                axis1_length=multi_index_info["shape"][1] if multi_index_info else None,
+            )
         steps_done  = payload.get("steps_done", payload.get("total_steps", 0))
         total_steps = payload.get("total_steps", steps_done)
         is_running  = payload.get("status") == "running"

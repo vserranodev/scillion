@@ -1,0 +1,43 @@
+
+############ DRONE ############
+
+"If our NDT ultrasonic transducer supplier delays 6 weeks, what happens to production and revenue?"
+
+"How much capital do we have locked in excess inventory, and which SKUs are over-buffered?"
+
+"What happens if our failure rate doubles to 10% next quarter — which components run out first and how fast does revenue drop?"
+
+"We're sending 5 drones to Asia for a 3-month deployment. How does the longer repair time affect our component consumption and PPU revenue?"
+
+"Our flight controller supplier just told us lead time is going from 10 to 16 weeks. What's our stockout risk and what should we order today?"
+
+"We're close to signing 3 new enterprise contracts. Do we have the production capacity and inventory to deliver without stressing existing customers?"
+
+"At what fleet size does our current inventory buffer become inadequate — when do we need to restructure our safety stock?"
+
+"What's our optimal safety stock level if we want to free €15,000 in working capital while keeping stockout risk below 5%?"
+
+"Show me our 12-month cash flow projection given current inventory, production rate, and the contracts we have in pipeline."
+
+
+
+######### FINANCE ############
+"Show me how a Conservative investor and an Endowment investor react differently to a 20% market drawdown over 6 months — anxiety, trust, and satisfaction trajectories for both."
+
+"Which investor profile best describes someone who has high financial knowledge but panics when their portfolio drops more than 10%?"
+
+"Compare how a Momentum Trader and an Income Seeker respond to the same 12-month sideways market with no gains. Who churns first?"
+
+"My client says they are aggressive but gets nervous when markets fall. Show them what happens to a Speculative profile's returns and satisfaction over 3 years versus an Endowment profile starting with the same capital."
+
+"Show what happens to a Retiree Conservative profile if inflation spikes to 7% — how does their bond-heavy allocation perform and how does their anxiety evolve?"
+
+"A client wants to switch from annual contract to pay-per-use pricing. Which personality profiles benefit most from each model and why?"
+
+"Which 3 profiles have the highest risk of churning in a bear market, and what communication interventions keep them invested?"
+
+"Show the 5-year wealth difference between a Conservative investor who panic-sells during drawdowns versus one who stays invested. Quantify the cost of anxiety in dollars."
+
+"My client scores high on Neuroticism and low on Conscientiousness. What allocation and communication strategy maximises their long-term satisfaction and minimises churn risk?"
+
+"Given this client's profile — high anxiety, moderate trust, low discipline — what is the probability they churn within 18 months under current market conditions, and what changes that probability?"

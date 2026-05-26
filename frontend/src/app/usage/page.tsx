@@ -1140,7 +1140,7 @@ export default function UsagePage() {
                 <li><strong>Bearer token</strong> — enter a token in the <em>Bearer token</em> field. Scillion sends it as an <code style={{ fontFamily: "monospace", fontSize: "0.85em" }}>Authorization: Bearer …</code> header.</li>
               </ul>
               <p className="mt-2">
-                Both secrets are encrypted with AES-128 Fernet before being stored and are stripped from all API responses — they are write-only once saved.
+                Both secrets are encrypted with AES-256 (Fernet) before being stored and are stripped from all API responses — they are write-only once saved.
               </p>
             </div>
 

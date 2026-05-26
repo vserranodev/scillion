@@ -1654,7 +1654,7 @@ export type SimulationExecutionResponse = {
     /**
      * Labels
      */
-    labels?: Array<string> | null;
+    labels?: Array<string> | Array<Array<string>> | null;
 };
 
 /**
@@ -1780,11 +1780,11 @@ export type StateCreate = {
     /**
      * Dimensionality
      */
-    dimensionality?: number;
+    dimensionality?: number | Array<number>;
     /**
      * Labels
      */
-    labels?: Array<string> | null;
+    labels?: Array<string> | Array<Array<string>> | null;
     /**
      * Dimension Deviations
      */
@@ -1824,7 +1824,7 @@ export type StateRead = {
     /**
      * Labels
      */
-    labels?: Array<string> | null;
+    labels?: Array<string> | Array<Array<string>> | null;
     /**
      * Dimension Deviations
      */
@@ -1854,7 +1854,7 @@ export type StateUpdate = {
     /**
      * Dimensionality
      */
-    dimensionality?: number | null;
+    dimensionality?: number | Array<number> | null;
     /**
      * Constraints
      */
@@ -1864,7 +1864,7 @@ export type StateUpdate = {
     /**
      * Labels
      */
-    labels?: Array<string> | null;
+    labels?: Array<string> | Array<Array<string>> | null;
     /**
      * Dimension Deviations
      */
