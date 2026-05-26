@@ -87,6 +87,7 @@ export default function ParameterDetailPage() {
   const [simHistory, setSimHistory] = useState<Record<string, unknown[]> | null>(null);
   const [editing, setEditing] = useState(false);
   const [connectingSource, setConnectingSource] = useState(false);
+  const [connectingSourceDimIndex, setConnectingSourceDimIndex] = useState<number | undefined>(undefined);
   const [showSourceInfo, setShowSourceInfo] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncToast, setSyncToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
@@ -128,7 +129,10 @@ export default function ParameterDetailPage() {
     <Shell><div className="py-20 text-center text-white/40 text-sm">Loading…</div></Shell>
   );
 
+  const flatDim = Array.isArray(state.dimensionality) ? state.dimensionality.reduce((a, b) => a * b, 1) : (state.dimensionality ?? 1);
   const isComputed = !!variable.operation;
+  const scalarDataSource = Array.isArray(variable.data_source) ? null : (variable.data_source ?? null);
+  const hasAnyDataSource = Array.isArray(variable.data_source) ? variable.data_source.length > 0 : !!variable.data_source;
   const referencedVars = isComputed
     ? allVars.filter(v => v.id !== variableId && variable.operation!.includes(v.name))
     : [];
@@ -165,12 +169,12 @@ export default function ParameterDetailPage() {
               <h1 className="text-2xl font-bold text-white tracking-tight">{variable.name}</h1>
             </div>
             <div className="flex items-center gap-1.5 shrink-0 mt-1">
-              {!isComputed && (
+              {!isComputed && flatDim === 1 && (
                 <button
                   onClick={() => setConnectingSource(true)}
                   title="Connect data source"
-                  className={`h-7 w-7 flex items-center justify-center rounded-lg border transition-all ${variable.data_source ? "" : "border-white/10 text-white/40 hover:text-white hover:border-white/25"}`}
-                  style={variable.data_source ? { border: "1px solid rgba(var(--c-teal-rgb),0.45)", color: "rgba(var(--c-teal-rgb),0.9)", background: "rgba(var(--c-teal-rgb),0.08)" } : undefined}
+                  className={`h-7 w-7 flex items-center justify-center rounded-lg border transition-all ${hasAnyDataSource ? "" : "border-white/10 text-white/40 hover:text-white hover:border-white/25"}`}
+                  style={hasAnyDataSource ? { border: "1px solid rgba(var(--c-teal-rgb),0.45)", color: "rgba(var(--c-teal-rgb),0.9)", background: "rgba(var(--c-teal-rgb),0.08)" } : undefined}
                 >
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
@@ -200,11 +204,11 @@ export default function ParameterDetailPage() {
           {!isComputed && (
             <div className="flex items-center gap-6 mb-6 pb-6 border-b border-white/[0.06]">
               <div>
-                <p className="text-[8px] font-bold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}>Value</p>
+                <p className="text-[8px] font-bold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}>{flatDim > 1 ? "Default" : "Value"}</p>
                 <p className="text-[18px] font-bold font-mono tabular-nums" style={{ color: "rgba(var(--c-blue-rgb),1)" }}>{formatNumber(variable.value)}</p>
-                {variable.data_source && (
+                {hasAnyDataSource && flatDim === 1 && (
                   <div className="relative inline-flex items-center gap-1.5 mt-1">
-                    {showSourceInfo && (
+                    {showSourceInfo && scalarDataSource && (
                       <>
                         <div className="fixed inset-0 z-40" onClick={() => setShowSourceInfo(false)} />
                         <div className="absolute left-0 top-full mt-1.5 z-50 w-64 rounded-xl px-3.5 py-3 space-y-2" style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
@@ -212,12 +216,12 @@ export default function ParameterDetailPage() {
                           <div className="space-y-1.5">
                             <div>
                               <p className="text-[9px] font-semibold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>URL</p>
-                              <p className="text-[11px] font-mono break-all" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>{variable.data_source?.url}</p>
+                              <p className="text-[11px] font-mono break-all" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>{scalarDataSource.url}</p>
                             </div>
-                            {variable.data_source?.json_path && (
+                            {scalarDataSource.json_path && (
                               <div>
                                 <p className="text-[9px] font-semibold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>JSON path</p>
-                                <p className="text-[11px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>{variable.data_source?.json_path}</p>
+                                <p className="text-[11px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.75)" }}>{scalarDataSource.json_path}</p>
                               </div>
                             )}
                           </div>
@@ -234,7 +238,9 @@ export default function ParameterDetailPage() {
                         <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
                         <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                       </svg>
-                      {(() => { try { const h = new URL(variable.data_source?.url).hostname; return h.split(".").at(-2) ?? h; } catch { return "live"; } })()}
+                      {Array.isArray(variable.data_source)
+                        ? `${variable.data_source.length} sources`
+                        : (() => { try { const h = new URL(scalarDataSource?.url ?? "").hostname; return h.split(".").at(-2) ?? h; } catch { return "live"; } })()}
                     </button>
                     <button
                       type="button"
@@ -277,8 +283,8 @@ export default function ParameterDetailPage() {
           )}
 
           {/* Per-dimension initial values */}
-          {(state.dimensionality ?? 1) > 1 && !isComputed && (() => {
-            const dim = state.dimensionality!;
+          {flatDim > 1 && !isComputed && (() => {
+            const dim = flatDim;
             const labels = state.labels ?? [];
             const v = variable!;
             const savedValues = v.values;
@@ -338,16 +344,33 @@ export default function ParameterDetailPage() {
                                   <td style={{ padding: "3px 6px", color: "rgba(var(--fg-rgb),0.45)", whiteSpace: "nowrap", fontSize: 11 }}>{skuLabel}</td>
                                   {axis0Labels.map((_, i) => {
                                     const flatIndex = i * axis1Length + j;
+                                    const isConnected = Array.isArray(v.data_source) && v.data_source.some(ds => ds.dimension_index === flatIndex);
                                     return (
                                       <td key={i} style={{ padding: "2px 4px" }}>
-                                        <input
-                                          type="number"
-                                          step="any"
-                                          value={getVal(flatIndex)}
-                                          onChange={(e) => setDimValues(prev => { const next = [...prev]; next[flatIndex] = e.target.value; return next; })}
-                                          className="h-[24px] rounded px-1.5 text-[11px] font-mono text-right w-20"
-                                          style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.9)" }}
-                                        />
+                                        <div className="flex items-center gap-1">
+                                          <input
+                                            type="number"
+                                            step="any"
+                                            value={getVal(flatIndex)}
+                                            onChange={(e) => setDimValues(prev => { const next = [...prev]; next[flatIndex] = e.target.value; return next; })}
+                                            className="h-[24px] rounded px-1.5 text-[11px] font-mono text-right w-20"
+                                            style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.9)" }}
+                                          />
+                                          <button
+                                            type="button"
+                                            title="Connect data source"
+                                            onClick={() => { setConnectingSource(true); setConnectingSourceDimIndex(flatIndex); }}
+                                            className="h-[20px] w-[20px] flex-none flex items-center justify-center rounded transition-all"
+                                            style={isConnected
+                                              ? { border: "1px solid rgba(var(--c-teal-rgb),0.45)", color: "rgba(var(--c-teal-rgb),0.9)", background: "rgba(var(--c-teal-rgb),0.10)" }
+                                              : { border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.25)" }}
+                                          >
+                                            <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                                              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                                            </svg>
+                                          </button>
+                                        </div>
                                       </td>
                                     );
                                   })}
@@ -375,21 +398,40 @@ export default function ParameterDetailPage() {
                   return (
                     <div className="px-3 py-2 space-y-0">
                       <div className="divide-y divide-white/[0.04]">
-                        {Array.from({ length: dim }, (_, i) => (
-                          <div key={i} className="flex items-center justify-between py-2">
-                            <span className="text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                              {labels[i] ?? `D${i + 1}`}
-                            </span>
-                            <input
-                              type="number"
-                              step="any"
-                              value={getVal(i)}
-                              onChange={(e) => setDimValues(prev => { const n = [...prev]; n[i] = e.target.value; return n; })}
-                              className="w-28 h-[28px] rounded-lg px-2 text-[12px] font-mono text-right"
-                              style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.9)" }}
-                            />
-                          </div>
-                        ))}
+                        {Array.from({ length: dim }, (_, i) => {
+                          const isConnected = Array.isArray(v.data_source) && v.data_source.some(ds => ds.dimension_index === i);
+                          return (
+                            <div key={i} className="flex items-center justify-between py-2">
+                              <span className="text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
+                                {labels[i] ?? `D${i + 1}`}
+                              </span>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  title="Connect data source"
+                                  onClick={() => { setConnectingSource(true); setConnectingSourceDimIndex(i); }}
+                                  className="h-[22px] w-[22px] flex items-center justify-center rounded transition-all"
+                                  style={isConnected
+                                    ? { border: "1px solid rgba(var(--c-teal-rgb),0.45)", color: "rgba(var(--c-teal-rgb),0.9)", background: "rgba(var(--c-teal-rgb),0.10)" }
+                                    : { border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.25)" }}
+                                >
+                                  <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                                  </svg>
+                                </button>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  value={getVal(i)}
+                                  onChange={(e) => setDimValues(prev => { const n = [...prev]; n[i] = e.target.value; return n; })}
+                                  className="w-28 h-[28px] rounded-lg px-2 text-[12px] font-mono text-right"
+                                  style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.9)" }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                       {isDirty && (
                         <div className="pt-2 flex justify-end">
@@ -555,12 +597,19 @@ export default function ParameterDetailPage() {
           entityId={variable.id}
           entityName={variable.name}
           stateId={stateId}
-          currentSource={variable.data_source ?? null}
+          dimensionIndex={connectingSourceDimIndex}
+          dimensionLabel={connectingSourceDimIndex !== undefined ? (state.labels ? (Array.isArray(state.labels[0]) ? undefined : (state.labels as string[])[connectingSourceDimIndex]) : undefined) : undefined}
+          existingSources={Array.isArray(variable.data_source) ? variable.data_source : undefined}
+          currentSource={connectingSourceDimIndex !== undefined
+            ? (Array.isArray(variable.data_source) ? (variable.data_source.find(s => s.dimension_index === connectingSourceDimIndex) ?? null) : null)
+            : scalarDataSource}
           onSaved={(src, value) => {
-            setVariable({ ...variable, data_source: src, ...(value !== undefined ? { value: value } : {}) });
+            setVariable(prev => prev ? { ...prev, data_source: src, ...(value !== undefined && connectingSourceDimIndex === undefined ? { value: value } : {}) } : prev);
+            if (value !== undefined && connectingSourceDimIndex !== undefined) load();
             setConnectingSource(false);
+            setConnectingSourceDimIndex(undefined);
           }}
-          onClose={() => setConnectingSource(false)}
+          onClose={() => { setConnectingSource(false); setConnectingSourceDimIndex(undefined); }}
         />
       )}
     </Shell>

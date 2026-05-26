@@ -554,18 +554,14 @@ export function InfoButton({ text, children, align = "left", panelWidth = "w-64"
       const top = spaceBelow >= PANEL_H_ESTIMATE
         ? rect.bottom + 8
         : Math.max(52 + 8, rect.top - PANEL_H_ESTIMATE - 8);
-      setPanelPos({ top, left: rect.left });
+      const centerX = rect.left + rect.width / 2;
+      setPanelPos({ top, left: align === "center" ? centerX : align === "right" ? rect.right : rect.left });
     }
     return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
-
-  const desktopPos = align === "right" ? "right-0" : align === "center" ? "left-1/2 -translate-x-1/2" : "left-0";
+  }, [open, align]);
 
   const panelContent = (
-    <div
-      style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}
-      className="rounded-xl z-[999]"
-    >
+    <div style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }} className="rounded-xl">
       {children ?? <p className="px-3.5 py-3 text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{text}</p>}
     </div>
   );
@@ -586,22 +582,33 @@ export function InfoButton({ text, children, align = "left", panelWidth = "w-64"
           <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
         </svg>
       </button>
-      {open && panelPos && isMobile
-        ? createPortal(
+      {open && panelPos && createPortal(
+        isMobile
+          ? (
             <div style={{ position: "fixed", top: panelPos.top, left: 0, right: 0, display: "flex", justifyContent: "center", padding: "0 1rem", zIndex: 999, pointerEvents: "none" }}>
               <div style={{ pointerEvents: "auto", maxWidth: "360px", width: "100%", maxHeight: `calc(100vh - ${panelPos.top}px - 16px)`, overflowY: "auto" }}>
                 {panelContent}
               </div>
-            </div>,
-            document.body
-          )
-        : open && (
-            <div className={`absolute top-full mt-2 rounded-xl z-50 ${panelWidth} ${desktopPos}`}
-              style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
-              {children ?? <p className="px-3.5 py-3 text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{text}</p>}
             </div>
-          )
-      }
+          ) : (
+            <div style={{
+              position: "fixed",
+              top: panelPos.top,
+              ...(align === "center"
+                ? { left: panelPos.left, transform: "translateX(-50%)" }
+                : align === "right"
+                  ? { right: window.innerWidth - panelPos.left }
+                  : { left: panelPos.left }),
+              zIndex: 999,
+              width: "256px",
+              maxHeight: `calc(100vh - ${panelPos.top}px - 16px)`,
+              overflowY: "auto",
+            }}>
+              {panelContent}
+            </div>
+          ),
+        document.body
+      )}
     </span>
   );
 }

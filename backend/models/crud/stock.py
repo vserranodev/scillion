@@ -53,12 +53,15 @@ async def update_stock(
         object_data = stock_schema.model_dump(exclude_unset=True)
         if "name" in object_data and object_data["name"] != db_object.name:
             await assert_entity_name_unique(db_session, object_data["name"], state_id=db_object.state_id, exclude_id=stock_id, entity_label="stock")
-        if "data_source" in object_data and isinstance(object_data["data_source"], dict):
-            src = object_data["data_source"]
-            if src.get("token"):
-                src["token"] = encrypt_token(src["token"])
-            if src.get("api_key"):
-                src["api_key"] = encrypt_token(src["api_key"])
+        if "data_source" in object_data:
+            raw_source = object_data["data_source"]
+            entries = raw_source if isinstance(raw_source, list) else ([raw_source] if isinstance(raw_source, dict) else [])
+            for entry in entries:
+                if isinstance(entry, dict):
+                    if entry.get("token"):
+                        entry["token"] = encrypt_token(entry["token"])
+                    if entry.get("api_key"):
+                        entry["api_key"] = encrypt_token(entry["api_key"])
         for key, value in object_data.items():
             setattr(db_object, key, value)
         await db_session.flush()

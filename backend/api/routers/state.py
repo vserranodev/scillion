@@ -1,8 +1,4 @@
-import asyncio
-import httpx
-from jsonpath_ng import parse as jsonpath_parse
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from services.cryptography.crypto import decrypt_token
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,12 +6,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from services.authentication.authentication import current_active_user
 from backend.database import get_db
 from models.crud.state import create_state, delete_state, get_state, get_states, update_state
+from services.data.data_sources import load_data_sources as load_external_values_service, test_data_source
 from models.flow import Flow, FlowOperand, FlowTarget
 from models.auxiliary_variable import AuxiliaryVariable, AuxiliaryVariableOperand
 from models.stock import Stock
 from models.state import State
 from models.user import User
-from schemas.state import StateCreate, StateRead, StateUpdate, ExternalLoadRequest
+from schemas.state import StateCreate, StateRead, StateUpdate, ExternalLoadRequest, DataSourceTestRequest, DataSourceTestResult
 
 router = APIRouter(prefix="/states", tags=["states"])
 
@@ -78,7 +75,7 @@ async def duplicate_state_endpoint(state_id: int, db_session: AsyncSession = Dep
         n += 1
         candidate = f"{src.name} (+{n})"
 
-    new_state = State(name=candidate, description=src.description, dimensionality=src.dimensionality, user_id=current_user.id, labels=src.labels, dimension_deviations=src.dimension_deviations)
+    new_state = State(name=candidate, description=src.description, dimensionality=src.dimensionality, user_id=current_user.id, labels=src.labels, axis_labels=src.axis_labels, dimension_deviations=src.dimension_deviations)
     db_session.add(new_state)
     await db_session.flush()
 
@@ -133,48 +130,15 @@ async def duplicate_state_endpoint(state_id: int, db_session: AsyncSession = Dep
 
 @router.post("/{state_id}/load_external_values", response_model=list[ExternalLoadRequest], summary="load_external_values", operation_id="load_external_values")
 async def load_external_values_endpoint(state_id: int, db_session: AsyncSession = Depends(get_db), current_user: User = Depends(current_active_user)):
+    results = await load_external_values_service(db_session, state_id, user_id=current_user.id)
+    if results is None:
+        raise HTTPException(status_code=404, detail="State not found")
+    return results
+
+
+@router.post("/{state_id}/test_data_source", response_model=DataSourceTestResult, summary="test_data_source", operation_id="test_data_source")
+async def test_data_source_endpoint(state_id: int, body: DataSourceTestRequest, db_session: AsyncSession = Depends(get_db), current_user: User = Depends(current_active_user)):
     state = await get_state(db_session, state_id, user_id=current_user.id)
     if not state:
         raise HTTPException(status_code=404, detail="State not found")
-
-    stocks = (await db_session.execute(select(Stock).where(Stock.state_id == state_id))).scalars().all()
-    params = (await db_session.execute(select(AuxiliaryVariable).where(AuxiliaryVariable.state_id == state_id))).scalars().all()
-
-    targets = [(s, "stock") for s in stocks if s.data_source] + [(p, "parameter") for p in params if p.data_source]
-
-    async def fetch(obj, kind: str) -> ExternalLoadRequest:
-        cfg = obj.data_source
-        url = cfg.get("url", "")
-        json_path = cfg.get("json_path")
-        raw_token = cfg.get("token")
-        raw_api_key = cfg.get("api_key")
-        api_key_param = cfg.get("api_key_param") or "api_key"
-        token = decrypt_token(raw_token) if raw_token else None
-        api_key = decrypt_token(raw_api_key) if raw_api_key else None
-        headers = {"Authorization": f"Bearer {token}"} if token else {}
-        if api_key:
-            sep = "&" if "?" in url else "?"
-            url = f"{url}{sep}{api_key_param}={api_key}"
-        try:
-            async with httpx.AsyncClient(timeout=10) as client:
-                response = await client.get(url, headers=headers)
-                response.raise_for_status()
-            if json_path:
-                normalized_json_path = json_path if json_path.startswith("$") else f"$.{json_path}"
-                matches = jsonpath_parse(normalized_json_path).find(response.json())
-                if not matches:
-                    raise ValueError(f"json_path '{normalized_json_path}' matched nothing")
-                value = float(matches[0].value)
-            else:
-                value = float(response.text.strip())
-            if kind == "stock":
-                obj.initial_value = value
-            else:
-                obj.value = value
-            return ExternalLoadRequest(name=obj.name, kind=kind, value=value, status="ok")
-        except Exception as exc:
-            return ExternalLoadRequest(name=obj.name, kind=kind, value=None, status="error", error=str(exc))
-
-    results = await asyncio.gather(*[fetch(obj, kind) for obj, kind in targets])
-    await db_session.commit()
-    return list(results)
+    return await test_data_source(body)

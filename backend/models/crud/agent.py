@@ -309,7 +309,7 @@ async def get_states_tool(db_session: AsyncSession, user_id: int) -> list[dict]:
 async def update_state_tool(
     db_session: AsyncSession, state_id: int, user_id: int,
     name: str | None = None, description: str | None = None,
-    dimensionality: int | None = None, labels: list[str] | None = None,
+    dimensionality: int | list[int] | None = None, labels: list[str] | None = None,
     dimension_deviations: list[float] | None = None,
 ) -> dict | None:
     update_fields = {k: v for k, v in {"name": name, "description": description, "dimensionality": dimensionality, "labels": labels, "dimension_deviations": dimension_deviations}.items() if v is not None}

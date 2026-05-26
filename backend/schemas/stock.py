@@ -24,13 +24,17 @@ class StockRead(BaseModel):
     initial_values: list[float] | None = None
     deviation: float = 0.0
     state_id: int
-    data_source: DataSourceConfig | None = None
+    data_source: DataSourceConfig | list[DataSourceConfig] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
     @model_validator(mode="after")
     def strip_secrets(self):
-        if self.data_source:
+        if isinstance(self.data_source, list):
+            for source in self.data_source:
+                source.token = None
+                source.api_key = None
+        elif self.data_source:
             self.data_source.token = None
             self.data_source.api_key = None
         return self
@@ -42,4 +46,4 @@ class StockUpdate(BaseModel):
     initial_value: float | None = None
     initial_values: list[float] | None = None
     deviation: float | None = Field(default=None, ge=0.0, le=1.0)
-    data_source: DataSourceConfig | None = None
+    data_source: DataSourceConfig | list[DataSourceConfig] | None = None

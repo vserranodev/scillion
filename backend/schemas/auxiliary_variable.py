@@ -28,13 +28,17 @@ class AuxiliaryVariableRead(BaseModel):
     deviation: float = 0.0
     operation: str | None
     created_at: datetime | None = None
-    data_source: DataSourceConfig | None = None
+    data_source: DataSourceConfig | list[DataSourceConfig] | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
     @model_validator(mode="after")
     def strip_secrets(self):
-        if self.data_source:
+        if isinstance(self.data_source, list):
+            for source in self.data_source:
+                source.token = None
+                source.api_key = None
+        elif self.data_source:
             self.data_source.token = None
             self.data_source.api_key = None
         return self
@@ -47,7 +51,7 @@ class AuxiliaryVariableUpdate(BaseModel):
     values: list[float] | None = None
     deviation: float | None = Field(default=None, ge=0.0, le=1.0)
     operation: str | None = Field(default=None, min_length=1, max_length=1000)
-    data_source: DataSourceConfig | None = None
+    data_source: DataSourceConfig | list[DataSourceConfig] | None = None
 
 
 class AuxiliaryVariableOperandCreate(OperandBase):

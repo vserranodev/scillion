@@ -314,7 +314,10 @@ export type AuxiliaryVariableRead = {
      * Created At
      */
     created_at?: string | null;
-    data_source?: DataSourceConfig | null;
+    /**
+     * Data Source
+     */
+    data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
 };
 
 /**
@@ -345,7 +348,10 @@ export type AuxiliaryVariableUpdate = {
      * Operation
      */
     operation?: string | null;
-    data_source?: DataSourceConfig | null;
+    /**
+     * Data Source
+     */
+    data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
 };
 
 /**
@@ -771,6 +777,68 @@ export type DataSourceConfig = {
      * Json Path
      */
     json_path?: string | null;
+    /**
+     * Dimension Index
+     */
+    dimension_index?: number | null;
+};
+
+/**
+ * DataSourceTestRequest
+ */
+export type DataSourceTestRequest = {
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Token
+     */
+    token?: string | null;
+    /**
+     * Api Key
+     */
+    api_key?: string | null;
+    /**
+     * Api Key Param
+     */
+    api_key_param?: string | null;
+    /**
+     * Json Path
+     */
+    json_path?: string | null;
+};
+
+/**
+ * DataSourceTestResult
+ */
+export type DataSourceTestResult = {
+    /**
+     * Status Code
+     */
+    status_code: number;
+    /**
+     * Content Type
+     */
+    content_type: string;
+    /**
+     * Raw Body
+     */
+    raw_body: string;
+    /**
+     * Parsed Json
+     */
+    parsed_json?: {
+        [key: string]: unknown;
+    } | Array<unknown> | null;
+    /**
+     * Extracted Value
+     */
+    extracted_value?: number | null;
+    /**
+     * Extraction Error
+     */
+    extraction_error?: string | null;
 };
 
 /**
@@ -809,6 +877,10 @@ export type ExternalLoadRequest = {
      * Error
      */
     error?: string | null;
+    /**
+     * Dimension Index
+     */
+    dimension_index?: number | null;
 };
 
 /**
@@ -1786,6 +1858,10 @@ export type StateCreate = {
      */
     labels?: Array<string> | Array<Array<string>> | null;
     /**
+     * Axis Labels
+     */
+    axis_labels?: Array<string> | null;
+    /**
      * Dimension Deviations
      */
     dimension_deviations?: Array<number> | null;
@@ -1814,7 +1890,7 @@ export type StateRead = {
     /**
      * Dimensionality
      */
-    dimensionality?: number;
+    dimensionality?: number | Array<number>;
     /**
      * Constraints
      */
@@ -1825,6 +1901,10 @@ export type StateRead = {
      * Labels
      */
     labels?: Array<string> | Array<Array<string>> | null;
+    /**
+     * Axis Labels
+     */
+    axis_labels?: Array<string> | null;
     /**
      * Dimension Deviations
      */
@@ -1865,6 +1945,10 @@ export type StateUpdate = {
      * Labels
      */
     labels?: Array<string> | Array<Array<string>> | null;
+    /**
+     * Axis Labels
+     */
+    axis_labels?: Array<string> | null;
     /**
      * Dimension Deviations
      */
@@ -1937,7 +2021,10 @@ export type StockRead = {
      * State Id
      */
     state_id: number;
-    data_source?: DataSourceConfig | null;
+    /**
+     * Data Source
+     */
+    data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
 };
 
 /**
@@ -1964,7 +2051,10 @@ export type StockUpdate = {
      * Deviation
      */
     deviation?: number | null;
-    data_source?: DataSourceConfig | null;
+    /**
+     * Data Source
+     */
+    data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
 };
 
 /**
@@ -3001,6 +3091,36 @@ export type LoadExternalValuesResponses = {
 };
 
 export type LoadExternalValuesResponse = LoadExternalValuesResponses[keyof LoadExternalValuesResponses];
+
+export type TestDataSourceData = {
+    body: DataSourceTestRequest;
+    path: {
+        /**
+         * State Id
+         */
+        state_id: number;
+    };
+    query?: never;
+    url: '/api/v1/states/{state_id}/test_data_source';
+};
+
+export type TestDataSourceErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TestDataSourceError = TestDataSourceErrors[keyof TestDataSourceErrors];
+
+export type TestDataSourceResponses = {
+    /**
+     * Successful Response
+     */
+    200: DataSourceTestResult;
+};
+
+export type TestDataSourceResponse = TestDataSourceResponses[keyof TestDataSourceResponses];
 
 export type GetStocksData = {
     body?: never;

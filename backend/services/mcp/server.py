@@ -68,7 +68,7 @@ def chat(
          or queues them for user confirmation (supervised mode).
 
     The agent writes formulas using readable entity names (e.g.
-    `customers * churn_rate`), never placeholder indices like `x0 * x1`.
+    `customers * churn_rate`).
     Entity names in responses are wrapped as `§stock:name`, `§flow:name`,
     or `§param:name` for UI colour rendering.
 

@@ -2,6 +2,7 @@
 Shared state-building helpers used by both the HTTP simulation router and the
 Celery task runner.  No FastAPI / fastapi_users / pysindy dependencies here.
 """
+import math
 import re
 import logging
 
@@ -164,7 +165,7 @@ async def build_state_from_db(db_session: AsyncSession, state_id: int, user_id: 
         simulation_state = engine_state(
             stocks=list(stocks_by_id.values()),
             auxiliary_variables=list(variables_by_id.values()),
-            dimensionality=db_state.dimensionality,
+            dimensionality=math.prod(db_state.dimensionality) if isinstance(db_state.dimensionality, list) else (db_state.dimensionality or 1),
             deviations=deviations,
             labels=db_state.labels,
             dimension_deviations=db_state.dimension_deviations,

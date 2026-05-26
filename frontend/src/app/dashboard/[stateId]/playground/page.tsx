@@ -1125,7 +1125,7 @@ export default function PlaygroundPage() {
   }, [router]);
 
 
-  const hasExternalSources = stocks.some(s => s.data_source) || auxVars.some(v => v.data_source);
+  const hasExternalSources = stocks.some(s => Array.isArray(s.data_source) ? s.data_source.length > 0 : !!s.data_source) || auxVars.some(v => Array.isArray(v.data_source) ? v.data_source.length > 0 : !!v.data_source);
 
   async function handleSyncSources() {
     setSourceErrors([]);
@@ -1142,7 +1142,8 @@ export default function PlaygroundPage() {
           const entity = r.kind === "stock"
             ? stocks.find(s => s.name === r.name)
             : auxVars.find(v => v.name === r.name);
-          const url: string | undefined = entity?.data_source?.url;
+          const rawDataSource = entity?.data_source;
+          const url: string | undefined = Array.isArray(rawDataSource) ? rawDataSource[0]?.url : rawDataSource?.url;
           let domain: string | undefined;
           try { if (url) domain = new URL(url).hostname.split(".").at(-2) ?? undefined; } catch {}
           return { name: r.name ?? "", kind: r.kind ?? "stock", value: r.value ?? 0, domain };

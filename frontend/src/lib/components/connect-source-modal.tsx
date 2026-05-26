@@ -1,8 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { updateStock, updateAuxiliaryVariable, loadExternalValues, type DataSourceConfig } from "@/lib/api";
-import { InfoButton } from "@/lib/components";
+import {
+  updateStock,
+  updateAuxiliaryVariable,
+  testDataSource,
+  loadExternalValues,
+  type DataSourceConfig,
+  type DataSourceTestResult,
+} from "@/lib/api";
+
+type AuthMethod = "none" | "api_key" | "bearer";
 
 interface ConnectSourceModalProps {
   kind: "stock" | "parameter";
@@ -10,249 +18,569 @@ interface ConnectSourceModalProps {
   entityName: string;
   stateId: number;
   currentSource: DataSourceConfig | null;
-  onSaved: (source: DataSourceConfig | null, fetchedValue?: number) => void;
+  onSaved: (source: DataSourceConfig | DataSourceConfig[] | null, fetchedValue?: number) => void;
   onClose: () => void;
+  dimensionIndex?: number;
+  dimensionLabel?: string;
+  existingSources?: DataSourceConfig[];
 }
 
-export function ConnectSourceModal({ kind, entityId, entityName, stateId, currentSource, onSaved, onClose }: ConnectSourceModalProps) {
+// ── JSON tree ─────────────────────────────────────────────────────────────────
+
+function isNumericLeaf(value: unknown): boolean {
+  return typeof value === "number" || (typeof value === "string" && !isNaN(Number(value)) && value.trim() !== "");
+}
+
+interface JsonTreeNodeProps {
+  value: unknown;
+  path: string;
+  depth: number;
+  onSelect: (path: string, value: number) => void;
+}
+
+function JsonTreeNode({ value, path, depth, onSelect }: JsonTreeNodeProps) {
+  const [expanded, setExpanded] = useState(depth < 2);
+  const indent = depth * 12;
+
+  if (isNumericLeaf(value)) {
+    const numeric = Number(value);
+    return (
+      <button
+        type="button"
+        onClick={() => onSelect(path, numeric)}
+        className="flex items-center gap-2 w-full text-left rounded px-2 py-0.5 transition-colors"
+        style={{ paddingLeft: indent + 8, color: "rgba(var(--c-pos-rgb),0.9)" }}
+        onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(var(--c-pos-rgb),0.08)")}
+        onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+      >
+        <span className="text-[11px] font-mono opacity-60">{path.split(".").pop()?.replace(/\[.*\]$/, m => m)}:</span>
+        <span className="text-[11px] font-mono font-semibold">{String(value)}</span>
+        <span className="text-[9px] uppercase tracking-wider opacity-40 ml-auto">use</span>
+      </button>
+    );
+  }
+
+  if (Array.isArray(value)) {
+    return (
+      <div>
+        <button
+          type="button"
+          onClick={() => setExpanded(e => !e)}
+          className="flex items-center gap-1.5 w-full text-left rounded px-2 py-0.5 transition-colors"
+          style={{ paddingLeft: indent + 8, color: "rgba(var(--fg-rgb),0.5)" }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(var(--fg-rgb),0.04)")}
+          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+        >
+          <span className="text-[10px]">{expanded ? "▾" : "▸"}</span>
+          <span className="text-[11px] font-mono opacity-60">{path.split(".").pop()}</span>
+          <span className="text-[10px] opacity-30 ml-1">[{value.length}]</span>
+        </button>
+        {expanded && value.slice(0, 20).map((item, i) => (
+          <JsonTreeNode key={i} value={item} path={`${path}[${i}]`} depth={depth + 1} onSelect={onSelect} />
+        ))}
+        {expanded && value.length > 20 && (
+          <p className="text-[10px] opacity-30 pl-6" style={{ paddingLeft: indent + 20 }}>…{value.length - 20} more</p>
+        )}
+      </div>
+    );
+  }
+
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>);
+    return (
+      <div>
+        <button
+          type="button"
+          onClick={() => setExpanded(e => !e)}
+          className="flex items-center gap-1.5 w-full text-left rounded px-2 py-0.5 transition-colors"
+          style={{ paddingLeft: indent + 8, color: "rgba(var(--fg-rgb),0.5)" }}
+          onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(var(--fg-rgb),0.04)")}
+          onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+        >
+          <span className="text-[10px]">{expanded ? "▾" : "▸"}</span>
+          <span className="text-[11px] font-mono opacity-60">{path === "$" ? "root" : path.split(".").pop()}</span>
+          <span className="text-[10px] opacity-30 ml-1">{`{${entries.length}}`}</span>
+        </button>
+        {expanded && entries.map(([key, val]) => (
+          <JsonTreeNode key={key} value={val} path={`${path}.${key}`} depth={depth + 1} onSelect={onSelect} />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="flex items-center gap-2 px-2 py-0.5"
+      style={{ paddingLeft: indent + 8, color: "rgba(var(--fg-rgb),0.3)" }}
+    >
+      <span className="text-[11px] font-mono">{path.split(".").pop()}:</span>
+      <span className="text-[11px] font-mono">{JSON.stringify(value)}</span>
+    </div>
+  );
+}
+
+// ── Modal ──────────────────────────────────────────────────────────────────────
+
+export function ConnectSourceModal({
+  kind, entityId, entityName, stateId, currentSource, onSaved, onClose,
+  dimensionIndex, dimensionLabel, existingSources,
+}: ConnectSourceModalProps) {
+  const [step, setStep] = useState<1 | 2>(1);
+
+  // Step 1 fields
   const [url, setUrl] = useState(currentSource?.url ?? "");
-  const [token, setToken] = useState(currentSource?.token ?? "");
+  const [authMethod, setAuthMethod] = useState<AuthMethod>(
+    currentSource?.token ? "bearer" : currentSource?.api_key ? "api_key" : "none"
+  );
+  const [bearerToken, setBearerToken] = useState(currentSource?.token ?? "");
   const [apiKey, setApiKey] = useState(currentSource?.api_key ?? "");
   const [apiKeyParam, setApiKeyParam] = useState(currentSource?.api_key_param ?? "");
+
+  // Step 1 test state
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<DataSourceTestResult | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
+
+  // Step 2 state
   const [jsonPath, setJsonPath] = useState(currentSource?.json_path ?? "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [fetchedValue, setFetchedValue] = useState<number | null>(null);
+  const [previewValue, setPreviewValue] = useState<number | null>(null);
+
+  // Save state
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const inputCls = "h-9 w-full rounded-lg px-3 text-[12px] font-mono outline-none transition-colors";
+  const inputStyle = { background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(var(--fg-rgb),0.85)" };
+  const inputFocus = (e: React.FocusEvent<HTMLInputElement>) => (e.currentTarget.style.borderColor = "rgba(var(--accent-rgb),0.4)");
+  const inputBlur = (e: React.FocusEvent<HTMLInputElement>) => (e.currentTarget.style.borderColor = "var(--border-subtle)");
+
+  async function runTest() {
+    if (!url.trim()) { setTestError("URL is required"); return; }
+    setTesting(true);
+    setTestResult(null);
+    setTestError(null);
+
+    const { data, error } = await testDataSource({
+      path: { state_id: stateId },
+      body: {
+        url: url.trim(),
+        ...(authMethod === "bearer" && bearerToken.trim() ? { token: bearerToken.trim() } : {}),
+        ...(authMethod === "api_key" && apiKey.trim() ? { api_key: apiKey.trim(), api_key_param: apiKeyParam.trim() || "api_key" } : {}),
+      },
+    });
+
+    if (error || !data) { setTestError("Request failed"); setTesting(false); return; }
+    setTestResult(data);
+    setTesting(false);
+
+    if (data.extraction_error && !data.parsed_json) {
+      setTestError(data.extraction_error);
+    }
+  }
+
+  function selectJsonPath(selectedPath: string, value: number) {
+    setJsonPath(selectedPath);
+    setPreviewValue(value);
+    setStep(2);
+  }
+
+  function usePlainValue(value: number) {
+    setJsonPath("");
+    setPreviewValue(value);
+    setStep(2);
+  }
 
   async function save() {
-    if (!url.trim()) { setError("URL is required"); return; }
-    setBusy(true);
-    setError(null);
-    setFetchedValue(null);
+    setSaving(true);
+    setSaveError(null);
 
     const source: DataSourceConfig = {
       url: url.trim(),
-      ...(token.trim() ? { token: token.trim() } : {}),
-      ...(apiKey.trim() ? { api_key: apiKey.trim(), api_key_param: apiKeyParam.trim() || "api_key" } : {}),
+      ...(authMethod === "bearer" && bearerToken.trim() ? { token: bearerToken.trim() } : {}),
+      ...(authMethod === "api_key" && apiKey.trim() ? { api_key: apiKey.trim(), api_key_param: apiKeyParam.trim() || "api_key" } : {}),
       ...(jsonPath.trim() ? { json_path: jsonPath.trim() } : {}),
+      ...(dimensionIndex !== undefined ? { dimension_index: dimensionIndex } : {}),
     };
-    const saveRes = kind === "stock"
-      ? await updateStock({ path: { stock_id: entityId }, body: { data_source: source } })
-      : await updateAuxiliaryVariable({ path: { variable_id: entityId }, body: { data_source: source } });
 
-    if (saveRes.error) { setError("Failed to save"); setBusy(false); return; }
+    const dataSourcePayload: DataSourceConfig | DataSourceConfig[] =
+      dimensionIndex !== undefined
+        ? [...(existingSources ?? []).filter(s => s.dimension_index !== dimensionIndex), source]
+        : source;
+
+    const saveRes = kind === "stock"
+      ? await updateStock({ path: { stock_id: entityId }, body: { data_source: dataSourcePayload } })
+      : await updateAuxiliaryVariable({ path: { variable_id: entityId }, body: { data_source: dataSourcePayload } });
+
+    if (saveRes.error) { setSaveError("Failed to save"); setSaving(false); return; }
 
     const { data: results } = await loadExternalValues({ path: { state_id: stateId } });
-    const hit = results?.find(r => r.kind === kind && r.name === entityName);
+    const hit = results?.find(r =>
+      r.kind === kind && r.name === entityName &&
+      (dimensionIndex === undefined || r.dimension_index === dimensionIndex)
+    );
 
-    if (hit?.status === "error") {
-      setError(hit.error ?? "Fetch failed");
-      setBusy(false);
-      return;
-    }
+    setSaving(false);
 
-    const value = hit?.status === "ok" ? (hit.value ?? undefined) : undefined;
-    if (value !== undefined) setFetchedValue(value);
-    setBusy(false);
-    onSaved(source, value);
+    if (hit?.status === "error") { setSaveError(hit.error ?? "Fetch failed"); return; }
+
+    const fetchedValue = hit?.status === "ok" ? (hit.value ?? undefined) : undefined;
+    onSaved(dataSourcePayload, fetchedValue);
   }
 
   async function disconnect() {
-    setBusy(true);
+    setSaving(true);
+    let newDataSource: DataSourceConfig[] | null = null;
+    if (dimensionIndex !== undefined && existingSources) {
+      const remaining = existingSources.filter(s => s.dimension_index !== dimensionIndex);
+      newDataSource = remaining.length > 0 ? remaining : null;
+    }
     const res = kind === "stock"
-      ? await updateStock({ path: { stock_id: entityId }, body: { data_source: null } })
-      : await updateAuxiliaryVariable({ path: { variable_id: entityId }, body: { data_source: null } });
-    if (res.error) { setError("Failed to disconnect"); setBusy(false); return; }
-    onSaved(null);
+      ? await updateStock({ path: { stock_id: entityId }, body: { data_source: newDataSource } })
+      : await updateAuxiliaryVariable({ path: { variable_id: entityId }, body: { data_source: newDataSource } });
+    if (res.error) { setSaveError("Failed to disconnect"); setSaving(false); return; }
+    onSaved(newDataSource);
   }
 
-  const inputCls = "h-10 w-full rounded-lg px-3 text-[12px] font-mono outline-none transition-colors";
-  const inputStyle = { background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(var(--fg-rgb),0.85)" };
+  const statusOk = testResult && testResult.status_code >= 200 && testResult.status_code < 300;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
-        className="relative w-full max-w-md rounded-2xl p-6 space-y-5"
-        style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)" }}
+        className="relative w-full max-w-lg rounded-2xl flex flex-col"
+        style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)", maxHeight: "90vh" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between">
+        {/* Header */}
+        <div className="flex items-start justify-between px-6 pt-5 pb-4" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
           <div>
-            <h3 className="text-[14px] font-semibold" style={{ color: "var(--fg)" }}>Connect data source</h3>
-            <p className="text-[11px] mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
-              Before each simulation the server makes a GET request to this URL and writes the returned float to{" "}
-              {kind === "stock" ? "this stock's initial value" : "this parameter's value"}.
+            <div className="flex items-center gap-2">
+              <h3 className="text-[14px] font-semibold" style={{ color: "var(--fg)" }}>
+                Connect data source
+              </h3>
+              {dimensionLabel && (
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(var(--fg-rgb),0.06)", color: "rgba(var(--fg-rgb),0.5)" }}>
+                  {dimensionLabel}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
+              {step === 1 ? "Configure the endpoint and test the connection." : "Select a field from the response to use as the value."}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-[18px] leading-none ml-4 shrink-0"
-            style={{ color: "var(--fg)", opacity: 0.4 }}
-            onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
-            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.4")}
+            className="text-[18px] leading-none ml-4 mt-0.5 shrink-0 transition-opacity"
+            style={{ color: "var(--fg)", opacity: 0.35 }}
+            onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.8")}
+            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.35")}
           >
             ×
           </button>
         </div>
 
-        {error && <p className="text-[12px]" style={{ color: "var(--error)" }}>{error}</p>}
-
-        {fetchedValue !== null && (
-          <div className="flex items-center gap-2 rounded-lg px-3 py-2" style={{ background: "rgba(var(--c-pos-rgb),0.08)", border: "1px solid rgba(var(--c-pos-rgb),0.18)" }}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "rgba(var(--c-pos-rgb),0.8)", flexShrink: 0 }}>
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-            <span className="text-[12px] font-mono" style={{ color: "rgba(var(--c-pos-rgb),0.9)" }}>
-              Fetched: <strong>{fetchedValue}</strong>
-            </span>
-          </div>
-        )}
-
-        <div className="space-y-3">
-          {/* URL */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1.5">
-              <label className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Endpoint URL</label>
-              <InfoButton text="The full URL the server will call via GET. Must return either a plain float (e.g. 3.14) or a JSON body — in which case set the JSON path below to extract the value." />
-            </div>
-            <input
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://api.example.com/value"
-              className={inputCls}
-              style={inputStyle}
-              onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(var(--accent-rgb),0.35)")}
-              onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
-            />
-          </div>
-
-          {/* JSON path */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-1.5">
-              <label className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>JSON path</label>
-              <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>(if response is JSON)</span>
-              <InfoButton text="JSONPath expression to extract the float from a JSON response. Example: $.data[0].value picks the value field of the first element in the data array. Leave empty if the endpoint returns a plain number as text." />
-            </div>
-            <input
-              type="text"
-              value={jsonPath}
-              onChange={(e) => setJsonPath(e.target.value)}
-              placeholder="$.data[0].value"
-              className={inputCls}
-              style={inputStyle}
-              onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(var(--accent-rgb),0.35)")}
-              onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
-            />
-          </div>
-
-          {/* Auth divider */}
-          <div className="pt-1" style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.06)" }}>
-            <p className="text-[9px] font-bold uppercase tracking-widest mb-3" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
-              Authentication — use one or neither
-            </p>
-
-            {/* API key in URL query param */}
-            <div className="grid grid-cols-2 gap-2 mb-3">
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <label className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>API key</label>
-                  <InfoButton text="A secret key appended to the URL as a query parameter (e.g. ?apikey=…). Stored encrypted and never exposed in API responses." />
-                </div>
+        {/* Body */}
+        <div className="overflow-y-auto flex-1 px-6 py-5 space-y-4">
+          {step === 1 && (
+            <>
+              {/* URL */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+                  Endpoint URL
+                </label>
                 <input
-                  type="password"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  placeholder="••••••••"
+                  type="url"
+                  value={url}
+                  onChange={(e) => { setUrl(e.target.value); setTestResult(null); setTestError(null); }}
+                  placeholder="https://api.example.com/value"
                   className={inputCls}
                   style={inputStyle}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(var(--accent-rgb),0.35)")}
-                  onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
+                  onFocus={inputFocus}
+                  onBlur={inputBlur}
                 />
               </div>
-              <div className="flex flex-col gap-1.5" style={{ opacity: apiKey.trim() ? 1 : 0.35, pointerEvents: apiKey.trim() ? "auto" : "none" }}>
-                <div className="flex items-center gap-1.5">
-                  <label className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Param name</label>
-                  <InfoButton text="The query parameter name the API expects for the key. Check the API docs — common values are apikey, api_key, or key." />
+
+              {/* Auth method */}
+              <div className="space-y-2">
+                <label className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+                  Authentication
+                </label>
+                <div className="flex gap-2">
+                  {(["none", "api_key", "bearer"] as AuthMethod[]).map((method) => {
+                    const labels: Record<AuthMethod, string> = { none: "None", api_key: "API Key", bearer: "Bearer Token" };
+                    const active = authMethod === method;
+                    return (
+                      <button
+                        key={method}
+                        type="button"
+                        onClick={() => { setAuthMethod(method); setTestResult(null); }}
+                        className="h-7 rounded-md px-3 text-[11px] font-medium transition-all"
+                        style={{
+                          background: active ? "rgba(var(--accent-rgb),0.15)" : "var(--bg-surface)",
+                          border: `1px solid ${active ? "rgba(var(--accent-rgb),0.4)" : "var(--border-subtle)"}`,
+                          color: active ? "rgba(var(--accent-rgb),0.95)" : "rgba(var(--fg-rgb),0.5)",
+                        }}
+                      >
+                        {labels[method]}
+                      </button>
+                    );
+                  })}
                 </div>
+
+                {authMethod === "bearer" && (
+                  <input
+                    type="password"
+                    value={bearerToken}
+                    onChange={(e) => { setBearerToken(e.target.value); setTestResult(null); }}
+                    placeholder="Token"
+                    className={inputCls}
+                    style={inputStyle}
+                    onFocus={inputFocus}
+                    onBlur={inputBlur}
+                  />
+                )}
+
+                {authMethod === "api_key" && (
+                  <div className="flex gap-2">
+                    <input
+                      type="password"
+                      value={apiKey}
+                      onChange={(e) => { setApiKey(e.target.value); setTestResult(null); }}
+                      placeholder="Key value"
+                      className={inputCls}
+                      style={{ ...inputStyle, flex: "1 1 0" }}
+                      onFocus={inputFocus}
+                      onBlur={inputBlur}
+                    />
+                    <input
+                      type="text"
+                      value={apiKeyParam}
+                      onChange={(e) => { setApiKeyParam(e.target.value); setTestResult(null); }}
+                      placeholder="Param name (api_key)"
+                      className={inputCls}
+                      style={{ ...inputStyle, flex: "1 1 0" }}
+                      onFocus={inputFocus}
+                      onBlur={inputBlur}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* JSON path — always visible, tree auto-fills it */}
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+                  JSON path <span className="normal-case font-normal opacity-60">(optional — leave empty if response is a plain number)</span>
+                </label>
                 <input
                   type="text"
-                  value={apiKeyParam}
-                  onChange={(e) => setApiKeyParam(e.target.value)}
-                  placeholder="apikey"
+                  value={jsonPath}
+                  onChange={(e) => setJsonPath(e.target.value)}
+                  placeholder="$.data.value"
                   className={inputCls}
                   style={inputStyle}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(var(--accent-rgb),0.35)")}
-                  onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
+                  onFocus={inputFocus}
+                  onBlur={inputBlur}
                 />
               </div>
-            </div>
-            <p className="text-[10px] mb-3" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
-              Appended to the URL as <code style={{ color: "rgba(var(--fg-rgb),0.5)" }}>?{apiKeyParam || "apikey"}=…</code>
-            </p>
 
-            {/* Bearer token */}
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-1.5">
-                <label className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Bearer token</label>
-                <InfoButton text="Sent as an Authorization: Bearer … HTTP header. Used by REST APIs that require OAuth 2.0 or token-based authentication. Stored encrypted — never exposed in API responses." />
+              {testError && !testResult && (
+                <p className="text-[12px]" style={{ color: "var(--error)" }}>{testError}</p>
+              )}
+
+              {/* Response panel */}
+              {testResult && (
+                <div className="rounded-xl overflow-hidden" style={{ border: "1px solid var(--border-subtle)" }}>
+                  {/* Status bar */}
+                  <div
+                    className="flex items-center gap-2 px-3 py-2"
+                    style={{ background: statusOk ? "rgba(var(--c-pos-rgb),0.06)" : "rgba(var(--c-neg-rgb),0.06)", borderBottom: "1px solid var(--border-subtle)" }}
+                  >
+                    <span
+                      className="text-[11px] font-mono font-semibold"
+                      style={{ color: statusOk ? "rgba(var(--c-pos-rgb),0.9)" : "rgba(var(--c-neg-rgb),0.9)" }}
+                    >
+                      {testResult.status_code || "ERR"}
+                    </span>
+                    <span className="text-[11px] opacity-40 font-mono">{testResult.content_type.split(";")[0]}</span>
+                    {testResult.extraction_error && (
+                      <span className="text-[11px] ml-auto" style={{ color: "rgba(var(--c-neg-rgb),0.7)" }}>
+                        {testResult.extraction_error}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Plain value shortcut */}
+                  {testResult.parsed_json === null && testResult.extracted_value !== null && testResult.extracted_value !== undefined && (
+                    <div className="px-3 py-3 flex items-center justify-between">
+                      <span className="text-[13px] font-mono font-semibold" style={{ color: "rgba(var(--c-pos-rgb),0.9)" }}>
+                        {testResult.extracted_value}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => usePlainValue(testResult.extracted_value!)}
+                        className="h-7 rounded-md px-3 text-[11px] font-medium transition-all"
+                        style={{ background: "rgba(var(--c-pos-rgb),0.1)", border: "1px solid rgba(var(--c-pos-rgb),0.25)", color: "rgba(var(--c-pos-rgb),0.9)" }}
+                      >
+                        Use this value →
+                      </button>
+                    </div>
+                  )}
+
+                  {/* JSON tree */}
+                  {testResult.parsed_json !== null && testResult.parsed_json !== undefined && (
+                    <div className="py-2 max-h-64 overflow-y-auto">
+                      <p className="px-3 pb-1.5 text-[10px] uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
+                        Click a numeric field to use it
+                      </p>
+                      <JsonTreeNode
+                        value={testResult.parsed_json}
+                        path="$"
+                        depth={0}
+                        onSelect={selectJsonPath}
+                      />
+                    </div>
+                  )}
+
+                  {/* Non-numeric / non-JSON fallback: show raw body */}
+                  {testResult.parsed_json === null && testResult.extracted_value === null && (
+                    <div className="px-3 py-2 max-h-32 overflow-y-auto" style={{ borderTop: testResult.extraction_error ? "1px solid var(--border-subtle)" : undefined }}>
+                      <pre className="text-[11px] font-mono whitespace-pre-wrap break-all" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
+                        {testResult.raw_body || "(empty body)"}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Continue — fallback for when tree didn't auto-advance */}
+              {statusOk && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => { setPreviewValue(null); setStep(2); }}
+                    className="h-9 shrink-0 rounded-lg px-3 text-[11px] font-medium transition-all"
+                    style={{ background: "rgba(var(--fg-rgb),0.06)", border: "1px solid var(--border-subtle)", color: "rgba(var(--fg-rgb),0.6)" }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(var(--fg-rgb),0.1)")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(var(--fg-rgb),0.06)")}
+                  >
+                    Continue →
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {step === 2 && (
+            <div className="space-y-4">
+              {/* Extracted value preview */}
+              <div className="flex items-center gap-3 rounded-xl px-4 py-3" style={{ background: "rgba(var(--c-pos-rgb),0.07)", border: "1px solid rgba(var(--c-pos-rgb),0.15)" }}>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "rgba(var(--c-pos-rgb),0.8)", flexShrink: 0 }}>
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <div>
+                  <p className="text-[10px] uppercase tracking-widest opacity-50" style={{ color: "rgba(var(--c-pos-rgb),1)" }}>Extracted value</p>
+                  <p className="text-[15px] font-mono font-semibold" style={{ color: "rgba(var(--c-pos-rgb),0.95)" }}>
+                    {previewValue ?? "—"}
+                  </p>
+                </div>
               </div>
-              <input
-                type="password"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                placeholder="••••••••"
-                className={inputCls}
-                style={inputStyle}
-                onFocus={(e) => (e.currentTarget.style.borderColor = "rgba(var(--accent-rgb),0.35)")}
-                onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
-              />
+
+              {/* JSON path (editable) */}
+              {jsonPath && (
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+                    JSON path
+                  </label>
+                  <input
+                    type="text"
+                    value={jsonPath}
+                    onChange={(e) => setJsonPath(e.target.value)}
+                    className={inputCls}
+                    style={inputStyle}
+                    onFocus={inputFocus}
+                    onBlur={inputBlur}
+                  />
+                  <p className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
+                    Edit the path directly if needed.
+                  </p>
+                </div>
+              )}
+
+              {saveError && <p className="text-[12px]" style={{ color: "var(--error)" }}>{saveError}</p>}
             </div>
-            <p className="text-[10px] mt-1.5" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
-              Sent as <code style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Authorization: Bearer …</code> header. Used by REST APIs that require OAuth or token-based auth.
-            </p>
-          </div>
+          )}
         </div>
 
-        <div className="flex items-center justify-between pt-1" style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.06)" }}>
-          {currentSource ? (
-            <button
-              type="button"
-              onClick={disconnect}
-              disabled={busy}
-              className="text-[11px] transition-colors disabled:opacity-40"
-              style={{ color: "rgba(var(--c-neg-rgb),0.7)" }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = "rgba(var(--c-neg-rgb),1)")}
-              onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(var(--c-neg-rgb),0.7)")}
-            >
-              Disconnect
-            </button>
-          ) : <span />}
+        {/* Footer */}
+        <div className="flex items-center justify-between px-6 py-4" style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.06)" }}>
+          <div>
+            {step === 1 && currentSource && (
+              <button
+                type="button"
+                onClick={disconnect}
+                disabled={saving}
+                className="text-[11px] transition-colors disabled:opacity-40"
+                style={{ color: "rgba(var(--c-neg-rgb),0.65)" }}
+                onMouseEnter={(e) => (e.currentTarget.style.color = "rgba(var(--c-neg-rgb),1)")}
+                onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(var(--c-neg-rgb),0.65)")}
+              >
+                Disconnect
+              </button>
+            )}
+            {step === 2 && (
+              <button
+                type="button"
+                onClick={() => { setStep(1); setSaveError(null); }}
+                className="text-[11px] transition-opacity"
+                style={{ color: "rgba(var(--fg-rgb),0.5)" }}
+                onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+                onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.7")}
+              >
+                ← Back
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-lg px-4 text-[12px] font-medium transition-all"
-              style={{ color: "var(--fg)", opacity: 0.6, border: "1px solid var(--border-subtle)" }}
+              className="h-8 rounded-lg px-4 text-[12px] font-medium transition-all"
+              style={{ color: "var(--fg)", opacity: 0.5, border: "1px solid var(--border-subtle)" }}
               onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
-              onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.6")}
+              onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.5")}
             >
               Cancel
             </button>
-            <button
-              type="button"
-              onClick={save}
-              disabled={busy}
-              className="h-9 rounded-lg px-5 text-[12px] font-semibold transition-all disabled:opacity-40"
-              style={{ background: "rgba(var(--accent-rgb),0.15)", border: "1px solid rgba(var(--accent-rgb),0.35)", color: "rgba(var(--accent-rgb),0.95)" }}
-              onMouseEnter={(e) => { if (!busy) e.currentTarget.style.background = "rgba(var(--accent-rgb),0.25)"; }}
-              onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(var(--accent-rgb),0.15)")}
-            >
-              {busy ? "Connecting…" : "Save & test"}
-            </button>
+
+            {step === 1 && (
+              <button
+                type="button"
+                onClick={runTest}
+                disabled={testing || !url.trim()}
+                className="h-8 rounded-lg px-4 text-[12px] font-semibold transition-all disabled:opacity-40"
+                style={{ background: "rgba(var(--accent-rgb),0.12)", border: "1px solid rgba(var(--accent-rgb),0.3)", color: "rgba(var(--accent-rgb),0.9)" }}
+                onMouseEnter={(e) => { if (!testing) e.currentTarget.style.background = "rgba(var(--accent-rgb),0.22)"; }}
+                onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(var(--accent-rgb),0.12)")}
+              >
+                {testing ? "Testing…" : "Test connection"}
+              </button>
+            )}
+
+            {step === 2 && (
+              <button
+                type="button"
+                onClick={save}
+                disabled={saving}
+                className="h-8 rounded-lg px-4 text-[12px] font-semibold transition-all disabled:opacity-40"
+                style={{ background: "rgba(var(--accent-rgb),0.15)", border: "1px solid rgba(var(--accent-rgb),0.4)", color: "rgba(var(--accent-rgb),0.95)" }}
+                onMouseEnter={(e) => { if (!saving) e.currentTarget.style.background = "rgba(var(--accent-rgb),0.25)"; }}
+                onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(var(--accent-rgb),0.15)")}
+              >
+                {saving ? "Saving…" : "Save & connect"}
+              </button>
+            )}
           </div>
         </div>
       </div>
