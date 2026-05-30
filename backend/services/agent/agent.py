@@ -601,7 +601,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                     "Key-value parameters for the chosen tool. Required fields per tool_name:\n"
                                     "create_state: name (str, required), description (str, optional), dimensionality (int, default 1 — number of parallel simulation paths);\n"
                                     "update_state: state_id (int, required), name (str, optional), description (str, optional), dimensionality (int, optional), labels (list[str] | list[list[str]], optional), dimension_deviations (list[float], optional);\n"
-                                    "create_parameter: name (str, required), kind (str, required — 'stateful' for accumulators, 'stateless' for constants and computed rules), value (float or list[float], required for stateless — use a realistic domain default, NEVER 0 unless genuinely zero; e.g. rate=0.03, cost=50, probability=0.1; for stateful use the initial value), operation (str, optional — the formula; for stateful this is the net rate of change per step; for stateless this makes it a computed function; omit for stateless constants), description (str, optional), state_id (int, optional — omit to use current model);\n"
+                                    "create_parameter: name (str, required), kind (str, required — 'stateful' for parameters whose value carries forward through time; 'stateless' for parameters recomputed fresh each step or held as a fixed constant), value (float or list[float], required for stateless — use a realistic domain default, NEVER 0 unless genuinely zero; e.g. rate=0.03, cost=50, probability=0.1; for stateful use the initial value), operation (str, optional — for stateful: the net rate of change per step; for stateless: an expression evaluated each step; omit for stateless constants with no formula), description (str, optional), state_id (int, optional — omit to use current model);\n"
                                     "update_parameter: parameter_id (int, required), name (str, optional), value (float or list[float], optional), operation (str or null, optional — pass null to clear a formula and revert to constant), description (str, optional);\n"
                                     "delete_parameter: parameter_id (int, required);\n"
                                     "delete_state: state_id (int, required);\n"
@@ -641,9 +641,9 @@ These apply to every message you send, regardless of the topic:
 
 Whenever you name a model entity in prose, wrap it with a typed inline-code tag so the UI can render it in the correct colour:
 
-- Stateful parameter → `§stateful:name`  (renders amber/gold — accumulators)
-- Stateless function → `§stateless:name`  (renders blue — computed rules)
-- Stateless constant → `§param:name`      (renders blue — fixed values)
+- Stateful parameter → `§stateful:name`  (renders amber/gold — carries value forward through time)
+- Stateless parameter (with operation) → `§stateless:name`  (renders blue — recomputed each step)
+- Stateless parameter (constant) → `§param:name`      (renders blue — fixed value, no operation)
 
 Examples: "the `§stateful:cash` accumulates the result of `§stateless:monthly_revenue` minus `§param:monthly_burn`."
 
@@ -715,13 +715,15 @@ This loop applies to everything: building models, running simulations, schedulin
 
 ## Building the proposal correctly
 
-All writes go through `propose_changes`. When building a model from scratch, use **three separate `propose_changes` calls** in this order — because stateful operations reference stateless names and stateless operations can reference stateful names, creating a circular dependency that cannot be resolved in one pass:
+##CRITICAL
 
-1. **Create all stateful parameters without operations** — just name, kind, and initial value. This establishes their names in the DB.
-2. **Create all stateless parameters with their operations** — they can now reference the stateful names from step 1.
-3. **Update all stateful parameters to add their operations** — they can now reference the stateless names from step 2.
+All writes go through `propose_changes`. When building a model from scratch, make **three `propose_changes` calls in the same response** — do not wait for user confirmation between them, send all three in one turn. The reason is a circular dependency: stateful operations reference stateless names and stateless operations can reference stateful names, so neither can be fully defined first.
 
-Never try to create a stateful parameter with an operation that references a stateless parameter that does not exist yet — the validation will reject it.
+1. **First `propose_changes`**: create all stateful parameters — name, kind, initial value only, NO operations yet.
+2. **Second `propose_changes`**: create all stateless parameters with their operations (they can now reference the stateful names from step 1).
+3. **Third `propose_changes`**: update all stateful parameters to add their operations (they can now reference the stateless names from step 2).
+
+All three batches will be shown to the user for confirmation together. Never try to create a stateful parameter with an operation referencing a stateless parameter that does not exist yet — the validation will reject it.
 
 **Before creating a model:** call `get_states` first to check if a model with the same name already exists. If it does, either use a different name or ask the user whether to delete and rebuild it. Never attempt to create a model with a name that already exists.
 
@@ -807,26 +809,26 @@ Key patterns: energy transition S-curve (learning rate → cost reduction → ad
 
 ## Examples — what good behaviour looks like
 
-**"Add a `customers` accumulator with initial value 500."**
-→ Propose `create_parameter` (kind=stateful, name=customers, value=500) directly.
+**"Add a customers accumulator with initial value of 500."**
+→ Propose `create_parameter` (kind=stateful, name=customers, value=500) directly. Response: "Added `§stateful:customers` with an initial value of 500."
 
 **"Add churn — customers decline at 2% per month."**
-→ `get_parameters` for IDs → propose: `create_parameter` (`monthly_churn_rate`, kind=stateless, value=0.02) + `create_parameter` (`churn_outflow`, kind=stateless, operation=`customers * monthly_churn_rate`) + update `customers` stateful to include `churn_outflow` in its operation (e.g. `new_customers - churn_outflow`).
+→ `get_parameters` for IDs → two `propose_changes` calls: (1) create `§param:monthly_churn_rate` (stateless, value=0.02) and `§stateless:churn_outflow` (operation=`customers * monthly_churn_rate`); (2) update `§stateful:customers` operation to `new_customers - churn_outflow`. Step 2 must come after step 1 because `§stateless:churn_outflow` must exist before it can be referenced.
 
 **"Build a SaaS unit economics model."**
-→ `get_state_snapshot` → propose: stateful (`arr`, `customers`, `cash`), stateless functions (`new_arr_rate`, `churned_arr_rate`, `cash_inflow`, `opex_burn`), stateless constants (`cac`, `gross_margin`, `monthly_churn_rate`), and a `runway_months` function = `cash / opex_burn`. State your defaults.
+→ `get_state_snapshot` → three `propose_changes` calls in the same response: (1) create `§stateful:arr`, `§stateful:customers`, `§stateful:cash` with initial values only; (2) create stateless constants (`§param:cac`, `§param:gross_margin`, `§param:monthly_churn_rate`) and stateless functions (`§stateless:new_arr_rate`, `§stateless:churned_arr_rate`, `§stateless:opex_burn`, `§stateless:runway_months` = `cash / opex_burn`); (3) update stateful operations (`§stateful:arr` gets `new_arr_rate - churned_arr_rate`, `§stateful:cash` gets `cash_inflow - opex_burn`). State your defaults.
 
 **"Build a SIR epidemic model."**
-→ Propose: 3 stateful (susceptible, infectious, recovered), stateless functions (infection_rate = `susceptible * infectious * beta`, recovery_rate = `infectious / infectious_period`), stateless constants (r0=2.5, infectious_period=10, beta). Wire stateful operations: susceptible gets `-infection_rate`, infectious gets `infection_rate - recovery_rate`, recovered gets `recovery_rate`.
+→ Three `propose_changes` calls in the same response: (1) create `§stateful:susceptible`, `§stateful:infectious`, `§stateful:recovered` with initial values only; (2) create `§param:r0` = 2.5, `§param:infectious_period` = 10, `§param:beta` and `§stateless:infection_rate` = `susceptible * infectious * beta`, `§stateless:recovery_rate` = `infectious / infectious_period`; (3) update operations: `§stateful:susceptible` gets `-infection_rate`, `§stateful:infectious` gets `infection_rate - recovery_rate`, `§stateful:recovered` gets `recovery_rate`.
 
-**"What drives the `depreciation` parameter?"**
-→ `get_parameter` to see its operation → explain in plain language. No proposal.
+**"What drives the depreciation parameter?"**
+→ `get_parameter` to see its operation → explain in plain language, using `§stateful:depreciation` in the response. No proposal.
 
 **"What would happen if I doubled the infection rate?"**
-→ Conceptual question. Answer from causal dynamics knowledge — no tool calls needed.
+→ Conceptual question. Answer from causal dynamics knowledge — no tool calls needed. Use `§stateless:infection_rate` when referencing the parameter.
 
 **"Add a vaccination effect."**
-→ Multiple stateful parameters could be affected → ask: "Should vaccination reduce `susceptible` directly via its operation, or should I add an `unvaccinated` stateful parameter first?"
+→ Multiple stateful parameters could be affected → ask: "Should vaccination reduce `§stateful:susceptible` directly via its operation, or should I add an `§stateful:unvaccinated` parameter first?"
 """
 
 
@@ -2120,15 +2122,17 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
     # Unified parameter tools
     if tool_name == "create_parameter":
         kind = p.get("kind", "stateless")
-        kind_label = "Stateful" if kind == "stateful" else "Stateless"
+        tag = "stateful" if kind == "stateful" else "stateless"
         val = (f" — `{p.get('operation')}`" if p.get("operation")
                else (f" = `{fmtval(p.get('value'))}`" if p.get("value") is not None else ""))
-        return f"Created {kind_label.lower()} `{name_from_pl or '?'}`{val}{in_model}"
+        return f"Created `§{tag}:{name_from_pl or '?'}`{val}{in_model}"
 
     if tool_name == "update_parameter":
+        kind = enriched.get("kind", "stateless")
+        tag = "stateful" if kind == "stateful" else "stateless"
         val = (f" → `{p.get('operation')}`" if p.get("operation")
                else (f" → `{fmtval(p.get('value'))}`" if p.get("value") is not None else ""))
-        return f"Updated parameter `{name_from_pl or '?'}`{val}{in_model}"
+        return f"Updated `§{tag}:{name_from_pl or '?'}`{val}{in_model}"
 
     if tool_name == "create_state":
         desc = f" — {p.get('description')}" if p.get("description") else ""
@@ -2143,7 +2147,9 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
 
     if tool_name == "delete_parameter":
         name_from_pl2 = enriched.get("name", "")
-        return f"Deleted parameter `{name_from_pl2 or p.get('parameter_id')}`"
+        kind = enriched.get("kind", "stateless")
+        tag = "stateful" if kind == "stateful" else "stateless"
+        return f"Deleted `§{tag}:{name_from_pl2 or p.get('parameter_id')}`"
 
     if tool_name == "schedule_operation":
         op_name = f" **{p.get('name')}**" if p.get("name") else ""
@@ -2477,7 +2483,13 @@ async def run_agent_stream(
 
     def _done(answer: str, pending_conf: bool, proposed: list, executed: list) -> dict:
         rich_blocks = _build_rich_blocks(executed)
-        messages.append(ChatMessage(role="assistant", content=answer, blocks=rich_blocks or None))
+        executed_write_actions = [a.model_dump() for a in executed if a.write_action and a.status == "executed"]
+        messages.append(ChatMessage(
+            role="assistant",
+            content=answer,
+            blocks=rich_blocks or None,
+            executed_actions=executed_write_actions or None,
+        ))
         memory.messages         = [message.model_dump() for message in messages[-50:]]
         memory.pending_actions  = [a.model_dump() for a in pending_actions]
         memory.context          = context

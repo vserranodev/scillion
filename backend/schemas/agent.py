@@ -32,6 +32,7 @@ class ChatMessage(BaseModel):
     role: str
     content: str | None = None
     blocks: list[dict] | None = None
+    executed_actions: list[dict] | None = None
     tool_calls: list[dict] | None = None
     tool_call_id: str | None = None
     name: str | None = None

@@ -435,6 +435,12 @@ export type ChatMessage = {
         [key: string]: unknown;
     }> | null;
     /**
+     * Executed Actions
+     */
+    executed_actions?: Array<{
+        [key: string]: unknown;
+    }> | null;
+    /**
      * Tool Calls
      */
     tool_calls?: Array<{

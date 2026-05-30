@@ -1517,6 +1517,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             content: m.content,
             createdAt: new Date().toISOString(),
             blocks: Array.isArray(m.blocks) && m.blocks.length > 0 ? (m.blocks as RichBlock[]) : undefined,
+            appliedActions: Array.isArray(m.executed_actions) && m.executed_actions.length > 0 ? (m.executed_actions as AgentAction[]) : undefined,
           })));
         } else {
           setMessages([]);
