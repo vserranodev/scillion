@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     MCP_TOKEN: str | None = None
     ACCESS_CODE: str | None = None
+    LANGFUSE_PUBLIC_KEY: str | None = None
+    LANGFUSE_SECRET_KEY: str | None = None
+    LANGFUSE_HOST: str | None = None        # alias for LANGFUSE_BASE_URL
+    LANGFUSE_BASE_URL: str | None = None
 
     # Read the single .env file from the repository root.
     model_config = SettingsConfigDict(

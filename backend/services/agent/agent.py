@@ -2138,6 +2138,26 @@ async def run_agent_stream(
         thread_id = f"{session_id}:{trace_id}"
         context["_current_thread_id"] = thread_id
 
+    # Langfuse observability — only if keys are configured
+    _callbacks = []
+    if settings.LANGFUSE_PUBLIC_KEY and settings.LANGFUSE_SECRET_KEY:
+        try:
+            import os as _os
+            _os.environ.setdefault("LANGFUSE_PUBLIC_KEY", settings.LANGFUSE_PUBLIC_KEY)
+            _os.environ.setdefault("LANGFUSE_SECRET_KEY", settings.LANGFUSE_SECRET_KEY)
+            _os.environ.setdefault("LANGFUSE_HOST", settings.LANGFUSE_BASE_URL or settings.LANGFUSE_HOST or "https://cloud.langfuse.com")
+            from langfuse.langchain import CallbackHandler as _LangfuseHandler
+            from langfuse.types import TraceContext as _TraceContext
+            _callbacks.append(_LangfuseHandler(
+                trace_context=_TraceContext(
+                    session_id=session_id,
+                    user_id=str(user_id),
+                    name="scillion_agent",
+                ),
+            ))
+        except Exception as _lf_err:
+            logger.debug("Langfuse init skipped: %s", _lf_err)
+
     # Thread config — injects per-request context into tool wrappers via RunnableConfig
     thread_config: dict = {
         "configurable": {
@@ -2149,6 +2169,7 @@ async def run_agent_stream(
             "_executed_actions":  _per_turn_executed,
         },
         "recursion_limit": 40,
+        **({"callbacks": _callbacks} if _callbacks else {}),
     }
 
     # ── Determine graph input ─────────────────────────────────────────────────

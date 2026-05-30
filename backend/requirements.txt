@@ -43,6 +43,9 @@ torch==2.11.0
 scikit-learn==1.5.2
 xgboost
 
+# ── Observability ─────────────────────────────────────────────────────────────
+langfuse
+
 # ── Dev / testing ─────────────────────────────────────────────────────────────
 pytest
 matplotlib
