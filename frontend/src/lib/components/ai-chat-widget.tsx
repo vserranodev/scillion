@@ -7,12 +7,14 @@ import {
   ThreadPrimitive,
   MessagePrimitive,
   TextMessagePartProvider,
+  ChainOfThoughtPrimitive,
   useExternalStoreRuntime,
   useMessage,
   type ExternalStoreAdapter,
   type ThreadMessageLike,
 } from "@assistant-ui/react";
 import { makeMarkdownText, CodeHeader } from "@assistant-ui/react-ui";
+import { useAuiState } from "@assistant-ui/store";
 import type { CodeHeaderProps } from "@assistant-ui/react-markdown";
 import {
   agentChat,
@@ -34,16 +36,21 @@ import { EditVariableModal } from "./edit-parameter-modal";
 
 type ChatRole = "user" | "assistant";
 
-type ThinkingStep = { text: string; kind?: "tool_call"; ok?: boolean };
 type SessionLogEntry = { action: AgentAction; timestamp: string };
+
+// @assistant-ui native content part types
+type ReasoningPart = { readonly type: "reasoning"; readonly text: string };
+type ToolCallPart  = { readonly type: "tool-call"; readonly toolCallId: string; readonly toolName: string; readonly args: Readonly<Record<string, unknown>>; readonly argsText: string; readonly result?: unknown; readonly isError?: boolean };
+type TextPart      = { readonly type: "text"; readonly text: string };
+type ContentPart   = ReasoningPart | ToolCallPart | TextPart;
 
 type ChatMessage = {
   role: ChatRole;
-  content: string;
+  content: string;            // persisted — final answer text
   createdAt: string;
-  thinking?: ThinkingStep[];
-  blocks?: RichBlock[];
-  appliedActions?: AgentAction[];
+  blocks?: RichBlock[];       // persisted — simulation charts / metric cards
+  appliedActions?: AgentAction[]; // persisted — executed write actions table
+  parts?: ContentPart[];      // live only — reasoning + tool-call + text during streaming
 };
 
 type ActionLocalStatus = "pending" | "accepted" | "rejected";
@@ -606,6 +613,7 @@ const MSG_STYLES = `
   .dv-msg-in { animation: dvMsgIn 0.28s cubic-bezier(0.16,1,0.3,1) both; }
   .dv-user-in { animation: dvUserIn 0.22s cubic-bezier(0.16,1,0.3,1) both; }
   .dv-assist-in { animation: dvAssistIn 0.28s cubic-bezier(0.16,1,0.3,1) both; }
+  .aui-text-running::after { font-size: 6px; vertical-align: middle; margin-left: 2px; }
 `;
 
 function parseToolBlocks(text: string): { cleanText: string; toolBlocks: string[] } {
@@ -645,73 +653,53 @@ function ToolCallSteps({ blocks }: { blocks: string[] }) {
   );
 }
 
-function ThinkingSteps({ thinking, isStreaming }: { thinking: ThinkingStep[]; isStreaming: boolean }) {
+
+// Own accordion — reads content parts directly, no @assistant-ui scope dependency.
+// Defined outside AssistantMessageInner for stable reference.
+type AuiPart = { type: string; text?: string; argsText?: string };
+function ChainOfThoughtInline({ parts, isRunning, liveText }: { parts: AuiPart[]; isRunning: boolean; liveText?: string }) {
   const [expanded, setExpanded] = useState(false);
-  const lastStep = thinking[thinking.length - 1] ?? { text: "Thinking…" };
-  const doneSteps = isStreaming ? thinking.slice(0, -1) : thinking;
+  const cotParts = parts.filter((p: AuiPart) => p.type === "reasoning" || p.type === "tool-call");
+  // Show while running (always) or when done if there are tool/reasoning steps
+  if (!cotParts.length && !isRunning) return null;
 
   return (
-    <div className="mb-3">
-      {/* Header row — always clickable to expand */}
-      <button
-        type="button"
-        onClick={() => setExpanded(v => !v)}
-        className="flex items-center gap-2 transition-opacity hover:opacity-80"
-      >
-        {isStreaming ? (
-          <div className="relative flex-shrink-0 h-3 w-3">
-            <div className="absolute inset-0 rounded-full" style={{ border: "1.5px solid rgba(var(--accent-rgb),0.2)" }} />
-            <div className="absolute inset-[3px] rounded-full" style={{ background: "var(--accent)", animation: "dvThinkPulse 0.85s ease-in-out infinite" }} />
-          </div>
-        ) : (
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-            style={{ color: "rgba(var(--fg-rgb),0.25)", flexShrink: 0 }}>
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-        )}
-        <span className="text-[11px]" style={{ color: isStreaming ? "rgba(var(--fg-rgb),0.5)" : "rgba(var(--fg-rgb),0.3)" }}>
-          {isStreaming ? lastStep.text : `${thinking.length} ${thinking.length === 1 ? "step" : "steps"}`}
+    <div className="mb-2">
+      <button type="button" onClick={() => setExpanded(v => !v)}
+        className="flex items-center gap-1.5 transition-opacity hover:opacity-70">
+        <div className="flex-shrink-0 w-1 h-1 rounded-full" style={{
+          background: isRunning ? "var(--accent)" : "rgba(var(--fg-rgb),0.25)",
+          animation: isRunning ? "dvThinkPulse 0.85s ease-in-out infinite" : "none",
+        }} />
+        <span className="text-[10px]" style={{ color: isRunning ? "rgba(var(--fg-rgb),0.4)" : "rgba(var(--fg-rgb),0.25)" }}>
+          {isRunning ? "Thinking…" : (expanded ? "Hide reasoning" : `${cotParts.length} step${cotParts.length === 1 ? "" : "s"}`)}
         </span>
-        <svg width="6" height="6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-          style={{ color: "rgba(var(--fg-rgb),0.15)", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }}>
+        <svg width="5" height="5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+          style={{ color: "rgba(var(--fg-rgb),0.15)", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
           <polyline points="9 18 15 12 9 6" />
         </svg>
       </button>
-
-      {/* Expandable step list — works both during streaming and after */}
       {expanded && (
-        <div className="mt-2 pl-3 space-y-1.5" style={{ borderLeft: "1px solid rgba(var(--fg-rgb),0.06)" }}>
-          {doneSteps.map((step, i) => (
-            <div key={i} className="flex items-start gap-2">
-              {step.kind === "tool_call" ? (
-                <>
-                  <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-                    style={{ color: step.ok === false ? "rgba(var(--error-rgb,220,53,69),0.5)" : "rgba(var(--accent-rgb),0.4)", flexShrink: 0, marginTop: 2 }}>
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <code className="text-[10px] font-mono leading-relaxed break-all" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                    {step.text}
-                  </code>
-                </>
-              ) : (
-                <>
-                  <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-                    style={{ color: "rgba(var(--fg-rgb),0.22)", flexShrink: 0, marginTop: 2 }}>
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>{step.text}</span>
-                </>
-              )}
-            </div>
-          ))}
-          {isStreaming && (
-            <div className="flex items-center gap-2">
-              <div className="relative flex-shrink-0 h-2 w-2">
-                <div className="absolute inset-0 rounded-full" style={{ border: "1px solid rgba(var(--accent-rgb),0.3)" }} />
-                <div className="absolute inset-[2px] rounded-full" style={{ background: "var(--accent)", animation: "dvThinkPulse 0.85s ease-in-out infinite" }} />
+        <div className="mt-1.5 ml-3 py-0.5 space-y-0.5" style={{ borderLeft: "1px solid rgba(var(--fg-rgb),0.05)" }}>
+          {cotParts.map((p: AuiPart, i: number) => (
+            p.type === "reasoning" ? (
+              <p key={i} className="text-[10.5px] leading-relaxed px-2.5 py-0.5" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+                {(p as { type: "reasoning"; text: string }).text}
+              </p>
+            ) : p.type === "tool-call" ? (
+              <div key={i} className="flex items-center gap-1.5 px-2.5 py-0.5">
+                <div className="w-0.5 h-0.5 rounded-full flex-shrink-0" style={{ background: "rgba(var(--accent-rgb),0.45)" }} />
+                <code className="text-[10px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+                  {(p as { type: "tool-call"; argsText: string }).argsText}
+                </code>
               </div>
-              <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{lastStep.text}</span>
-            </div>
+            ) : null
+          ))}
+          {/* Live text preview when streaming with no tool steps yet */}
+          {isRunning && !cotParts.length && liveText && (
+            <p className="text-[10.5px] leading-relaxed px-2.5 py-0.5" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+              {liveText}
+            </p>
           )}
         </div>
       )}
@@ -719,6 +707,54 @@ function ThinkingSteps({ thinking, isStreaming }: { thinking: ThinkingStep[]; is
   );
 }
 
+// Stable component — defined outside AssistantMessageInner so its reference never changes.
+// Must be stable because MessagePrimitive.Content wraps it in ChainOfThoughtByIndicesProvider;
+// a new component reference on each render would remount the provider and reset scope state.
+function ChainOfThoughtBlock() {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const collapsed = useAuiState((s: any) => s?.chainOfThought?.collapsed ?? true);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const status = useAuiState((s: any) => s?.chainOfThought?.status);
+  const isRunning = status?.type === "running";
+
+  return (
+    <ChainOfThoughtPrimitive.Root className="mb-3">
+      <ChainOfThoughtPrimitive.AccordionTrigger className="flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-70">
+        <div className="flex-shrink-0 w-1.5 h-1.5 rounded-full" style={{
+          background: isRunning ? "var(--accent)" : "rgba(var(--fg-rgb),0.2)",
+          animation: isRunning ? "dvThinkPulse 0.85s ease-in-out infinite" : "none",
+        }} />
+        <span className="text-[10px]" style={{ color: isRunning ? "rgba(var(--fg-rgb),0.45)" : "rgba(var(--fg-rgb),0.28)" }}>
+          {isRunning ? "Thinking…" : (collapsed ? "View reasoning" : "Hide reasoning")}
+        </span>
+        <svg width="5" height="5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+          style={{ color: "rgba(var(--fg-rgb),0.15)", transform: collapsed ? "none" : "rotate(90deg)", transition: "transform 0.15s", flexShrink: 0 }}>
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      </ChainOfThoughtPrimitive.AccordionTrigger>
+      <ChainOfThoughtPrimitive.Parts
+        components={{
+          Reasoning: ({ text }) => (
+            <p className="text-[10.5px] leading-relaxed py-0.5 px-2.5" style={{ color: "rgba(var(--fg-rgb),0.38)" }}>{text}</p>
+          ),
+          tools: {
+            Fallback: ({ argsText }) => (
+              <div className="flex items-center gap-1.5 py-0.5 px-2.5">
+                <div className="w-1 h-1 rounded-full flex-shrink-0" style={{ background: "rgba(var(--accent-rgb),0.45)" }} />
+                <code className="text-[10px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{argsText}</code>
+              </div>
+            ),
+          },
+          Layout: ({ children }) => (
+            <div className="mt-1.5 ml-3 py-1 space-y-0.5" style={{ borderLeft: "1px solid rgba(var(--fg-rgb),0.05)" }}>
+              {children}
+            </div>
+          ),
+        }}
+      />
+    </ChainOfThoughtPrimitive.Root>
+  );
+}
 
 function buildAssistantReply(
   input: string,
@@ -827,7 +863,6 @@ function AppliedActionsLog({ actions }: { actions: AgentAction[] }) {
 
 function AssistantMessageInner() {
   const message = useMessage();
-  const thinking = message.metadata?.custom?.thinking as ThinkingStep[] | undefined;
   const blocks = message.metadata?.custom?.blocks as RichBlock[] | undefined;
   const appliedActions = message.metadata?.custom?.appliedActions as AgentAction[] | undefined;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -836,7 +871,9 @@ function AssistantMessageInner() {
     .filter((p): p is { type: "text"; text: string } => p.type === "text")
     .map((p) => p.text).join("");
   const { cleanText: text, toolBlocks } = parseToolBlocks(rawText);
-  const isThinkingOnly = isRunning && !text;
+
+  // ChainOfThoughtInline handles the "Thinking…" state — no separate dots needed
+  const isThinkingOnly = false;
 
   const [copied, setCopied] = useState(false);
   function copyText() {
@@ -867,41 +904,45 @@ function AssistantMessageInner() {
 
       {/* Content */}
       <div className="flex-1 min-w-0">
-        {/* Thinking steps */}
-        {!!thinking?.length && <ThinkingSteps thinking={thinking} isStreaming={isThinkingOnly} />}
-
-        {/* Tool calls (collapsed by default) */}
+        {/* Tool calls from XML blocks (legacy) */}
         <ToolCallSteps blocks={toolBlocks} />
 
         {/* Applied actions log (replaces text bubble for confirm responses) */}
         {!!appliedActions?.length && <AppliedActionsLog actions={appliedActions} />}
 
-        {/* Answer bubble — hidden when applied actions are shown inline */}
-        {!appliedActions?.length && (text ? (
-          <div
-            className="rounded-[18px] rounded-tl-[4px] px-4 py-3"
-            style={{
-              background: "linear-gradient(160deg, rgba(var(--fg-rgb),0.065) 0%, rgba(var(--fg-rgb),0.04) 100%), var(--bg-raised)",
-              border: "1px solid rgba(var(--fg-rgb),0.09)",
-              boxShadow: "0 2px 16px rgba(0,0,0,0.14)",
-            }}
-          >
-            <TextMessagePartProvider text={text} isRunning={isRunning}>
-              <MarkdownText />
-            </TextMessagePartProvider>
-          </div>
-        ) : isThinkingOnly ? null : (
-          /* Empty state loading dots */
-          <div
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[18px] rounded-tl-[4px]"
-            style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
-          >
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="inline-block h-1.5 w-1.5 rounded-full"
-                style={{ background: "rgba(var(--accent-rgb),0.5)", animation: `dvThinkPulse 1.2s ease-in-out ${i * 0.2}s infinite` }} />
-            ))}
-          </div>
-        ))}
+        {!appliedActions?.length && (
+          <>
+            {/* Chain-of-thought: reasoning + tool calls — our own stable accordion */}
+            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+            <ChainOfThoughtInline parts={message.content as any} isRunning={isRunning} liveText={isRunning ? text : undefined} />
+
+            {/* Text answer — streamed directly via TextMessagePartProvider */}
+            {text ? (
+              <div
+                className="rounded-[18px] rounded-tl-[4px] px-4 py-3"
+                style={{
+                  background: "linear-gradient(160deg, rgba(var(--fg-rgb),0.065) 0%, rgba(var(--fg-rgb),0.04) 100%), var(--bg-raised)",
+                  border: "1px solid rgba(var(--fg-rgb),0.09)",
+                  boxShadow: "0 2px 16px rgba(0,0,0,0.14)",
+                }}
+              >
+                <TextMessagePartProvider text={text} isRunning={isRunning}>
+                  <MarkdownText />
+                </TextMessagePartProvider>
+              </div>
+            ) : isThinkingOnly ? (
+              <div
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[18px] rounded-tl-[4px]"
+                style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
+              >
+                {[0, 1, 2].map((i) => (
+                  <span key={i} className="inline-block h-1.5 w-1.5 rounded-full"
+                    style={{ background: "rgba(var(--accent-rgb),0.5)", animation: `dvThinkPulse 1.2s ease-in-out ${i * 0.2}s infinite` }} />
+                ))}
+              </div>
+            ) : null}
+          </>
+        )}
 
         {/* Rich blocks (simulation chart, metric cards) */}
         {!!blocks?.length && !isRunning && <RichBlockRenderer blocks={blocks} />}
@@ -1477,18 +1518,28 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const runtime = useExternalStoreRuntime<ChatMessage>({
     messages,
     isRunning: busy,
-    convertMessage: (msg, idx): ThreadMessageLike => ({
-      role: msg.role,
-      content: typeof msg.content === "string" ? msg.content : "",
-      id: `msg-${idx}`,
-      createdAt: new Date(msg.createdAt),
-      ...(msg.role === "assistant" && {
-        status: busy && idx === messages.length - 1
-          ? { type: "running" as const }
-          : { type: "complete" as const, reason: "stop" as const },
-      }),
-      metadata: { custom: { thinking: msg.thinking, blocks: msg.blocks, appliedActions: msg.appliedActions } },
-    }),
+    convertMessage: (msg, idx): ThreadMessageLike => {
+      const isRunning = busy && idx === messages.length - 1;
+      const status = msg.role === "assistant"
+        ? (isRunning ? { type: "running" as const } : { type: "complete" as const, reason: "stop" as const })
+        : undefined;
+
+      // Use structured content parts when available (live streaming), otherwise plain string
+      const content: string | ContentPart[] =
+        (msg.role === "assistant" && msg.parts && msg.parts.length > 0)
+          ? msg.parts
+          : (typeof msg.content === "string" ? msg.content : "");
+
+      return {
+        role: msg.role,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        content: content as any,
+        id: `msg-${idx}`,
+        createdAt: new Date(msg.createdAt),
+        ...(status ? { status } : {}),
+        metadata: { custom: { blocks: msg.blocks, appliedActions: msg.appliedActions } },
+      };
+    },
     onNew: async () => { /* managed by our own SSE handler */ },
   });
   // ────────────────────────────────────────────────────────────────────────
@@ -1546,8 +1597,8 @@ export function AIChatWidget(props: AIChatWidgetProps) {
     setInput("");
     setBusy(true);
 
-    // Insert empty assistant bubble; we'll fill it as SSE events arrive
-    setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), thinking: [] }]);
+    // Insert empty assistant bubble with structured content parts
+    setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), parts: [] }]);
 
     const abortCtrl = new AbortController();
     streamAbortRef.current = abortCtrl;
@@ -1579,35 +1630,72 @@ export function AIChatWidget(props: AIChatWidgetProps) {
           try { data = JSON.parse(line.slice(6)); } catch { continue; }
 
           if (data.type === "thinking") {
-            const step: ThinkingStep = {
-              text: data.text as string,
-              ...(data.kind ? { kind: data.kind as "tool_call" } : {}),
-              ...(data.ok !== undefined ? { ok: data.ok as boolean } : {}),
-            };
+            const kind = data.kind as string;
+            const text = data.text as string;
             setMessages((prev) => {
               const msgs = [...prev];
               const last = msgs[msgs.length - 1];
-              if (last.role === "assistant")
-                msgs[msgs.length - 1] = { ...last, thinking: [...(last.thinking ?? []), step] };
+              if (last.role !== "assistant") return msgs;
+              const parts = [...(last.parts ?? [])];
+              if (kind === "reasoning") {
+                parts.push({ type: "reasoning", text } as ReasoningPart);
+              } else {
+                // tool_call → tool-call part
+                const toolName = (data.toolName as string) || text;
+                parts.push({
+                  type: "tool-call",
+                  toolCallId: `tc-${Date.now()}-${parts.length}`,
+                  toolName,
+                  args: {},
+                  argsText: text,
+                  result: undefined,
+                } as ToolCallPart);
+              }
+              msgs[msgs.length - 1] = { ...last, parts };
+              return msgs;
+            });
+          } else if (data.type === "answer_clear") {
+            // Pre-tool-call text retracted — remove text parts added before the tool call
+            setMessages((prev) => {
+              const msgs = [...prev];
+              const last = msgs[msgs.length - 1];
+              if (last.role !== "assistant") return msgs;
+              msgs[msgs.length - 1] = { ...last, content: "", parts: (last.parts ?? []).filter(p => p.type !== "text") };
               return msgs;
             });
           } else if (data.type === "answer_delta") {
             setMessages((prev) => {
               const msgs = [...prev];
               const last = msgs[msgs.length - 1];
-              if (last.role === "assistant")
-                msgs[msgs.length - 1] = { ...last, content: (data.content as string) ?? "" };
+              if (last.role !== "assistant") return msgs;
+              const parts = [...(last.parts ?? [])];
+              const lastPart = parts[parts.length - 1];
+              const delta = (data.content as string) ?? "";
+              if (lastPart?.type === "text") {
+                parts[parts.length - 1] = { type: "text", text: lastPart.text + delta };
+              } else {
+                parts.push({ type: "text", text: delta });
+              }
+              msgs[msgs.length - 1] = { ...last, content: (last.content ?? "") + delta, parts };
               return msgs;
             });
           } else if (data.type === "done") {
             setMessages((prev) => {
               const msgs = [...prev];
               const last = msgs[msgs.length - 1];
+              const finalAnswer = (data.answer as string) ?? "";
+              const existingParts = last.parts ?? [];
+              // Ensure there's a text part with the final answer
+              const nonTextParts = existingParts.filter(p => p.type !== "text");
+              const finalParts: ContentPart[] = [
+                ...nonTextParts,
+                ...(finalAnswer ? [{ type: "text" as const, text: finalAnswer }] : []),
+              ];
               msgs[msgs.length - 1] = {
                 role: "assistant",
-                content: (data.answer as string) ?? "No response.",
+                content: finalAnswer || "No response.",
                 createdAt: new Date().toISOString(),
-                thinking: last.thinking,
+                parts: finalParts.length > 0 ? finalParts : undefined,
                 blocks: Array.isArray(data.blocks) ? (data.blocks as RichBlock[]) : undefined,
               };
               return msgs;
@@ -1765,7 +1853,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
       const userMsg: ChatMessage = { role: "user", content: action.prompt, createdAt: new Date().toISOString() };
       setMessages((prev) => [...prev, userMsg]);
       setBusy(true);
-      setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), thinking: [] }]);
+      setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), parts: [] }]);
       const qaAbortCtrl = new AbortController();
       streamAbortRef.current = qaAbortCtrl;
       const qaChatIdAtSend = selectedChatId;
@@ -1791,12 +1879,45 @@ export function AIChatWidget(props: AIChatWidgetProps) {
               let data: Record<string, unknown>;
               try { data = JSON.parse(line.slice(6)); } catch { continue; }
               if (data.type === "thinking") {
-                const step: ThinkingStep = { text: data.text as string, ...(data.kind ? { kind: data.kind as "tool_call" } : {}), ...(data.ok !== undefined ? { ok: data.ok as boolean } : {}) };
-                setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, thinking: [...(last.thinking ?? []), step] }; return msgs; });
+                const kind = data.kind as string;
+                const text = data.text as string;
+                setMessages((prev) => {
+                  const msgs = [...prev]; const last = msgs[msgs.length - 1];
+                  if (last.role !== "assistant") return msgs;
+                  const parts = [...(last.parts ?? [])];
+                  if (kind === "reasoning") parts.push({ type: "reasoning", text } as ReasoningPart);
+                  else parts.push({ type: "tool-call", toolCallId: `tc-${Date.now()}`, toolName: (data.toolName as string) || text, args: {}, argsText: text } as ToolCallPart);
+                  msgs[msgs.length - 1] = { ...last, parts };
+                  return msgs;
+                });
+              } else if (data.type === "answer_clear") {
+                setMessages((prev) => {
+                  const msgs = [...prev]; const last = msgs[msgs.length - 1];
+                  if (last.role !== "assistant") return msgs;
+                  msgs[msgs.length - 1] = { ...last, content: "", parts: (last.parts ?? []).filter(p => p.type !== "text") };
+                  return msgs;
+                });
               } else if (data.type === "answer_delta") {
-                setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; if (last.role === "assistant") msgs[msgs.length - 1] = { ...last, content: (data.content as string) ?? "" }; return msgs; });
+                setMessages((prev) => {
+                  const msgs = [...prev]; const last = msgs[msgs.length - 1];
+                  if (last.role !== "assistant") return msgs;
+                  const parts = [...(last.parts ?? [])];
+                  const lastPart = parts[parts.length - 1];
+                  const delta = (data.content as string) ?? "";
+                  if (lastPart?.type === "text") parts[parts.length - 1] = { type: "text", text: lastPart.text + delta };
+                  else parts.push({ type: "text", text: delta });
+                  msgs[msgs.length - 1] = { ...last, content: (last.content ?? "") + delta, parts };
+                  return msgs;
+                });
               } else if (data.type === "done") {
-                setMessages((prev) => { const msgs = [...prev]; const last = msgs[msgs.length - 1]; msgs[msgs.length - 1] = { role: "assistant", content: (data.answer as string) ?? "", createdAt: new Date().toISOString(), thinking: last.thinking, blocks: Array.isArray(data.blocks) ? (data.blocks as RichBlock[]) : undefined }; return msgs; });
+                setMessages((prev) => {
+                  const msgs = [...prev]; const last = msgs[msgs.length - 1];
+                  const finalAnswer = (data.answer as string) ?? "";
+                  const nonTextParts = (last.parts ?? []).filter(p => p.type !== "text");
+                  const finalParts: ContentPart[] = [...nonTextParts, ...(finalAnswer ? [{ type: "text" as const, text: finalAnswer }] : [])];
+                  msgs[msgs.length - 1] = { role: "assistant", content: finalAnswer || "No response.", createdAt: new Date().toISOString(), parts: finalParts.length > 0 ? finalParts : undefined, blocks: Array.isArray(data.blocks) ? (data.blocks as RichBlock[]) : undefined };
+                  return msgs;
+                });
                 if (data.chat_id && !qaChatIdAtSend) { setSelectedChatId(data.chat_id as number); setSelectedChatName("New chat"); }
               } else if (data.type === "error") {
                 setMessages((prev) => { const msgs = [...prev]; msgs[msgs.length - 1] = { role: "assistant", content: "Something went wrong. Please try again.", createdAt: new Date().toISOString() }; return msgs; });

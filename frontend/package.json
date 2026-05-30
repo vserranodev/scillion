@@ -12,6 +12,7 @@
   "dependencies": {
     "@assistant-ui/react-markdown": "^0.12.9",
     "@assistant-ui/react-ui": "^0.2.1",
+    "@assistant-ui/store": "^0.2.7",
     "d3-force": "^3.0.0",
     "d3-selection": "^3.0.0",
     "d3-zoom": "^3.0.0",

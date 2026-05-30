@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-import asyncio
 import inspect
 import json
 import logging
-import re
 from typing import Any
 from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 import sys
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain.chat_models import init_chat_model
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,7 +18,6 @@ from schemas.state import StateCreate
 from schemas.agent import (
     AgentAction,
     AgentChatResponse,
-    AgentState,
     AgentSuggestion,
     AgentToolResult,
     ChatMessage,
@@ -28,7 +25,6 @@ from schemas.agent import (
     DeleteParameterInput,
     DeleteStateInput,
     SimulationContext,
-    ToolCall,
     UpdateParameterInput,
     UpdateStateInput,
     ScheduleOperationInput,
@@ -49,11 +45,12 @@ from models.crud.agent import (
     update_state_tool,
 )
 from models.crud.state import create_state
-from langgraph.graph import StateGraph, END
-from langgraph.errors import GraphRecursionError
-from langgraph.types import RetryPolicy
-from anthropic import APIStatusError as _AnthropicAPIStatusError
-from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import tool as _lc_tool
+from langchain_core.runnables import RunnableConfig, ensure_config
+from langgraph.prebuilt import create_react_agent
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.types import interrupt, Command
+from langgraph.errors import GraphInterrupt, GraphRecursionError
 
 
 logger = logging.getLogger("uvicorn.error").getChild("agent")
@@ -864,108 +861,9 @@ def _get_write_action_proposals(actions: list, trace_id: str) -> tuple[list[Agen
     return action_proposals, validation_errors
 
 
-async def _run_read_tool_call(
-    call: Any,
-    config: dict[str, Any],
-    trace_id: str,
-) -> tuple[str | None, AgentAction]:
-    """Execute one read tool call, return (call_id, AgentAction with payload)."""
-    
-    
-    if isinstance(call, dict):
-        call_id = call.get("id")
-        name = call.get("name")
-        args = call.get("args")
-    else:
-        call_id = getattr(call, "id", None)
-        name = getattr(call, "name", None)
-        args = getattr(call, "args", {})
-
-    try:
-        validated_params = _validate_action_parameters(name, args) if args else {}
-        act = _action(name, False, validated_params)
-        result = await _execute_action(
-            db_session=config["db_session"],
-            user_id=config["user_id"],
-            state_id=config["state_id"],
-            action=act,
-            trace_id=trace_id,
-        )
-        return call_id, result
-    except Exception as e:
-        logger.warning("agent: read_tool_error trace_id=%s tool=%s error=%s", trace_id, name, e)
-        failed = AgentAction(action_id=uuid4().hex[:10], tool_name=name, write_action=False, parameters={}, status="failed")
-        return call_id, failed
-
 # ---------------------------------------------------------------------------
-# Phased graph: classify → fetch ⟳ reads → plan ⟳ validate → stage
+# ReAct agent — LangGraph create_react_agent
 # ---------------------------------------------------------------------------
-
-# Split tool schema list into phase-specific bindings:
-#   fetch phase → read tools only   (no propose_changes)
-#   plan phase   → propose_changes only
-
-
-_READ_TOOL_SCHEMAS = _TOOL_SCHEMAS[:-1]
-_PROPOSE_SCHEMA    = [_TOOL_SCHEMAS[-2], _TOOL_SCHEMAS[-1]]   # render + propose_changes
-_MAX_PLAN_ITERATIONS  = 6
-
-# Cached model instances — built once at startup, reused across all requests.
-if _llm_available():
-    _base           = _llm(temperature=0.0)
-    _answer_model   = _llm(temperature=0.1)
-    _renderer_model = _llm(temperature=0.2)
-    _fetch_model    = _base.bind_tools(_READ_TOOL_SCHEMAS)
-    _plan_model     = _base.bind_tools(_PROPOSE_SCHEMA)
-else:
-    _answer_model = _renderer_model = _fetch_model = _plan_model = None
-
-
-# ── Node: classify_intent ─────────────────────────────────────────────────
-
-_CLASSIFY_PROMPT = (
-    "You are classifying the intent of the latest user message within an ongoing causal dynamics modelling conversation. "
-    "Reply with exactly one word.\n\n"
-    "  answer  — purely conceptual or exploratory — no data read or model change needed "
-    "(e.g. 'what is a stateful parameter?', 'explain feedback loops', 'what would happen if X were higher?')\n"
-    "  read    — user wants to inspect, query, or run the model without changing it "
-    "(e.g. 'show me the parameters', 'run a simulation', 'what are my parameters?', 'simulate 50 steps')\n"
-    "  write   — user wants to create, modify, schedule, or calibrate; or is providing details in response to "
-    "the agent's question about a write/schedule task (e.g. 'yes', 'go ahead', 'daily', 'May 12th', '12 steps', "
-    "'of 2026', 'at 9am', 'call it X', any short follow-up that fills in information for an ongoing action)\n\n"
-    "Key rules:\n"
-    "- If the message is a follow-up answering an agent clarification question about a creation or scheduling task → 'write'.\n"
-    "- Short affirmatives in a write context ('ok', 'yes', 'do it', 'sure', 'go ahead') → 'write'.\n"
-    "- Any real-world measurements, observed values, or calibration request → 'write'.\n"
-    "- When genuinely uncertain → 'write'."
-)
-
-
-async def _node_classify_intent(state: AgentState, config: RunnableConfig) -> dict:
-    cfg = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
-    tid = state.get("trace_id", "")
-
-    _trace(tid, "classify_intent_start", intent=state.get("intent", "write_plan"))
-
-    msg = _latest_user_message(state.get("messages", []))
-    
-    resp: AIMessage = await cfg["answer_model"].ainvoke([
-        SystemMessage(content=_CLASSIFY_PROMPT),
-        HumanMessage(content=msg),
-    ])
-
-    content = (resp.content or "write").strip().lower()
-    if "answer" in content:
-        intent = "direct_answer"
-    elif "read" in content:
-        intent = "needs_data"
-    else:
-        intent = "write_plan"
-
-    logger.info("agent [%s] classify → %s", tid, intent)
-    return {"intent": intent}
-
-# ── Node: answer_directly ─────────────────────────────────────────────────
 
 def _build_system_prompt(base: str, global_context: dict) -> str:
     ctx = global_context or {}
@@ -1001,574 +899,317 @@ def _build_system_prompt(base: str, global_context: dict) -> str:
     return "".join(parts)
 
 
-async def _node_answer_directly(state: AgentState, config: RunnableConfig) -> dict:
-    cfg  = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
-    system_prompt = _build_system_prompt(_SYSTEM_PROMPT, cfg.get("global_context", {}))
-    resp: AIMessage = await cfg["answer_model"].ainvoke([
-        SystemMessage(content=system_prompt),
-        *state.get("messages", []),
-    ])
-    return {"messages": [resp], "direct_answer": _msg_text(resp)}
+# ---------------------------------------------------------------------------
+# LangChain @tool wrappers — read tools + propose_changes
+# Config injection: LangChain injects RunnableConfig automatically and hides it
+# from the LLM tool schema.
+# ---------------------------------------------------------------------------
+
+def _cfg_from_config(config: RunnableConfig | None) -> dict:
+    """Safely extract configurable dict from a RunnableConfig."""
+    return (ensure_config(config) if config is not None else {}).get("configurable", {})
 
 
-# ── Node: fetch ──────────────────────────────────────────────────
-
-_FETCH_SYSTEM = (
-    "You are the data-fetching phase of Scillion Copilot. "
-    "Your job: read the FULL conversation, reason about what live database data the planner needs, then call exactly those tools. "
-    "You do NOT answer questions, explain anything, or propose changes.\n\n"
-
-    "## How to reason\n\n"
-    "Read the entire conversation — earlier turns carry as much weight as the latest message. "
-    "A user replying 'of 2026' or 'at 9am' is continuing a scheduling workflow established two turns ago; "
-    "that context must inform what you fetch.\n\n"
-    "Ask yourself: what does the planner need to produce valid, complete actions?\n"
-    "  • Creating or updating a named entity → its DB ID (fetch the relevant list)\n"
-    "  • Scheduling on a model named anywhere in the conversation → the model's state_id (call get_states)\n"
-    "  • Writing operands → IDs of referenced parameters\n"
-    "  • Running or simulating → call run_simulation directly\n"
-    "  • Calibrating with observed values → call run_calibration directly\n"
-    "  • Inspecting operations, checkpoints, or drift → call the appropriate list tool\n\n"
-    "Only fetch what is genuinely missing. If IDs or values are already in the conversation history, skip them. "
-    "If you are uncertain whether the planner has what it needs, fetch — a small extra load is far cheaper than a stalled plan.\n\n"
-
-    "## Tool selection guide\n\n"
-    "- **New entities, all values provided, no existing references** → no fetch needed.\n"
-    "- **Reference to an existing entity by name** → fetch get_parameters (optionally filtered by kind) to get its ID.\n"
-    "- **Schedule an operation; a model is named anywhere in the conversation** → call get_states even if the name appeared three turns ago.\n"
-    "- **Modify or extend an existing entity** → fetch the list(s) containing it.\n"
-    "- **View or describe model structure** → call get_parameters (all or filtered by kind).\n"
-    "- **Full model build or population** → call get_state_snapshot first, then the entity lists.\n"
-    "- **Run simulation** → call run_simulation directly with steps and any overrides from the conversation.\n"
-    "- **Calibrate** → call run_calibration with observed values extracted from the full conversation. Include a step number if mentioned.\n"
-    "- **List operations / check status** → call list_operations.\n"
-    "- **Single operation by ID or name** → call get_operation.\n"
-    "- **Drift, anomalies, daily performance, signals** → call list_checkpoints.\n"
-    "- **Purely conceptual question, no entities involved** → no fetch needed.\n\n"
-
-    "## Hard rules\n\n"
-    "- Never call propose_changes or any write tool.\n"
-    "- If you decide data is needed, call the tool immediately — never describe your intent without acting on it.\n"
-    "- When you have everything the planner needs, respond with NO tool calls and NO text.\n"
-    "- Do not re-fetch data that is already visible in the conversation history."
-)
-
-async def _node_fetch_context(state: AgentState, config: RunnableConfig) -> dict:
-    cfg        = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
-    trace_id   = state.get("trace_id", "")
-    fetch_iter = state.get("fetch_iteration", 0)
-
-    # Anthropic rejects conversations that end with an assistant message.
-    # On subsequent fetch iterations the empty AIMessage from the previous pass
-    # sits at the tail — trim all trailing AI turns before invoking.
-    msgs = list(state.get("messages", []))
-    while msgs and isinstance(msgs[-1], AIMessage):
-        msgs.pop()
-
-    resp: AIMessage = await cfg["fetch_model"].ainvoke([
-        SystemMessage(content=_FETCH_SYSTEM),
-        *msgs,
-    ])
-
-    if not resp.tool_calls:
-        logger.info("agent [%s] fetch done (iter %d) — no more reads needed", trace_id, fetch_iter)
-        return {"messages": [resp], "read_tool_calls": [], "fetch_iteration": fetch_iter + 1}
-
-    calls = [
-        ToolCall(id=tc["id"], name=tc["name"], args=tc["args"])
-        for tc in resp.tool_calls if tc["name"] in _READ_TOOLS
-    ]
-    logger.info("agent [%s] fetch iter %d → reading: %s", trace_id, fetch_iter, [c.name for c in calls])
-    return {"messages": [resp], "read_tool_calls": calls, "fetch_iteration": fetch_iter + 1}
-
-# ── Node: execute_reads ───────────────────────────────────────────────────
-async def _node_execute_reads(state: AgentState, config: RunnableConfig) -> dict:
-    cfg      = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
-    trace_id = state.get("trace_id", "")
-
-    messages     = state.get("messages", [])
-    last_message = messages[-1] if messages else None
-    tool_calls   = getattr(last_message, "tool_calls", []) or []
-
-    if not tool_calls:
-        return {"read_tool_calls": []}  # always clear stale state even if nothing ran
-
-    pairs = await asyncio.gather(*[
-        _run_read_tool_call(
-            call=tool_call,
-            config=cfg,
-            trace_id=trace_id,
-        )
-        for tool_call in tool_calls
-    ])
-
-    new_messages = []
-    new_snapshot = dict(state.get("db_snapshot", {})) 
-
-    for call_id, action in pairs:
-        if action.status == "failed" and action.result_message:
-            _tool_content = json.dumps({"error": action.result_message})
-        else:
-            _tool_content = _jdumps(action.payload) if action.payload is not None else "{}"
-        new_messages.append(ToolMessage(
-            content=_tool_content,
-            tool_call_id=call_id,
-            name=action.tool_name
-        ))
-        _call_log_sink: list | None = cfg.get("call_log_sink")
-        if _call_log_sink is not None:
-            _call_log_sink.append({"name": action.tool_name, "params": action.parameters or {}, "ok": action.status == "executed"})
-        if action.status == "executed" and action.payload is not None:
-            count = len(action.payload) if isinstance(action.payload, list) else 1
-            logger.info("agent [%s] read %-30s → %d item(s)", trace_id, action.tool_name, count)
-            new_snapshot[action.tool_name] = action.payload
-            # Append block-relevant actions into the shared sink so the outer
-            # run_agent_stream can build rich blocks without reading graph state.
-            _block_sink: list | None = cfg.get("block_sink")
-            if _block_sink is not None and action.tool_name in ("run_simulation", "run_calibration", "get_last_simulation", "render"):
-                _block_sink.append(action)
-        else:
-            logger.warning("agent [%s] read %-30s → FAILED", trace_id, action.tool_name)
-
-    return {
-        "messages": new_messages,
-        "db_snapshot": new_snapshot,
-        "read_tool_calls": [],  # Clear so router doesn't loop back
-    }
-
-# ── Node: answer_from_reads ───────────────────────────────────────────────
-
-async def _node_answer_from_reads(state: AgentState, config: RunnableConfig) -> dict:
-    cfg = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
-    msg = _latest_user_message(state.get("messages", []))
-    prompt = (
-        f"User asked: {msg}\n\n"
-        f"Model data: {_jdumps(state.get('db_snapshot', {}))}\n\n"
-        "Answer concisely using names and values, not raw IDs."
-    )
-    system_prompt = _build_system_prompt(_SYSTEM_PROMPT, cfg.get("global_context", {}))
-    resp: AIMessage = await cfg["answer_model"].ainvoke([
-        SystemMessage(content=system_prompt),
-        HumanMessage(content=prompt),
-    ])
-    return {"messages": [resp], "direct_answer": _msg_text(resp)}
+@_lc_tool("get_state_snapshot")
+async def _tool_get_state_snapshot(state_id: int = None, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Get a summary of the current model: name and entity counts. Pass state_id to target a specific model."""
+    cfg = _cfg_from_config(config)
+    act = _action("get_state_snapshot", False, {})
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], state_id or cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
 
 
-# ── Node: plan_actions ────────────────────────────────────────────────────
-
-_PLAN_SYSTEM = _SYSTEM_PROMPT + (
-    "\n\n---\n## Planning phase — additional rules\n\n"
-
-    "### How to describe proposed changes in your message\n"
-    "**Every time you propose a change, your message text MUST state the variable name, the current value, and the new value.** "
-    "Format: `name: current_value → new_value`. Example: `gross_margin_base: 0.38 → 0.43` or `opex_fixed_monthly: 1,650,000 → 1,350,000`. "
-    "You can look up the current value from the [DB snapshot]. "
-    "Never write 'Update variable X' alone — always include both values so the user immediately sees what is changing and by how much. "
-    "This rule applies to ALL proposals, whether from calibration or from your own analysis.\n\n"
-
-    "### Calibration results → explain, visualise, and propose\n"
-    "If a [Calibration result] block is present in the context, the calibration analysis has already run. Think of your response as having three parts that work together:\n\n"
-    "**Part A — explain** (prose): Write 3–5 sentences covering the overall drift %, which observed variable diverged most, and what the top suggested changes mean in domain terms. "
-    "**Only mention parameters with impact_score ≥ 5% (≥ 0.05).** Parameters below 5% carry noise-level signal — do not name or analyse them individually. "
-    "If drift > 20%, note that structural relationships might be missing as well as parameter values.\n\n"
-    "**Part B — visualise** (render): Show a clean table of the suggestions so the user can scan them at a glance:\n"
-    "   - format='table', title describing the variable and drift\n"
-    "   - headers: ['Parameter', 'Current Value', 'Suggested Value', 'Impact']\n"
-    "   - rows: **only suggestions with impact_score ≥ 5%** — omit low-signal ones from the table entirely. Discard suggestions with obviously invalid suggested values (negatives for quantities that must be positive, values > 100 for percentages, etc.) and note them in your prose.\n\n"
-    "**Part C — propose** (propose_changes): After the explanation and table, propose only the ≥5% impact suggestions as model update cards so the user can review and apply each one individually.\n"
-    "   - One `update_parameter` per valid suggestion with impact_score ≥ 5%\n"
-    "   - Use `parameter_id` as the `parameter_id` field, `parameter_name` as `name`, `suggested_value` as the new value\n"
-    "   - Skip suggestions with invalid suggested values (negatives for inherently positive parameters)\n"
-    "   - ALWAYS include `name` in every update action\n"
-    "   - Single propose_changes call with all valid updates, ordered by impact_score descending\n\n"
-
-    "### ID rules (critical)\n"
-    "- `create_parameter` accepts an optional `state_id` (integer). Omit it to use the currently open model. Pass it explicitly only when targeting an *existing* different model — call `get_states` to find its id.\n"
-    "- **Building a new model in one turn**: plan `create_state` as the FIRST action. All subsequent `create_parameter` actions must omit `state_id` — the system automatically routes them to the newly created state. Never guess or invent the new state's id.\n"
-    "- `create_parameter` requires: `name` (string), `kind` ('stateful'|'stateless'). For stateless constants, `value` is required (realistic default, never 0 unless genuinely zero). For stateful, `value` is the initial value.\n"
-    "- `update_parameter` requires: `parameter_id` (integer). Fetch it from `get_parameters` if you don't have it.\n"
-    "- EXISTING parameters (in DB snapshot): use their real integer `parameter_id`.\n\n"
-
-    "### Operation quality\n"
-    "- **Use parameter NAMES in operations, not x0, x1, x2…** — the engine resolves names at runtime, no operand wiring needed.\n"
-    "- Examples: `population * birth_rate` (not `x0 * x1`), `capital * interest_rate + fees` (not `x0 * x1 + x2`).\n"
-    "- **Use dynamic operations when they reflect real causal relationships.** `customers * churn_rate` captures the feedback that larger bases produce more churn. If a quantity genuinely depends on another, express it. Plain constants are for truly fixed externals.\n"
-    "- Parameters can be fully dynamic: `runway = cash / monthly_burn`, `profit_margin = (revenue - cogs) / revenue`. Only do this when the relationship is real and interpretable.\n"
-    "- Prefer named stateless constants over hardcoded numbers in operations.\n"
-    "- Stateful parameter operation = NET RATE OF CHANGE per step. Positive terms grow it; negative terms drain it. E.g. `customers` operation = `new_customers - churned_customers`.\n"
-    "- Worked example — SIR model step:\n"
-    "  (1) create_parameter: name=`beta`, kind=stateless, value=0.0003\n"
-    "  (2) create_parameter: name=`infectious_period`, kind=stateless, value=10\n"
-    "  (3) create_parameter: name=`infection_rate`, kind=stateless, operation=`susceptible * infectious * beta`\n"
-    "  (4) create_parameter: name=`recovery_rate`, kind=stateless, operation=`infectious / infectious_period`\n"
-    "  (5) create_parameter: name=`susceptible`, kind=stateful, value=99900, operation=`0 - infection_rate`\n"
-    "  (6) create_parameter: name=`infectious`, kind=stateful, value=100, operation=`infection_rate - recovery_rate`\n"
-    "  (7) create_parameter: name=`recovered`, kind=stateful, value=0, operation=`recovery_rate`\n\n"
-
-    "### Using conversation history\n"
-    "Before asking any clarifying question, scan the entire conversation for the answer. "
-    "Information provided in earlier turns — names, units, dates, values, model choices — is established fact. Do not ask for it again. "
-    "The DB snapshot contains IDs loaded this turn by the fetch phase; if get_states was called, the model's state_id is in `db_snapshot['get_states']`. "
-    "Use those IDs directly in your proposal.\n\n"
-
-    "### Missing information\n"
-    "- If the user did not specify a numeric value, use a realistic domain default — not 0. Examples: a growth rate = 0.03, a cost = 50, a satisfaction score = 0.7, a probability = 0.1. State what you chose in your message. 0 is only acceptable when the variable is genuinely zero by definition.\n"
-    "- If you genuinely cannot determine which stateful parameter a formula belongs to (multiple candidates, no context clue), ask one specific question. Nothing else.\n"
-    "- Do not ask for confirmation before calling propose_changes. Call the tool — the platform handles the confirmation UI.\n\n"
-    "### Reality check — always verify the DB snapshot\n"
-    "- The [DB snapshot] reflects what is ACTUALLY in the database right now. The conversation history describes what was *planned* or *discussed* — not necessarily what exists.\n"
-    "- **If the user asks to create parameters and the DB snapshot does not contain them → they have NOT been created yet. Call propose_changes.**\n"
-    "- Never assume entities exist just because they were described in previous conversation turns. Check the snapshot.\n"
-    "- If the snapshot shows 0 parameters and the conversation describes parameters that should be created → call propose_changes to create them.\n\n"
-
-    "### Proposal format reminder\n"
-    "- One `propose_changes` call per turn. All related entities in a single call.\n"
-    "- Order within the proposal: stateful parameters first → stateless constants → stateless functions.\n"
-    "- Use snake_case names. Never omit required fields.\n\n"
-
-    "### Critical — never narrate a proposal, always call the tool\n"
-    "If you have enough information to propose changes, CALL `propose_changes` — do NOT write 'Here's what I'll apply' or describe the actions in text. "
-    "Writing about a proposal instead of calling the tool produces zero actions and the user sees no confirmation UI. "
-    "The only valid way to create, update, or schedule anything is a `propose_changes` tool call. "
-    "Text descriptions of proposals are ignored by the system. If you can propose, propose.\n"
-)
+@_lc_tool("get_parameters")
+async def _tool_get_parameters(kind: str = None, state_id: int = None, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Get all parameters in the model. Pass kind='stateful' or kind='stateless' to filter. Pass state_id to target a specific model."""
+    cfg = _cfg_from_config(config)
+    params: dict = {}
+    if kind:
+        params["kind"] = kind
+    act = _action("get_parameters", False, params)
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], state_id or cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
 
 
-
-async def _node_plan_actions(state: AgentState, config: RunnableConfig) -> dict:
-    cfg        = config["configurable"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
-    trace_id   = state.get("trace_id", "")
-    plan_iter  = state.get("plan_iteration", 0)
-    snap_json  = _jdumps(state.get("db_snapshot", {}))
-    logger.info("agent [%s] plan_actions iteration %d", trace_id, plan_iter)
-
-    messages = []
-    calibration_result_json = ""
-    for m in state.get("messages", []):
-        if hasattr(m, "tool_calls") and m.tool_calls:
-            continue
-        if isinstance(m, ToolMessage):
-            # Extract calibration results so the planner can turn them into proposals.
-            # ToolMessage content is json.dumps(action.payload) — the raw calibration dict.
-            if getattr(m, "name", None) == "run_calibration":
-                try:
-                    parsed = json.loads(m.content)
-                    if isinstance(parsed, dict) and "suggestions" in parsed:
-                        calibration_result_json = m.content
-                except Exception:
-                    pass
-            continue
-        messages.append(m)
-
-    validation_errors = state.get("validation_errors", [])
-    prev_actions      = state.get("planned_actions", [])  # actions from prior iteration, if any
-
-    err_ctx = ""
-    if validation_errors:
-        err_ctx = (
-            "\n\n**VALIDATION ERRORS — your previous proposal had issues. Fix them and re-propose:**\n"
-            + "\n".join(f"- {e}" for e in validation_errors)
-        )
-        if prev_actions:
-            prev_json = _jdumps([{"tool_name": a.tool_name, "parameters": a.parameters} for a in prev_actions])
-            err_ctx += (
-                f"\n\n**Previous proposal (keep ALL valid actions, only add/fix the items flagged above):**\n{prev_json}"
-                "\n\nIMPORTANT: Include every action from the previous proposal in your new propose_changes call. "
-                "Only add the missing operands or fix the flagged items — do NOT drop existing actions."
-            )
-    cal_ctx = f"\n\n[Calibration result: {calibration_result_json}]" if calibration_result_json else ""
-
-    plan_system = _build_system_prompt(_PLAN_SYSTEM, cfg.get("global_context", {}))
-    resp: AIMessage = await cfg["plan_model"].ainvoke([
-        SystemMessage(content=plan_system),
-        *messages,
-        HumanMessage(content=f"[DB snapshot: {snap_json}]{cal_ctx}{err_ctx}"),
-    ])
-
-    if not resp.tool_calls:
-        _trace(trace_id, "plan_no_proposals", iteration=plan_iter)
-        # If this is a re-plan after validation errors and the LLM gave up,
-        # fall back to the previous plan so we don't lose the valid actions.
-        if plan_iter > 0 and prev_actions:
-            logger.warning("agent [%s] plan re-plan returned 0 actions — falling back to previous %d actions",
-                           trace_id, len(prev_actions))
-            return {
-                "messages": [resp],
-                "planned_actions": prev_actions,
-                "validation_errors": [],
-                "direct_answer": _msg_text(resp) or None,
-                "plan_iteration": plan_iter + 1,
-            }
-        return {
-            "messages": [resp],
-            "planned_actions": [],
-            "validation_errors": [],        # clear stale errors from prior iterations
-            "direct_answer": _msg_text(resp),
-            "plan_iteration": plan_iter + 1,
-        }
-
-    _block_sink = cfg.get("block_sink")
-    propose_call = None
-    for tc in resp.tool_calls:
-        if tc["name"] == "render":
-            if _block_sink is not None:
-                _block_sink.append(AgentAction(
-                    action_id=uuid4().hex[:10],
-                    tool_name="render",
-                    write_action=False,
-                    parameters=tc["args"],
-                    status="executed",
-                    payload=tc["args"],
-                ))
-        elif tc["name"] == "propose_changes":
-            propose_call = tc
-
-    if propose_call:
-        actions, proposal_errors = _get_write_action_proposals(propose_call["args"].get("actions", []), trace_id)
-        _trace(trace_id, "plan_proposals", n=len(actions), iteration=plan_iter)
-        plan_text = _msg_text(resp).strip() or None
-        return {
-            "messages": [resp],
-            "planned_actions": actions,
-            "validation_errors": proposal_errors,
-            "direct_answer": plan_text,   
-        }
-
-    if any(tc["name"] == "render" for tc in resp.tool_calls):
-        # Render-only response (no proposals) — surface visual block + any text
-        render_answer = _msg_text(resp) or "Here's the visual breakdown of the analysis."
-        return {
-            "messages": [resp],
-            "planned_actions": [],
-            "validation_errors": [],
-            "direct_answer": render_answer,
-            "plan_iteration": plan_iter + 1,
-        }
-
-    # LLM called an unexpected tool — reset errors and answer to avoid stale state pollution
-    logger.warning("agent [%s] plan_actions: unexpected tool call(s) %s — treating as no-plan",
-                   trace_id, [tc["name"] for tc in resp.tool_calls])
-    return {
-        "messages": [resp],
-        "planned_actions": [],
-        "validation_errors": [],        # MUST clear — stale errors cause spurious re-loops
-        "direct_answer": None,
-        "plan_iteration": plan_iter + 1,
-    }
+@_lc_tool("get_parameter")
+async def _tool_get_parameter(parameter_id: int, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Get a single parameter by ID. Returns full detail including kind, value, operation, and description."""
+    cfg = _cfg_from_config(config)
+    act = _action("get_parameter", False, {"parameter_id": parameter_id})
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
 
 
-# ── Node: validate_plan ───────────────────────────────────────────────────
+@_lc_tool("get_states")
+async def _tool_get_states(config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Get all simulation models (states) belonging to the current user."""
+    cfg = _cfg_from_config(config)
+    act = _action("get_states", False, {})
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
 
-def _node_validate_plan(state: AgentState) -> dict:
-    """Pure-Python barrier: validates ID existence and operation quality.
 
-    Operations use entity **names** (e.g. ``population * birth_rate``), not
-    positional placeholders like ``x0 * x1``.  This validator checks that every
-    and that operations do not contain placeholder variables (x0, x1, ...).
+@_lc_tool("get_last_simulation")
+async def _tool_get_last_simulation(state_id: int = None, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Get a summary of the most recent simulation: per-variable initial, final, min, and max values. Pass state_id to target a specific model."""
+    cfg = _cfg_from_config(config)
+    act = _action("get_last_simulation", False, {})
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], state_id or cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
+
+
+@_lc_tool("list_simulations")
+async def _tool_list_simulations(state_id: int = None, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """List all saved simulations for the current model. Pass state_id to target a specific model."""
+    cfg = _cfg_from_config(config)
+    act = _action("list_simulations", False, {})
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], state_id or cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
+
+
+@_lc_tool("list_operations")
+async def _tool_list_operations(config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """List all scheduled operations across all models for this user."""
+    cfg = _cfg_from_config(config)
+    act = _action("list_operations", False, {})
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
+
+
+@_lc_tool("list_checkpoints")
+async def _tool_list_checkpoints(config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """List recent simulation checkpoints across all models including anomaly signals."""
+    cfg = _cfg_from_config(config)
+    act = _action("list_checkpoints", False, {})
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
+
+
+@_lc_tool("get_operation")
+async def _tool_get_operation(operation_id: int = None, name: str = None, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Fetch a single scheduled operation by ID or name."""
+    cfg = _cfg_from_config(config)
+    params: dict = {}
+    if operation_id is not None:
+        params["operation_id"] = operation_id
+    if name is not None:
+        params["name"] = name
+    act = _action("get_operation", False, params)
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
+
+
+@_lc_tool("run_simulation")
+async def _tool_run_simulation(
+    steps: int = 12,
+    dt: float = 1.0,
+    state_id: int = None,  # type: ignore[assignment]
+    constraints: dict = None,  # type: ignore[assignment]
+    overrides: dict = None,  # type: ignore[assignment]
+    show_table: bool = False,
+    config: RunnableConfig = None,  # type: ignore[assignment]
+) -> str:
+    """Run a forward simulation (max 50 steps). Pass state_id to target a specific model, or omit to use the currently open model."""
+    cfg = _cfg_from_config(config)
+    params: dict = {"steps": steps, "dt": dt, "show_table": show_table}
+    if constraints:
+        params["constraints"] = constraints
+    if overrides:
+        params["overrides"] = overrides
+    act = _action("run_simulation", False, params)
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], state_id or cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    # Store in executed_actions for block rendering
+    if result.status == "executed" and result.payload is not None:
+        cfg.setdefault("_executed_actions", []).append(result)
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
+
+
+@_lc_tool("run_calibration")
+async def _tool_run_calibration(
+    observed: dict,
+    step: int = None,  # type: ignore[assignment]
+    simulation_id: int = None,  # type: ignore[assignment]
+    config: RunnableConfig = None,  # type: ignore[assignment]
+) -> str:
+    """Compare observed real-world values against a saved simulation and return drift and adjustment suggestions."""
+    cfg = _cfg_from_config(config)
+    params: dict = {"observed": observed}
+    if step is not None:
+        params["step"] = step
+    if simulation_id is not None:
+        params["simulation_id"] = simulation_id
+    act = _action("run_calibration", False, params)
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    if result.status == "executed" and result.payload is not None:
+        cfg.setdefault("_executed_actions", []).append(result)
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
+
+
+@_lc_tool("apply_calibration")
+async def _tool_apply_calibration(apply_all: bool = True, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Apply the calibration suggestions from the most recent run_calibration result to the database."""
+    cfg = _cfg_from_config(config)
+    act = _action("apply_calibration", True, {"apply_all": apply_all})
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    if result.status == "executed":
+        cfg.setdefault("_executed_actions", []).append(result)
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
+
+
+@_lc_tool("load_external_values")
+async def _tool_load_external_values(config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Fetch live values from all configured external data sources and update the model's parameter values."""
+    cfg = _cfg_from_config(config)
+    act = _action("load_external_values", False, {})
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
+
+
+@_lc_tool("render")
+async def _tool_render(
+    format: str,  # noqa: A002
+    title: str,
+    series: list = None,  # type: ignore[assignment]
+    x_label: str = None,  # type: ignore[assignment]
+    y_label: str = None,  # type: ignore[assignment]
+    cards: list = None,  # type: ignore[assignment]
+    headers: list = None,  # type: ignore[assignment]
+    rows: list = None,  # type: ignore[assignment]
+    config: RunnableConfig = None,  # type: ignore[assignment]
+) -> str:
+    """Render a visual block inline in the chat (chart, metric_cards, or table)."""
+    cfg = _cfg_from_config(config)
+    params: dict = {"format": format, "title": title}
+    if series is not None:
+        params["series"] = series
+    if x_label is not None:
+        params["x_label"] = x_label
+    if y_label is not None:
+        params["y_label"] = y_label
+    if cards is not None:
+        params["cards"] = cards
+    if headers is not None:
+        params["headers"] = headers
+    if rows is not None:
+        params["rows"] = rows
+    act = _action("render", False, params)
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    if result.status == "executed" and result.payload is not None:
+        cfg.setdefault("_executed_actions", []).append(result)
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
+
+
+@_lc_tool("propose_changes")
+async def _tool_propose_changes(actions: list, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Submit write operations for user review and confirmation. Returns results of confirmed actions.
+
+    Each item in `actions` must be a dict with exactly two keys:
+    - "tool_name": one of create_state, update_state, delete_state, create_parameter, update_parameter, delete_parameter, schedule_operation
+    - "parameters": dict of fields for that tool (see tool parameter reference)
+
+    Example: [{"tool_name": "create_parameter", "parameters": {"name": "customers", "kind": "stateful", "value": 500}}]
     """
-    errors:  list[str] = []
-    snap     = state.get("db_snapshot", {})
-    actions  = state.get("planned_actions", [])
-    logger.info("agent: validate_plan checking %d actions (plan_iteration=%d)",
-                len(actions), state.get("plan_iteration", 0))
+    cfg = _cfg_from_config(config)
+    trace_id = cfg.get("trace_id", "")
 
-    # ── 1. Build known parameter ID set from all snapshot reads ───────────
-    known_parameter_ids: set[int] = set()
+    action_objects, errors = _get_write_action_proposals(actions, trace_id)
 
-    # From get_parameters list
-    for p in (snap.get("get_parameters") or []):
-        if "id" in p: known_parameter_ids.add(p["id"])
+    if not action_objects and errors:
+        return json.dumps({"error": f"Validation failed: {'; '.join(errors)}"})
 
-    # From single get_parameter read
-    single = snap.get("get_parameter")
-    if isinstance(single, dict) and "id" in single:
-        known_parameter_ids.add(single["id"])
+    # Interrupt: present proposed actions to the user; receive back the confirmed IDs
+    confirmed_ids: list[str] = interrupt({
+        "proposed_actions": [a.model_dump() for a in action_objects],
+        "validation_errors": errors,
+    })
 
-    # From get_state_snapshot if it carries parameter lists
-    _ss = snap.get("get_state_snapshot") or {}
-    for p in (_ss.get("stateful_parameters") or _ss.get("parameters") or []):
-        if "id" in p: known_parameter_ids.add(p["id"])
-    for p in (_ss.get("stateless_parameters") or []):
-        if "id" in p: known_parameter_ids.add(p["id"])
+    if confirmed_ids is None:
+        confirmed_ids = []
 
-    # Calibration suggestions carry trusted variable_ids — accept them
-    cal = snap.get("run_calibration") or {}
-    for sug in (cal.get("result") or cal).get("suggestions", []):
-        vid = sug.get("parameter_id")
-        if vid: known_parameter_ids.add(vid)
+    executed: list[AgentAction] = []
+    for action_obj in action_objects:
+        if action_obj.action_id in confirmed_ids:
+            result = await _execute_action(
+                db_session=cfg["db_session"],
+                user_id=cfg["user_id"],
+                state_id=cfg.get("state_id"),
+                action=action_obj,
+                trace_id=trace_id,
+            )
+            action_obj.status = result.status
+            action_obj.payload = result.payload
+            action_obj.result_message = result.result_message
+            executed.append(action_obj)
+            # Track newly created states so subsequent create_parameter calls land in the right model
+            if action_obj.tool_name == "create_state" and action_obj.status == "executed" and isinstance(action_obj.payload, dict):
+                new_sid = action_obj.payload.get("id")
+                if isinstance(new_sid, int):
+                    cfg["state_id"] = new_sid
+        else:
+            action_obj.status = "cancelled"
 
-    # ── 2. ID existence checks ─────────────────────────────────────────────
-    id_checks = [
-        ("update_parameter", "parameter_id", known_parameter_ids, "get_parameters"),
-    ]
-    for tool, field, known, read_hint in id_checks:
-        for action in actions:
-            if action.tool_name != tool:
-                continue
-            eid = action.parameters.get(field)
-            if eid and isinstance(eid, int) and eid not in known:
-                errors.append(
-                    f"{tool}: {field}={eid} not found in DB snapshot. "
-                    f"Call {read_hint} to get real IDs."
-                )
-
-    # ── 3. Basic operation sanity check (no placeholder variables like x0, x1) ─
-    _PLACEHOLDER_RE = re.compile(r'\bx\d+\b')
-    for action in actions:
-        if action.tool_name not in ("create_parameter", "update_parameter"):
-            continue
-        op = action.parameters.get("operation") or ""
-        if not op:
-            continue
-        placeholder_matches = _PLACEHOLDER_RE.findall(op)
-        if placeholder_matches:
-            entity_name = action.parameters.get("name", action.tool_name)
-            errors.append(
-                f"'{entity_name}': operation '{op}' contains placeholder variables "
-                f"{placeholder_matches}. Use actual parameter names instead."
+    # Enrich executed write actions with human summaries
+    for action_obj in executed:
+        if action_obj.write_action and action_obj.status == "executed":
+            action_obj.payload = await _enrich_action_payload(
+                cfg["db_session"],
+                action_obj.tool_name,
+                action_obj.parameters or {},
+                action_obj.payload,
+                cfg.get("state_id"),
             )
 
-    _trace(state.get("trace_id", ""), "validate_plan", errors=len(errors), actions=len(actions))
-    return {"validation_errors": errors}
+    cfg.setdefault("_executed_actions", []).extend(executed)
+
+    summary = []
+    for a in action_objects:
+        hs = (a.payload or {}).get("human_summary", "") if isinstance(a.payload, dict) else ""
+        summary.append(hs or f"{a.tool_name}({(a.parameters or {}).get('name', '')}): {a.status}")
+
+    return json.dumps({
+        "executed_count": len(executed),
+        "total": len(action_objects),
+        "cancelled": len(action_objects) - len(executed),
+        "results": summary,
+    })
 
 
-# ── Node: stage_proposals ─────────────────────────────────────────────────
+# ---------------------------------------------------------------------------
+# ReAct graph wiring
+# ---------------------------------------------------------------------------
+
+_checkpointer = MemorySaver()
+
+_ALL_REACT_TOOLS = [
+    _tool_get_state_snapshot,
+    _tool_get_parameters,
+    _tool_get_parameter,
+    _tool_get_states,
+    _tool_get_last_simulation,
+    _tool_list_simulations,
+    _tool_list_operations,
+    _tool_list_checkpoints,
+    _tool_get_operation,
+    _tool_run_simulation,
+    _tool_run_calibration,
+    _tool_apply_calibration,
+    _tool_load_external_values,
+    _tool_render,
+    _tool_propose_changes,
+]
 
 
-def _node_stage_proposals(state: AgentState) -> dict:
-    planned_actions = state.get("planned_actions", [])
-    _trace(state.get("trace_id", ""), "stage_proposals", n=len(planned_actions))
-
-    actions = planned_actions
-    if not actions:
-        text = state.get("direct_answer") or "I couldn't identify specific changes to make. Could you clarify what you'd like me to do?"
-    else:
-        summary_parts = []
-        for a in actions:
-            name = a.parameters.get("name", "")
-            t = a.tool_name
-            # Unified parameter tools
-            if t == "create_parameter":
-                kind = a.parameters.get("kind", "stateless")
-                op   = a.parameters.get("operation")
-                val  = a.parameters.get("value")
-                kind_label = "Stateful" if kind == "stateful" else "Stateless"
-                if op:
-                    summary_parts.append(f"- {kind_label} `{name}` — `{op}`")
-                else:
-                    summary_parts.append(f"- {kind_label} `{name}`" + (f" = `{val}`" if val is not None else ""))
-            elif t == "update_parameter":
-                summary_parts.append(f"- Update `{name}`")
-            # State and scheduling
-            elif t == "create_state":
-                summary_parts.append(f"- New model `{name}`")
-            elif t == "update_state":
-                summary_parts.append(f"- Update model `{name}`")
-            elif t == "schedule_operation":
-                summary_parts.append(f"- Schedule operation")
-
-        n_actions = len(actions)
-        shown = summary_parts[:8]
-        text = "Here's what I'll apply:\n\n" + "\n".join(shown)
-        if n_actions > len(shown):
-            text += f"\n…and {n_actions - len(shown)} more changes."
-
-    return {
-        "proposed_actions": actions,
-        "direct_answer": text,
-        "messages": [AIMessage(content=text)],
-    }
+def _build_react_graph():
+    if not _llm_available():
+        return None
+    return create_react_agent(
+        model=_llm(temperature=0.1),
+        tools=_ALL_REACT_TOOLS,
+        checkpointer=_checkpointer,
+    )
 
 
-# ── Routing ───────────────────────────────────────────────────────────────
-
-def _route_classify(state: AgentState) -> str:
-    return "answer_directly" if state.get("intent") == "direct_answer" else "fetch_context"
-
-
-def _route_fetch(state: AgentState) -> str:
-    if state.get("read_tool_calls"):
-        logger.info("agent: route_fetch → execute_reads (has read_tool_calls)")
-        return "execute_reads"
-
-    if state.get("intent") == "needs_data":
-        # Only answer if we actually loaded something; if fetch ran but got nothing,
-        # retry fetch once more before giving up.
-        fetch_iter = state.get("fetch_iteration", 0)
-        has_data = bool(state.get("db_snapshot"))
-        if has_data or fetch_iter >= 2:
-            logger.info("agent: route_fetch → answer_from_reads (intent=needs_data, fetch_iter=%d)", fetch_iter)
-            return "answer_from_reads"
-        logger.info("agent: route_fetch → fetch_context (needs_data but empty snapshot, iter=%d)", fetch_iter)
-        return "fetch_context"
-
-    # No pending reads and fetch_context has run at least once → proceed to planning.
-    # (fetch_context increments fetch_iteration whether or not it issued tool calls,
-    #  so fetch_iteration > 0 means the LLM already decided what data it needs.)
-    fetch_iter = state.get("fetch_iteration", 0)
-    if fetch_iter > 0:
-        # For write_plan intent: if no data was loaded at all after the first fetch attempt,
-        # retry once — the LLM may have described its intent without calling tools.
-        if state.get("intent") == "write_plan" and not state.get("db_snapshot") and fetch_iter < 2:
-            logger.info("agent: route_fetch → fetch_context (write_plan with no data, retry fetch iter=%d)", fetch_iter)
-            return "fetch_context"
-        logger.info("agent: route_fetch → plan_actions (fetch_iteration=%d)", fetch_iter)
-        return "plan_actions"
-
-    logger.info("agent: route_fetch → fetch_context (fetch_iteration=%d, no read_tool_calls)", fetch_iter)
-    return "fetch_context"
-
-
-def _route_validate(state: AgentState) -> str:
-    if state.get("validation_errors") and state.get("plan_iteration", 0) < _MAX_PLAN_ITERATIONS:
-        return "plan_actions"
-    return "stage_proposals"
-
-
-# ── Graph construction ────────────────────────────────────────────────────
-
-_llm_retry = RetryPolicy(
-    max_attempts=4,
-    retry_on=(_AnthropicAPIStatusError,),
-    backoff_factor=2.0,
-    initial_interval=2.0,
-    max_interval=30.0,
-    jitter=True,
-)
-
-_graph_builder = StateGraph(AgentState)
-_graph_builder.add_node("classify_intent",   _node_classify_intent,   retry=_llm_retry)
-_graph_builder.add_node("answer_directly",   _node_answer_directly,   retry=_llm_retry)
-_graph_builder.add_node("fetch_context",    _node_fetch_context,     retry=_llm_retry)
-_graph_builder.add_node("execute_reads",     _node_execute_reads)
-_graph_builder.add_node("answer_from_reads", _node_answer_from_reads, retry=_llm_retry)
-_graph_builder.add_node("plan_actions",      _node_plan_actions,      retry=_llm_retry)
-_graph_builder.add_node("validate_plan",     _node_validate_plan,     retry=_llm_retry)
-_graph_builder.add_node("stage_proposals",   _node_stage_proposals)
-
-_graph_builder.set_entry_point("classify_intent")
-_graph_builder.add_conditional_edges("classify_intent",  _route_classify)
-_graph_builder.add_conditional_edges("fetch_context",   _route_fetch)
-_graph_builder.add_conditional_edges("execute_reads",   _route_fetch)
-_graph_builder.add_edge("answer_directly",   END)
-_graph_builder.add_edge("answer_from_reads", END)
-_graph_builder.add_edge("plan_actions",      "validate_plan")
-_graph_builder.add_conditional_edges("validate_plan", _route_validate)
-_graph_builder.add_edge("stage_proposals",   END)
-
-_agent_graph = _graph_builder.compile()
-
-_NODE_LABELS: dict[str, str] = {
-    "classify_intent":   "Understanding your request",
-    "fetch_context":     "Deciding what to load",
-    "execute_reads":     "Loading model data",
-    "answer_from_reads": "Composing answer",
-    "plan_actions":      "Planning changes",
-    "validate_plan":     "Reviewing proposal",
-    "stage_proposals":   "Preparing changes",
-    "answer_directly":   "Thinking",
-}
-
+_react_graph = _build_react_graph()
 
 
 # ---------------------------------------------------------------------------
@@ -1576,11 +1217,12 @@ _NODE_LABELS: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 def _is_confirm_message(message: str) -> bool:
-    return message.strip().lower() in {"confirm", "yes", "approve", "run", "execute" }
+    return message.strip().lower() in {"confirm", "yes", "approve", "run", "execute"}
 
 
 def _is_cancel_message(message: str) -> bool:
     return message.strip().lower() in {"cancel", "stop", "abort"}
+
 
 
 # ---------------------------------------------------------------------------
@@ -1658,7 +1300,7 @@ async def _run_tool(
             return _err_result(tool, "No model is open. Open a model first, then ask to run a simulation.")
         # Late import to avoid circular dependency (simulation router imports from agent)
         from api.routers.simulation import _build_state_from_db
-        from services.state_builder import _load_state_graph
+        from services.state_builder import _load_state_with_parameters as _load_state_graph
         from models.crud.simulation import create_simulation
         from schemas.simulation import SimulationCreate
         from backend.engine import display_value
@@ -2338,7 +1980,7 @@ async def _generate_answer(
         f"user_message={message}\nexecuted_actions={_jdumps(executed_detail)}"
     )
 
-    model = _renderer_model
+    model = _llm(temperature=0.2)
     msgs: list[BaseMessage] = [
         SystemMessage(content="You are Scillion Copilot. Be helpful, concise and natural."),
         HumanMessage(content=prompt),
@@ -2448,16 +2090,15 @@ async def run_agent_stream(
     confirm_action_ids: list[str] | None = None,
     cancel_pending: bool = False,
 ):
-    """Async generator yielding SSE dicts: {type: 'thinking'|'done', ...}"""
+    """Async generator yielding SSE dicts: {type: 'thinking'|'answer_delta'|'done', ...}"""
     trace_id   = uuid4().hex[:12]
     turn_start = datetime.now(timezone.utc)
 
-    # Resolve: explicit request state > id persisted from a prior create_state in this chat
+    # Resolve: explicit request state_id > id persisted from a prior create_state in this chat
     _prior_sid = (memory.context or {}).get("active_state_id")
     effective_state_id: int | None = state_id or (_prior_sid if isinstance(_prior_sid, int) else None)
 
-    # Load state + user settings directly so the agent has full context.
-    # Done here (not via memory.global_context) to avoid SQLAlchemy expiry issues.
+    # Load state + user settings to inject into system prompt
     from models.crud.state import get_state as _get_state
     from models.user import User as _UserModel
     from sqlalchemy import select as _select
@@ -2469,268 +2110,235 @@ async def run_agent_stream(
         _select(_UserModel).where(_UserModel.id == user_id).limit(1)
     )).scalars().first()
     _user_settings: dict = dict(_user_row.settings or {}) if _user_row else {}
-    _autonomy_level: str = _user_settings.get("agent_autonomy_level", "supervised")
 
-    messages:        list[ChatMessage]  = [ChatMessage(**message) for message in (memory.messages or [])]
-    pending_actions: list[AgentAction]  = [AgentAction(**a) for a in (memory.pending_actions or [])]
-    context:         dict[str, Any]     = dict(memory.context or {})  # type: ignore[arg-type]
-    messages.append(ChatMessage(role="user", content=message))
+    messages: list[ChatMessage] = [ChatMessage(**m) for m in (memory.messages or [])]
+    context:  dict[str, Any]    = dict(memory.context or {})  # type: ignore[arg-type]
 
-    executed_actions:  list[AgentAction] = []
-    proposed_actions:  list[AgentAction] = []
-    pending_confirmation                 = False
-    direct_answer: str | None            = None
+    # Build global context for system prompt injection
+    _global_ctx: dict = {**_user_settings}
+    if _state_name:
+        _global_ctx["state_name"] = _state_name
+    if _state_description:
+        _global_ctx["state_description"] = _state_description
 
-    def _done(answer: str, pending_conf: bool, proposed: list, executed: list) -> dict:
-        rich_blocks = _build_rich_blocks(executed)
-        executed_write_actions = [a.model_dump() for a in executed if a.write_action and a.status == "executed"]
+    system_prompt = _build_system_prompt(_SYSTEM_PROMPT, _global_ctx)
+    logger.info("agent [%s] global_ctx keys=%s", trace_id, list(_global_ctx.keys()))
+
+    # Per-turn accumulator for executed actions (populated by tool wrappers via configurable)
+    _per_turn_executed: list[AgentAction] = []
+
+    # Use a fresh thread_id per new turn to avoid MemorySaver accumulating
+    # SystemMessages across turns (Anthropic rejects multiple non-consecutive system messages).
+    # For interrupt/resume within the same turn, reuse the stored thread_id.
+    if confirm_action_ids is not None or cancel_pending:
+        # Resume: use the thread_id from the interrupted turn
+        thread_id = context.get("_current_thread_id", session_id)
+    else:
+        # New turn: fresh thread so there's no checkpoint collision
+        thread_id = f"{session_id}:{trace_id}"
+        context["_current_thread_id"] = thread_id
+
+    # Thread config — injects per-request context into tool wrappers via RunnableConfig
+    thread_config: dict = {
+        "configurable": {
+            "thread_id":          thread_id,
+            "db_session":         db_session,
+            "user_id":            user_id,
+            "state_id":           effective_state_id,
+            "trace_id":           trace_id,
+            "_executed_actions":  _per_turn_executed,
+        },
+        "recursion_limit": 40,
+    }
+
+    # ── Determine graph input ─────────────────────────────────────────────────
+    if cancel_pending:
+        graph_input = Command(resume=[])
+    elif confirm_action_ids is not None:
+        graph_input = Command(resume=confirm_action_ids)
+    else:
+        messages.append(ChatMessage(role="user", content=message))
+        # Build fresh message list — system prompt + last 20 turns of history
+        lc_msgs: list[BaseMessage] = [SystemMessage(content=system_prompt)]
+        for msg in messages[-8:]:
+            if msg.role == "user":
+                lc_msgs.append(HumanMessage(content=msg.content or ""))
+            elif msg.role == "assistant" and msg.content:
+                lc_msgs.append(AIMessage(content=msg.content))
+        graph_input = {"messages": lc_msgs}
+
+    # ── Stream ────────────────────────────────────────────────────────────────
+    answer_parts:         list[str]         = []
+    executed_actions:     list[AgentAction] = []
+    proposed_actions:     list[AgentAction] = []
+    pending_confirmation                    = False
+
+    if _react_graph is None:
+        yield {
+            "type": "done",
+            "session_id": session_id,
+            "answer": "AI is not available (missing API key).",
+            "blocks": [],
+            "pending_confirmation": False,
+            "proposed_actions": [],
+            "executed_actions": [],
+            "trace_id": trace_id,
+            "langgraph_enabled": True,
+            "llm_enabled": False,
+            "llm_status_reason": "missing_model_api_key",
+        }
+        return
+
+    # Track whether the current LLM turn will be followed by tool calls.
+    # Tokens stream immediately — if tool calls follow, we emit a retraction
+    # so the frontend can move them to the reasoning panel.
+    _current_turn_parts: list[str] = []
+
+    try:
+        async for event in _react_graph.astream_events(graph_input, thread_config, version="v2"):
+            etype = event["event"]
+            ename = event.get("name", "")
+
+            if etype == "on_chat_model_stream":
+                chunk = event["data"].get("chunk")
+                content = ""
+                if chunk and hasattr(chunk, "content"):
+                    if isinstance(chunk.content, str):
+                        content = chunk.content
+                    elif isinstance(chunk.content, list):
+                        content = "".join(
+                            c.get("text", "") for c in chunk.content if isinstance(c, dict)
+                        )
+                if content:
+                    _current_turn_parts.append(content)
+                    answer_parts.append(content)
+                    yield {"type": "answer_delta", "content": content}
+
+            elif etype == "on_chat_model_end":
+                output = event["data"].get("output")
+                has_tool_calls = bool(
+                    output and hasattr(output, "tool_calls") and output.tool_calls
+                )
+                if has_tool_calls and _current_turn_parts:
+                    # Pre-tool-call text — emit as reasoning step, remove from answer
+                    buffered = "".join(_current_turn_parts)
+                    if buffered.strip():
+                        for part in _current_turn_parts:
+                            if part in answer_parts:
+                                answer_parts.remove(part)
+                        yield {"type": "thinking", "text": buffered.strip(), "kind": "reasoning"}
+                        yield {"type": "answer_clear"}
+                _current_turn_parts.clear()
+
+            elif etype == "on_tool_start":
+                tool_input = event["data"].get("input", {}) or {}
+                label = _TOOL_READABLE_LABELS.get(ename, f"Calling {ename}")
+                name_hint = (
+                    tool_input.get("name")
+                    or tool_input.get("kind")
+                    or tool_input.get("format")
+                    or ""
+                )
+                if name_hint:
+                    label = f"{label} — {name_hint}"
+                yield {"type": "thinking", "text": label, "kind": "tool_call", "ok": True}
+
+    except GraphInterrupt:
+        # propose_changes called interrupt() — graph is now paused waiting for confirmation
+        pass
+
+    except GraphRecursionError:
+        logger.warning("agent [%s] recursion limit hit", trace_id)
+        if not answer_parts:
+            answer_parts.append(
+                "I got stuck in a reasoning loop. Try breaking the request into smaller steps."
+            )
+
+    except Exception as exc:
+        logger.exception("agent [%s] stream error", trace_id)
+        err_str = str(exc).lower()
+        if not answer_parts:
+            if "credit balance" in err_str or "too low" in err_str or "billing" in err_str or "402" in err_str:
+                answer_parts.append("Our AI assistant is temporarily unavailable.")
+            elif "not_found_error" in err_str or ("404" in err_str and "model" in err_str):
+                answer_parts.append("The AI model configured for this assistant is no longer available. Update ANTHROPIC_MODEL in your settings and restart the server.")
+            elif "overloaded" in err_str or "529" in err_str:
+                answer_parts.append("Servers are temporarily at capacity. Please try again shortly.")
+            elif "rate limit" in err_str or "429" in err_str:
+                answer_parts.append("Our AI assistant is rate-limited right now. Please wait a moment and try again.")
+            else:
+                answer_parts.append("Something went wrong while processing your request. Please try again.")
+
+    # ── Check for interrupt (pending confirmation) ────────────────────────────
+    try:
+        graph_state = await _react_graph.aget_state(thread_config)
+        if graph_state and graph_state.next:
+            for task in (graph_state.tasks or []):
+                for intr in (getattr(task, "interrupts", None) or []):
+                    interrupt_data = intr.value if hasattr(intr, "value") else intr
+                    if isinstance(interrupt_data, dict) and "proposed_actions" in interrupt_data:
+                        proposed_actions = [
+                            AgentAction(**a) for a in interrupt_data.get("proposed_actions", [])
+                        ]
+                        if proposed_actions:
+                            pending_confirmation = True
+                        else:
+                            # Validation failed — no valid actions, unblock the graph
+                            errors = interrupt_data.get("validation_errors", [])
+                            answer_parts.append(
+                                f"The proposal could not be created: {'; '.join(errors) if errors else 'no valid actions were generated.'} Please try rephrasing."
+                            )
+    except Exception:
+        pass
+
+    # ── Collect executed actions accumulated via tool wrappers ────────────────
+    executed_actions = list(thread_config["configurable"].get("_executed_actions", []))
+
+    # Update active_state_id if a create_state was executed this turn
+    for action_obj in executed_actions:
+        if (action_obj.tool_name == "create_state"
+                and action_obj.status == "executed"
+                and isinstance(action_obj.payload, dict)):
+            new_sid = action_obj.payload.get("id")
+            if isinstance(new_sid, int):
+                context["active_state_id"] = new_sid
+
+    answer = "".join(answer_parts)
+
+    # ── Persist to memory ─────────────────────────────────────────────────────
+    rich_blocks = _build_rich_blocks(executed_actions)
+    try:
+        executed_write_dicts = (
+            [a.model_dump() for a in executed_actions if a.write_action and a.status == "executed"]
+            or None
+        )
         messages.append(ChatMessage(
             role="assistant",
             content=answer,
             blocks=rich_blocks or None,
-            executed_actions=executed_write_actions or None,
+            executed_actions=executed_write_dicts,
         ))
-        memory.messages         = [message.model_dump() for message in messages[-50:]]
-        memory.pending_actions  = [a.model_dump() for a in pending_actions]
-        memory.context          = context
-        return {
-            "type": "done",
-            "session_id": session_id,
-            "answer": answer,
-            "blocks": rich_blocks,
-            "pending_confirmation": pending_conf,
-            "proposed_actions": [a.model_dump() for a in proposed],
-            "executed_actions":  [a.model_dump() for a in executed],
-            "trace_id": trace_id,
-            "langgraph_enabled": True,
-            "llm_enabled": _llm_available(),
-            "llm_status_reason": "ok" if _llm_available() else "missing_model_api_key",
-        }
-
-    # ── Expired ───────────────────────────────────────────────────────────────
-    if _has_expired_pending_actions(memory):
-        pending_actions = []
-        context.pop("_pending_created_at", None)
-        yield _done("Pending actions expired for safety. Please request the action again.", False, [], [])
-        return
-
-    # ── Cancel ────────────────────────────────────────────────────────────────
-    if cancel_pending or _is_cancel_message(message):
-        cancelled = [
-            a.model_copy(update={"status": "cancelled", "result_message": "Cancelled by user."})
-            for a in pending_actions
-        ]
-        pending_actions = []
-        context.pop("_pending_created_at", None)
-        yield _done("Pending actions cancelled.", False, cancelled, [])
-        return
-
-    # ── Confirm ───────────────────────────────────────────────────────────────
-    if pending_actions:
-        selected = set(confirm_action_ids or [])
-        if _is_confirm_message(message) and not selected:
-            selected = {a.action_id for a in pending_actions}
-        # Autonomy-based auto-confirm (skips user confirmation step)
-        if not selected:
-            if _autonomy_level == "autonomous":
-                selected = {a.action_id for a in pending_actions}
-
-        if selected:
-            yield {"type": "thinking", "text": "Executing changes…"}
-            remaining: list[AgentAction] = []
-            for action in pending_actions:
-                if action.action_id in selected:
-                    executed_action = await _execute_action(
-                        db_session=db_session, user_id=user_id,
-                        state_id=effective_state_id, action=action, trace_id=trace_id,
-                    )
-                    executed_actions.append(executed_action)
-                    if executed_action.tool_name == "create_state" and executed_action.status == "executed" and isinstance(executed_action.payload, dict):
-                        new_sid = executed_action.payload.get("id")
-                        if isinstance(new_sid, int):
-                            context["active_state_id"] = new_sid
-                            effective_state_id = new_sid
-                else:
-                    remaining.append(action)
-            pending_actions = remaining
-            if not pending_actions:
-                context.pop("_pending_created_at", None)
-        else:
-            pending_confirmation = True
-            proposed_actions     = pending_actions
-
-    # ── Run phased graph ────────────────────────────────────────────
-    write_proposals: list[AgentAction] = []
-    if not pending_actions and not executed_actions and not pending_confirmation:
-        history: list[BaseMessage] = []
-        for m in messages[-20:]:
-            if m.role == "user":
-                history.append(HumanMessage(content=m.content))
-            elif m.role == "assistant":
-                history.append(AIMessage(content=m.content or "", tool_calls=m.tool_calls or []))
-            elif m.role == "tool":
-                history.append(ToolMessage(content=m.content, tool_call_id=m.tool_call_id))
-
-        _block_sink: list[AgentAction] = []
-        _call_log_sink: list[dict] = []
-        # Merge: user settings base + any stored global_context + fresh state info
-        _global_ctx = {**_user_settings, **dict(memory.global_context or {})}
-        if _state_name:
-            _global_ctx["state_name"] = _state_name
-        if _state_description:
-            _global_ctx["state_description"] = _state_description
-        logger.info("agent [%s] global_ctx keys=%s", trace_id, list(_global_ctx.keys()))
-
-        graph_config = {
-            "configurable": {
-                "db_session":     db_session,
-                "user_id":        user_id,
-                "state_id":       effective_state_id,
-                "answer_model":   _answer_model,
-                "fetch_model":    _fetch_model,
-                "plan_model":     _plan_model,
-                "global_context": _global_ctx,
-                "block_sink":     _block_sink,
-                "call_log_sink":  _call_log_sink,
-            },
-            "recursion_limit": 30
-        }
-
-        try:
-            initial_input: AgentState = {
-                "messages":         history,
-                "trace_id":         trace_id,
-                "db_snapshot":      {},
-                "intent":           "write_plan",
-                "fetch_iteration":  0,
-                "read_tool_calls":  [],
-                "plan_iteration":   0,
-                "validation_errors": [],
-                "planned_actions":  [],
-                "proposed_actions": [],
-                "direct_answer":    None,
-            }
-
-            # Nodes whose LLM output should be streamed token-by-token to the client
-            _STREAM_NODES = frozenset({"answer_directly", "answer_from_reads", "plan_actions"})
-            _streamed_text: str = ""
-
-            async for mode, data in _agent_graph.astream(
-                initial_input,
-                config=graph_config,
-                stream_mode=["updates", "values", "messages"],
-            ):
-                if mode == "updates":
-                    for node_name, node_output in data.items():
-                        if node_name == "execute_reads" and isinstance(node_output, dict):
-                            if _call_log_sink:
-                                for entry in list(_call_log_sink):
-                                    yield {
-                                        "type": "thinking",
-                                        "text": _fmt_call(entry["name"], entry["params"]),
-                                        "kind": "tool_call",
-                                        "ok": entry.get("ok", True),
-                                    }
-                                _call_log_sink.clear()
-                            else:
-                                yield {"type": "thinking", "text": "Model data loaded"}
-                        else:
-                            yield {"type": "thinking", "text": _NODE_LABELS.get(node_name, "Thinking…")}
-
-                elif mode == "messages":
-                    # data is (message_chunk, metadata) — LangGraph token-level stream
-                    message_chunk, metadata = data
-                    node_name = metadata.get("langgraph_node", "")
-                    if node_name in _STREAM_NODES:
-                        chunk_text = message_chunk.content if isinstance(message_chunk.content, str) else ""
-                        if chunk_text:
-                            _streamed_text += chunk_text
-                            direct_answer = _streamed_text
-                            yield {"type": "answer_delta", "content": _streamed_text}
-
-                elif mode == "values":
-                    actions = data.get("proposed_actions") or data.get("planned_actions") or []
-                    write_proposals = actions
-                    # answer_delta already streamed token-by-token via "messages" mode above;
-                    # only fall back to batch emit if nothing was streamed (e.g. classify_intent node)
-                    if data.get("direct_answer") and not _streamed_text:
-                        direct_answer = data["direct_answer"]
-                        yield {"type": "answer_delta", "content": direct_answer}
-
-            # _block_sink was populated by _node_execute_reads via the configurable.
-            executed_actions.extend(_block_sink)
-
-        except GraphRecursionError:
-            # Agent hit the recursion limit mid-stream.
-            # If actions were captured before the limit, surface them as proposals.
-            # Otherwise give a clear error so the user can rephrase.
-            logger.warning("agent: recursion_limit_hit trace_id=%s proposals_captured=%d", trace_id, len(write_proposals))
-            if not direct_answer:
-                if write_proposals:
-                    direct_answer = "I hit my planning limit, but here's what I had ready — confirm to apply or cancel."
-                else:
-                    direct_answer = (
-                        "I got stuck in a planning loop and wasn't able to complete this. "
-                        "Try breaking the request into smaller steps: for example, create the stateless constants first, then the ones with formulas separately."
-                    )
-
-        except Exception as e:
-            logger.exception("agent: stream_graph_exception trace_id=%s error=%s", trace_id, str(e))
-            err_str = str(e).lower()
-            if "credit balance" in err_str or "too low" in err_str or "billing" in err_str or "402" in err_str:
-                direct_answer = "Our AI assistant is temporarily unavailable."
-            elif "not_found_error" in err_str or ("404" in err_str and "model" in err_str):
-                direct_answer = "The AI model configured for this assistant is no longer available. Update ANTHROPIC_MODEL in your settings and restart the server."
-            elif "overloaded" in err_str or "529" in err_str:
-                direct_answer = "Servers are temporarily at capacity. This usually resolves in a minute — please try again shortly."
-            elif "rate limit" in err_str or "429" in err_str:
-                direct_answer = "Our AI assistant is rate-limited right now. Please wait a moment and try again."
-            elif not direct_answer:
-                direct_answer = "Something went wrong while processing your request. Please try again."
-
-        if write_proposals:
-            if _autonomy_level == "autonomous":
-                # Auto-execute all proposals without confirmation
-                yield {"type": "thinking", "text": "Applying changes…"}
-                for action in write_proposals[:_MAX_PENDING_ACTIONS]:
-                    executed_action = await _execute_action(
-                        db_session=db_session, user_id=user_id,
-                        state_id=effective_state_id, action=action, trace_id=trace_id,
-                    )
-                    executed_actions.append(executed_action)
-                    if executed_action.tool_name == "create_state" and executed_action.status == "executed" and isinstance(executed_action.payload, dict):
-                        new_sid = executed_action.payload.get("id")
-                        if isinstance(new_sid, int):
-                            context["active_state_id"] = new_sid
-                            effective_state_id = new_sid
-                done_names = [a.tool_name for a in executed_actions if a.status == "executed"]
-                if done_names and effective_state_id:
-                    from services.operations.simulation import _write_notification as _wn
-                    await _wn(db_session, effective_state_id, event="agent_action",
-                              message=f"AI applied {len(done_names)} model change(s) automatically.",
-                              data={"actions": done_names})
-            else:
-                # supervised — default: queue all for user confirmation
-                pending_actions      = write_proposals[:_MAX_PENDING_ACTIONS]
-                context["_pending_created_at"] = datetime.now(timezone.utc).isoformat()
-                pending_confirmation = True
-                proposed_actions     = pending_actions
-
-    if pending_confirmation and not proposed_actions:
-        proposed_actions = pending_actions
-
-    # ── Render answer ─────────────────────────────────────────────────────────
-    if direct_answer:
-        answer = direct_answer
-    else:
-        base_answer = _format_answer(executed_actions, proposed_actions, pending_confirmation)
-        if base_answer is None:
-            answer = await _generate_answer(message=message, executed_actions=executed_actions, trace_id=trace_id)
-        else:
-            answer = base_answer
+        memory.messages = [m.model_dump() for m in messages[-50:]]
+        memory.context  = context
+    except Exception as save_err:
+        logger.warning("agent [%s] failed to save memory: %s", trace_id, save_err)
 
     turn_ms = int((datetime.now(timezone.utc) - turn_start).total_seconds() * 1000)
-    logger.info("agent [%s] turn done — executed=%d proposed=%d pending=%s (%dms)",
-                trace_id, len(executed_actions), len(proposed_actions), pending_confirmation, turn_ms)
+    logger.info(
+        "agent [%s] done — executed=%d proposed=%d pending=%s (%dms)",
+        trace_id, len(executed_actions), len(proposed_actions), pending_confirmation, turn_ms,
+    )
 
-    yield _done(answer, pending_confirmation, proposed_actions, executed_actions)
+    yield {
+        "type": "done",
+        "session_id": session_id,
+        "answer": answer or ("" if pending_confirmation else "No response."),
+        "blocks": rich_blocks,
+        "pending_confirmation": pending_confirmation,
+        "proposed_actions": [a.model_dump() for a in proposed_actions],
+        "executed_actions":  [a.model_dump() for a in executed_actions],
+        "trace_id": trace_id,
+        "langgraph_enabled": True,
+        "llm_enabled": _llm_available(),
+        "llm_status_reason": "ok" if _llm_available() else "missing_model_api_key",
+    }
