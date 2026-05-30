@@ -282,8 +282,8 @@ async def simulate_bulk_endpoint(
         async with db_session_factory() as session:
             state_obj = await session.get(state_model, state_id)
             if not state_obj or state_obj.user_id != current_user.id:
-                return state_id, f"State {state_id}", None, "State not found or unauthorized"
-            name: str = str(state_obj.name) if state_obj.name else f"State {state_id}"
+                return state_id, f"Model {state_id}", None, "Model not found or unauthorized"
+            name: str = str(state_obj.name) if state_obj.name else f"Model {state_id}"
             state_constraints = (request.constraints or {}).get(state_id)
             try:
                 simulation_state, stateful_by_id, stateless_by_id = await _build_state_from_db(

@@ -98,6 +98,14 @@ class UpdateParameterInput(ParameterUpdate):
     operation: str | None = Field(default=None, min_length=1, max_length=500, description="Use readable parameter names (e.g. 'population * birth_rate'). Omit if not changing.")
 
 
+class DeleteParameterInput(BaseModel):
+    parameter_id: int = Field(description="ID of the parameter to delete.")
+
+
+class DeleteStateInput(BaseModel):
+    state_id: int = Field(description="ID of the model to delete.")
+
+
 class ScheduleOperationInput(BaseModel):
     steps: int = Field(ge=1, le=10000, description="Number of simulation steps to run.")
     start_time: str = Field(description="ISO 8601 datetime string for when to execute, e.g. '2026-06-01T09:00:00'.")

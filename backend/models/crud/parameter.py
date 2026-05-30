@@ -69,7 +69,7 @@ async def create_parameter(db_session: AsyncSession, parameter_schema: Parameter
     )
     db_state = state_result.scalar_one_or_none()
     if not db_state:
-        raise HTTPException(status_code=404, detail="State not found")
+        raise HTTPException(status_code=404, detail="Model not found")
 
     if parameter_schema.name in RESERVED_PARAMETER_NAMES:
         raise HTTPException(status_code=422, detail=f"'{parameter_schema.name}' is a reserved name and cannot be used as a parameter name")

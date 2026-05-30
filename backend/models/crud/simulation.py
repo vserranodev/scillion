@@ -17,7 +17,7 @@ async def create_simulation(
     )
     db_state = state_result.scalar_one_or_none()
     if not db_state:
-        raise HTTPException(status_code=404, detail="State not found")
+        raise HTTPException(status_code=404, detail="Model not found")
 
     if simulation_schema.name:
         await assert_entity_name_unique(
@@ -48,7 +48,7 @@ async def create_optimization(
     )
     db_state = state_result.scalar_one_or_none()
     if not db_state:
-        raise HTTPException(status_code=404, detail="State not found")
+        raise HTTPException(status_code=404, detail="Model not found")
 
     target_parameter_result = await db_session.execute(
         select(Parameter).where(

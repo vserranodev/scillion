@@ -26,7 +26,7 @@ async def create_state_endpoint(schema: StateCreate, db_session: AsyncSession = 
 async def get_state_endpoint(state_id: int, db_session: AsyncSession = Depends(get_db), current_user: User = Depends(current_active_user)):
     db_object = await get_state(db_session, state_id, user_id=current_user.id, touch=True)
     if not db_object:
-        raise HTTPException(status_code=404, detail="State not found")
+        raise HTTPException(status_code=404, detail="Model not found")
     await db_session.commit()
     return db_object
 
@@ -40,7 +40,7 @@ async def get_states_endpoint(db_session: AsyncSession = Depends(get_db), curren
 async def update_state_endpoint(state_id: int, schema: StateUpdate, db_session: AsyncSession = Depends(get_db), current_user: User = Depends(current_active_user)):
     db_object = await update_state(db_session, state_id, schema, user_id=current_user.id)
     if not db_object:
-        raise HTTPException(status_code=404, detail="State not found")
+        raise HTTPException(status_code=404, detail="Model not found")
     await db_session.commit()
     return db_object
 
@@ -49,7 +49,7 @@ async def update_state_endpoint(state_id: int, schema: StateUpdate, db_session: 
 async def delete_state_endpoint(state_id: int, db_session: AsyncSession = Depends(get_db), current_user: User = Depends(current_active_user)):
     deleted = await delete_state(db_session, state_id, user_id=current_user.id)
     if not deleted:
-        raise HTTPException(status_code=404, detail="State not found")
+        raise HTTPException(status_code=404, detail="Model not found")
     await db_session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -58,7 +58,7 @@ async def delete_state_endpoint(state_id: int, db_session: AsyncSession = Depend
 async def duplicate_state_endpoint(state_id: int, db_session: AsyncSession = Depends(get_db), current_user: User = Depends(current_active_user)):
     src = await get_state(db_session, state_id, user_id=current_user.id)
     if not src:
-        raise HTTPException(status_code=404, detail="State not found")
+        raise HTTPException(status_code=404, detail="Model not found")
 
     source_parameters = (await db_session.execute(
         select(Parameter).where(Parameter.state_id == state_id)
@@ -98,7 +98,7 @@ async def duplicate_state_endpoint(state_id: int, db_session: AsyncSession = Dep
 async def load_external_values_endpoint(state_id: int, db_session: AsyncSession = Depends(get_db), current_user: User = Depends(current_active_user)):
     results = await load_external_values_service(db_session, state_id, user_id=current_user.id)
     if results is None:
-        raise HTTPException(status_code=404, detail="State not found")
+        raise HTTPException(status_code=404, detail="Model not found")
     return results
 
 
@@ -106,5 +106,5 @@ async def load_external_values_endpoint(state_id: int, db_session: AsyncSession 
 async def test_data_source_endpoint(state_id: int, body: DataSourceTestRequest, db_session: AsyncSession = Depends(get_db), current_user: User = Depends(current_active_user)):
     state = await get_state(db_session, state_id, user_id=current_user.id)
     if not state:
-        raise HTTPException(status_code=404, detail="State not found")
+        raise HTTPException(status_code=404, detail="Model not found")
     return await test_data_source(body)

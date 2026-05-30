@@ -24,7 +24,7 @@ async def state_ownership_verification(db_session: AsyncSession, state_id: int, 
         select(state_model.id).where(state_model.id == state_id, state_model.user_id == user_id)
     )
     if result.scalar_one_or_none() is None:
-        raise HTTPException(status_code=404, detail="State not found")
+        raise HTTPException(status_code=404, detail="Model not found")
 
 
 @router.post(

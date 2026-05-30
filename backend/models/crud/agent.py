@@ -9,7 +9,7 @@ from models.crud.parameter import (
     update_parameter,
     delete_parameter,
 )
-from models.crud.state import get_state, get_states, update_state
+from models.crud.state import get_state, get_states, update_state, delete_state
 from models.crud.simulation import get_simulations_by_state
 from models.simulation import Simulation
 from models.state import State
@@ -20,7 +20,7 @@ parameter_keys = ("id", "name", "kind", "value", "operation", "description")
 
 
 def _state_not_found_error() -> HTTPException:
-    return HTTPException(status_code=404, detail="State not found")
+    return HTTPException(status_code=404, detail="Model not found")
 
 
 async def _commit_execution(db_session: AsyncSession, obj, keys: tuple) -> dict | None:
@@ -240,6 +240,10 @@ async def update_state_tool(
     obj = await update_state(db_session=db_session, state_id=state_id, state_schema=StateUpdate(**update_fields), user_id=user_id)
     return await _commit_execution(db_session, obj, ("id", "name", "description", "dimensionality", "labels"))
 
+
+
+async def delete_state_tool(db_session: AsyncSession, state_id: int, user_id: int) -> bool:
+    return await delete_state(db_session=db_session, state_id=state_id, user_id=user_id)
 
 
 async def get_memory_by_chat_id(

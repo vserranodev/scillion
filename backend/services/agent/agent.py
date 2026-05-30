@@ -25,6 +25,8 @@ from schemas.agent import (
     AgentToolResult,
     ChatMessage,
     CreateParameterInput,
+    DeleteParameterInput,
+    DeleteStateInput,
     SimulationContext,
     ToolCall,
     UpdateParameterInput,
@@ -35,6 +37,8 @@ from schemas.agent import (
 from backend.config import settings
 from models.crud.agent import (
     create_parameter_tool,
+    delete_parameter_tool,
+    delete_state_tool,
     get_last_simulation_tool,
     get_parameter_tool,
     get_parameters_tool,
@@ -103,8 +107,10 @@ _SAFE_ERROR_MESSAGE = "Request could not be completed. Please review input value
 _WRITE_TOOL_SCHEMAS: dict[str, type[BaseModel]] = {
     "create_state": StateCreate,
     "update_state": UpdateStateInput,
+    "delete_state": DeleteStateInput,
     "create_parameter": CreateParameterInput,
     "update_parameter": UpdateParameterInput,
+    "delete_parameter": DeleteParameterInput,
     "schedule_operation": ScheduleOperationInput,
 }
 
@@ -597,6 +603,8 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                     "update_state: state_id (int, required), name (str, optional), description (str, optional), dimensionality (int, optional), labels (list[str] | list[list[str]], optional), dimension_deviations (list[float], optional);\n"
                                     "create_parameter: name (str, required), kind (str, required — 'stateful' for accumulators, 'stateless' for constants and computed rules), value (float or list[float], required for stateless — use a realistic domain default, NEVER 0 unless genuinely zero; e.g. rate=0.03, cost=50, probability=0.1; for stateful use the initial value), operation (str, optional — the formula; for stateful this is the net rate of change per step; for stateless this makes it a computed function; omit for stateless constants), description (str, optional), state_id (int, optional — omit to use current model);\n"
                                     "update_parameter: parameter_id (int, required), name (str, optional), value (float or list[float], optional), operation (str or null, optional — pass null to clear a formula and revert to constant), description (str, optional);\n"
+                                    "delete_parameter: parameter_id (int, required);\n"
+                                    "delete_state: state_id (int, required);\n"
                                     "schedule_operation: steps (int, required), start_time (str ISO 8601, required — e.g. '2026-06-01T09:00:00'), timestep_unit (str, required — one of hour/day/week/month/quarter/year), delta_t (int, default 1), name (str, optional), state_id (int, optional — omit to use current model)."
                                 ),
                             },
@@ -671,7 +679,7 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 - `get_parameters` — all parameters (both kinds). Pass `kind='stateful'` or `kind='stateless'` to filter. Returns id, name, kind, value, operation, description.
 - `get_parameter` — single parameter by `parameter_id`.
 
-**Write tool**: `propose_changes` — the only way to create or modify entities, and to schedule operations. Always group related changes in one call.
+**Write tool**: `propose_changes` — the only way to create, modify, or delete entities, and to schedule operations. Always group related changes in one call. Available write tools: `create_state`, `update_state`, `delete_state`, `create_parameter`, `update_parameter`, `delete_parameter`, `schedule_operation`. Use `delete_parameter` to remove a specific parameter. Use `delete_state` to remove an entire model and all its data — only do this when the user explicitly asks.
 
 **Scheduling operations** — use `schedule_operation` inside `propose_changes` when the user asks to schedule or set up a recurring run. Required: `steps`, `start_time` (ISO 8601), `timestep_unit` (hour/day/week/month/quarter/year). The user confirms before it is created. Do NOT use `run_simulation` for scheduled/recurring runs. If the user specifies a model by name, its `state_id` will be in the DB snapshot (from a prior `get_states` call in the fetch phase) — use that ID in `schedule_operation`. Never ask for information that is already in the conversation history.
 
@@ -707,7 +715,15 @@ This loop applies to everything: building models, running simulations, schedulin
 
 ## Building the proposal correctly
 
-All writes go through `propose_changes` in one call. Order within a model build: stateful parameters first (they establish names), then stateless constants, then stateless functions that reference them.
+All writes go through `propose_changes`. When building a model from scratch, use **three separate `propose_changes` calls** in this order — because stateful operations reference stateless names and stateless operations can reference stateful names, creating a circular dependency that cannot be resolved in one pass:
+
+1. **Create all stateful parameters without operations** — just name, kind, and initial value. This establishes their names in the DB.
+2. **Create all stateless parameters with their operations** — they can now reference the stateful names from step 1.
+3. **Update all stateful parameters to add their operations** — they can now reference the stateless names from step 2.
+
+Never try to create a stateful parameter with an operation that references a stateless parameter that does not exist yet — the validation will reject it.
+
+**Before creating a model:** call `get_states` first to check if a model with the same name already exists. If it does, either use a different name or ask the user whether to delete and rebuild it. Never attempt to create a model with a name that already exists.
 
 The platform shows the user a confirmation UI after you call `propose_changes`. You do not need to list actions verbally or ask "shall I proceed?" — the tool call IS the proposal. Explain what you built and any defaults you chose.
 
@@ -1584,9 +1600,11 @@ _OPERAND_READS_UC: dict[str, tuple[Any, str]] = {}
 
 
 _WRITE_DISPATCH: dict[str, tuple[type[BaseModel], Any, bool, str, bool]] = {
-    "update_state":     (UpdateStateInput,      update_state_tool,     False, "State updated.",               True),
+    "update_state":     (UpdateStateInput,      update_state_tool,     False, "Model updated.",               True),
+    "delete_state":     (DeleteStateInput,      delete_state_tool,     False, "Model deleted.",               True),
     "create_parameter": (CreateParameterInput,  create_parameter_tool, True,  "Parameter '{name}' created.",  False),
     "update_parameter": (UpdateParameterInput,  update_parameter_tool, False, "Parameter updated.",           True),
+    "delete_parameter": (DeleteParameterInput,  delete_parameter_tool, False, "Parameter deleted.",           True),
 }
 
 
@@ -2038,8 +2056,31 @@ async def _run_tool(
 
 
 
+_TOOL_READABLE_LABELS: dict[str, str] = {
+    "get_state_snapshot":    "Reading model overview",
+    "get_states":            "Checking existing models",
+    "get_parameters":        "Reading parameters",
+    "get_parameter":         "Reading parameter",
+    "create_state":          "Creating model",
+    "update_state":          "Updating model",
+    "delete_state":          "Deleting model",
+    "delete_parameter":      "Deleting parameter",
+    "create_parameter":      "Creating parameter",
+    "update_parameter":      "Updating parameter",
+    "delete_parameter":      "Deleting parameter",
+    "run_simulation":        "Running simulation",
+    "schedule_operation":    "Scheduling operation",
+    "render":                "Rendering visualization",
+    "propose_changes":       "Preparing changes",
+}
+
+
 def _fmt_call(tool_name: str, params: dict) -> str:
-    """Format a tool call as 'Calling tool_name(key=val, ...)' for display."""
+    """Format a tool call as a human-readable label for display."""
+    label = _TOOL_READABLE_LABELS.get(tool_name)
+    if label:
+        name = params.get("name") or params.get("state_name") or params.get("kind")
+        return f"{label}{f' — {name}' if name else ''}"
     if not params:
         return f"Calling {tool_name}()"
     parts = []
@@ -2096,6 +2137,13 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
     if tool_name == "update_state":
         name_part = f" **{p.get('name')}**" if p.get("name") else ""
         return f"Updated model{name_part}"
+
+    if tool_name == "delete_state":
+        return f"Deleted model (id {p.get('state_id')})"
+
+    if tool_name == "delete_parameter":
+        name_from_pl2 = enriched.get("name", "")
+        return f"Deleted parameter `{name_from_pl2 or p.get('parameter_id')}`"
 
     if tool_name == "schedule_operation":
         op_name = f" **{p.get('name')}**" if p.get("name") else ""

@@ -71,7 +71,7 @@ async def train_predictive_model(
     )
     state = state_result.scalar_one_or_none()
     if not state:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="State not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model not found")
 
     raw_dimensionality = getattr(state, "dimensionality", 1) or 1
     dimensionality = math.prod(raw_dimensionality) if isinstance(raw_dimensionality, list) else raw_dimensionality
