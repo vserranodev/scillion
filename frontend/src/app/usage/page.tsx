@@ -1168,62 +1168,85 @@ export default function UsagePage() {
             </svg>
           </button>
           {expandedSections.assistant && (
-          <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
+          <div className="space-y-6 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              Scillion includes an AI-powered chat assistant that can help you build and refine your models more efficiently. The AI widget is integrated into every model workspace and can help you understand causal dynamics, suggest parameters and their operations, write equations, and debug your models.
+              The AI agent is a reasoning system built into every model workspace. It reads your model, runs simulations, proposes changes, calibrates against real data, and answers questions — all from a single conversation. It is not a chatbot that describes what you should do. It does it, shows you what it intends to execute, and waits for your confirmation before anything changes.
             </p>
 
             <div>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>How to use the AI assistant</h3>
-              <p>
-                The chat widget appears in the bottom-right corner of your model workspace. You can click it to open a conversation . The assistant understands your model context and can help with questions like:
-              </p>
-              <ul style={{ marginTop: "12px", paddingLeft: "20px", listStyleType: "disc" }}>
-                <li style={{ marginBottom: "8px" }}>"What stateful parameters should I define for a subscription business model?"</li>
-                <li style={{ marginBottom: "8px" }}>"How do I write an equation for customer acquisition that accounts for market saturation?"</li>
-                <li style={{ marginBottom: "8px" }}>"Why is my cash going negative? What's missing?"</li>
-                <li style={{ marginBottom: "8px" }}>"Can you suggest parameters for this supply chain operations model?"</li>
-                <li style={{ marginBottom: "8px" }}>"Create a stateful parameter called 'cash_reserves' with initial value 100000"</li>
-              </ul>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>What the agent can do</h3>
+              <div className="space-y-3">
+                {([
+                  ["Build models from scratch", "Describe the system you want to model and the agent builds the full parameter structure — stateful accumulators, stateless constants, operations — with realistic domain defaults. It proposes everything for your review before creating anything."],
+                  ["Modify existing models", "Add parameters, update values, change operations, delete what isn't needed. The agent reads your current model state before proposing any change, so it never overwrites something without knowing it exists."],
+                  ["Run simulations and analyse results", "Ask it to simulate and it runs the engine, reads the output, and gives you a concise analysis — what grew, what collapsed, which variable is the binding constraint, and what to look at next."],
+                  ["Calibrate against real data", "Provide observed values for any variable and the agent runs the calibration engine, computes the drift between your model and reality, and identifies which parameters to adjust and by how much — ranked by influence."],
+                  ["What-if exploration", "Ask what happens if a parameter changes and the agent runs a simulation with that override without touching the saved model. You get the answer without side effects."],
+                  ["Schedule operations", "Ask it to set up a recurring simulation run and it schedules it for you — specifying the time, frequency, and simulation parameters."],
+                  ["Answer structural questions", "Ask why a variable behaves a certain way, what drives a given parameter, or how to model a specific real-world mechanism. The agent reads your model and answers from the actual structure, not from general knowledge."],
+                ] as [string, string][]).map(([title, desc]) => (
+                  <div key={title} className="flex gap-3">
+                    <span className="font-semibold flex-shrink-0" style={{ color: "var(--accent)", minWidth: 220 }}>{title}</span>
+                    <span style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{desc}</span>
+                  </div>
+                ))}
+              </div>
             </div>
 
             <div>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Using AI commands</h3>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>How confirmation works</h3>
               <p>
-                The AI assistant supports special commands prefixed with a forward slash:
+                Any action that modifies the model — creating parameters, updating values, deleting anything — goes through a confirmation step. The agent proposes a batch of changes, you review each one, select which to apply, and confirm. Nothing executes automatically. You can accept all, reject all, or pick individual actions from the list.
               </p>
-              <ul style={{ marginTop: "12px", paddingLeft: "20px", listStyleType: "disc" }}>
-                <li style={{ marginBottom: "8px" }}><strong>/create</strong> — Ask the AI to create new parameters based on your description. Example: "/create a stateful parameter called 'customers' starting at 100"</li>
-                <li style={{ marginBottom: "8px" }}><strong>/update</strong> — Ask the AI to modify an existing element. Example: "/update the acquisition cost to 75 and change the description to reflect Q3 pricing"</li>
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Best practices with AI</h3>
-              <p>
-                Be specific and provide context. Instead of "How do I model revenue?", try "I'm building a SaaS business model with 100 initial customers. How should I model monthly revenue if the average customer pays $1000/month?" The more context you provide, the better the AI can help.
-              </p>
-              <p style={{ marginTop: "12px" }}>
-                Use the AI to accelerate your modeling, but remember that you remain the domain expert. The AI can suggest structures and equations, but you should review and adjust them to match your specific situation and assumptions. The goal is to have a model that you understand and can defend.
-              </p>
-              <p style={{ marginTop: "12px" }}>
-                If AI creates something for you, verify it by running a simulation. Does the behavior make sense? Is the evolution realistic? Use the AI's suggestions as a starting point, then refine based on your knowledge of the system.
+              <p style={{ marginTop: "0.75rem" }}>
+                Read-only actions — simulations, calibrations, questions — execute immediately without confirmation.
               </p>
             </div>
 
             <div>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>When to use AI vs. manual creation</h3>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Reasoning transparency</h3>
               <p>
-                Use AI for brainstorming and quick prototyping. When you're uncertain about what parameters and operations you need, the AI can help you think through the structure. For simple models (under 10 parameters), you might find it faster to build manually. For complex models (20+ parameters), the AI can help you work more efficiently and catch parameters you might have missed.
+                Every agent response shows a collapsible reasoning section. You can see exactly which tools the agent called, in what order, and what it read before proposing an action. This makes the agent's decisions auditable — you are never just trusting an answer, you can inspect the reasoning that produced it.
               </p>
-              <p style={{ marginTop: "12px" }}>
-                Always validate AI-generated equations against your domain knowledge.
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Limits</h3>
+              <p>
+                The agent works within your model. It cannot access data sources you haven't connected, simulate more than 50 steps in a single turn (use the Simulate panel for longer runs), or make assumptions about your domain that aren't reflected in the model structure. When it's uncertain, it asks rather than guesses.
               </p>
             </div>
           </div>
           )}
         </section>
 
+
+        {/* Actions — under development */}
+        <section>
+          <button
+            type="button"
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg"
+            style={{ background: "transparent", cursor: "default" }}
+          >
+            <div className="flex items-center gap-3">
+              <h2 className="text-2xl font-bold" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Actions</h2>
+              <span
+                className="text-[9px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full"
+                style={{ background: "rgba(var(--accent-rgb),0.1)", color: "rgba(var(--accent-rgb),0.6)", border: "1px solid rgba(var(--accent-rgb),0.2)" }}
+              >
+                Under development
+              </span>
+            </div>
+          </button>
+          <div className="px-4 py-3 text-sm" style={{ color: "rgba(var(--fg-rgb),0.4)", lineHeight: "1.7" }}>
+            <p>
+              Actions closes the loop between simulation and real-world execution. When a scheduled operation detects an anomaly — a stockout risk crossing a threshold, a cash runway dropping below target — the agent can propose an action on an external system: create a purchase order, update a deal stage, send an escalation.
+            </p>
+            <p style={{ marginTop: "0.75rem" }}>
+              Actions are tied to Operations. They trigger in real-time operational context where the data is live and the stakes are real. Each action is a configurable HTTP request — no hardcoded integrations, any system with a REST API works. Before anything executes, you approve it: a clear popup showing exactly what will happen, why the agent proposed it, and the option to ask for more context before deciding.
+            </p>
+          </div>
+        </section>
 
         {/* CTA */}
         <section className="text-center py-8">

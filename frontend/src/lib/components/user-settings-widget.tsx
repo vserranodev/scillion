@@ -13,6 +13,7 @@ const DOMAIN_OPTIONS = [
   "",
   "Finance & Unit Economics",
   "Operations & Supply Chain",
+  "Hardware & Electronics Manufacturing",
   "Workforce & HR",
   "Marketing & Growth",
   "Healthcare & Epidemiology",
@@ -23,7 +24,7 @@ const DOMAIN_OPTIONS = [
 
 function SettingsModal({ onClose }: { onClose: () => void }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [settings, setSettings] = useState<UserSettings>({ custom_instructions: "", preferred_domain: "", agent_autonomy_level: "supervised" });
+  const [settings, setSettings] = useState<UserSettings>({ custom_instructions: "", preferred_domain: "" });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -40,7 +41,6 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
         if (s.data) setSettings({
           custom_instructions: s.data.custom_instructions ?? "",
           preferred_domain: s.data.preferred_domain ?? "",
-          agent_autonomy_level: s.data.agent_autonomy_level ?? "supervised",
         });
         if (mcp.data) { setMcpToken(mcp.data.mcp_token); setMcpUrl(mcp.data.mcp_url); }
       })
@@ -171,40 +171,6 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 >
                   <polyline points="6 9 12 15 18 9" />
                 </svg>
-              </div>
-            </div>
-
-            {/* Agent autonomy */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] uppercase tracking-[0.14em] font-medium" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
-                Agent autonomy
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {([
-                  { value: "supervised", label: "Supervised", desc: "All changes require confirmation" },
-                  { value: "autonomous", label: "Autonomous", desc: "All changes apply without confirmation" },
-                ] as const).map(({ value, label, desc }) => {
-                  const active = settings.agent_autonomy_level === value;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setSettings((s) => ({ ...s, agent_autonomy_level: value }))}
-                      className="flex flex-col gap-1 rounded-xl px-2.5 py-2 text-left transition-all duration-150"
-                      style={{
-                        background: active ? "rgba(var(--accent-rgb),0.1)" : "rgba(var(--fg-rgb),0.04)",
-                        border: `1px solid ${active ? "rgba(var(--accent-rgb),0.3)" : "rgba(var(--fg-rgb),0.08)"}`,
-                      }}
-                    >
-                      <span className="text-[11px] font-medium" style={{ color: active ? "rgba(var(--accent-rgb),0.9)" : "rgba(var(--fg-rgb),0.75)" }}>
-                        {label}
-                      </span>
-                      <span className="text-[9px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
-                        {desc}
-                      </span>
-                    </button>
-                  );
-                })}
               </div>
             </div>
 

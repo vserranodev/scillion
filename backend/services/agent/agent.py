@@ -11,7 +11,6 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain.chat_models import init_chat_model
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from models.agent import AgentMemory
 
 from schemas.state import StateCreate
@@ -791,6 +790,13 @@ Typical stateless functions (operations): `emissions_rate`, `absorption_rate`, `
 Typical stateless constants: `emissions_intensity = 0.45` (tCO2/MWh), `renewable_fraction = 0.25`, `carbon_price = 50`, `learning_rate = 0.15`, `rebound_effect = 0.10`
 Good defaults: baseline emissions `10 MtCO2/yr`, renewable capacity `5 GW`, demand growth `2%/yr`. Model the carbon budget and years-to-net-zero.
 Key patterns: energy transition S-curve (learning rate → cost reduction → adoption acceleration), rebound effect loop.
+
+### Hardware & Electronics Manufacturing
+Typical stateful parameters: `components_in_stock`, `work_in_progress`, `finished_units`, `defective_units_accumulated`, `test_backlog`, `yield_loss_cumulative`
+Typical stateless functions (operations): `production_rate`, `incoming_rate`, `defect_rate`, `rework_rate`, `test_throughput`, `scrap_rate`
+Typical stateless constants: `first_pass_yield = 0.92`, `rework_success_rate = 0.75`, `test_cycle_time = 2` (days), `component_lead_time = 14` (days), `bom_depth = 4`, `safety_stock_days = 21`
+Good defaults: component stock `500 units`, WIP `80 units`, production rate `20 units/day`, first-pass yield `92%`. Always model `inventory_coverage = components_in_stock / daily_consumption` and a `stockout_risk` signal.
+Key patterns: yield-defect feedback loop (higher throughput pressure → yield degrades → rework load spikes → effective throughput drops), BOM depth amplification (small demand variance at end-product level becomes large variance at component level), test bottleneck (test capacity constrains production even when assembly is unconstrained).
 
 ---
 
