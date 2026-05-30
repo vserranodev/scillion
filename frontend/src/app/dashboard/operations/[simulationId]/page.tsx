@@ -12,7 +12,7 @@ import {
   type StateRead,
   type TimeConfig,
 } from "@/lib/api";
-import { getAccessToken, compactNumber, flattenHistory, scalarStockValue } from "@/lib/utils";
+import { getAccessToken, compactNumber, flattenHistory, scalarParameterValue } from "@/lib/utils";
 import { Shell, EditBtn, DelBtn, ConfirmModal, AIChatWidget } from "@/lib/components";
 import { cancelSimulation } from "@/lib/api";
 import { UNIT_MS, UNIT_LABELS, nextStepMs, formatCountdown, formatLate, isActive, statusColor } from "../utils";
@@ -29,13 +29,12 @@ const UNIT_SINGULAR: Record<string, string> = {
 
 type RawResults = {
   history?: Record<string, number[] | number[][]>;
-  stocks?: Record<string, number | number[]>;
-  parameters?: Record<string, number>;
+  parameters?: Record<string, number | number[]>;
 };
 
-function extractResults(sim: SimulationRead): RawResults {
+function extractResults(sim: SimulationRead): { history: Record<string, number[] | number[][]>; parameters: Record<string, number | number[]> } {
   const r = sim.results as RawResults | null | undefined;
-  return { history: r?.history ?? {}, stocks: r?.stocks ?? {}, parameters: r?.parameters ?? {} };
+  return { history: r?.history ?? {}, parameters: r?.parameters ?? {} };
 }
 
 function completedStepsFromHistory(history: Record<string, number[] | number[][]>): number {
@@ -361,13 +360,13 @@ function TrajectoryCard({ series, done, tc, active }: {
 
 
 function VariablesCard({
-  stocks,
+  stateful_parameter_values,
   history,
   parameters,
   tc,
   done,
 }: {
-  stocks: Record<string, number>;
+  stateful_parameter_values: Record<string, number>;
   history: Record<string, number[]>;
   parameters: Record<string, number>;
   tc: TimeConfig | null;
@@ -375,9 +374,9 @@ function VariablesCard({
 }) {
   const [open, setOpen] = useState(true);
 
-  const stockNames = Object.keys(stocks);
+  const stateful_names = Object.keys(stateful_parameter_values);
   const paramNames = Object.keys(parameters).filter((k) => !k.startsWith("_") && k !== "dt");
-  const total = stockNames.length + paramNames.length;
+  const total = stateful_names.length + paramNames.length;
 
   if (total === 0) return null;
 
@@ -464,7 +463,7 @@ function VariablesCard({
           <span className="text-[9px] font-mono px-1.5 py-0.5 rounded"
             style={{ color: "var(--fg-secondary)", background: "rgba(var(--fg-rgb),0.06)" }}>
             {[
-              stockNames.length > 0 && `${stockNames.length} stock${stockNames.length !== 1 ? "s" : ""}`,
+              stateful_names.length > 0 && `${stateful_names.length} stateful parameter${stateful_names.length !== 1 ? "s" : ""}`,
               paramNames.length > 0 && `${paramNames.length} parameter${paramNames.length !== 1 ? "s" : ""}`,
             ].filter(Boolean).join(" · ")}
           </span>
@@ -500,8 +499,8 @@ function VariablesCard({
               </tr>
             </thead>
             <tbody>
-              {stockNames.length > 0 && sectionRow("Stocks")}
-              {renderRows(stockNames, (n) => history[n] ?? [])}
+              {stateful_names.length > 0 && sectionRow("Stateful")}
+              {renderRows(stateful_names, (n) => history[n] ?? [])}
               {paramNames.length > 0 && sectionRow("Parameters")}
               {renderRows(paramNames, (n) => history[n] ?? [])}
             </tbody>
@@ -708,19 +707,19 @@ export default function OperationDetailPage() {
   const stateName = state?.name ?? "—";
   const active = isActive(sim.status);
   const history = flattenHistory(results.history ?? {});
-  const rawStocks = results.stocks ?? {};
-  const stocks: Record<string, number> = Object.fromEntries(
-    Object.entries(rawStocks).map(([k, v]) => [k, scalarStockValue(v)])
+  const rawParameters = results.parameters ?? {};
+  const stateful_parameter_values: Record<string, number> = Object.fromEntries(
+    Object.entries(rawParameters).map(([k, v]) => [k, scalarParameterValue(v)])
   );
 
   // Pull parameter values from history last-step rather than results.parameters —
   // history is built by simulate() and always goes through display_value, so it
   // has correct values even when results.parameters was stored with stale NaN.
-  const stockNameSet = new Set(Object.keys(stocks));
+  const statefulNameSet = new Set(Object.keys(stateful_parameter_values));
   const parameters: Record<string, number> = {};
   for (const [name, hist] of Object.entries(history)) {
-    if (stockNameSet.has(name) || name.startsWith("_") || name === "dt") continue;
-    // Skip flow-looking names that aren't in results.parameters at all
+    if (statefulNameSet.has(name) || name.startsWith("_") || name === "dt") continue;
+    // Skip names that aren't in results.parameters at all
     if (!(name in (results.parameters ?? {}))) continue;
     const last = hist[hist.length - 1];
     if (typeof last === "number" && isFinite(last) && !isNaN(last)) {
@@ -730,7 +729,7 @@ export default function OperationDetailPage() {
   const allSeries = toSeries(history);
   const series = pickTopSeries(allSeries);
   const hasData = done > 0 && allSeries.length > 0;
-  const hasVariables = Object.keys(stocks).length > 0 || Object.keys(parameters).filter(k => !k.startsWith("_")).length > 0;
+  const hasVariables = Object.keys(stateful_parameter_values).length > 0 || Object.keys(parameters).filter(k => !k.startsWith("_")).length > 0;
 
   /* cadence label */
   const cadenceLabel = tc
@@ -896,7 +895,7 @@ export default function OperationDetailPage() {
         {/* ── VARIABLES ────────────────────────────── */}
         {hasVariables && (
           <VariablesCard
-            stocks={stocks}
+            stateful_parameter_values={stateful_parameter_values}
             history={history}
             parameters={parameters}
             tc={tc}

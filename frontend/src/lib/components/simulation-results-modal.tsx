@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { SimulationRead, StockRead, AuxiliaryVariableRead, FlowRead } from "@/lib/api";
+import type { SimulationRead, ParameterRead } from "@/lib/api";
 import { LineChart, type Series } from "./line-chart";
 import { formatNumber } from "@/lib/utils";
 import { InfoButton } from "./ui";
@@ -19,9 +19,7 @@ type SimulationResultsModalProps = {
   simRun?: SimRun | null;
   onClose: () => void;
   onBack?: () => void;
-  stocks?: StockRead[];
-  parameters?: AuxiliaryVariableRead[];
-  flows?: FlowRead[];
+  parameters?: ParameterRead[];
 };
 
 interface SimulationHistory {
@@ -36,7 +34,7 @@ interface StatEntry {
   changePercent: string;
   minValue: number;
   maxValue: number;
-  type: 'stock' | 'flow' | 'parameter';
+  type: 'stateful' | 'stateless';
 }
 
 export function downloadSimulationCSV(history: SimulationHistory, label?: string, dimensionLabels?: string[] | string[][] | null) {
@@ -112,11 +110,11 @@ export function downloadSimulationCSV(history: SimulationHistory, label?: string
 interface CompareVarBlockProps {
   name: string;
   bulk: BulkData;
-  isStock: boolean;
+  isStateful: boolean;
   rank: number; // 1 = highest spread (most interesting)
 }
 
-function CompareVarBlock({ name, bulk, isStock }: CompareVarBlockProps) {
+function CompareVarBlock({ name, bulk, isStateful }: CompareVarBlockProps) {
   const series: Series[] = bulk.runs.map((r, i) => ({
     name: bulk.state_names[r.state_id] ?? `State ${r.state_id}`,
     values: ((r.history as Record<string, number[]>)[name] ?? []) as number[],
@@ -130,7 +128,7 @@ function CompareVarBlock({ name, bulk, isStock }: CompareVarBlockProps) {
   const maxFinal = finals.length > 0 ? Math.max(...finals.map(f => f.value)) : 0;
   const minFinal = finals.length > 0 ? Math.min(...finals.map(f => f.value)) : 0;
   const spread = maxFinal - minFinal;
-  const labelColor = isStock ? "#d4a843" : "#818cf8";
+  const labelColor = isStateful ? "#d4a843" : "#818cf8";
 
   // Find winner index (highest final value)
   const winnerIdx = spread > 0 ? finals.findIndex(f => f.value === maxFinal) : -1;
@@ -240,19 +238,19 @@ interface HeroScore {
 interface ComparisonBodyProps {
   bulk: BulkData;
   varNames: string[];
-  stockNames: Set<string>;
+  statefulNames: Set<string>;
   heroScores: HeroScore[];
   heroWinnerIdx: HeroScore | null;
   primaryStockName: string | undefined;
 }
 
-function ComparisonBody({ bulk, varNames, stockNames, heroScores, heroWinnerIdx, primaryStockName }: ComparisonBodyProps) {
+function ComparisonBody({ bulk, varNames, statefulNames, heroScores, heroWinnerIdx, primaryStockName }: ComparisonBodyProps) {
   const [errorsDismissed, setErrorsDismissed] = useState(false);
   const hasErrors = !errorsDismissed && bulk.errors && Object.keys(bulk.errors).length > 0;
 
-  // Group vars: stocks first, then others — already sorted by spread from caller
-  const stockVarNames = varNames.filter(n => stockNames.has(n));
-  const paramVarNames = varNames.filter(n => !stockNames.has(n));
+  // Group vars: stateful first, then others — already sorted by spread from caller
+  const statefulVarNames = varNames.filter(n => statefulNames.has(n));
+  const paramVarNames = varNames.filter(n => !statefulNames.has(n));
 
   return (
     <div className="flex flex-col gap-6">
@@ -371,18 +369,18 @@ function ComparisonBody({ bulk, varNames, stockNames, heroScores, heroWinnerIdx,
       )}
 
       {/* ── Per-variable sections ─────────────────────────────────────── */}
-      {stockVarNames.length > 0 && (
+      {statefulVarNames.length > 0 && (
         <div>
           <div className="flex items-center gap-2 mb-3">
             <div className="h-px flex-1" style={{ background: "rgba(245,158,11,0.12)" }} />
             <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(245,158,11,0.45)" }}>
-              Stocks · sorted by divergence
+              Stateful · sorted by divergence
             </span>
             <div className="h-px flex-1" style={{ background: "rgba(245,158,11,0.12)" }} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {stockVarNames.map((n, i) => (
-              <CompareVarBlock key={n} name={n} bulk={bulk} isStock={true} rank={i + 1} />
+            {statefulVarNames.map((n, i) => (
+              <CompareVarBlock key={n} name={n} bulk={bulk} isStateful={true} rank={i + 1} />
             ))}
           </div>
         </div>
@@ -393,13 +391,13 @@ function ComparisonBody({ bulk, varNames, stockNames, heroScores, heroWinnerIdx,
           <div className="flex items-center gap-2 mb-3">
             <div className="h-px flex-1" style={{ background: "rgba(129,140,248,0.12)" }} />
             <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(129,140,248,0.45)" }}>
-              Parameters &amp; flows · sorted by divergence
+              Parameters · sorted by divergence
             </span>
             <div className="h-px flex-1" style={{ background: "rgba(129,140,248,0.12)" }} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {paramVarNames.map((n, i) => (
-              <CompareVarBlock key={n} name={n} bulk={bulk} isStock={false} rank={i + 1} />
+              <CompareVarBlock key={n} name={n} bulk={bulk} isStateful={false} rank={i + 1} />
             ))}
           </div>
         </div>
@@ -408,13 +406,13 @@ function ComparisonBody({ bulk, varNames, stockNames, heroScores, heroWinnerIdx,
   );
 }
 
-export function SimulationResultsModal({ simulation, simRun, onClose, onBack, stocks = [], parameters = [], flows = [] }: SimulationResultsModalProps) {
+export function SimulationResultsModal({ simulation, simRun, onClose, onBack, parameters = [] }: SimulationResultsModalProps) {
   const isComparison = !!simRun?.bulk && simRun.bulk.runs.length > 1;
   const [showChartInfo, setShowChartInfo] = useState(false);
   const [selectedVarIdx, setSelectedVarIdx] = useState(0);
   const [scalar1DPage, setScalar1DPage] = useState<number>(-1); // -1 = all vars, 0..n-1 = per variable
   const [showLegend, setShowLegend] = useState<boolean | null>(null); // null = auto
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ stock: true, flow: true, parameter: true });
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ stateful: true, stateless: true });
   const toggleSection = (type: string) => setOpenSections(prev => ({ ...prev, [type]: !prev[type] }));
   const [view, setView] = useState<'chart' | 'graph'>('chart');
   const [openDescId, setOpenDescId] = useState<string | null>(null);
@@ -494,20 +492,15 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
   }, [history, isComparison, simRun]);
 
   const typeOf = (name: string): StatEntry['type'] => {
-    if (flows.some(f => f.name === name)) return 'flow';
-    if (parameters.some(p => p.name === name)) return 'parameter';
-    return 'stock';
+    const found = parameters.find(p => p.name === name);
+    return found?.kind === 'stateful' ? 'stateful' : 'stateless';
   };
 
   const typeColor = (t: StatEntry['type']) =>
-    t === 'stock' ? '#d4a843' : t === 'flow' ? '#10b981' : '#818cf8';
+    t === 'stateful' ? '#d4a843' : '#818cf8';
 
   const descriptionOf = (name: string): string | null | undefined => {
-    return (
-      stocks.find(s => s.name === name)?.description ??
-      flows.find(f => f.name === name)?.description ??
-      parameters.find(p => p.name === name)?.description
-    );
+    return parameters.find(p => p.name === name)?.description;
   };
 
   useEffect(() => { setSelectedVarIdx(0); setScalar1DPage(-1); setAxis0Filter(0); setAxis1Filter(-1); }, [simulation?.id, simRun?.simulationId]);
@@ -553,7 +546,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
   // ── Scalar stats (all variables, 1D case) ────────────────────────────────
   const scalarStats = useMemo((): StatEntry[] => {
     if (!history || isVectorized) return [];
-    const typeOrder: Record<StatEntry['type'], number> = { stock: 0, flow: 1, parameter: 2 };
+    const typeOrder: Record<StatEntry['type'], number> = { stateful: 0, stateless: 1 };
     return Object.entries(history)
       .map(([name, raw]) => {
         const values = raw as number[];
@@ -672,8 +665,8 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                 <div className="px-3.5 py-3 flex flex-col gap-2.5">
                   <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.7)" }}>
                     {isComparison
-                      ? "Each colour represents a different model variant run in parallel. Cards show the final value for every stock and parameter — useful for side-by-side scenario comparison."
-                      : "Each card shows how a stock or parameter evolved over the simulation. The chart overlays all Monte Carlo realisations; the band width reflects uncertainty from your deviation settings."}
+                      ? "Each colour represents a different model variant run in parallel. Cards show the final value for every parameter — useful for side-by-side scenario comparison."
+                      : "Each card shows how a parameter evolved over the simulation. The chart overlays all Monte Carlo realisations; the band width reflects uncertainty from your deviation settings."}
                   </p>
                   <div className="flex flex-col gap-1">
                     <div className="flex items-start gap-2">
@@ -810,14 +803,14 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
 
             {/* Variable type pills — quick jump (hidden on mobile) */}
             <div className={`hidden sm:flex items-center gap-1 flex-wrap ml-auto ${view === 'graph' ? 'invisible' : ''}`}>
-              {isVectorized && (['stock', 'flow', 'parameter'] as const).map(t => {
+              {isVectorized && (['stateful', 'stateless'] as const).map(t => {
                 const group = varNames.filter(n => typeOf(n) === t);
                 if (group.length === 0) return null;
                 return (
                   <button key={t} onClick={() => setSelectedVarIdx(varNames.indexOf(group[0]))}
                     className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest transition-opacity"
                     style={{ background: `${typeColor(t)}18`, color: typeColor(t), border: `1px solid ${typeColor(t)}30`, opacity: selectedVarType === t ? 1 : 0.45 }}>
-                    {t}s ({group.length})
+                    {t} ({group.length})
                   </button>
                 );
               })}
@@ -828,7 +821,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                     style={{ background: "rgba(var(--fg-rgb),0.05)", color: "rgba(var(--fg-rgb),0.5)", border: "1px solid rgba(var(--fg-rgb),0.1)", opacity: scalar1DPage === -1 ? 1 : 0.45 }}>
                     all
                   </button>
-                  {(['stock', 'flow', 'parameter'] as const).map(t => {
+                  {(['stateful', 'stateless'] as const).map(t => {
                     const group = varNames.filter(n => typeOf(n) === t);
                     if (group.length === 0) return null;
                     const activeType = scalar1DPage >= 0 ? typeOf(varNames[scalar1DPage]) : null;
@@ -836,7 +829,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                       <button key={t} onClick={() => setScalar1DPage(varNames.indexOf(group[0]))}
                         className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest transition-opacity"
                         style={{ background: `${typeColor(t)}18`, color: typeColor(t), border: `1px solid ${typeColor(t)}30`, opacity: activeType === t ? 1 : 0.45 }}>
-                        {t}s ({group.length})
+                        {t} ({group.length})
                       </button>
                     );
                   })}
@@ -853,11 +846,11 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
           {/* ── Comparison mode body ── */}
           {isComparison && simRun?.bulk && (() => {
             const bulk = simRun.bulk;
-            const stockNames = new Set(stocks.map(s => s.name));
+            const statefulNames = new Set(parameters.filter(p => p.kind === 'stateful').map(p => p.name));
 
-            // ── Hero scorecard: compute primary-stock final value per model ──────
-            // "Primary stock" = first stock variable present in all runs
-            const primaryStockName = varNames.find(n => stockNames.has(n));
+            // ── Hero scorecard: compute primary-stateful final value per model ──────
+            // "Primary stateful" = first stateful variable present in all runs
+            const primaryStockName = varNames.find(n => statefulNames.has(n));
             const heroScores: Array<{ stateId: number; name: string; color: string; value: number; rank: number }> = (() => {
               if (!primaryStockName) return [];
               const raw = bulk.runs.map((r, i) => {
@@ -888,7 +881,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
             return <ComparisonBody
               bulk={bulk}
               varNames={sortedVarNames}
-              stockNames={stockNames}
+              statefulNames={statefulNames}
               heroScores={heroScores}
               heroWinnerIdx={heroWinnerIdx}
               primaryStockName={primaryStockName}
@@ -899,9 +892,8 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
             <div className="rounded-lg p-4" style={{ background: "rgba(var(--fg-rgb),0.02)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
               <ModelInfluenceGraph
                 history={history ?? {}}
-                stocks={stocks}
-                parameters={parameters}
-                flows={flows}
+                stateful_parameters={parameters.filter(p => p.kind === 'stateful')}
+                parameters={parameters.filter(p => p.kind === 'stateless')}
                 gradientMatrix={gradientMatrix ?? undefined}
                 title={simulation?.name ?? `Simulation # · ${simulation?.steps ?? 0} steps`}
               />
@@ -1073,10 +1065,10 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                     </div>
                     <div className="rounded-xl p-4 space-y-4" style={{ background: "rgba(var(--fg-rgb),0.02)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}>
                       <div className="flex items-center gap-4 pb-2 border-b border-white/5">
-                        {(['stock', 'flow', 'parameter'] as const).filter(t => withPct.some(s => s.type === t)).map(t => (
+                        {(['stateful', 'stateless'] as const).filter(t => withPct.some(s => s.type === t)).map(t => (
                           <div key={t} className="flex items-center gap-1.5">
                             <div className="w-2 h-2 rounded-full" style={{ background: typeColor(t) }} />
-                            <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>{t}s</span>
+                            <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.60)" }}>{t}</span>
                           </div>
                         ))}
                         <div className="ml-auto flex items-center gap-3">
@@ -1156,7 +1148,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                               </tr>
                             </thead>
                             <tbody>
-                              {(['stock', 'flow', 'parameter'] as const).map((type) => {
+                              {(['stateful', 'stateless'] as const).map((type) => {
                                 const allOfType = scalarStats.filter(s => s.type === type);
                                 const group = scalar1DPage >= 0
                                   ? allOfType.filter(s => s.name === varNames[scalar1DPage])
@@ -1168,7 +1160,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, st
                                     <td colSpan={steps + 5} className="py-2 px-3">
                                       <span className="text-[9px] font-bold uppercase tracking-widest flex items-center gap-1.5" style={{ color: `${typeColor(type)}80` }}>
                                         <span style={{ opacity: 0.7 }}>{isOpen ? "▾" : "▸"}</span>
-                                        {type}s
+                                        {type}
                                       </span>
                                     </td>
                                   </tr>,

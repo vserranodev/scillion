@@ -40,7 +40,7 @@ class Optimization(Base):
 
     id = Column(Integer, primary_key=True)
     state_id = Column(Integer, ForeignKey("states.id"), nullable=False)
-    target_stock_id = Column(Integer, ForeignKey("stocks.id"), nullable=False)
+    target_parameter_id = Column(Integer, ForeignKey("parameters.id"), nullable=True)
     simulation_id = Column(Integer, ForeignKey("simulations.id", ondelete="SET NULL"), nullable=True)
     steps = Column(Integer, nullable=False, default=10)
     dt = Column(Float, nullable=False, default=1.0)
@@ -53,7 +53,7 @@ class Optimization(Base):
     finished_at = Column(DateTime(timezone=True), nullable=True)
 
     state = relationship("State", back_populates="optimizations")
-    target_stock = relationship("Stock", back_populates="optimizations")
+    target_parameter = relationship("Parameter", back_populates="optimizations")
     simulation = relationship("Simulation", back_populates="optimizations")
     optimization_parameters = relationship("OptimizationParameter", back_populates="optimization", cascade="all, delete-orphan")
 
@@ -64,7 +64,7 @@ class OptimizationParameter(Base):
 
     id = Column(Integer, primary_key=True)
     optimization_id = Column(Integer, ForeignKey("optimizations.id"), nullable=False)
-    optimization_parameter_id = Column(Integer, ForeignKey("auxiliary_variables.id"), nullable=False)
-    
+    optimization_parameter_id = Column(Integer, ForeignKey("parameters.id"), nullable=False)
+
     optimization = relationship("Optimization", back_populates="optimization_parameters")
-    optimization_parameter = relationship("AuxiliaryVariable", back_populates="optimization_links")
+    optimization_parameter = relationship("Parameter", back_populates="optimization_links")

@@ -1,0 +1,173 @@
+import re
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import HTTPException
+
+from services.cryptography.crypto import encrypt_token
+from services.data.data import assert_entity_name_unique
+from models.state import State
+from models.parameter import Parameter
+from schemas.parameter import ParameterCreate, ParameterUpdate, ParameterKind
+
+RESERVED_PARAMETER_NAMES = {
+    "min", "max", "abs", "round", "sum", "pow",
+    "sin", "cos", "tan", "asin", "acos", "atan",
+    "sinh", "cosh", "tanh", "exp", "log", "log2",
+    "log10", "sqrt", "floor", "ceil", "pi", "e",
+    "dt", "t", "step",
+}
+
+
+def _parse_operation_referenced_names(formula: str, known_names: set[str]) -> list[str]:
+    """Return all parameter names from known_names that appear as whole words in formula."""
+    referenced = []
+    for name in sorted(known_names, key=len, reverse=True):
+        pattern = r"(?<![a-zA-Z0-9_])" + re.escape(name) + r"(?![a-zA-Z0-9_])"
+        if re.search(pattern, formula):
+            referenced.append(name)
+    return referenced
+
+
+async def _validate_operation_references(
+    db_session: AsyncSession,
+    operation: str,
+    state_id: int,
+    exclude_parameter_id: int | None = None,
+) -> None:
+    """Raise HTTP 422 if the operation references any name that is not a parameter in this state."""
+    result = await db_session.execute(
+        select(Parameter.name).join(State).where(
+            Parameter.state_id == state_id,
+            Parameter.id != exclude_parameter_id if exclude_parameter_id else True,
+        )
+    )
+    existing_names = {row[0] for row in result.fetchall()}
+    referenced_names = _parse_operation_referenced_names(operation, existing_names)
+
+    all_identifiers = set(re.findall(r"\b[a-zA-Z_][a-zA-Z0-9_]*\b", operation))
+    unknown_names = all_identifiers - existing_names - RESERVED_PARAMETER_NAMES
+    if unknown_names:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Operation references unknown parameter names: {sorted(unknown_names)}"
+        )
+
+
+def _encrypt_data_source_credentials(data_source_raw) -> None:
+    entries = data_source_raw if isinstance(data_source_raw, list) else ([data_source_raw] if isinstance(data_source_raw, dict) else [])
+    for entry in entries:
+        if isinstance(entry, dict):
+            if entry.get("token"):
+                entry["token"] = encrypt_token(entry["token"])
+            if entry.get("api_key"):
+                entry["api_key"] = encrypt_token(entry["api_key"])
+
+
+async def create_parameter(db_session: AsyncSession, parameter_schema: ParameterCreate, user_id: int) -> Parameter:
+    state_result = await db_session.execute(
+        select(State).where(State.id == parameter_schema.state_id, State.user_id == user_id)
+    )
+    db_state = state_result.scalar_one_or_none()
+    if not db_state:
+        raise HTTPException(status_code=404, detail="State not found")
+
+    if parameter_schema.name in RESERVED_PARAMETER_NAMES:
+        raise HTTPException(status_code=422, detail=f"'{parameter_schema.name}' is a reserved name and cannot be used as a parameter name")
+
+    await assert_entity_name_unique(db_session, parameter_schema.name, state_id=parameter_schema.state_id, entity_label="parameter")
+
+    parameter_data = parameter_schema.model_dump()
+
+    if parameter_data.get("operation"):
+        await _validate_operation_references(db_session, parameter_data["operation"], parameter_schema.state_id)
+
+    if parameter_data.get("data_source"):
+        _encrypt_data_source_credentials(parameter_data["data_source"])
+
+    db_parameter = Parameter(**parameter_data)
+    db_session.add(db_parameter)
+    await db_session.flush()
+    await db_session.refresh(db_parameter)
+    return db_parameter
+
+
+async def get_parameter(db_session: AsyncSession, parameter_id: int, user_id: int) -> Parameter | None:
+    result = await db_session.execute(
+        select(Parameter)
+        .join(State, Parameter.state_id == State.id)
+        .where(Parameter.id == parameter_id, State.user_id == user_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_parameters_by_state(
+    db_session: AsyncSession,
+    state_id: int,
+    user_id: int,
+    kind: ParameterKind | None = None,
+) -> list[Parameter]:
+    query = (
+        select(Parameter)
+        .join(State, Parameter.state_id == State.id)
+        .where(Parameter.state_id == state_id, State.user_id == user_id)
+    )
+    if kind is not None:
+        query = query.where(Parameter.kind == kind.value)
+    result = await db_session.execute(query)
+    return list(result.scalars().all())
+
+
+async def update_parameter(
+    db_session: AsyncSession,
+    parameter_id: int,
+    parameter_schema: ParameterUpdate,
+    user_id: int,
+) -> Parameter | None:
+    db_parameter = await get_parameter(db_session, parameter_id, user_id)
+    if not db_parameter:
+        return None
+
+    update_data = parameter_schema.model_dump(exclude_unset=True)
+
+    if "name" in update_data and update_data["name"] != db_parameter.name:
+        if update_data["name"] in RESERVED_PARAMETER_NAMES:
+            raise HTTPException(status_code=422, detail=f"'{update_data['name']}' is a reserved name")
+        await assert_entity_name_unique(
+            db_session, update_data["name"],
+            state_id=db_parameter.state_id,
+            exclude_id=parameter_id,
+            entity_label="parameter"
+        )
+
+    if "operation" in update_data and update_data["operation"]:
+        await _validate_operation_references(db_session, update_data["operation"], db_parameter.state_id, exclude_parameter_id=parameter_id)
+
+    if "data_source" in update_data and update_data["data_source"]:
+        _encrypt_data_source_credentials(update_data["data_source"])
+
+    for key, value in update_data.items():
+        setattr(db_parameter, key, value)
+
+    await db_session.flush()
+    await db_session.refresh(db_parameter)
+    return db_parameter
+
+
+async def delete_parameter(db_session: AsyncSession, parameter_id: int, user_id: int) -> bool:
+    db_parameter = await get_parameter(db_session, parameter_id, user_id)
+    if not db_parameter:
+        return False
+
+    all_parameters = await get_parameters_by_state(db_session, db_parameter.state_id, user_id)
+    for other_parameter in all_parameters:
+        if other_parameter.id == parameter_id or not other_parameter.operation:
+            continue
+        pattern = r"(?<![a-zA-Z0-9_])" + re.escape(db_parameter.name) + r"(?![a-zA-Z0-9_])"
+        if re.search(pattern, other_parameter.operation):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot delete '{db_parameter.name}' — it is referenced in the formula of '{other_parameter.name}'"
+            )
+
+    await db_session.delete(db_parameter)
+    return True

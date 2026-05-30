@@ -2,9 +2,8 @@ from sqlalchemy import cast, func, Integer, or_, select, String
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 from services.data.data import assert_entity_name_unique
-from models.auxiliary_variable import AuxiliaryVariable
+from models.parameter import Parameter
 from models.state import State
-from models.stock import Stock
 from models.simulation import BulkSimulation, Optimization, OptimizationParameter, Simulation
 from schemas.simulation import OptimizationCreate, SimulationCreate, SimulationUpdate
 
@@ -51,20 +50,21 @@ async def create_optimization(
     if not db_state:
         raise HTTPException(status_code=404, detail="State not found")
 
-    stock_result = await db_session.execute(
-        select(Stock).where(
-            Stock.id == optimization_schema.target_stock_id,
-            Stock.state_id == optimization_schema.state_id,
+    target_parameter_result = await db_session.execute(
+        select(Parameter).where(
+            Parameter.id == optimization_schema.target_parameter_id,
+            Parameter.state_id == optimization_schema.state_id,
+            Parameter.kind == "stateful",
         )
     )
-    db_target_stock = stock_result.scalar_one_or_none()
-    if not db_target_stock:
-        raise HTTPException(status_code=404, detail="Target stock not found")
+    db_target_parameter = target_parameter_result.scalar_one_or_none()
+    if not db_target_parameter:
+        raise HTTPException(status_code=404, detail="Target parameter not found or is not a stateful parameter")
 
     optimization_data = optimization_schema.model_dump(
         include={
             "state_id",
-            "target_stock_id",
+            "target_parameter_id",
             "dt",
             "steps",
             "mode",
@@ -95,15 +95,15 @@ async def create_optimization_parameter(
     if not db_optimization:
         raise HTTPException(status_code=404, detail="Optimization not found")
 
-    parameter_result = await db_session.execute(
-        select(AuxiliaryVariable).where(
-            AuxiliaryVariable.id == optimization_parameter_id,
-            AuxiliaryVariable.state_id == db_optimization.state_id,
+    tunable_parameter_result = await db_session.execute(
+        select(Parameter).where(
+            Parameter.id == optimization_parameter_id,
+            Parameter.state_id == db_optimization.state_id,
         )
     )
-    db_parameter = parameter_result.scalar_one_or_none()
+    db_parameter = tunable_parameter_result.scalar_one_or_none()
     if not db_parameter:
-        raise HTTPException(status_code=404, detail="Optimization parameter variable not found")
+        raise HTTPException(status_code=404, detail="Tunable parameter not found")
 
     db_object = OptimizationParameter(
         optimization_id=optimization_id,

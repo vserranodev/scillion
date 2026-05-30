@@ -1,15 +1,15 @@
 "use client";
 
 import { useRef, useLayoutEffect } from "react";
-import type { StockRead, AuxiliaryVariableRead } from "@/lib/api";
-import { tokenizeFormula } from "@/lib/utils";
+import type { ParameterRead } from "@/lib/api";
+import { tokenizeOperation } from "@/lib/utils";
 
 function escHtml(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function renderColored(el: HTMLElement, text: string, stocks: StockRead[], auxVars: AuxiliaryVariableRead[]) {
-  const tokens = tokenizeFormula(text, stocks, auxVars);
+function renderColored(el: HTMLElement, text: string, stateful_parameters: ParameterRead[], stateless_parameters: ParameterRead[]) {
+  const tokens = tokenizeOperation(text, [...stateful_parameters, ...stateless_parameters]);
   el.innerHTML = tokens
     .map(t => t.color ? `<span style="color:${t.color}">${escHtml(t.text)}</span>` : escHtml(t.text))
     .join("");
@@ -56,12 +56,12 @@ function setCaretOffset(el: HTMLElement, offset: number) {
   sel.addRange(range);
 }
 
-export function FormulaInput({
+export function OperationInput({
   value,
   onChange,
   placeholder = "",
-  stocks,
-  auxVars,
+  stateful_parameters,
+  stateless_parameters,
   focused,
   onFocus,
   onBlur,
@@ -69,8 +69,8 @@ export function FormulaInput({
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
-  stocks: StockRead[];
-  auxVars: AuxiliaryVariableRead[];
+  stateful_parameters: ParameterRead[];
+  stateless_parameters: ParameterRead[];
   focused?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -82,16 +82,16 @@ export function FormulaInput({
     const el = ref.current;
     if (!el) return;
     if ((el.textContent ?? "") === value) return;
-    renderColored(el, value, stocks, auxVars);
+    renderColored(el, value, stateful_parameters, stateless_parameters);
     if (document.activeElement === el) setCaretOffset(el, value.length);
-  }, [value, stocks, auxVars]);
+  }, [value, stateful_parameters, stateless_parameters]);
 
   function handleInput() {
     const el = ref.current;
     if (!el) return;
     const text = el.textContent ?? "";
     const offset = getCaretOffset(el);
-    renderColored(el, text, stocks, auxVars);
+    renderColored(el, text, stateful_parameters, stateless_parameters);
     setCaretOffset(el, offset);
     onChange(text);
   }

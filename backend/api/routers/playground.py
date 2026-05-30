@@ -131,34 +131,32 @@ async def train_predictive_model(
     sim_ids     = [sim.id for sim in simulations]
     logger.info(f"[TRAIN] {len(embeddings)} sim(s), {total_steps} steps, {n_vars} vars")
 
-    # 4. Build engine state — needed to classify variables as stocks/parameters/flows for bounds
+    # 4. Build engine state — needed to classify variables as stateful/stateless for bounds
     engine_state, _, _ = await _build_state_from_db(db_session, request.state_id, current_user.id)
 
     # 4b. Build variable bounds for prediction-time clipping.
-    # Stocks and parameters default to min=0 (physically non-negative).
-    # Stocks and fixed parameters (no formula) default to min=0 — physically non-negative.
-    # Computed parameters (have a formula, e.g. avg_customer_health_score) are unconstrained
-    # by default — they are derived quantities that can legitimately go negative.
-    # Flows are always unconstrained — they represent rates of change.
+    # Stateful parameters default to min=0 — physically non-negative.
+    # Stateless parameters without an operation (constants) also default to min=0.
+    # Stateless parameters with an operation are unconstrained — derived quantities can go negative.
     # User-set constraints stored on each simulation override the defaults.
-    stock_names          = {s.name for s in engine_state.stocks}
+    stateful_names        = {s.name for s in engine_state.stateful_parameters}
     fixed_parameter_names = {
-        a.name for a in engine_state.auxiliary_variables
-        if "_operand_" not in a.name and a.operation is None
+        a.name for a in engine_state.stateless_parameters
+        if a.operation is None
     }
     # Merge user-set constraints across all training simulations
     merged: dict[str, dict[str, float]] = {}
     for sim in simulations:
         for var_name, bounds in (cast(dict, sim.results or {}).get("constraints") or {}).items():
             entry = merged.setdefault(var_name, {})
-            if "min" in bounds:
+            if "min" in bounds and bounds["min"] is not None:
                 entry["min"] = min(bounds["min"], entry.get("min", bounds["min"]))
-            if "max" in bounds:
+            if "max" in bounds and bounds["max"] is not None:
                 entry["max"] = max(bounds["max"], entry.get("max", bounds["max"]))
 
     variable_bounds: list[list[float | None]] = []
     for name in variable_names:
-        if name in stock_names or name in fixed_parameter_names:
+        if name in stateful_names or name in fixed_parameter_names:
             c = merged.get(name, {})
             variable_bounds.append([c.get("min", 0.0), c.get("max", None)])
         else:

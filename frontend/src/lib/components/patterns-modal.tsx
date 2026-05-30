@@ -115,7 +115,7 @@ function toUserFriendlyPatternsError(rawError: unknown): string {
     return "All equation terms fell below the sparsity threshold — try a lower Threshold value (e.g. 0.001).";
   if (lower.includes("constant") || lower.includes("singular") || lower.includes("svd"))
     return "One or more columns are constant or perfectly correlated — SINDy can't fit those. Check for duplicate or static columns.";
-  if (lower.includes("no numeric") || lower.includes("no stock") || lower.includes("no column"))
+  if (lower.includes("no numeric") || lower.includes("no column"))
     return "No valid numeric columns found after filtering. Check your CSV format.";
   if (lower.includes("column") || lower.includes("dataframe"))
     return "Column mismatch or empty dataset. Make sure all rows have the same number of values as the header.";
@@ -142,7 +142,7 @@ export function PatternsModal({
   const [result, setResult] = useState<PatternsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editedEquations, setEditedEquations] = useState<Record<string, string>>({});
-  const [columnRoles, setColumnRoles] = useState<Record<string, "stock" | "parameter">>({});
+  const [columnRoles, setColumnRoles] = useState<Record<string, "stateful" | "stateless">>({});
   const [uploadToast, setUploadToast] = useState<string | null>(null);
   const [analyzeToast, setAnalyzeToast] = useState<string | null>(null);
 
@@ -209,8 +209,8 @@ export function PatternsModal({
       const payload = await requestPatterns(false);
       setResult(payload);
       setEditedEquations(payload.equations);
-      // Default all discovered columns to "stock"; user can flip to "parameter".
-      const defaultRoles = Object.fromEntries(Object.keys(payload.equations).map((k) => [k, "stock" as const]));
+      // Default all discovered columns to "stateful"; user can flip to "stateless".
+      const defaultRoles = Object.fromEntries(Object.keys(payload.equations).map((k) => [k, "stateful" as const]));
       setColumnRoles(defaultRoles);
       onSuggestion?.(payload.agent_suggestion ?? null);
       onPatternsScore?.(payload.score);
@@ -250,11 +250,11 @@ export function PatternsModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-6">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center pt-[72px] px-6 pb-6">
       <div className="absolute inset-0 bg-black/70" onClick={onClose} />
       <div
         className="relative w-full max-w-3xl rounded-2xl overflow-hidden flex flex-col"
-        style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--fg-rgb),0.08)", boxShadow: "0 24px 64px rgba(0,0,0,0.6)", maxHeight: "calc(100vh - 48px)" }}
+        style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--fg-rgb),0.08)", boxShadow: "0 24px 64px rgba(0,0,0,0.6)", maxHeight: "calc(100vh - 120px)" }}
       >
         {/* Header */}
         <div className="px-5 pt-5 pb-4" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
@@ -280,7 +280,7 @@ export function PatternsModal({
                     <li>• Comma or semicolon · min. 20 rows</li>
                   </ul>
                   <p className="text-[10px] font-semibold mb-1" style={{ color: "var(--fg)" }}>After analysis</p>
-                  <p className="text-[10px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>Label each column as <strong style={{ color: "rgb(110,210,130)" }}>Stock</strong> (gets a flow) or <strong style={{ color: "rgb(130,170,255)" }}>Parameter</strong> (constant coefficient or auxiliary variable), then confirm.</p>
+                  <p className="text-[10px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>Label each column as <strong style={{ color: "rgb(110,210,130)" }}>Stateful</strong> (integrates over time) or <strong style={{ color: "rgb(130,170,255)" }}>Stateless</strong> (constant or derived coefficient), then confirm.</p>
                 </div>
               </InfoButton>
               <button type="button" onClick={onClose} className="flex h-6 w-6 items-center justify-center rounded-md text-[12px] transition-colors" style={{ color: "rgba(var(--fg-rgb),0.65)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>✕</button>
@@ -438,9 +438,8 @@ export function PatternsModal({
                     }
                   </div>
                   <div className="flex items-center gap-3 text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
-                    <span><span style={{ color: "rgb(110,210,130)" }}>{previews.filter(p => (columnRoles[p.target] ?? "stock") === "stock").length}</span> stocks</span>
-                    <span><span style={{ color: "rgb(130,170,255)" }}>{previews.filter(p => columnRoles[p.target] === "parameter").length}</span> params</span>
-                    <span><span style={{ color: "rgba(var(--fg-rgb),0.6)" }}>{previews.filter(p => (columnRoles[p.target] ?? "stock") === "stock").length}</span> flows</span>
+                    <span><span style={{ color: "rgb(110,210,130)" }}>{previews.filter(p => (columnRoles[p.target] ?? "stateful") === "stateful").length}</span> stateful</span>
+                    <span><span style={{ color: "rgb(130,170,255)" }}>{previews.filter(p => columnRoles[p.target] === "stateless").length}</span> stateless</span>
                   </div>
                 </div>
                 {/* Track */}
@@ -462,7 +461,7 @@ export function PatternsModal({
             <div className="rounded-xl px-4 py-3 flex items-center gap-3" style={{ background: "rgba(100,200,120,0.08)", border: "1px solid rgba(100,200,120,0.25)" }}>
               <div className="h-2 w-2 rounded-full" style={{ background: "rgb(100,200,120)" }} />
               <span className="text-[12px] font-semibold" style={{ color: "rgb(110,210,130)" }}>Created in state</span>
-              <span className="text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{(result.created_flows ?? []).length} flows · R² {result.score.toFixed(4)}</span>
+              <span className="text-[11px]" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{(result.created_parameters ?? []).length} parameters created · R² {result.score.toFixed(4)}</span>
             </div>
           )}
 
@@ -470,11 +469,11 @@ export function PatternsModal({
           {previews.length > 0 && (
             <div className="space-y-2 -mx-1 px-1">
               {previews.map((item) => {
-                const role = columnRoles[item.target] ?? "stock";
-                const isStock = role === "stock";
-                const accentColor = isStock ? "rgb(110,210,130)" : "rgb(130,170,255)";
-                const accentBg = isStock ? "rgba(100,200,120,0.1)" : "rgba(120,160,255,0.1)";
-                const accentBorder = isStock ? "rgba(100,200,120,0.18)" : "rgba(120,160,255,0.18)";
+                const role = columnRoles[item.target] ?? "stateful";
+                const isStateful = role === "stateful";
+                const accentColor = isStateful ? "rgb(110,210,130)" : "rgb(130,170,255)";
+                const accentBg = isStateful ? "rgba(100,200,120,0.1)" : "rgba(120,160,255,0.1)";
+                const accentBorder = isStateful ? "rgba(100,200,120,0.18)" : "rgba(120,160,255,0.18)";
                 return (
                 <div key={item.target} className="rounded-xl overflow-hidden transition-all duration-150" style={{ border: `1px solid ${result?.below_threshold ? "rgba(255,150,50,0.18)" : accentBorder}` }}>
                   {/* Card header */}
@@ -486,15 +485,15 @@ export function PatternsModal({
                       </span>
                     </div>
                     <div className="flex items-center rounded-lg overflow-hidden" style={{ border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
-                      {(["stock", "parameter"] as const).map((r) => {
+                      {(["stateful", "stateless"] as const).map((r) => {
                         const active = role === r;
                         return (
                           <button key={r} type="button"
                             onClick={() => setColumnRoles((prev) => ({ ...prev, [item.target]: r }))}
                             className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider transition-all duration-100"
                             style={{
-                              background: active ? (r === "stock" ? "rgba(100,200,120,0.18)" : "rgba(120,160,255,0.18)") : "transparent",
-                              color: active ? (r === "stock" ? "rgb(110,210,130)" : "rgb(130,170,255)") : "rgba(var(--fg-rgb),0.55)",
+                              background: active ? (r === "stateful" ? "rgba(100,200,120,0.18)" : "rgba(120,160,255,0.18)") : "transparent",
+                              color: active ? (r === "stateful" ? "rgb(110,210,130)" : "rgb(130,170,255)") : "rgba(var(--fg-rgb),0.55)",
                             }}>
                             {r}
                           </button>

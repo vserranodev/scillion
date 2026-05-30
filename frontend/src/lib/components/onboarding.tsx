@@ -63,25 +63,18 @@ const STEPS: Step[] = [
     skipOnBack: true,
   },
   {
-    id: "stocks",
-    title: "Stocks: the accumulators",
-    body: "Stocks accumulate value over time — pipeline stages, customers, ARR. The simulation runs using each stock's current value. Click any stock to edit it directly and see how a different starting point changes the trajectory in the simulation and predictions.",
-    target: "ob-stocks-card",
+    id: "stateful",
+    title: "Stateful parameters: the accumulators",
+    body: "Stateful parameters integrate over time — pipeline stages, customers, ARR. The simulation adds their formula's result × dt each step. Click any stateful parameter to edit its initial value and see how a different starting point changes the trajectory.",
+    target: "ob-stateful-card",
     side: "right",
   },
   {
-    id: "parameters",
-    title: "Parameters: the levers",
-    body: "Constant parameters feed into the simulation with the value you set. Computed parameters are re-evaluated from their formula at every step. Click any parameter to edit its value or formula and watch how it ripples through the model.",
+    id: "stateless",
+    title: "Stateless parameters: the levers",
+    body: "Stateless parameters are either constants (no formula) or derived values that recompute from their formula each step. They drive stateful integration formulas. Click any to edit its value or formula and watch how it ripples through the model.",
     target: "ob-parameters-card",
     side: "right",
-  },
-  {
-    id: "flows",
-    title: "Flows: the rates of change",
-    body: "Flows affect only Stocks. Every simulation step they fill or drain a stock's value, driven by the formula they define. Changing a flow's formula is the primary way to test structural hypotheses — e.g. what happens if churn scales non-linearly with pipeline pressure.",
-    target: "ob-flows-card",
-    side: "left",
   },
   {
     id: "go-playground",
@@ -94,7 +87,7 @@ const STEPS: Step[] = [
   {
     id: "simulate-50",
     title: "Run your first simulation",
-    body: "Set Steps to 50 and click Simulate button. The engine runs using each stock's current value and each parameter's set or computed value. Here you can also set lower/upper bounds per variable — stocks and computed parameters default to 0, but you can tighten or widen them to prevent impossible results (e.g. negative customers) and constrain the optimizer's search space.",
+    body: "Set Steps to 50 and click Simulate button. The engine runs using each parameter's current value or formula. Here you can also set lower/upper bounds per variable — stateful and stateless parameters default to 0, but you can tighten or widen them to prevent impossible results (e.g. negative customers) and constrain the optimizer's search space.",
     target: "ob-sim-engine",
     side: "right",
     autoAdvanceEvent: "ob:simulation-done",
@@ -334,7 +327,7 @@ function OnboardingOverlay() {
   if (!step.target) {
     return (
       <div
-        className="fixed inset-0 z-[990] flex items-center justify-center p-4"
+        className="fixed inset-0 z-[990] flex items-center justify-center pt-[72px] px-4 pb-4"
         style={{ background: "rgba(0,0,0,0.78)", backdropFilter: "blur(6px)" }}
       >
         <CentredPanel ctx={ctx} />
@@ -349,7 +342,7 @@ function OnboardingOverlay() {
     // Blocking step: show centred panel as fallback
     return (
       <div
-        className="fixed inset-0 z-[990] flex items-center justify-center p-4"
+        className="fixed inset-0 z-[990] flex items-center justify-center pt-[72px] px-4 pb-4"
         style={{ background: "rgba(0,0,0,0.78)", backdropFilter: "blur(6px)" }}
       >
         <CentredPanel ctx={ctx} />

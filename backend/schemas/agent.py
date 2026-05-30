@@ -7,9 +7,7 @@ from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
 
 from schemas.state import StateUpdate
-from schemas.stock import StockBase, StockUpdate
-from schemas.flow import FlowBase, FlowUpdate, OperandUpdate
-from schemas.auxiliary_variable import AuxiliaryVariableBase, AuxiliaryVariableUpdate
+from schemas.parameter import ParameterCreate, ParameterUpdate
 import operator
 
 class AgentState(TypedDict, total=False):
@@ -50,9 +48,9 @@ class ToolCall(BaseModel):
 # ---------------------------------------------------------------------------
 
 class SimulationContext(BaseModel):
-    stocks: dict[str, float]
+    parameters: dict[str, float]
     optimization_history: dict[str, list[float]] = Field(default_factory=dict)
-    stock_value: float
+    target_value: float
     source: Literal["simulate", "optimize", "patterns"] = "optimize"
 
 
@@ -84,58 +82,20 @@ class AgentAction(BaseModel):
     payload: dict[str, Any] | list[dict[str, Any]] | None = None
 
 
-class CreateStockInput(StockBase):
-    state_id: int | None = Field(default=None, description="Target model id. Omit to use the currently open model; pass explicitly to create in a different model.")
-
-
-class CreateAuxiliaryVariableInput(AuxiliaryVariableBase):
-    state_id: int | None = Field(default=None, description="Target model id. Omit to use the currently open model; pass explicitly to create in a different model.")
-
-    @model_validator(mode="after")
-    def nonzero_value(self) -> "CreateAuxiliaryVariableInput":
-        if self.value == 0.0 and not self.operation:
-            raise ValueError(
-                "value must be non-zero when no operation is defined — "
-                "provide a realistic domain default (e.g. rate=0.03, cost=50, score=0.7). "
-                "Only use 0 if the variable is genuinely zero by definition."
-            )
-        return self
-
-
-class CreateFlowInput(FlowBase):
-    stock_id: int
-    state_id: int | None = Field(default=None, description="Target model id. Omit to use the currently open model; pass explicitly to create in a different model.")
-    # LLM-specific guidance overrides
-    name: str = Field(min_length=1, max_length=120, description="REQUIRED. Descriptive snake_case name (e.g. 'births', 'deaths'). Never omit.")
-    operation: str = Field(min_length=1, max_length=255, description="REQUIRED. Use readable entity names (e.g. 'population * birth_rate'). Never use x0/x1 placeholders.")
+class CreateParameterInput(ParameterCreate):
+    name: str = Field(min_length=1, max_length=120, description="REQUIRED. Descriptive snake_case name (e.g. 'birth_rate', 'inventory'). Never omit.")
+    operation: str | None = Field(default=None, max_length=500, description="Use readable parameter names in operations (e.g. 'population * birth_rate'). Never use x0/x1 placeholders.")
 
 
 class UpdateStateInput(StateUpdate):
     state_id: int
 
 
-class UpdateStockInput(StockUpdate):
-    stock_id: int
-    name: str | None = Field(default=None, min_length=1, max_length=120, description="NEVER pass null.")
-    initial_value: float | None = Field(default=None, description="Provide only if changing the value.")
-
-
-class UpdateAuxiliaryVariableInput(AuxiliaryVariableUpdate):
-    variable_id: int
+class UpdateParameterInput(ParameterUpdate):
+    parameter_id: int
     name: str | None = Field(default=None, min_length=1, max_length=120, description="Only provide if renaming. NEVER pass null.")
-    value: float | None = Field(default=None, description="Only provide if changing the value.")
-    operation: str | None = Field(default=None, min_length=1, max_length=255, description="Use readable entity names in the formula (e.g. 'sleep_hours * quality_factor'). Omit if not changing.")
-
-
-class UpdateFlowInput(FlowUpdate):
-    flow_id: int
-    name: str | None = Field(default=None, min_length=1, max_length=120, description="Only provide if renaming. NEVER pass null.")
-    operation: str | None = Field(default=None, min_length=1, max_length=255, description="Use readable entity names in the formula (e.g. 'population * birth_rate'). Omit if not changing.")
-    stock_id: int | None = Field(default=None, description="Only provide if changing the target stock.")
-
-
-class UpdateOperandInput(OperandUpdate):
-    operand_id: int
+    value: float | list | None = Field(default=None, description="Only provide if changing the value.")
+    operation: str | None = Field(default=None, min_length=1, max_length=500, description="Use readable parameter names (e.g. 'population * birth_rate'). Omit if not changing.")
 
 
 class ScheduleOperationInput(BaseModel):

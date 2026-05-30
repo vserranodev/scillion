@@ -3,373 +3,248 @@
   "name": "Manufacturing Operations System",
   "description": "Three interconnected loops: production throughput & capacity, workforce & fatigue dynamics, and quality control with rework feedback. Equipment degradation links all three loops.",
   "category": "operations",
-  "stocks": [
+  "parameters": [
     {
       "name": "raw_material_inventory",
-      "initial_value": 50000,
-      "description": "Units of raw material on hand"
+      "kind": "stateful",
+      "value": 50000,
+      "description": "Units of raw material on hand",
+      "operation": "material_procurement + material_into_production"
     },
     {
       "name": "work_in_progress",
-      "initial_value": 2000,
-      "description": "Units currently being processed"
+      "kind": "stateful",
+      "value": 2000,
+      "description": "Units currently being processed",
+      "operation": "production_start + wip_completion_wip_out"
     },
     {
       "name": "finished_goods_inventory",
-      "initial_value": 8000,
-      "description": "Units ready for shipment"
+      "kind": "stateful",
+      "value": 8000,
+      "description": "Units ready for shipment",
+      "operation": "production_completion_fg_in + goods_shipped"
     },
     {
       "name": "workforce_size",
-      "initial_value": 120,
-      "description": "Number of production workers"
+      "kind": "stateful",
+      "value": 120,
+      "description": "Number of production workers",
+      "operation": "workforce_hiring + workforce_attrition"
     },
     {
       "name": "worker_fatigue_index",
-      "initial_value": 0.2,
-      "description": "Normalised 0\u20131 cumulative fatigue level"
+      "kind": "stateful",
+      "value": 0.2,
+      "description": "Normalised 0\u20131 cumulative fatigue level",
+      "operation": "fatigue_accumulation + fatigue_recovery"
     },
     {
       "name": "equipment_health",
-      "initial_value": 0.9,
-      "description": "Normalised 0\u20131 asset condition"
+      "kind": "stateful",
+      "value": 0.9,
+      "description": "Normalised 0\u20131 asset condition",
+      "operation": "equipment_degradation + equipment_maintenance"
     },
     {
       "name": "defect_rework_backlog",
-      "initial_value": 300,
-      "description": "Units flagged for rework"
+      "kind": "stateful",
+      "value": 300,
+      "description": "Units flagged for rework",
+      "operation": "defects_generated + rework_completed"
     },
     {
       "name": "quality_score",
-      "initial_value": 0.95,
+      "kind": "stateful",
+      "value": 0.95,
       "description": "Rolling first-pass yield rate (0\u20131)"
     },
     {
       "name": "maintenance_budget",
-      "initial_value": 30000,
-      "description": "Allocated budget for equipment upkeep (USD)"
-    }
-  ],
-  "auxiliary_variables": [
+      "kind": "stateful",
+      "value": 30000,
+      "description": "Allocated budget for equipment upkeep (USD)",
+      "operation": "maintenance_budget_replenishment + maintenance_budget_spent"
+    },
     {
       "name": "base_production_rate",
+      "kind": "stateless",
       "value": 500,
       "description": "Units per worker per month at full health"
     },
     {
       "name": "fatigue_growth_rate",
+      "kind": "stateless",
       "value": 0.003,
       "description": "Fatigue index increase per period under overtime load"
     },
     {
       "name": "overtime_load_multiplier",
+      "kind": "stateless",
       "value": 1.2,
       "description": "Extra output from overtime (1.2 = 20% over baseline)"
     },
     {
       "name": "fatigue_recovery_rate",
+      "kind": "stateless",
       "value": 0.05,
       "description": "Natural fatigue recovery per period (rest & recovery)"
     },
     {
       "name": "base_defect_rate",
+      "kind": "stateless",
       "value": 0.03,
       "description": "Defects per WIP unit at nominal quality"
     },
     {
       "name": "rework_capacity",
+      "kind": "stateless",
       "value": 200,
       "description": "Units reworked per month"
     },
     {
       "name": "equipment_wear_rate",
+      "kind": "stateless",
       "value": 0.02,
       "description": "Health lost per month under normal production load"
     },
     {
       "name": "maintenance_effectiveness",
+      "kind": "stateless",
       "value": 0.04,
       "description": "Health restored per 1000 USD of maintenance budget"
     },
     {
       "name": "monthly_maintenance_spend",
+      "kind": "stateless",
       "value": 5000,
       "description": "USD spent on maintenance per month"
     },
     {
       "name": "monthly_hiring_rate",
+      "kind": "stateless",
       "value": 5,
       "description": "New workers onboarded per month"
     },
     {
       "name": "workforce_attrition_rate",
+      "kind": "stateless",
       "value": 0.03,
       "description": "Fraction of workforce leaving monthly"
     },
     {
       "name": "material_order_rate",
+      "kind": "stateless",
       "value": 6000,
       "description": "Raw material purchased per month (units)"
     },
     {
       "name": "material_per_unit",
+      "kind": "stateless",
       "value": 3,
       "description": "Raw material units consumed per finished unit"
     },
     {
       "name": "monthly_shipment_demand",
+      "kind": "stateless",
       "value": 4500,
       "description": "Units customers need shipped per month"
-    }
-  ],
-  "flows": [
+    },
     {
       "name": "material_procurement",
-      "stock_name": "raw_material_inventory",
-      "operation": "material_order_rate",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "material_order_rate"
-        }
-      ],
-      "description": "Raw material arriving from suppliers each month"
+      "kind": "stateless",
+      "description": "Raw material arriving from suppliers each month",
+      "operation": "material_order_rate"
     },
     {
       "name": "material_into_production",
-      "stock_name": "raw_material_inventory",
-      "operation": "workforce_size * base_production_rate * material_per_unit",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "workforce_size"
-        },
-        {
-          "position": 1,
-          "aux_name": "base_production_rate"
-        },
-        {
-          "position": 2,
-          "aux_name": "material_per_unit"
-        }
-      ],
-      "description": "Raw material consumed as workforce starts new production"
+      "kind": "stateless",
+      "description": "Raw material consumed as workforce starts new production",
+      "operation": "workforce_size * base_production_rate * material_per_unit"
     },
     {
       "name": "production_start",
-      "stock_name": "work_in_progress",
-      "operation": "workforce_size * base_production_rate * equipment_health",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "workforce_size"
-        },
-        {
-          "position": 1,
-          "aux_name": "base_production_rate"
-        },
-        {
-          "position": 2,
-          "stock_name": "equipment_health"
-        }
-      ],
-      "description": "Units entering WIP \u2014 workforce output scaled by equipment health"
+      "kind": "stateless",
+      "description": "Units entering WIP \u2014 workforce output scaled by equipment health",
+      "operation": "workforce_size * base_production_rate * equipment_health"
     },
     {
       "name": "wip_completion_wip_out",
-      "stock_name": "work_in_progress",
-      "operation": "work_in_progress * quality_score",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "work_in_progress"
-        },
-        {
-          "position": 1,
-          "stock_name": "quality_score"
-        }
-      ],
-      "description": "Units leaving WIP after processing \u2014 quality-adjusted throughput"
+      "kind": "stateless",
+      "description": "Units leaving WIP after processing \u2014 quality-adjusted throughput",
+      "operation": "work_in_progress * quality_score"
     },
     {
       "name": "production_completion_fg_in",
-      "stock_name": "finished_goods_inventory",
-      "operation": "work_in_progress * quality_score",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "work_in_progress"
-        },
-        {
-          "position": 1,
-          "stock_name": "quality_score"
-        }
-      ],
-      "description": "Good units completing into finished goods inventory"
+      "kind": "stateless",
+      "description": "Good units completing into finished goods inventory",
+      "operation": "work_in_progress * quality_score"
     },
     {
       "name": "goods_shipped",
-      "stock_name": "finished_goods_inventory",
-      "operation": "monthly_shipment_demand",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_shipment_demand"
-        }
-      ],
-      "description": "Units shipped to fulfil customer demand each month"
+      "kind": "stateless",
+      "description": "Units shipped to fulfil customer demand each month",
+      "operation": "monthly_shipment_demand"
     },
     {
       "name": "defects_generated",
-      "stock_name": "defect_rework_backlog",
-      "operation": "work_in_progress * base_defect_rate * worker_fatigue_index",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "work_in_progress"
-        },
-        {
-          "position": 1,
-          "aux_name": "base_defect_rate"
-        },
-        {
-          "position": 2,
-          "stock_name": "worker_fatigue_index"
-        }
-      ],
-      "description": "Defective units flagged during QC \u2014 rises with fatigue"
+      "kind": "stateless",
+      "description": "Defective units flagged during QC \u2014 rises with fatigue",
+      "operation": "work_in_progress * base_defect_rate * worker_fatigue_index"
     },
     {
       "name": "rework_completed",
-      "stock_name": "defect_rework_backlog",
-      "operation": "rework_capacity",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "rework_capacity"
-        }
-      ],
-      "description": "Defective units successfully reworked and cleared"
+      "kind": "stateless",
+      "description": "Defective units successfully reworked and cleared",
+      "operation": "rework_capacity"
     },
     {
       "name": "equipment_degradation",
-      "stock_name": "equipment_health",
-      "operation": "equipment_wear_rate * overtime_load_multiplier",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "equipment_wear_rate"
-        },
-        {
-          "position": 1,
-          "aux_name": "overtime_load_multiplier"
-        }
-      ],
-      "description": "Equipment health lost under overtime production load"
+      "kind": "stateless",
+      "description": "Equipment health lost under overtime production load",
+      "operation": "equipment_wear_rate * overtime_load_multiplier"
     },
     {
       "name": "equipment_maintenance",
-      "stock_name": "equipment_health",
-      "operation": "maintenance_budget * maintenance_effectiveness",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "maintenance_budget"
-        },
-        {
-          "position": 1,
-          "aux_name": "maintenance_effectiveness"
-        }
-      ],
-      "description": "Equipment health restored from maintenance budget spend"
+      "kind": "stateless",
+      "description": "Equipment health restored from maintenance budget spend",
+      "operation": "maintenance_budget * maintenance_effectiveness"
     },
     {
       "name": "maintenance_budget_replenishment",
-      "stock_name": "maintenance_budget",
-      "operation": "monthly_maintenance_spend",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_maintenance_spend"
-        }
-      ],
-      "description": "Monthly maintenance budget allocation from operations"
+      "kind": "stateless",
+      "description": "Monthly maintenance budget allocation from operations",
+      "operation": "monthly_maintenance_spend"
     },
     {
       "name": "maintenance_budget_spent",
-      "stock_name": "maintenance_budget",
-      "operation": "maintenance_budget * maintenance_effectiveness",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "maintenance_budget"
-        },
-        {
-          "position": 1,
-          "aux_name": "maintenance_effectiveness"
-        }
-      ],
-      "description": "Budget consumed by maintenance activities each month"
+      "kind": "stateless",
+      "description": "Budget consumed by maintenance activities each month",
+      "operation": "maintenance_budget * maintenance_effectiveness"
     },
     {
       "name": "fatigue_accumulation",
-      "stock_name": "worker_fatigue_index",
-      "operation": "fatigue_growth_rate * overtime_load_multiplier",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "fatigue_growth_rate"
-        },
-        {
-          "position": 1,
-          "aux_name": "overtime_load_multiplier"
-        }
-      ],
-      "description": "Fatigue index rising with overtime production load"
+      "kind": "stateless",
+      "description": "Fatigue index rising with overtime production load",
+      "operation": "fatigue_growth_rate * overtime_load_multiplier"
     },
     {
       "name": "fatigue_recovery",
-      "stock_name": "worker_fatigue_index",
-      "operation": "worker_fatigue_index * fatigue_recovery_rate",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "worker_fatigue_index"
-        },
-        {
-          "position": 1,
-          "aux_name": "fatigue_recovery_rate"
-        }
-      ],
-      "description": "Natural fatigue recovery through rest and scheduling"
+      "kind": "stateless",
+      "description": "Natural fatigue recovery through rest and scheduling",
+      "operation": "worker_fatigue_index * fatigue_recovery_rate"
     },
     {
       "name": "workforce_hiring",
-      "stock_name": "workforce_size",
-      "operation": "monthly_hiring_rate",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_hiring_rate"
-        }
-      ],
-      "description": "New workers onboarded monthly"
+      "kind": "stateless",
+      "description": "New workers onboarded monthly",
+      "operation": "monthly_hiring_rate"
     },
     {
       "name": "workforce_attrition",
-      "stock_name": "workforce_size",
-      "operation": "workforce_size * workforce_attrition_rate",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "workforce_size"
-        },
-        {
-          "position": 1,
-          "aux_name": "workforce_attrition_rate"
-        }
-      ],
-      "description": "Workers leaving due to fatigue and natural attrition"
+      "kind": "stateless",
+      "description": "Workers leaving due to fatigue and natural attrition",
+      "operation": "workforce_size * workforce_attrition_rate"
     }
   ]
 }

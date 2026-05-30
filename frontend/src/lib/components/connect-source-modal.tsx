@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import {
-  updateStock,
-  updateAuxiliaryVariable,
+  updateParameter,
   testDataSource,
   loadExternalValues,
   type DataSourceConfig,
@@ -13,7 +12,7 @@ import {
 type AuthMethod = "none" | "api_key" | "bearer";
 
 interface ConnectSourceModalProps {
-  kind: "stock" | "parameter";
+  kind: "parameter";
   entityId: number;
   entityName: string;
   stateId: number;
@@ -207,9 +206,7 @@ export function ConnectSourceModal({
         ? [...(existingSources ?? []).filter(s => s.dimension_index !== dimensionIndex), source]
         : source;
 
-    const saveRes = kind === "stock"
-      ? await updateStock({ path: { stock_id: entityId }, body: { data_source: dataSourcePayload } })
-      : await updateAuxiliaryVariable({ path: { variable_id: entityId }, body: { data_source: dataSourcePayload } });
+    const saveRes = await updateParameter({ path: { parameter_id: entityId }, body: { data_source: dataSourcePayload } });
 
     if (saveRes.error) { setSaveError("Failed to save"); setSaving(false); return; }
 
@@ -234,9 +231,7 @@ export function ConnectSourceModal({
       const remaining = existingSources.filter(s => s.dimension_index !== dimensionIndex);
       newDataSource = remaining.length > 0 ? remaining : null;
     }
-    const res = kind === "stock"
-      ? await updateStock({ path: { stock_id: entityId }, body: { data_source: newDataSource } })
-      : await updateAuxiliaryVariable({ path: { variable_id: entityId }, body: { data_source: newDataSource } });
+    const res = await updateParameter({ path: { parameter_id: entityId }, body: { data_source: newDataSource } });
     if (res.error) { setSaveError("Failed to disconnect"); setSaving(false); return; }
     onSaved(newDataSource);
   }
@@ -244,11 +239,11 @@ export function ConnectSourceModal({
   const statusOk = testResult && testResult.status_code >= 200 && testResult.status_code < 300;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-6" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center pt-[72px] px-6 pb-6" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }} />
       <div
         className="relative w-full max-w-lg rounded-2xl flex flex-col"
-        style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)", maxHeight: "90vh" }}
+        style={{ background: "var(--bg-raised)", border: "1px solid var(--border-subtle)", maxHeight: "calc(100vh - 120px)" }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

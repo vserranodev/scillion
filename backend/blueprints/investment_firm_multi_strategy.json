@@ -4,1236 +4,1004 @@
   "description": "Full operational simulation of a multi-strategy asset management firm across three causally-coupled layers.",
   "category": "finance",
   "dimensionality": 10,
-  "stocks": [
+  "parameters": [
     {
       "name": "equities_aum",
-      "initial_value": 55000000,
+      "kind": "stateful",
+      "value": 55000000,
+      "description": "PORTFOLIO \u2014 Assets under management in the equities sub-portfolio ($). 55% of total AUM at t=0, in line with the target_equity_allocation of 0.50 plus slight overweight. Returns driven by equity_risk_premium, gdp_growth_rate, and employment_rate. Eroded by inflation and credit-spread-driven drawdown risk. Rebalancing flows mean-revert this toward its target share of total AUM.",
       "deviation": 0.12,
-      "description": "PORTFOLIO — Assets under management in the equities sub-portfolio ($). 55% of total AUM at t=0, in line with the target_equity_allocation of 0.50 plus slight overweight. Returns driven by equity_risk_premium, gdp_growth_rate, and employment_rate. Eroded by inflation and credit-spread-driven drawdown risk. Rebalancing flows mean-revert this toward its target share of total AUM."
+      "operation": "equity_gross_return + equity_inflation_erosion + equity_drawdown_risk + equity_rebalancing + equity_client_flows"
     },
     {
       "name": "fixed_income_aum",
-      "initial_value": 30000000,
+      "kind": "stateful",
+      "value": 30000000,
+      "description": "PORTFOLIO \u2014 Assets under management in the fixed income sub-portfolio ($). 30% of total AUM at t=0. Returns driven by the real yield (interest_rate minus credit_spread haircut minus inflation). When inflation exceeds interest_rate, real yield turns negative and this stock declines \u2014 the classic stagflation bond trap. Drawdown risk amplified by credit_spread (corporate spread widening directly hits bond prices).",
       "deviation": 0.04,
-      "description": "PORTFOLIO — Assets under management in the fixed income sub-portfolio ($). 30% of total AUM at t=0. Returns driven by the real yield (interest_rate minus credit_spread haircut minus inflation). When inflation exceeds interest_rate, real yield turns negative and this stock declines — the classic stagflation bond trap. Drawdown risk amplified by credit_spread (corporate spread widening directly hits bond prices)."
+      "operation": "fixed_income_gross_return + fixed_income_inflation_erosion + fixed_income_drawdown_risk + fixed_income_rebalancing + fixed_income_client_flows"
     },
     {
       "name": "alternatives_aum",
-      "initial_value": 10000000,
+      "kind": "stateful",
+      "value": 10000000,
+      "description": "PORTFOLIO \u2014 Assets under management in the alternatives sub-portfolio ($): hedge funds, private equity, commodities. 10% of total AUM. Returns blend equity_risk_premium exposure with credit_spread alpha, dampened by fx_volatility (currency risk on global alternative strategies). High deviation reflects illiquidity and return dispersion across vintage years.",
       "deviation": 0.15,
-      "description": "PORTFOLIO — Assets under management in the alternatives sub-portfolio ($): hedge funds, private equity, commodities. 10% of total AUM. Returns blend equity_risk_premium exposure with credit_spread alpha, dampened by fx_volatility (currency risk on global alternative strategies). High deviation reflects illiquidity and return dispersion across vintage years."
+      "operation": "alternatives_gross_return + alternatives_inflation_erosion + alternatives_drawdown_risk + alternatives_rebalancing + alternatives_client_flows"
     },
     {
       "name": "real_assets_aum",
-      "initial_value": 5000000,
+      "kind": "stateful",
+      "value": 5000000,
+      "description": "PORTFOLIO \u2014 Assets under management in the real assets sub-portfolio ($): real estate, infrastructure, commodities. 5% of total AUM. KEY INFLATION HEDGE: real_assets_monthly_return explicitly includes inflation * 0.8 as a tailwind. When inflation spikes (stagflation scenario), this is the only sub-portfolio that benefits. Returns also driven by real_estate_cap_rate and gdp_growth_rate.",
       "deviation": 0.06,
-      "description": "PORTFOLIO — Assets under management in the real assets sub-portfolio ($): real estate, infrastructure, commodities. 5% of total AUM. KEY INFLATION HEDGE: real_assets_monthly_return explicitly includes inflation * 0.8 as a tailwind. When inflation spikes (stagflation scenario), this is the only sub-portfolio that benefits. Returns also driven by real_estate_cap_rate and gdp_growth_rate."
+      "operation": "real_assets_gross_return + real_assets_inflation_partial_erosion + real_assets_drawdown_risk + real_assets_rebalancing + real_assets_client_flows"
     },
     {
       "name": "retail_clients",
-      "initial_value": 120,
+      "kind": "stateful",
+      "value": 120,
+      "description": "CLIENTS \u2014 Number of active HNW retail client accounts. Each contributes average_retail_client_aum ($250k) to total AUM and pays a 1.5% annual management fee. Acquisition driven by marketing spend scaled by brand_equity. Churn rises non-linearly when client_satisfaction falls below 60 \u2014 retail clients have lower switching costs than institutional and leave faster when performance disappoints.",
       "deviation": 0.08,
-      "description": "CLIENTS — Number of active HNW retail client accounts. Each contributes average_retail_client_aum ($250k) to total AUM and pays a 1.5% annual management fee. Acquisition driven by marketing spend scaled by brand_equity. Churn rises non-linearly when client_satisfaction falls below 60 — retail clients have lower switching costs than institutional and leave faster when performance disappoints."
+      "operation": "retail_acquisition + retail_churn"
     },
     {
       "name": "institutional_clients",
-      "initial_value": 8,
-      "deviation": 0.20,
-      "description": "CLIENTS — Number of active institutional mandates: pension funds, endowments, family offices. Each contributes average_institutional_client_aum ($8M) to total AUM at a 0.8% fee. High deviation (20%): each client departure is a discrete, high-magnitude event. Acquisition requires brand_equity and long RFP cycles. More satisfaction-sensitive than retail — churn threshold at 70 vs 60."
+      "kind": "stateful",
+      "value": 8,
+      "description": "CLIENTS \u2014 Number of active institutional mandates: pension funds, endowments, family offices. Each contributes average_institutional_client_aum ($8M) to total AUM at a 0.8% fee. High deviation (20%): each client departure is a discrete, high-magnitude event. Acquisition requires brand_equity and long RFP cycles. More satisfaction-sensitive than retail \u2014 churn threshold at 70 vs 60.",
+      "deviation": 0.2,
+      "operation": "institutional_acquisition + institutional_churn"
     },
     {
       "name": "agency_cash",
-      "initial_value": 3000000,
+      "kind": "stateful",
+      "value": 3000000,
+      "description": "FIRM \u2014 Operating reserves and working capital ($). Inflows: management fees + performance fees (above hurdle_rate). Outflows: analyst payroll + marketing + overhead. cash_runway_months is derived from this. When agency_cash falls, employee_satisfaction drops, increasing analyst attrition \u2014 the survival feedback loop. At t=0 the firm is pre-profitability; AUM growth drives the path to breakeven.",
       "deviation": 0.05,
-      "description": "FIRM — Operating reserves and working capital ($). Inflows: management fees + performance fees (above hurdle_rate). Outflows: analyst payroll + marketing + overhead. cash_runway_months is derived from this. When agency_cash falls, employee_satisfaction drops, increasing analyst attrition — the survival feedback loop. At t=0 the firm is pre-profitability; AUM growth drives the path to breakeven."
+      "operation": "management_fee_revenue + performance_fee_revenue + payroll_expense + marketing_expense + overhead_expense + talent_acquisition_cost"
     },
     {
       "name": "analyst_headcount",
-      "initial_value": 18,
+      "kind": "stateful",
+      "value": 18,
+      "description": "TALENT \u2014 Full-time portfolio managers, analysts, and relationship managers. Target headcount scales with AUM: target_analyst_count = total_aum_aux / aum_per_analyst (1 analyst per $5M AUM). Hiring lags target via hiring_speed. Attrition rises when employee_satisfaction falls. Understaffing limits investment quality and client service capacity; overstaffing strains agency_cash.",
       "deviation": 0.05,
-      "description": "TALENT — Full-time portfolio managers, analysts, and relationship managers. Target headcount scales with AUM: target_analyst_count = total_aum_aux / aum_per_analyst (1 analyst per $5M AUM). Hiring lags target via hiring_speed. Attrition rises when employee_satisfaction falls. Understaffing limits investment quality and client service capacity; overstaffing strains agency_cash."
+      "operation": "analyst_hiring + analyst_attrition"
     },
     {
       "name": "client_satisfaction",
-      "initial_value": 75,
+      "kind": "stateful",
+      "value": 75,
+      "description": "CLIENTS \u2014 Client satisfaction score (0\u2013100). Driven by real portfolio returns above inflation AND outperformance vs the passive 60/40 benchmark. Decays at satisfaction_decay_rate as client expectations ratchet up over time. Directly governs churn multipliers for both retail and institutional clients. When satisfaction falls below 60 (retail) or 70 (institutional), churn accelerates non-linearly. Feeds brand_equity through positive-experience referrals.",
       "deviation": 0.08,
-      "description": "CLIENTS — Client satisfaction score (0–100). Driven by real portfolio returns above inflation AND outperformance vs the passive 60/40 benchmark. Decays at satisfaction_decay_rate as client expectations ratchet up over time. Directly governs churn multipliers for both retail and institutional clients. When satisfaction falls below 60 (retail) or 70 (institutional), churn accelerates non-linearly. Feeds brand_equity through positive-experience referrals."
+      "operation": "satisfaction_gain + satisfaction_decay + satisfaction_stress_decay + service_quality_drag + satisfaction_ceiling_flow + satisfaction_floor"
     },
     {
       "name": "brand_equity",
-      "initial_value": 65,
+      "kind": "stateful",
+      "value": 65,
+      "description": "FIRM \u2014 Brand and reputation score (0\u2013100). Builds when client_satisfaction exceeds 70 and performance_track_record is positive. Erodes passively at a slow base rate. Multiplies client acquisition efficiency for both retail and institutional channels \u2014 a 10-point brand drop reduces new client intake by 10%. Creates the performance flywheel: strong returns \u2192 high satisfaction \u2192 strong brand \u2192 easier acquisition \u2192 more AUM \u2192 stronger returns.",
       "deviation": 0.06,
-      "description": "FIRM — Brand and reputation score (0–100). Builds when client_satisfaction exceeds 70 and performance_track_record is positive. Erodes passively at a slow base rate. Multiplies client acquisition efficiency for both retail and institutional channels — a 10-point brand drop reduces new client intake by 10%. Creates the performance flywheel: strong returns → high satisfaction → strong brand → easier acquisition → more AUM → stronger returns."
+      "operation": "brand_ceiling_flow + brand_building + brand_erosion"
     },
     {
       "name": "high_water_mark_aum",
-      "initial_value": 100000000,
+      "kind": "stateful",
+      "value": 100000000,
+      "description": "FIRM \u2014 All-time peak total AUM ($). Performance fees are charged only when total_aum_aux meets or exceeds this mark, preventing the firm from collecting carry on recoveries from prior drawdowns (standard AIFMD/ISDA convention). Starts at $100M (= t=0 total AUM) and ratchets up via hwm_update as new AUM peaks are set.",
       "deviation": 0.0,
-      "description": "FIRM — All-time peak total AUM ($). Performance fees are charged only when total_aum_aux meets or exceeds this mark, preventing the firm from collecting carry on recoveries from prior drawdowns (standard AIFMD/ISDA convention). Starts at $100M (= t=0 total AUM) and ratchets up via hwm_update as new AUM peaks are set."
-    }
-  ],
-  "auxiliary_variables": [
+      "operation": "hwm_update"
+    },
     {
       "name": "interest_rate",
+      "kind": "stateless",
       "value": 0.045,
-      "deviation": 0.0,
-      "description": "MACRO L1 — Central bank policy rate (4.5%). Primary driver of fixed income returns and the hurdle_rate for performance fees. Raising this (rate shock scenario B: 7.5%) crushes bond prices via the real yield formula and slows GDP. Lowering it (goldilocks C: 3.0%) boosts bond and equity valuations simultaneously."
+      "description": "MACRO L1 \u2014 Central bank policy rate (4.5%). Primary driver of fixed income returns and the hurdle_rate for performance fees. Raising this (rate shock scenario B: 7.5%) crushes bond prices via the real yield formula and slows GDP. Lowering it (goldilocks C: 3.0%) boosts bond and equity valuations simultaneously.",
+      "deviation": 0.0
     },
     {
       "name": "inflation_rate",
+      "kind": "stateless",
       "value": 0.032,
-      "deviation": 0.0,
-      "description": "MACRO L1 — Annual consumer price inflation (3.2%). Erodes real AUM value across all strategies and is the primary driver of client satisfaction decay (real return = portfolio_return - inflation_rate/12). Stagflation scenario D (7.0%): inflation exceeds interest_rate, fixed income real yield turns negative, and only real_assets_aum benefits via its explicit inflation hedge term."
+      "description": "MACRO L1 \u2014 Annual consumer price inflation (3.2%). Erodes real AUM value across all strategies and is the primary driver of client satisfaction decay (real return = portfolio_return - inflation_rate/12). Stagflation scenario D (7.0%): inflation exceeds interest_rate, fixed income real yield turns negative, and only real_assets_aum benefits via its explicit inflation hedge term.",
+      "deviation": 0.0
     },
     {
       "name": "gdp_growth_rate",
+      "kind": "stateless",
       "value": 0.025,
-      "deviation": 0.0,
-      "description": "MACRO L1 — Annual real GDP growth rate (2.5%). Drives corporate earnings and equity market appreciation via equity_monthly_return. Also supports real_assets_monthly_return. Negative GDP (stagflation D: -0.5%) directly compresses equity returns and reduces new institutional mandate activity."
+      "description": "MACRO L1 \u2014 Annual real GDP growth rate (2.5%). Drives corporate earnings and equity market appreciation via equity_monthly_return. Also supports real_assets_monthly_return. Negative GDP (stagflation D: -0.5%) directly compresses equity returns and reduces new institutional mandate activity.",
+      "deviation": 0.0
     },
     {
       "name": "employment_rate",
-      "value": 0.960,
-      "deviation": 0.0,
-      "description": "MACRO L1 — Economy-wide employment rate (96%). Proxy for consumer spending, corporate revenue, and equity market health. Feeds equity_monthly_return. Rate shock scenario B (93%) reduces equity returns and slows client acquisition as HNW retail clients face wealth-effect headwinds."
+      "kind": "stateless",
+      "value": 0.96,
+      "description": "MACRO L1 \u2014 Economy-wide employment rate (96%). Proxy for consumer spending, corporate revenue, and equity market health. Feeds equity_monthly_return. Rate shock scenario B (93%) reduces equity returns and slows client acquisition as HNW retail clients face wealth-effect headwinds.",
+      "deviation": 0.0
     },
     {
       "name": "credit_spread",
+      "kind": "stateless",
       "value": 0.012,
-      "deviation": 0.0,
-      "description": "MACRO L1 — Corporate bond spread over risk-free rate (120bps). Haircuts fixed_income_monthly_return (wider spreads = lower corporate bond prices) and drives drawdown_risk flows for equities, fixed income, and real assets. Stagflation scenario D (300bps): spread widening simultaneously compresses fixed income returns AND triggers stress losses across all strategies."
+      "description": "MACRO L1 \u2014 Corporate bond spread over risk-free rate (120bps). Haircuts fixed_income_monthly_return (wider spreads = lower corporate bond prices) and drives drawdown_risk flows for equities, fixed income, and real assets. Stagflation scenario D (300bps): spread widening simultaneously compresses fixed income returns AND triggers stress losses across all strategies.",
+      "deviation": 0.0
     },
     {
       "name": "equity_risk_premium",
+      "kind": "stateless",
       "value": 0.055,
-      "deviation": 0.0,
-      "description": "MACRO L1 — Expected excess annual return of equities over risk-free rate (5.5%). Core input to equity_monthly_return and alternatives_monthly_return. Also used in benchmark_return (the passive 60/40 hurdle). Rate shock (B): ERP compresses to 3% as higher rates compete with equity returns. Goldilocks (C): ERP stays elevated at 6% with low rates and strong growth."
+      "description": "MACRO L1 \u2014 Expected excess annual return of equities over risk-free rate (5.5%). Core input to equity_monthly_return and alternatives_monthly_return. Also used in benchmark_return (the passive 60/40 hurdle). Rate shock (B): ERP compresses to 3% as higher rates compete with equity returns. Goldilocks (C): ERP stays elevated at 6% with low rates and strong growth.",
+      "deviation": 0.0
     },
     {
       "name": "fx_volatility",
-      "value": 0.150,
-      "deviation": 0.0,
-      "description": "MACRO L1 — Currency volatility index (15%). Dampens alternatives_monthly_return (global alt strategies bear FX risk) and directly drives alternatives drawdown risk flow. Rate shock scenario B (25%): dollar strengthening creates large FX losses in international alternatives. Stagflation D (30%): peak FX stress scenario."
+      "kind": "stateless",
+      "value": 0.15,
+      "description": "MACRO L1 \u2014 Currency volatility index (15%). Dampens alternatives_monthly_return (global alt strategies bear FX risk) and directly drives alternatives drawdown risk flow. Rate shock scenario B (25%): dollar strengthening creates large FX losses in international alternatives. Stagflation D (30%): peak FX stress scenario.",
+      "deviation": 0.0
     },
     {
       "name": "real_estate_cap_rate",
+      "kind": "stateless",
       "value": 0.055,
-      "deviation": 0.0,
-      "description": "MACRO L1 — Property capitalisation rate (5.5%). Direct input to real_assets_monthly_return. Rising cap rates (rate shock B: 7.5%) compress real estate valuations even as rental yields improve — net negative for REITs. Falling cap rates (goldilocks C: 4.5%) boost real estate NAV."
+      "description": "MACRO L1 \u2014 Property capitalisation rate (5.5%). Direct input to real_assets_monthly_return. Rising cap rates (rate shock B: 7.5%) compress real estate valuations even as rental yields improve \u2014 net negative for REITs. Falling cap rates (goldilocks C: 4.5%) boost real estate NAV.",
+      "deviation": 0.0
     },
     {
       "name": "target_equity_allocation",
-      "value": 0.50,
-      "deviation": 0.0,
-      "description": "STRATEGY — Target portfolio weight for equities (50%). Rebalancing flows mean-revert equities_aum toward total_aum_aux * 0.50. Adjust to model conservative (lower equity) vs aggressive (higher equity) mandates. Must sum to 1.0 with the other three target allocations."
+      "kind": "stateless",
+      "value": 0.5,
+      "description": "STRATEGY \u2014 Target portfolio weight for equities (50%). Rebalancing flows mean-revert equities_aum toward total_aum_aux * 0.50. Adjust to model conservative (lower equity) vs aggressive (higher equity) mandates. Must sum to 1.0 with the other three target allocations.",
+      "deviation": 0.0
     },
     {
       "name": "target_fixed_income_allocation",
-      "value": 0.30,
-      "deviation": 0.0,
-      "description": "STRATEGY — Target portfolio weight for fixed income (30%). Raising this toward 0.5 models a conservative mandate. Combined with target_equity_allocation: 0.80 covers the two main liquid asset classes."
+      "kind": "stateless",
+      "value": 0.3,
+      "description": "STRATEGY \u2014 Target portfolio weight for fixed income (30%). Raising this toward 0.5 models a conservative mandate. Combined with target_equity_allocation: 0.80 covers the two main liquid asset classes.",
+      "deviation": 0.0
     },
     {
       "name": "target_alternatives_allocation",
+      "kind": "stateless",
       "value": 0.12,
-      "deviation": 0.0,
-      "description": "STRATEGY — Target portfolio weight for alternatives (12%). Typical institutional endowment allocation. Higher alternatives exposure increases expected return but amplifies fx_volatility drawdown risk."
+      "description": "STRATEGY \u2014 Target portfolio weight for alternatives (12%). Typical institutional endowment allocation. Higher alternatives exposure increases expected return but amplifies fx_volatility drawdown risk.",
+      "deviation": 0.0
     },
     {
       "name": "target_real_assets_allocation",
+      "kind": "stateless",
       "value": 0.08,
-      "deviation": 0.0,
-      "description": "STRATEGY — Target portfolio weight for real assets (8%). Primary inflation hedge in the portfolio. Raising this in stagflation scenarios protects real AUM value. The four target allocations must sum to 1.0: 0.50 + 0.30 + 0.12 + 0.08 = 1.00."
+      "description": "STRATEGY \u2014 Target portfolio weight for real assets (8%). Primary inflation hedge in the portfolio. Raising this in stagflation scenarios protects real AUM value. The four target allocations must sum to 1.0: 0.50 + 0.30 + 0.12 + 0.08 = 1.00.",
+      "deviation": 0.0
     },
     {
       "name": "rebalancing_speed",
-      "value": 0.50,
-      "deviation": 0.0,
-      "description": "STRATEGY — Fraction of allocation deviation corrected per year (50%). At speed=0.5, half the gap between actual and target AUM is closed each year, creating mean-reverting dynamics. Higher speed = more frequent rebalancing (transaction costs implied). Lower speed = allows more drift between strategies."
+      "kind": "stateless",
+      "value": 0.5,
+      "description": "STRATEGY \u2014 Fraction of allocation deviation corrected per year (50%). At speed=0.5, half the gap between actual and target AUM is closed each year, creating mean-reverting dynamics. Higher speed = more frequent rebalancing (transaction costs implied). Lower speed = allows more drift between strategies.",
+      "deviation": 0.0
     },
     {
       "name": "retail_management_fee_rate",
+      "kind": "stateless",
       "value": 0.015,
-      "deviation": 0.0,
-      "description": "FEES — Annual management fee on retail AUM (1.5%). Industry standard for HNW private wealth management. Combined with institutional_management_fee_rate via blended_fee_rate to compute total management_fee_revenue."
+      "description": "FEES \u2014 Annual management fee on retail AUM (1.5%). Industry standard for HNW private wealth management. Combined with institutional_management_fee_rate via blended_fee_rate to compute total management_fee_revenue.",
+      "deviation": 0.0
     },
     {
       "name": "institutional_management_fee_rate",
+      "kind": "stateless",
       "value": 0.008,
-      "deviation": 0.0,
-      "description": "FEES — Annual management fee on institutional mandates (0.8%). Lower than retail due to larger mandate sizes and institutional bargaining power. However, institutional AUM per client is 32x retail, making each institutional relationship highly valuable."
+      "description": "FEES \u2014 Annual management fee on institutional mandates (0.8%). Lower than retail due to larger mandate sizes and institutional bargaining power. However, institutional AUM per client is 32x retail, making each institutional relationship highly valuable.",
+      "deviation": 0.0
     },
     {
       "name": "performance_fee_rate",
+      "kind": "stateless",
       "value": 0.15,
-      "deviation": 0.0,
-      "description": "FEES — Performance fee as fraction of total portfolio return above the hurdle_rate (15%). Standard '2 and 20' structure simplified to management + performance. Triggers when portfolio_return exceeds interest_rate / 12 (risk-free hurdle). Creates asymmetric fee upside in strong market environments."
+      "description": "FEES \u2014 Performance fee as fraction of total portfolio return above the hurdle_rate (15%). Standard '2 and 20' structure simplified to management + performance. Triggers when portfolio_return exceeds interest_rate / 12 (risk-free hurdle). Creates asymmetric fee upside in strong market environments.",
+      "deviation": 0.0
     },
     {
       "name": "retail_acquisition_cost",
+      "kind": "stateless",
       "value": 3000,
-      "deviation": 0.0,
-      "description": "CLIENTS — Cost to acquire one retail HNW client ($3k). Includes digital marketing, advisor introductions, KYC/AML onboarding, and account setup. Governs the efficiency of monthly_marketing_budget allocation to the retail channel."
+      "description": "CLIENTS \u2014 Cost to acquire one retail HNW client ($3k). Includes digital marketing, advisor introductions, KYC/AML onboarding, and account setup. Governs the efficiency of monthly_marketing_budget allocation to the retail channel.",
+      "deviation": 0.0
     },
     {
       "name": "institutional_acquisition_cost",
+      "kind": "stateless",
       "value": 30000,
-      "deviation": 0.0,
-      "description": "CLIENTS — Cost to acquire one institutional mandate ($30k). Includes RFP preparation, due diligence sessions, consultant relationships, legal review, and ISDA/IMA documentation. 10x retail cost but each mandate brings 32x the AUM."
+      "description": "CLIENTS \u2014 Cost to acquire one institutional mandate ($30k). Includes RFP preparation, due diligence sessions, consultant relationships, legal review, and ISDA/IMA documentation. 10x retail cost but each mandate brings 32x the AUM.",
+      "deviation": 0.0
     },
     {
       "name": "monthly_marketing_budget",
+      "kind": "stateless",
       "value": 60000,
-      "deviation": 0.0,
-      "description": "OPERATIONS — Monthly client acquisition spend ($60k). Split 70% retail / 30% institutional. Scaled by brand_equity in acquisition flows — stronger brand makes each marketing dollar more effective. Feeds directly into agency_cash outflows."
+      "description": "OPERATIONS \u2014 Monthly client acquisition spend ($60k). Split 70% retail / 30% institutional. Scaled by brand_equity in acquisition flows \u2014 stronger brand makes each marketing dollar more effective. Feeds directly into agency_cash outflows.",
+      "deviation": 0.0
     },
     {
       "name": "monthly_salary_per_analyst",
+      "kind": "stateless",
       "value": 12000,
-      "deviation": 0.0,
-      "description": "TALENT — Fully-loaded monthly cost per analyst/PM/relationship manager ($12k). Includes base salary, bonus accrual, benefits, and overhead allocation. Total payroll_expense = analyst_headcount * this rate. As AUM grows and target_analyst_count rises, payroll scales proportionally."
+      "description": "TALENT \u2014 Fully-loaded monthly cost per analyst/PM/relationship manager ($12k). Includes base salary, bonus accrual, benefits, and overhead allocation. Total payroll_expense = analyst_headcount * this rate. As AUM grows and target_analyst_count rises, payroll scales proportionally.",
+      "deviation": 0.0
     },
     {
       "name": "monthly_overhead",
+      "kind": "stateless",
       "value": 50000,
-      "deviation": 0.0,
-      "description": "OPERATIONS — Fixed monthly non-payroll costs ($50k): Bloomberg terminals, risk systems, compliance software, office lease, legal retainer, D&O insurance, and regulatory reporting. Does not scale with AUM in the short run but constrains agency_cash runway alongside payroll."
+      "description": "OPERATIONS \u2014 Fixed monthly non-payroll costs ($50k): Bloomberg terminals, risk systems, compliance software, office lease, legal retainer, D&O insurance, and regulatory reporting. Does not scale with AUM in the short run but constrains agency_cash runway alongside payroll.",
+      "deviation": 0.0
     },
     {
       "name": "base_retail_churn_rate",
+      "kind": "stateless",
       "value": 0.015,
-      "deviation": 0.0,
-      "description": "CLIENTS — Base monthly retail client attrition (1.5% = ~18% annually at base). Adjusted upward when client_satisfaction < 60 via the churn formula. Retail clients have shorter investment horizons and lower switching costs than institutional — they react faster to underperformance."
+      "description": "CLIENTS \u2014 Base monthly retail client attrition (1.5% = ~18% annually at base). Adjusted upward when client_satisfaction < 60 via the churn formula. Retail clients have shorter investment horizons and lower switching costs than institutional \u2014 they react faster to underperformance.",
+      "deviation": 0.0
     },
     {
       "name": "base_institutional_churn_rate",
+      "kind": "stateless",
       "value": 0.005,
-      "deviation": 0.0,
-      "description": "CLIENTS — Base monthly institutional mandate termination rate (0.5% = ~6% annually). Adjusted upward when client_satisfaction < 70. Low base rate reflects long-term mandates, governance processes, and high switching costs. But each departure has catastrophic AUM impact."
+      "description": "CLIENTS \u2014 Base monthly institutional mandate termination rate (0.5% = ~6% annually). Adjusted upward when client_satisfaction < 70. Low base rate reflects long-term mandates, governance processes, and high switching costs. But each departure has catastrophic AUM impact.",
+      "deviation": 0.0
     },
     {
       "name": "average_retail_client_aum",
+      "kind": "stateless",
       "value": 250000,
-      "deviation": 0.0,
-      "description": "CLIENTS — Average assets per retail HNW client ($250k). Used to convert client count flows into AUM flows via client_net_aum_flow. Range: $100k–$500k depending on client segmentation."
+      "description": "CLIENTS \u2014 Average assets per retail HNW client ($250k). Used to convert client count flows into AUM flows via client_net_aum_flow. Range: $100k\u2013$500k depending on client segmentation.",
+      "deviation": 0.0
     },
     {
       "name": "average_institutional_client_aum",
+      "kind": "stateless",
       "value": 8000000,
-      "deviation": 0.0,
-      "description": "CLIENTS — Average assets per institutional mandate ($8M). Pension funds and endowments: $5M–$50M range. Even one institutional client departure removes 8x the AUM of a single retail client departure, creating lopsided AUM sensitivity to institutional churn."
+      "description": "CLIENTS \u2014 Average assets per institutional mandate ($8M). Pension funds and endowments: $5M\u2013$50M range. Even one institutional client departure removes 8x the AUM of a single retail client departure, creating lopsided AUM sensitivity to institutional churn.",
+      "deviation": 0.0
     },
     {
       "name": "aum_per_analyst",
+      "kind": "stateless",
       "value": 5000000,
-      "deviation": 0.0,
-      "description": "TALENT — AUM managed per analyst/PM ($5M). Drives target_analyst_count = total_aum_aux / aum_per_analyst. As AUM grows, headcount target rises, triggering analyst_hiring. Reducing this implies deeper coverage per analyst (higher quality, higher cost); raising it implies more scalable but shallower management."
+      "description": "TALENT \u2014 AUM managed per analyst/PM ($5M). Drives target_analyst_count = total_aum_aux / aum_per_analyst. As AUM grows, headcount target rises, triggering analyst_hiring. Reducing this implies deeper coverage per analyst (higher quality, higher cost); raising it implies more scalable but shallower management.",
+      "deviation": 0.0
     },
     {
       "name": "hiring_speed",
-      "value": 0.30,
-      "deviation": 0.0,
-      "description": "TALENT — Fraction of analyst headcount gap closed per year (30%). At this rate, a 10-analyst gap reduces by ~3 per year. Reflects competitive hiring market for credentialed investment professionals (CFA, MBA). Lower than software hiring because the talent pool is specialist."
+      "kind": "stateless",
+      "value": 0.3,
+      "description": "TALENT \u2014 Fraction of analyst headcount gap closed per year (30%). At this rate, a 10-analyst gap reduces by ~3 per year. Reflects competitive hiring market for credentialed investment professionals (CFA, MBA). Lower than software hiring because the talent pool is specialist.",
+      "deviation": 0.0
     },
     {
       "name": "base_attrition_rate",
+      "kind": "stateless",
       "value": 0.02,
-      "deviation": 0.0,
-      "description": "TALENT — Monthly analyst attrition rate at neutral employee satisfaction (2% = ~24% annually). High base reflects competitive buy-side market and the constant pull from hedge funds, PE, and competing asset managers. Amplified when employee_satisfaction falls below 60."
+      "description": "TALENT \u2014 Monthly analyst attrition rate at neutral employee satisfaction (2% = ~24% annually). High base reflects competitive buy-side market and the constant pull from hedge funds, PE, and competing asset managers. Amplified when employee_satisfaction falls below 60.",
+      "deviation": 0.0
     },
     {
       "name": "satisfaction_decay_rate",
+      "kind": "stateless",
       "value": 0.02,
-      "deviation": 0.0,
-      "description": "CLIENTS — Monthly decay rate of client_satisfaction (2%). Represents rising client expectations over time: a portfolio return that satisfied clients last year becomes the baseline expectation this year. Continuous improvement in real returns is required just to maintain satisfaction — any plateau leads to gradual decay."
+      "description": "CLIENTS \u2014 Monthly decay rate of client_satisfaction (2%). Represents rising client expectations over time: a portfolio return that satisfied clients last year becomes the baseline expectation this year. Continuous improvement in real returns is required just to maintain satisfaction \u2014 any plateau leads to gradual decay.",
+      "deviation": 0.0
     },
     {
       "name": "equity_gdp_amplifier",
+      "kind": "stateless",
       "value": 2.0,
-      "deviation": 0.0,
-      "description": "Amplification factor for GDP growth on equity returns"
+      "description": "Amplification factor for GDP growth on equity returns",
+      "deviation": 0.0
     },
     {
       "name": "equity_employment_beta",
+      "kind": "stateless",
       "value": 0.05,
-      "deviation": 0.0,
-      "description": "Employment rate contribution coefficient to equity returns"
+      "description": "Employment rate contribution coefficient to equity returns",
+      "deviation": 0.0
     },
     {
       "name": "fi_credit_haircut",
+      "kind": "stateless",
       "value": 0.3,
-      "deviation": 0.0,
-      "description": "Fraction of credit spread deducted from fixed income yield"
+      "description": "Fraction of credit spread deducted from fixed income yield",
+      "deviation": 0.0
     },
     {
       "name": "alt_equity_beta",
+      "kind": "stateless",
       "value": 0.7,
-      "deviation": 0.0,
-      "description": "Alternatives equity market factor loading"
+      "description": "Alternatives equity market factor loading",
+      "deviation": 0.0
     },
     {
       "name": "alt_credit_alpha",
+      "kind": "stateless",
       "value": 0.5,
-      "deviation": 0.0,
-      "description": "Alternatives credit cycle alpha capture factor"
+      "description": "Alternatives credit cycle alpha capture factor",
+      "deviation": 0.0
     },
     {
       "name": "alt_fx_drag",
+      "kind": "stateless",
       "value": 0.1,
-      "deviation": 0.0,
-      "description": "FX volatility drag coefficient on alternatives return"
+      "description": "FX volatility drag coefficient on alternatives return",
+      "deviation": 0.0
     },
     {
       "name": "real_inflation_beta",
+      "kind": "stateless",
       "value": 0.8,
-      "deviation": 0.0,
-      "description": "Fraction of inflation flowing through as real asset tailwind"
+      "description": "Fraction of inflation flowing through as real asset tailwind",
+      "deviation": 0.0
     },
     {
       "name": "real_gdp_beta",
+      "kind": "stateless",
       "value": 0.5,
-      "deviation": 0.0,
-      "description": "GDP growth contribution to real asset return"
+      "description": "GDP growth contribution to real asset return",
+      "deviation": 0.0
     },
     {
       "name": "real_rate_drag",
+      "kind": "stateless",
       "value": 0.3,
-      "deviation": 0.0,
-      "description": "Interest rate discount drag on real asset valuations"
+      "description": "Interest rate discount drag on real asset valuations",
+      "deviation": 0.0
     },
     {
       "name": "benchmark_equity_weight",
+      "kind": "stateless",
       "value": 0.6,
-      "deviation": 0.0,
-      "description": "Passive 60/40 benchmark equity allocation weight"
+      "description": "Passive 60/40 benchmark equity allocation weight",
+      "deviation": 0.0
     },
     {
       "name": "benchmark_fi_weight",
+      "kind": "stateless",
       "value": 0.3,
-      "deviation": 0.0,
-      "description": "Passive 60/40 benchmark fixed income allocation weight"
+      "description": "Passive 60/40 benchmark fixed income allocation weight",
+      "deviation": 0.0
     },
     {
       "name": "equity_credit_sensitivity",
+      "kind": "stateless",
       "value": 0.1,
-      "deviation": 0.0,
-      "description": "Annual drawdown per unit of credit spread for equities"
+      "description": "Annual drawdown per unit of credit spread for equities",
+      "deviation": 0.0
     },
     {
       "name": "fi_credit_sensitivity",
+      "kind": "stateless",
       "value": 0.15,
-      "deviation": 0.0,
-      "description": "Annual drawdown per unit of credit spread for fixed income"
+      "description": "Annual drawdown per unit of credit spread for fixed income",
+      "deviation": 0.0
     },
     {
       "name": "alt_fx_sensitivity",
+      "kind": "stateless",
       "value": 0.05,
-      "deviation": 0.0,
-      "description": "Annual drawdown per unit of FX volatility for alternatives"
+      "description": "Annual drawdown per unit of FX volatility for alternatives",
+      "deviation": 0.0
     },
     {
       "name": "real_inflation_erosion_factor",
+      "kind": "stateless",
       "value": 0.2,
-      "deviation": 0.0,
-      "description": "Residual (unhedged) inflation erosion for real assets"
+      "description": "Residual (unhedged) inflation erosion for real assets",
+      "deviation": 0.0
     },
     {
       "name": "real_credit_sensitivity",
+      "kind": "stateless",
       "value": 0.05,
-      "deviation": 0.0,
-      "description": "Annual drawdown per unit of credit spread for real assets"
+      "description": "Annual drawdown per unit of credit spread for real assets",
+      "deviation": 0.0
     },
     {
       "name": "employee_base_satisfaction",
+      "kind": "stateless",
       "value": 50,
-      "deviation": 0.0,
-      "description": "Neutral baseline satisfaction level"
+      "description": "Neutral baseline satisfaction level",
+      "deviation": 0.0
     },
     {
       "name": "employee_cash_sensitivity",
+      "kind": "stateless",
       "value": 5,
-      "deviation": 0.0,
-      "description": "Satisfaction points per $1M of agency cash"
+      "description": "Satisfaction points per $1M of agency cash",
+      "deviation": 0.0
     },
     {
       "name": "cash_scale_million",
+      "kind": "stateless",
       "value": 1000000,
-      "deviation": 0.0,
-      "description": "Scale divisor to convert agency_cash to millions"
+      "description": "Scale divisor to convert agency_cash to millions",
+      "deviation": 0.0
     },
     {
       "name": "employee_performance_sensitivity",
+      "kind": "stateless",
       "value": 500,
-      "deviation": 0.0,
-      "description": "Satisfaction gain per unit of real monthly portfolio return"
+      "description": "Satisfaction gain per unit of real monthly portfolio return",
+      "deviation": 0.0
     },
     {
       "name": "track_record_scale",
+      "kind": "stateless",
       "value": 0.1,
-      "deviation": 0.0,
-      "description": "Dampening factor applied to annualised alpha signal"
+      "description": "Dampening factor applied to annualised alpha signal",
+      "deviation": 0.0
     },
     {
       "name": "retail_satisfaction_threshold",
+      "kind": "stateless",
       "value": 60,
-      "deviation": 0.0,
-      "description": "Satisfaction level where retail churn equals base rate"
+      "description": "Satisfaction level where retail churn equals base rate",
+      "deviation": 0.0
     },
     {
       "name": "retail_churn_sensitivity",
+      "kind": "stateless",
       "value": 0.02,
-      "deviation": 0.0,
-      "description": "Additional churn multiplier per satisfaction point below threshold"
+      "description": "Additional churn multiplier per satisfaction point below threshold",
+      "deviation": 0.0
     },
     {
       "name": "institutional_satisfaction_threshold",
+      "kind": "stateless",
       "value": 70,
-      "deviation": 0.0,
-      "description": "Higher satisfaction threshold for institutional clients"
+      "description": "Higher satisfaction threshold for institutional clients",
+      "deviation": 0.0
     },
     {
       "name": "institutional_churn_sensitivity",
+      "kind": "stateless",
       "value": 0.015,
-      "deviation": 0.0,
-      "description": "Additional churn multiplier per satisfaction point below threshold"
+      "description": "Additional churn multiplier per satisfaction point below threshold",
+      "deviation": 0.0
     },
     {
       "name": "satisfaction_real_return_weight",
+      "kind": "stateless",
       "value": 200,
-      "deviation": 0.0,
-      "description": "Satisfaction points gained per unit of real monthly return"
+      "description": "Satisfaction points gained per unit of real monthly return",
+      "deviation": 0.0
     },
     {
       "name": "satisfaction_alpha_weight",
+      "kind": "stateless",
       "value": 100,
-      "deviation": 0.0,
-      "description": "Satisfaction points gained per unit of monthly alpha vs benchmark"
+      "description": "Satisfaction points gained per unit of monthly alpha vs benchmark",
+      "deviation": 0.0
     },
     {
       "name": "analyst_satisfaction_threshold",
+      "kind": "stateless",
       "value": 60,
-      "deviation": 0.0,
-      "description": "Employee satisfaction level where attrition equals base rate"
+      "description": "Employee satisfaction level where attrition equals base rate",
+      "deviation": 0.0
     },
     {
       "name": "analyst_attrition_sensitivity",
+      "kind": "stateless",
       "value": 0.01,
-      "deviation": 0.0,
-      "description": "Attrition multiplier increase per satisfaction point below threshold"
+      "description": "Attrition multiplier increase per satisfaction point below threshold",
+      "deviation": 0.0
     },
     {
       "name": "brand_satisfaction_threshold",
+      "kind": "stateless",
       "value": 70,
-      "deviation": 0.0,
-      "description": "Satisfaction level above which brand actively builds; below it erodes"
+      "description": "Satisfaction level above which brand actively builds; below it erodes",
+      "deviation": 0.0
     },
     {
       "name": "brand_satisfaction_coefficient",
+      "kind": "stateless",
       "value": 0.05,
-      "deviation": 0.0,
-      "description": "Brand points per satisfaction point above/below threshold per month"
+      "description": "Brand points per satisfaction point above/below threshold per month",
+      "deviation": 0.0
     },
     {
       "name": "brand_track_record_coefficient",
+      "kind": "stateless",
       "value": 0.02,
-      "deviation": 0.0,
-      "description": "Brand points per unit of performance_track_record"
+      "description": "Brand points per unit of performance_track_record",
+      "deviation": 0.0
     },
     {
       "name": "brand_decay_rate",
+      "kind": "stateless",
       "value": 0.005,
-      "deviation": 0.0,
-      "description": "Monthly passive brand decay rate from competitive noise"
+      "description": "Monthly passive brand decay rate from competitive noise",
+      "deviation": 0.0
     },
     {
       "name": "total_aum_aux",
-      "operation": "equities_aum + fixed_income_aum + alternatives_aum + real_assets_aum",
-      "operands": [
-        { "position": 0, "stock_name": "equities_aum" },
-        { "position": 1, "stock_name": "fixed_income_aum" },
-        { "position": 2, "stock_name": "alternatives_aum" },
-        { "position": 3, "stock_name": "real_assets_aum" }
-      ],
-      "description": "PORTFOLIO — Total AUM across all four strategy sub-portfolios ($). Computed sum, not a separate stock, to avoid double-counting. Used as the denominator in portfolio_return, as the base for blended_fee_rate revenue, and as the target AUM for rebalancing flows. At t=0: $100M."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Total AUM across all four strategy sub-portfolios ($). Computed sum, not a separate stock, to avoid double-counting. Used as the denominator in portfolio_return, as the base for blended_fee_rate revenue, and as the target AUM for rebalancing flows. At t=0: $100M.",
+      "operation": "equities_aum + fixed_income_aum + alternatives_aum + real_assets_aum"
     },
     {
       "name": "equity_monthly_return",
-      "operation": "(equity_risk_premium + gdp_growth_rate * equity_gdp_amplifier + employment_rate * equity_employment_beta - inflation_rate) / 12",
-      "operands": [
-        { "position": 0, "aux_name": "equity_risk_premium" },
-        { "position": 1, "aux_name": "gdp_growth_rate" },
-        { "position": 2, "aux_name": "equity_gdp_amplifier" },
-        { "position": 3, "aux_name": "employment_rate" },
-        { "position": 4, "aux_name": "equity_employment_beta" },
-        { "position": 5, "aux_name": "inflation_rate" }
-      ],
-      "description": "PORTFOLIO — Monthly gross return rate for the equities sub-portfolio. Driven by: equity_risk_premium (structural equity excess return), gdp_growth_rate * 2 (corporate earnings amplifier), employment_rate * 0.05 (consumer spending proxy). Inflation subtracts because it erodes real equity earnings margins. Base case: (0.055 + 0.05 + 0.048 - 0.032) / 12 = 1.008%/month. Stagflation D: (0.04 + (-0.01) + 0.0455 - 0.07) / 12 = 0.46%/month — equity return almost halved."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Monthly gross return rate for the equities sub-portfolio. Driven by: equity_risk_premium (structural equity excess return), gdp_growth_rate * 2 (corporate earnings amplifier), employment_rate * 0.05 (consumer spending proxy). Inflation subtracts because it erodes real equity earnings margins. Base case: (0.055 + 0.05 + 0.048 - 0.032) / 12 = 1.008%/month. Stagflation D: (0.04 + (-0.01) + 0.0455 - 0.07) / 12 = 0.46%/month \u2014 equity return almost halved.",
+      "operation": "(equity_risk_premium + gdp_growth_rate * equity_gdp_amplifier + employment_rate * equity_employment_beta - inflation_rate) / 12"
     },
     {
       "name": "fixed_income_monthly_return",
-      "operation": "(interest_rate - credit_spread * fi_credit_haircut - inflation_rate) / 12",
-      "operands": [
-        { "position": 0, "aux_name": "interest_rate" },
-        { "position": 1, "aux_name": "credit_spread" },
-        { "position": 2, "aux_name": "fi_credit_haircut" },
-        { "position": 3, "aux_name": "inflation_rate" }
-      ],
-      "description": "PORTFOLIO — Monthly gross return rate for fixed income. Real yield formula: policy rate minus credit spread haircut (spread widening compresses corporate bond prices) minus inflation (erodes nominal bond purchasing power). Base case: (0.045 - 0.0036 - 0.032) / 12 = 0.078%/month. CRITICAL: stagflation D (interest=0.06, spread=0.03, inflation=0.07): (0.06 - 0.009 - 0.07) / 12 = -0.158%/month — bonds lose real value, capturing the stagflation bond trap."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Monthly gross return rate for fixed income. Real yield formula: policy rate minus credit spread haircut (spread widening compresses corporate bond prices) minus inflation (erodes nominal bond purchasing power). Base case: (0.045 - 0.0036 - 0.032) / 12 = 0.078%/month. CRITICAL: stagflation D (interest=0.06, spread=0.03, inflation=0.07): (0.06 - 0.009 - 0.07) / 12 = -0.158%/month \u2014 bonds lose real value, capturing the stagflation bond trap.",
+      "operation": "(interest_rate - credit_spread * fi_credit_haircut - inflation_rate) / 12"
     },
     {
       "name": "alternatives_monthly_return",
-      "operation": "(equity_risk_premium * alt_equity_beta + credit_spread * alt_credit_alpha - fx_volatility * alt_fx_drag) / 12",
-      "operands": [
-        { "position": 0, "aux_name": "equity_risk_premium" },
-        { "position": 1, "aux_name": "alt_equity_beta" },
-        { "position": 2, "aux_name": "credit_spread" },
-        { "position": 3, "aux_name": "alt_credit_alpha" },
-        { "position": 4, "aux_name": "fx_volatility" },
-        { "position": 5, "aux_name": "alt_fx_drag" }
-      ],
-      "description": "PORTFOLIO — Monthly gross return rate for alternatives (hedge funds, private equity, commodities). Blend of equity beta (0.7 × ERP), credit alpha (0.5 × credit_spread — distressed debt / credit-oriented strategies benefit when spreads widen), dampened by FX drag (global strategies bear currency risk). Base case: (0.0385 + 0.006 - 0.015) / 12 = 0.246%/month. Rate shock B (ERP=0.03, spread=0.025, fx=0.25): (0.021 + 0.0125 - 0.025) / 12 = 0.071%/month."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Monthly gross return rate for alternatives (hedge funds, private equity, commodities). Blend of equity beta (0.7 \u00d7 ERP), credit alpha (0.5 \u00d7 credit_spread \u2014 distressed debt / credit-oriented strategies benefit when spreads widen), dampened by FX drag (global strategies bear currency risk). Base case: (0.0385 + 0.006 - 0.015) / 12 = 0.246%/month. Rate shock B (ERP=0.03, spread=0.025, fx=0.25): (0.021 + 0.0125 - 0.025) / 12 = 0.071%/month.",
+      "operation": "(equity_risk_premium * alt_equity_beta + credit_spread * alt_credit_alpha - fx_volatility * alt_fx_drag) / 12"
     },
     {
       "name": "real_assets_monthly_return",
-      "operation": "(real_estate_cap_rate + inflation_rate * real_inflation_beta + gdp_growth_rate * real_gdp_beta - interest_rate * real_rate_drag) / 12",
-      "operands": [
-        { "position": 0, "aux_name": "real_estate_cap_rate" },
-        { "position": 1, "aux_name": "inflation_rate" },
-        { "position": 2, "aux_name": "real_inflation_beta" },
-        { "position": 3, "aux_name": "gdp_growth_rate" },
-        { "position": 4, "aux_name": "real_gdp_beta" },
-        { "position": 5, "aux_name": "interest_rate" },
-        { "position": 6, "aux_name": "real_rate_drag" }
-      ],
-      "description": "PORTFOLIO — Monthly gross return rate for real assets (real estate, infrastructure, commodities). Inflation hedge term (0.8 × inflation) is the key structural feature: higher inflation directly boosts real asset returns via rent indexation, commodity pricing, and infrastructure tariff escalation. Cap rate drives direct property income yield. Rising interest rates (0.3 × rate) partially compress valuations via discount rate effect. Stagflation D: (0.055 + 0.056 - 0.0025 - 0.018) / 12 = 0.754%/month — highest return of all strategies in stagflation."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Monthly gross return rate for real assets (real estate, infrastructure, commodities). Inflation hedge term (0.8 \u00d7 inflation) is the key structural feature: higher inflation directly boosts real asset returns via rent indexation, commodity pricing, and infrastructure tariff escalation. Cap rate drives direct property income yield. Rising interest rates (0.3 \u00d7 rate) partially compress valuations via discount rate effect. Stagflation D: (0.055 + 0.056 - 0.0025 - 0.018) / 12 = 0.754%/month \u2014 highest return of all strategies in stagflation.",
+      "operation": "(real_estate_cap_rate + inflation_rate * real_inflation_beta + gdp_growth_rate * real_gdp_beta - interest_rate * real_rate_drag) / 12"
     },
     {
       "name": "portfolio_return",
-      "operation": "(equities_aum * equity_monthly_return + fixed_income_aum * fixed_income_monthly_return + alternatives_aum * alternatives_monthly_return + real_assets_aum * real_assets_monthly_return) / total_aum_aux",
-      "operands": [
-        { "position": 0, "stock_name": "equities_aum" },
-        { "position": 1, "aux_name": "equity_monthly_return" },
-        { "position": 2, "stock_name": "fixed_income_aum" },
-        { "position": 3, "aux_name": "fixed_income_monthly_return" },
-        { "position": 4, "stock_name": "alternatives_aum" },
-        { "position": 5, "aux_name": "alternatives_monthly_return" },
-        { "position": 6, "stock_name": "real_assets_aum" },
-        { "position": 7, "aux_name": "real_assets_monthly_return" },
-        { "position": 8, "aux_name": "total_aum_aux" }
-      ],
-      "description": "PORTFOLIO — AUM-weighted blended monthly portfolio return. As the strategy mix shifts over time (via rebalancing and differential returns), this blended rate evolves endogenously. Base case t=0: ~0.636%/month (~7.6% annualised). Feeds satisfaction_gain, performance_fee_revenue, and performance_track_record. The central observable output that clients judge the firm by."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 AUM-weighted blended monthly portfolio return. As the strategy mix shifts over time (via rebalancing and differential returns), this blended rate evolves endogenously. Base case t=0: ~0.636%/month (~7.6% annualised). Feeds satisfaction_gain, performance_fee_revenue, and performance_track_record. The central observable output that clients judge the firm by.",
+      "operation": "(equities_aum * equity_monthly_return + fixed_income_aum * fixed_income_monthly_return + alternatives_aum * alternatives_monthly_return + real_assets_aum * real_assets_monthly_return) / total_aum_aux"
     },
     {
       "name": "benchmark_return",
-      "operation": "(equity_risk_premium * benchmark_equity_weight + interest_rate * benchmark_fi_weight) / 12",
-      "operands": [
-        { "position": 0, "aux_name": "equity_risk_premium" },
-        { "position": 1, "aux_name": "benchmark_equity_weight" },
-        { "position": 2, "aux_name": "interest_rate" },
-        { "position": 3, "aux_name": "benchmark_fi_weight" }
-      ],
-      "description": "PORTFOLIO — Passive 60/40 benchmark monthly return (60% equities, 30% fixed income, 10% cash). The relative performance hurdle that clients and consultants use to judge active management value. When portfolio_return > benchmark_return, the firm demonstrates alpha and builds brand. When it lags, satisfaction decays faster and institutional mandates face performance review triggers. Base case: (0.033 + 0.0135) / 12 = 0.388%/month."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Passive 60/40 benchmark monthly return (60% equities, 30% fixed income, 10% cash). The relative performance hurdle that clients and consultants use to judge active management value. When portfolio_return > benchmark_return, the firm demonstrates alpha and builds brand. When it lags, satisfaction decays faster and institutional mandates face performance review triggers. Base case: (0.033 + 0.0135) / 12 = 0.388%/month.",
+      "operation": "(equity_risk_premium * benchmark_equity_weight + interest_rate * benchmark_fi_weight) / 12"
     },
     {
       "name": "real_portfolio_return",
-      "operation": "portfolio_return - inflation_rate / 12",
-      "operands": [
-        { "position": 0, "aux_name": "portfolio_return" },
-        { "position": 1, "aux_name": "inflation_rate" }
-      ],
-      "description": "PORTFOLIO — Real (inflation-adjusted) monthly portfolio return. The number that actually matters to clients: nominal gains minus purchasing power erosion. When real_portfolio_return turns negative (stagflation: bonds losing real value, inflation above blended return), client satisfaction collapses rapidly and churn accelerates. Also the primary driver of employee_satisfaction — analysts care whether their firm is genuinely adding value."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Real (inflation-adjusted) monthly portfolio return. The number that actually matters to clients: nominal gains minus purchasing power erosion. When real_portfolio_return turns negative (stagflation: bonds losing real value, inflation above blended return), client satisfaction collapses rapidly and churn accelerates. Also the primary driver of employee_satisfaction \u2014 analysts care whether their firm is genuinely adding value.",
+      "operation": "portfolio_return - inflation_rate / 12"
     },
     {
       "name": "hurdle_rate",
-      "operation": "interest_rate / 12",
-      "operands": [
-        { "position": 0, "aux_name": "interest_rate" }
-      ],
-      "description": "FEES — Monthly performance fee hurdle (risk-free rate / 12). Performance fees are charged on returns above this threshold — active management must beat cash to earn the carry. In rate shock scenario B (7.5% policy rate), hurdle rises to 0.625%/month, making performance fees much harder to earn and compressing agency_cash revenue."
+      "kind": "stateless",
+      "value": 0,
+      "description": "FEES \u2014 Monthly performance fee hurdle (risk-free rate / 12). Performance fees are charged on returns above this threshold \u2014 active management must beat cash to earn the carry. In rate shock scenario B (7.5% policy rate), hurdle rises to 0.625%/month, making performance fees much harder to earn and compressing agency_cash revenue.",
+      "operation": "interest_rate / 12"
     },
     {
       "name": "blended_fee_rate",
-      "operation": "(retail_clients * retail_management_fee_rate + institutional_clients * institutional_management_fee_rate) / (retail_clients + institutional_clients + 0.01)",
-      "operands": [
-        { "position": 0, "stock_name": "retail_clients" },
-        { "position": 1, "aux_name": "retail_management_fee_rate" },
-        { "position": 2, "stock_name": "institutional_clients" },
-        { "position": 3, "aux_name": "institutional_management_fee_rate" }
-      ],
-      "description": "FEES — Client-count-weighted average annual fee rate. At t=0: (120 × 0.015 + 8 × 0.008) / 128.01 = 1.456%. As institutional clients grow as a share of the book, blended_fee_rate gradually compresses — a structural margin pressure as the firm scales. Feeds management_fee_revenue flow on agency_cash."
+      "kind": "stateless",
+      "value": 0,
+      "description": "FEES \u2014 Client-count-weighted average annual fee rate. At t=0: (120 \u00d7 0.015 + 8 \u00d7 0.008) / 128.01 = 1.456%. As institutional clients grow as a share of the book, blended_fee_rate gradually compresses \u2014 a structural margin pressure as the firm scales. Feeds management_fee_revenue flow on agency_cash.",
+      "operation": "(retail_clients * retail_management_fee_rate + institutional_clients * institutional_management_fee_rate) / (retail_clients + institutional_clients + 0.01)"
     },
     {
       "name": "target_analyst_count",
-      "operation": "total_aum_aux / aum_per_analyst",
-      "operands": [
-        { "position": 0, "aux_name": "total_aum_aux" },
-        { "position": 1, "aux_name": "aum_per_analyst" }
-      ],
-      "description": "TALENT — Required analyst headcount based on current AUM. At t=0: $100M / $5M = 20 analysts (current headcount 18 — slightly understaffed). As AUM grows, target rises, triggering analyst_hiring flow. Creates the AUM → headcount → payroll → cash feedback loop: more AUM means more analysts needed, which costs more, which requires yet more AUM to sustain."
+      "kind": "stateless",
+      "value": 0,
+      "description": "TALENT \u2014 Required analyst headcount based on current AUM. At t=0: $100M / $5M = 20 analysts (current headcount 18 \u2014 slightly understaffed). As AUM grows, target rises, triggering analyst_hiring flow. Creates the AUM \u2192 headcount \u2192 payroll \u2192 cash feedback loop: more AUM means more analysts needed, which costs more, which requires yet more AUM to sustain.",
+      "operation": "total_aum_aux / aum_per_analyst"
     },
     {
       "name": "employee_satisfaction",
-      "operation": "employee_base_satisfaction + (agency_cash / cash_scale_million) * employee_cash_sensitivity + real_portfolio_return * employee_performance_sensitivity",
-      "operands": [
-        { "position": 0, "aux_name": "employee_base_satisfaction" },
-        { "position": 1, "stock_name": "agency_cash" },
-        { "position": 2, "aux_name": "cash_scale_million" },
-        { "position": 3, "aux_name": "employee_cash_sensitivity" },
-        { "position": 4, "aux_name": "real_portfolio_return" },
-        { "position": 5, "aux_name": "employee_performance_sensitivity" }
-      ],
-      "description": "TALENT — Proxy for analyst and PM morale (not a stock — computed each step). Two drivers: firm financial health (cash reserves signal stability and bonus capacity) and real portfolio performance (analysts at a firm generating genuine alpha feel professionally validated). At t=0: 50 + 15 + 1.84 = 66.8. In stagflation with cash declining: may drop to 45–50, triggering elevated attrition via analyst_attrition flow."
+      "kind": "stateless",
+      "value": 0,
+      "description": "TALENT \u2014 Proxy for analyst and PM morale (not a stock \u2014 computed each step). Two drivers: firm financial health (cash reserves signal stability and bonus capacity) and real portfolio performance (analysts at a firm generating genuine alpha feel professionally validated). At t=0: 50 + 15 + 1.84 = 66.8. In stagflation with cash declining: may drop to 45\u201350, triggering elevated attrition via analyst_attrition flow.",
+      "operation": "employee_base_satisfaction + (agency_cash / cash_scale_million) * employee_cash_sensitivity + real_portfolio_return * employee_performance_sensitivity"
     },
     {
       "name": "cash_runway_months",
-      "operation": "agency_cash / (analyst_headcount * monthly_salary_per_analyst + monthly_overhead + 0.01)",
-      "operands": [
-        { "position": 0, "stock_name": "agency_cash" },
-        { "position": 1, "stock_name": "analyst_headcount" },
-        { "position": 2, "aux_name": "monthly_salary_per_analyst" },
-        { "position": 3, "aux_name": "monthly_overhead" }
-      ],
-      "description": "FIRM — Months of operating reserves at current burn rate (excluding fee revenue). At t=0: $3M / ($216k payroll + $50k overhead) = ~11.2 months. This is the survival metric. As AUM grows and fee revenue increases, actual runway lengthens. In stagflation, AUM shrinks, fees compress, and cash runway collapses — the existential scenario the model is designed to surface."
+      "kind": "stateless",
+      "value": 0,
+      "description": "FIRM \u2014 Months of operating reserves at current burn rate (excluding fee revenue). At t=0: $3M / ($216k payroll + $50k overhead) = ~11.2 months. This is the survival metric. As AUM grows and fee revenue increases, actual runway lengthens. In stagflation, AUM shrinks, fees compress, and cash runway collapses \u2014 the existential scenario the model is designed to surface.",
+      "operation": "agency_cash / (analyst_headcount * monthly_salary_per_analyst + monthly_overhead + 0.01)"
     },
     {
       "name": "performance_track_record",
-      "operation": "(portfolio_return - benchmark_return) * 12 * track_record_scale",
-      "operands": [
-        { "position": 0, "aux_name": "portfolio_return" },
-        { "position": 1, "aux_name": "benchmark_return" },
-        { "position": 2, "aux_name": "track_record_scale" }
-      ],
-      "description": "FIRM — Simplified rolling outperformance signal (annualised alpha × 0.1 dampening factor). Feeds brand_building flow: consistent outperformance builds reputation in the institutional market. At t=0: (0.00636 - 0.00388) × 12 × 0.1 = 0.0298 — modest positive alpha. In goldilocks, alpha widens and brand builds faster. In stagflation, alpha may turn negative (portfolio underperforms passive 60/40) and brand erodes."
+      "kind": "stateless",
+      "value": 0,
+      "description": "FIRM \u2014 Simplified rolling outperformance signal (annualised alpha \u00d7 0.1 dampening factor). Feeds brand_building flow: consistent outperformance builds reputation in the institutional market. At t=0: (0.00636 - 0.00388) \u00d7 12 \u00d7 0.1 = 0.0298 \u2014 modest positive alpha. In goldilocks, alpha widens and brand builds faster. In stagflation, alpha may turn negative (portfolio underperforms passive 60/40) and brand erodes.",
+      "operation": "(portfolio_return - benchmark_return) * 12 * track_record_scale"
     },
     {
       "name": "retail_aum_inflow",
-      "operation": "monthly_marketing_budget * 0.7 / retail_acquisition_cost * brand_equity / 100 * average_retail_client_aum",
-      "operands": [
-        { "position": 0, "aux_name": "monthly_marketing_budget" },
-        { "position": 1, "aux_name": "retail_acquisition_cost" },
-        { "position": 2, "stock_name": "brand_equity" },
-        { "position": 3, "aux_name": "average_retail_client_aum" }
-      ],
-      "description": "PORTFOLIO — Monthly AUM added from newly acquired retail HNW clients. Marketing budget (70% retail split) divided by acquisition cost gives new clients; multiplied by brand_equity/100 quality factor and average AUM per retail client."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Monthly AUM added from newly acquired retail HNW clients. Marketing budget (70% retail split) divided by acquisition cost gives new clients; multiplied by brand_equity/100 quality factor and average AUM per retail client.",
+      "operation": "monthly_marketing_budget * 0.7 / retail_acquisition_cost * brand_equity / 100 * average_retail_client_aum"
     },
     {
       "name": "institutional_aum_inflow",
-      "operation": "monthly_marketing_budget * 0.3 / institutional_acquisition_cost * brand_equity / 100 * average_institutional_client_aum",
-      "operands": [
-        { "position": 0, "aux_name": "monthly_marketing_budget" },
-        { "position": 1, "aux_name": "institutional_acquisition_cost" },
-        { "position": 2, "stock_name": "brand_equity" },
-        { "position": 3, "aux_name": "average_institutional_client_aum" }
-      ],
-      "description": "PORTFOLIO — Monthly AUM added from newly acquired institutional clients. Marketing budget (30% institutional split) divided by acquisition cost gives new clients; multiplied by brand_equity/100 and average AUM per institutional mandate."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Monthly AUM added from newly acquired institutional clients. Marketing budget (30% institutional split) divided by acquisition cost gives new clients; multiplied by brand_equity/100 and average AUM per institutional mandate.",
+      "operation": "monthly_marketing_budget * 0.3 / institutional_acquisition_cost * brand_equity / 100 * average_institutional_client_aum"
     },
     {
       "name": "retail_aum_outflow",
-      "operation": "retail_clients * base_retail_churn_rate * (1 + (retail_satisfaction_threshold - client_satisfaction) * retail_churn_sensitivity) * average_retail_client_aum",
-      "operands": [
-        { "position": 0, "stock_name": "retail_clients" },
-        { "position": 1, "aux_name": "base_retail_churn_rate" },
-        { "position": 2, "aux_name": "retail_satisfaction_threshold" },
-        { "position": 3, "stock_name": "client_satisfaction" },
-        { "position": 4, "aux_name": "retail_churn_sensitivity" },
-        { "position": 5, "aux_name": "average_retail_client_aum" }
-      ],
-      "description": "PORTFOLIO — Monthly AUM lost from churning retail clients. Mirrors the retail_churn count flow: base churn rate scaled by satisfaction multiplier (1 + gap × sensitivity), then multiplied by average AUM per retail client."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Monthly AUM lost from churning retail clients. Mirrors the retail_churn count flow: base churn rate scaled by satisfaction multiplier (1 + gap \u00d7 sensitivity), then multiplied by average AUM per retail client.",
+      "operation": "retail_clients * base_retail_churn_rate * (1 + (retail_satisfaction_threshold - client_satisfaction) * retail_churn_sensitivity) * average_retail_client_aum"
     },
     {
       "name": "institutional_aum_outflow",
-      "operation": "institutional_clients * base_institutional_churn_rate * (1 + (institutional_satisfaction_threshold - client_satisfaction) * institutional_churn_sensitivity) * average_institutional_client_aum",
-      "operands": [
-        { "position": 0, "stock_name": "institutional_clients" },
-        { "position": 1, "aux_name": "base_institutional_churn_rate" },
-        { "position": 2, "aux_name": "institutional_satisfaction_threshold" },
-        { "position": 3, "stock_name": "client_satisfaction" },
-        { "position": 4, "aux_name": "institutional_churn_sensitivity" },
-        { "position": 5, "aux_name": "average_institutional_client_aum" }
-      ],
-      "description": "PORTFOLIO — Monthly AUM lost from churning institutional clients. Mirrors the institutional_churn count flow: base churn rate scaled by satisfaction multiplier, multiplied by average AUM per institutional mandate."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Monthly AUM lost from churning institutional clients. Mirrors the institutional_churn count flow: base churn rate scaled by satisfaction multiplier, multiplied by average AUM per institutional mandate.",
+      "operation": "institutional_clients * base_institutional_churn_rate * (1 + (institutional_satisfaction_threshold - client_satisfaction) * institutional_churn_sensitivity) * average_institutional_client_aum"
     },
     {
       "name": "client_net_aum_flow",
-      "operation": "retail_aum_inflow + institutional_aum_inflow - retail_aum_outflow - institutional_aum_outflow",
-      "operands": [
-        { "position": 0, "aux_name": "retail_aum_inflow" },
-        { "position": 1, "aux_name": "institutional_aum_inflow" },
-        { "position": 2, "aux_name": "retail_aum_outflow" },
-        { "position": 3, "aux_name": "institutional_aum_outflow" }
-      ],
-      "description": "PORTFOLIO — Net monthly AUM change from client flows: inflows from newly acquired retail and institutional clients minus satisfaction-adjusted AUM withdrawals from churning clients. Distributed across strategy AUM stocks via *_client_flows flows. At t=0 (brand=65, satisfaction=75): +$2.275M retail + $3.12M institutional − $0.315M retail churn − $0.296M institutional churn = +$4.784M/month net."
+      "kind": "stateless",
+      "value": 0,
+      "description": "PORTFOLIO \u2014 Net monthly AUM change from client flows: inflows from newly acquired retail and institutional clients minus satisfaction-adjusted AUM withdrawals from churning clients. Distributed across strategy AUM stocks via *_client_flows flows. At t=0 (brand=65, satisfaction=75): +$2.275M retail + $3.12M institutional \u2212 $0.315M retail churn \u2212 $0.296M institutional churn = +$4.784M/month net.",
+      "operation": "retail_aum_inflow + institutional_aum_inflow - retail_aum_outflow - institutional_aum_outflow"
     },
-
     {
       "name": "understaffing_ratio",
-      "operation": "(target_analyst_count - analyst_headcount > 0) * (target_analyst_count - analyst_headcount) / (target_analyst_count + 0.01)",
-      "operands": [
-        { "position": 0, "aux_name": "target_analyst_count" },
-        { "position": 1, "stock_name": "analyst_headcount" }
-      ],
-      "description": "TALENT — Fractional analyst understaffing relative to AUM-driven target headcount. Zero when fully staffed or overstaffed. Rises toward 1.0 as headcount falls further below target. At t=0 (target=20, actual=18): ratio = 2/20 = 0.10 — 10% understaffed. In stagflation where AUM falls from $100M to $60M: target drops to 12 but attrition may lag, temporarily pushing ratio below zero (overstaffed) and damping the service_quality_drag. The key causal bridge missing from naive asset management models: talent shortfalls degrade portfolio quality and client service, which feeds back into satisfaction and ultimately into AUM loss."
+      "kind": "stateless",
+      "value": 0,
+      "description": "TALENT \u2014 Fractional analyst understaffing relative to AUM-driven target headcount. Zero when fully staffed or overstaffed. Rises toward 1.0 as headcount falls further below target. At t=0 (target=20, actual=18): ratio = 2/20 = 0.10 \u2014 10% understaffed. In stagflation where AUM falls from $100M to $60M: target drops to 12 but attrition may lag, temporarily pushing ratio below zero (overstaffed) and damping the service_quality_drag. The key causal bridge missing from naive asset management models: talent shortfalls degrade portfolio quality and client service, which feeds back into satisfaction and ultimately into AUM loss.",
+      "operation": "(target_analyst_count - analyst_headcount > 0) * (target_analyst_count - analyst_headcount) / (target_analyst_count + 0.01)"
     },
     {
       "name": "service_quality_sensitivity",
+      "kind": "stateless",
       "value": 0.08,
-      "deviation": 0.0,
-      "description": "TALENT — Monthly client satisfaction penalty per unit of understaffing ratio. At 10% understaffing (ratio=0.10): additional decay = 0.10 × 0.08 × satisfaction = 0.6/month on top of base decay — enough to shift the satisfaction equilibrium down by ~3 points. At 30% understaffing (ratio=0.30): extra decay = 1.8/month — satisfaction collapses ~3× faster than base decay. Calibrated so that a firm that allows sustained understaffing consistently loses clients even when macro conditions are favourable. Closes the loop: poor macro → talent loss → understaffing → satisfaction drag → churn → AUM shrinks → target headcount falls further."
+      "description": "TALENT \u2014 Monthly client satisfaction penalty per unit of understaffing ratio. At 10% understaffing (ratio=0.10): additional decay = 0.10 \u00d7 0.08 \u00d7 satisfaction = 0.6/month on top of base decay \u2014 enough to shift the satisfaction equilibrium down by ~3 points. At 30% understaffing (ratio=0.30): extra decay = 1.8/month \u2014 satisfaction collapses ~3\u00d7 faster than base decay. Calibrated so that a firm that allows sustained understaffing consistently loses clients even when macro conditions are favourable. Closes the loop: poor macro \u2192 talent loss \u2192 understaffing \u2192 satisfaction drag \u2192 churn \u2192 AUM shrinks \u2192 target headcount falls further.",
+      "deviation": 0.0
     },
     {
       "name": "satisfaction_ceiling",
+      "kind": "stateless",
       "value": 95,
-      "deviation": 0.0,
-      "description": "CLIENTS — Soft ceiling for client_satisfaction. In goldilocks, satisfaction can compound above 100, which breaks the multiplier math (churn multiplier goes to 0.2 or lower, brand builds faster than decay can balance). The satisfaction_ceiling_flow provides a strong reversion force above this level. Set to 95 rather than 100 to allow headroom for natural variation without clamping."
+      "description": "CLIENTS \u2014 Soft ceiling for client_satisfaction. In goldilocks, satisfaction can compound above 100, which breaks the multiplier math (churn multiplier goes to 0.2 or lower, brand builds faster than decay can balance). The satisfaction_ceiling_flow provides a strong reversion force above this level. Set to 95 rather than 100 to allow headroom for natural variation without clamping.",
+      "deviation": 0.0
     },
     {
       "name": "brand_ceiling",
+      "kind": "stateless",
       "value": 95,
-      "deviation": 0.0,
-      "description": "FIRM — Soft ceiling for brand_equity. In extended goldilocks with high satisfaction and consistent alpha, brand can compound past 100, making acquisition trivially easy and breaking the competitive dynamics. Soft ceiling at 95 keeps the model realistic: even the best-known asset managers (Bridgewater, Vanguard) face competitive headwinds that prevent brand from compounding indefinitely."
+      "description": "FIRM \u2014 Soft ceiling for brand_equity. In extended goldilocks with high satisfaction and consistent alpha, brand can compound past 100, making acquisition trivially easy and breaking the competitive dynamics. Soft ceiling at 95 keeps the model realistic: even the best-known asset managers (Bridgewater, Vanguard) face competitive headwinds that prevent brand from compounding indefinitely.",
+      "deviation": 0.0
     },
     {
       "name": "ceiling_reversion_rate",
+      "kind": "stateless",
       "value": 0.5,
-      "deviation": 0.0,
-      "description": "Reversion rate for satisfaction and brand soft ceilings. At 0.5, the overshoot above the ceiling is halved each month — strong enough to keep scores bounded without visibly clamping values in normal ranges."
+      "description": "Reversion rate for satisfaction and brand soft ceilings. At 0.5, the overshoot above the ceiling is halved each month \u2014 strong enough to keep scores bounded without visibly clamping values in normal ranges.",
+      "deviation": 0.0
     },
     {
       "name": "satisfaction_floor_level",
+      "kind": "stateless",
       "value": 20,
-      "deviation": 0.0,
-      "description": "CLIENTS — Soft floor level for client_satisfaction. Satisfaction cannot fall sustainably below ~20 — regulatory lock-ups, anchor clients, and long-term mandates provide a structural floor. The satisfaction_floor flow provides a restoring force toward this level when satisfaction drops below it. Set lower (10) for a more fragile model; raise (30) to model a firm with sticky premium clientele."
+      "description": "CLIENTS \u2014 Soft floor level for client_satisfaction. Satisfaction cannot fall sustainably below ~20 \u2014 regulatory lock-ups, anchor clients, and long-term mandates provide a structural floor. The satisfaction_floor flow provides a restoring force toward this level when satisfaction drops below it. Set lower (10) for a more fragile model; raise (30) to model a firm with sticky premium clientele.",
+      "deviation": 0.0
     },
     {
       "name": "satisfaction_floor_rate",
-      "value": 0.10,
-      "deviation": 0.0,
-      "description": "CLIENTS — Monthly restoring rate for the satisfaction soft floor. When satisfaction falls below satisfaction_floor_level, this rate determines how strongly the restoring force acts. At max force (satisfaction near 0): adds 20 × 0.10 = 2 points/month — enough to arrest freefall while remaining economically realistic."
+      "kind": "stateless",
+      "value": 0.1,
+      "description": "CLIENTS \u2014 Monthly restoring rate for the satisfaction soft floor. When satisfaction falls below satisfaction_floor_level, this rate determines how strongly the restoring force acts. At max force (satisfaction near 0): adds 20 \u00d7 0.10 = 2 points/month \u2014 enough to arrest freefall while remaining economically realistic.",
+      "deviation": 0.0
     },
     {
       "name": "satisfaction_decay_stress_factor",
+      "kind": "stateless",
       "value": 0.5,
-      "deviation": 0.0,
-      "description": "CLIENTS — Additional satisfaction decay multiplier per unit of negative real monthly portfolio return. When real returns turn negative, clients do not just stop gaining satisfaction — existing satisfaction actively erodes faster as active dissatisfaction displaces inertia. At −0.5%/month real return: extra decay = 0.5 × 0.005 × client_satisfaction ≈ 0.19 points/month at satisfaction=75. Captures the behavioural asymmetry: gains build trust slowly, losses destroy it quickly."
+      "description": "CLIENTS \u2014 Additional satisfaction decay multiplier per unit of negative real monthly portfolio return. When real returns turn negative, clients do not just stop gaining satisfaction \u2014 existing satisfaction actively erodes faster as active dissatisfaction displaces inertia. At \u22120.5%/month real return: extra decay = 0.5 \u00d7 0.005 \u00d7 client_satisfaction \u2248 0.19 points/month at satisfaction=75. Captures the behavioural asymmetry: gains build trust slowly, losses destroy it quickly.",
+      "deviation": 0.0
     },
     {
       "name": "hiring_cost_months",
+      "kind": "stateless",
       "value": 3,
-      "deviation": 0.0,
-      "description": "TALENT — One-time hiring cost per analyst expressed as months of fully-loaded salary. Covers recruiter fees (15–20% of annual salary = ~1.8 months), onboarding, licensing exams, and the productivity ramp. When 1 analyst is hired, talent_acquisition_cost debits hiring_cost_months × monthly_salary_per_analyst = $36k from agency_cash. This makes rapid headcount scaling during AUM booms visibly expensive and non-linear."
+      "description": "TALENT \u2014 One-time hiring cost per analyst expressed as months of fully-loaded salary. Covers recruiter fees (15\u201320% of annual salary = ~1.8 months), onboarding, licensing exams, and the productivity ramp. When 1 analyst is hired, talent_acquisition_cost debits hiring_cost_months \u00d7 monthly_salary_per_analyst = $36k from agency_cash. This makes rapid headcount scaling during AUM booms visibly expensive and non-linear.",
+      "deviation": 0.0
     },
     {
       "name": "brand_underperformance_factor",
+      "kind": "stateless",
       "value": 50,
-      "deviation": 0.0,
-      "description": "FIRM — Additional brand erosion per unit of monthly underperformance vs benchmark. When portfolio_return < benchmark_return, institutional consultants flag the deviation, media coverage turns critical, and peer comparisons circulate. At 50bps/month underperformance: extra erosion = 50 × 0.005 = 0.25 brand points/month — equivalent to cutting passive decay in half. Amplifies the brand collapse during sustained underperformance beyond the passive decay rate alone."
+      "description": "FIRM \u2014 Additional brand erosion per unit of monthly underperformance vs benchmark. When portfolio_return < benchmark_return, institutional consultants flag the deviation, media coverage turns critical, and peer comparisons circulate. At 50bps/month underperformance: extra erosion = 50 \u00d7 0.005 = 0.25 brand points/month \u2014 equivalent to cutting passive decay in half. Amplifies the brand collapse during sustained underperformance beyond the passive decay rate alone.",
+      "deviation": 0.0
     },
     {
       "name": "brand_churn_sensitivity",
+      "kind": "stateless",
       "value": 0.02,
-      "deviation": 0.0,
-      "description": "FIRM — Monthly brand erosion per churning retail client. Each departing client generates negative word-of-mouth, Google/Trustpilot reviews, and community detractor activity. At base churn of ~1.8 clients/month: contribution = −1.8 × 0.02 = −0.036 brand points/month — modest per event but cumulative and self-reinforcing: lower satisfaction → more churn → more brand erosion → harder acquisition → more AUM pressure → lower satisfaction."
+      "description": "FIRM \u2014 Monthly brand erosion per churning retail client. Each departing client generates negative word-of-mouth, Google/Trustpilot reviews, and community detractor activity. At base churn of ~1.8 clients/month: contribution = \u22121.8 \u00d7 0.02 = \u22120.036 brand points/month \u2014 modest per event but cumulative and self-reinforcing: lower satisfaction \u2192 more churn \u2192 more brand erosion \u2192 harder acquisition \u2192 more AUM pressure \u2192 lower satisfaction.",
+      "deviation": 0.0
     },
     {
       "name": "satisfaction_gain_max",
+      "kind": "stateless",
       "value": 2.0,
-      "deviation": 0.0,
-      "description": "CLIENTS — Monthly cap on satisfaction_gain (2.0 points/month). Without this, goldilocks scenarios with strong real returns and alpha generate gains of 3–5 points/month, pushing satisfaction to the ceiling in under 5 months. The cap ensures a more realistic ramp-up and prevents the ceiling_flow from bearing the entire bounding burden as a perpetual countervailing force."
+      "description": "CLIENTS \u2014 Monthly cap on satisfaction_gain (2.0 points/month). Without this, goldilocks scenarios with strong real returns and alpha generate gains of 3\u20135 points/month, pushing satisfaction to the ceiling in under 5 months. The cap ensures a more realistic ramp-up and prevents the ceiling_flow from bearing the entire bounding burden as a perpetual countervailing force.",
+      "deviation": 0.0
     },
     {
       "name": "satisfaction_gain_raw",
-      "operation": "(portfolio_return - inflation_rate / 12) * satisfaction_real_return_weight + (portfolio_return - benchmark_return) * satisfaction_alpha_weight",
-      "operands": [
-        { "position": 0, "aux_name": "portfolio_return" },
-        { "position": 1, "aux_name": "inflation_rate" },
-        { "position": 2, "aux_name": "satisfaction_real_return_weight" },
-        { "position": 3, "aux_name": "benchmark_return" },
-        { "position": 4, "aux_name": "satisfaction_alpha_weight" }
-      ],
-      "description": "CLIENTS — Uncapped monthly satisfaction gain from real returns and relative alpha, identical in structure to the original satisfaction_gain formula. Used as input to the satisfaction_gain flow, which clamps this to satisfaction_gain_max. Separating raw and capped values preserves the causal graph readability."
-    }
-  ],
-  "flows": [
-
+      "kind": "stateless",
+      "value": 0,
+      "description": "CLIENTS \u2014 Uncapped monthly satisfaction gain from real returns and relative alpha, identical in structure to the original satisfaction_gain formula. Used as input to the satisfaction_gain flow, which clamps this to satisfaction_gain_max. Separating raw and capped values preserves the causal graph readability.",
+      "operation": "(portfolio_return - inflation_rate / 12) * satisfaction_real_return_weight + (portfolio_return - benchmark_return) * satisfaction_alpha_weight"
+    },
     {
       "name": "equity_gross_return",
-      "stock_name": "equities_aum",
-      "operation": "equities_aum * equity_monthly_return",
-      "operands": [
-        { "position": 0, "stock_name": "equities_aum" },
-        { "position": 1, "aux_name": "equity_monthly_return" }
-      ],
-      "description": "PORTFOLIO L2 — Compounding monthly return credited to the equities sub-portfolio. The engine here is equity_monthly_return, which is itself a function of equity_risk_premium, gdp_growth_rate, employment_rate, and inflation_rate — four independent macro levers. In goldilocks (C): strong GDP and employment drive equity_monthly_return to ~1.3%/month, and compounding on a $55M base generates ~$715k/month. In stagflation (D): negative GDP and high inflation compress equity_monthly_return to ~0.46%/month — the compounding engine slows dramatically. This flow is the primary growth engine of the portfolio and the largest contributor to portfolio_return, which in turn drives client_satisfaction and brand_equity. The stock-and-flow feedback is explicit: larger equities_aum generates larger returns, which grows equities_aum further — a reinforcing loop gated by macro conditions."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Compounding monthly return credited to the equities sub-portfolio. The engine here is equity_monthly_return, which is itself a function of equity_risk_premium, gdp_growth_rate, employment_rate, and inflation_rate \u2014 four independent macro levers. In goldilocks (C): strong GDP and employment drive equity_monthly_return to ~1.3%/month, and compounding on a $55M base generates ~$715k/month. In stagflation (D): negative GDP and high inflation compress equity_monthly_return to ~0.46%/month \u2014 the compounding engine slows dramatically. This flow is the primary growth engine of the portfolio and the largest contributor to portfolio_return, which in turn drives client_satisfaction and brand_equity. The stock-and-flow feedback is explicit: larger equities_aum generates larger returns, which grows equities_aum further \u2014 a reinforcing loop gated by macro conditions.",
+      "operation": "equities_aum * equity_monthly_return"
     },
     {
       "name": "equity_inflation_erosion",
-      "stock_name": "equities_aum",
-      "operation": "-(equities_aum * inflation_rate / 12)",
-      "operands": [
-        { "position": 0, "stock_name": "equities_aum" },
-        { "position": 1, "aux_name": "inflation_rate" }
-      ],
-      "description": "PORTFOLIO L2 — Monthly purchasing-power erosion of equity AUM from inflation. Even when nominal equity prices rise, inflation silently reduces the real value of every dollar held. This flow makes inflation's bite explicit: in stagflation (D) with inflation_rate=7%, erosion = equities_aum × 0.583%/month — nearly as large as the gross return in bad equity environments. Combined with equity_gross_return, only the net real return matters to clients. This is why real_portfolio_return (= portfolio_return − inflation/12) is the correct satisfaction driver, not nominal return."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Monthly purchasing-power erosion of equity AUM from inflation. Even when nominal equity prices rise, inflation silently reduces the real value of every dollar held. This flow makes inflation's bite explicit: in stagflation (D) with inflation_rate=7%, erosion = equities_aum \u00d7 0.583%/month \u2014 nearly as large as the gross return in bad equity environments. Combined with equity_gross_return, only the net real return matters to clients. This is why real_portfolio_return (= portfolio_return \u2212 inflation/12) is the correct satisfaction driver, not nominal return.",
+      "operation": "-(equities_aum * inflation_rate / 12)"
     },
     {
       "name": "equity_drawdown_risk",
-      "stock_name": "equities_aum",
-      "operation": "-(equities_aum * credit_spread * equity_credit_sensitivity / 12)",
-      "operands": [
-        { "position": 0, "stock_name": "equities_aum" },
-        { "position": 1, "aux_name": "credit_spread" },
-        { "position": 2, "aux_name": "equity_credit_sensitivity" }
-      ],
-      "description": "PORTFOLIO L2 — Stress-scenario AUM losses in equities driven by credit spread widening. When credit_spread expands, it signals rising default risk and corporate distress, which spills over into equity valuations through tighter financing conditions and earnings compression. The 0.1 factor models equities' moderate sensitivity to credit conditions (lower than fixed income's 0.15 factor). Rate shock (B, spread=250bps): monthly drawdown = equities_aum × 0.0021 — ~$115k/month on a $55M base. Stagflation (D, spread=300bps): ~$138k/month. This creates a critical cross-layer signal: macro deterioration (wider spreads) flows through to portfolio AUM losses, which reduces total_aum_aux, which compresses fee revenue, which stresses agency_cash — the full causal chain from macro to firm survival."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Stress-scenario AUM losses in equities driven by credit spread widening. When credit_spread expands, it signals rising default risk and corporate distress, which spills over into equity valuations through tighter financing conditions and earnings compression. The 0.1 factor models equities' moderate sensitivity to credit conditions (lower than fixed income's 0.15 factor). Rate shock (B, spread=250bps): monthly drawdown = equities_aum \u00d7 0.0021 \u2014 ~$115k/month on a $55M base. Stagflation (D, spread=300bps): ~$138k/month. This creates a critical cross-layer signal: macro deterioration (wider spreads) flows through to portfolio AUM losses, which reduces total_aum_aux, which compresses fee revenue, which stresses agency_cash \u2014 the full causal chain from macro to firm survival.",
+      "operation": "-(equities_aum * credit_spread * equity_credit_sensitivity / 12)"
     },
     {
       "name": "equity_rebalancing",
-      "stock_name": "equities_aum",
-      "operation": "(total_aum_aux * target_equity_allocation - equities_aum) * rebalancing_speed / 12",
-      "operands": [
-        { "position": 0, "aux_name": "total_aum_aux" },
-        { "position": 1, "aux_name": "target_equity_allocation" },
-        { "position": 2, "stock_name": "equities_aum" },
-        { "position": 3, "aux_name": "rebalancing_speed" }
-      ],
-      "description": "PORTFOLIO L2 — Mean-reverting capital flow that keeps equities_aum near its target share of total_aum_aux. When equities outperform (goldilocks), the equity sub-portfolio becomes overweight — this flow turns negative (capital is moved out of equities into lagging strategies). When equities underperform (stagflation), equities become underweight — this flow turns positive (capital flows in from the stronger real_assets_aum). The rebalancing_speed of 0.5 means half the deviation is corrected per year. This creates inter-strategy coupling: the four rebalancing flows net to zero across the portfolio (capital conservation), so every dollar pushed into an underweight strategy must come from an overweight one. This is the mechanism that keeps the model coherent as a total portfolio — not four isolated accounts."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Mean-reverting capital flow that keeps equities_aum near its target share of total_aum_aux. When equities outperform (goldilocks), the equity sub-portfolio becomes overweight \u2014 this flow turns negative (capital is moved out of equities into lagging strategies). When equities underperform (stagflation), equities become underweight \u2014 this flow turns positive (capital flows in from the stronger real_assets_aum). The rebalancing_speed of 0.5 means half the deviation is corrected per year. This creates inter-strategy coupling: the four rebalancing flows net to zero across the portfolio (capital conservation), so every dollar pushed into an underweight strategy must come from an overweight one. This is the mechanism that keeps the model coherent as a total portfolio \u2014 not four isolated accounts.",
+      "operation": "(total_aum_aux * target_equity_allocation - equities_aum) * rebalancing_speed / 12"
     },
     {
       "name": "equity_client_flows",
-      "stock_name": "equities_aum",
-      "operation": "client_net_aum_flow * equities_aum / total_aum_aux",
-      "operands": [
-        { "position": 0, "aux_name": "client_net_aum_flow" },
-        { "position": 1, "stock_name": "equities_aum" },
-        { "position": 2, "aux_name": "total_aum_aux" }
-      ],
-      "description": "PORTFOLIO L2 ← FIRM L3 — Client deposits and withdrawals allocated to equities in proportion to the CURRENT equity weight (equities_aum / total_aum_aux), not the target weight. This correctly models that redemptions come from actual holdings: a client withdrawing $1M pulls proportionally from whatever the portfolio currently holds. In practice, subscriptions may be directed to underweights for rebalancing — but since client_net_aum_flow is a net figure mixing both, real weights are the more accurate default. When the portfolio drifts overweight in equities (goldilocks equity rally), inflows reinforce the overweight slightly — the rebalancing flows then correct it, creating the intended mean-reversion."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2190 FIRM L3 \u2014 Client deposits and withdrawals allocated to equities in proportion to the CURRENT equity weight (equities_aum / total_aum_aux), not the target weight. This correctly models that redemptions come from actual holdings: a client withdrawing $1M pulls proportionally from whatever the portfolio currently holds. In practice, subscriptions may be directed to underweights for rebalancing \u2014 but since client_net_aum_flow is a net figure mixing both, real weights are the more accurate default. When the portfolio drifts overweight in equities (goldilocks equity rally), inflows reinforce the overweight slightly \u2014 the rebalancing flows then correct it, creating the intended mean-reversion.",
+      "operation": "client_net_aum_flow * equities_aum / total_aum_aux"
     },
-
     {
       "name": "fixed_income_gross_return",
-      "stock_name": "fixed_income_aum",
-      "operation": "fixed_income_aum * fixed_income_monthly_return",
-      "operands": [
-        { "position": 0, "stock_name": "fixed_income_aum" },
-        { "position": 1, "aux_name": "fixed_income_monthly_return" }
-      ],
-      "description": "PORTFOLIO L2 — Monthly return credited to the fixed income sub-portfolio. fixed_income_monthly_return encodes the real yield: interest_rate minus credit_spread haircut minus inflation. This flow is the primary mechanism through which the interest rate environment shapes the portfolio. In the soft landing (A, rate=4.5%, inflation=3.2%, spread=1.2%): return = 0.078%/month — bonds provide modest positive real yield. In stagflation (D, rate=6%, inflation=7%, spread=3%): return = −0.158%/month — this flow turns NEGATIVE, meaning bonds are actively losing value each step. That scenario forces the rebalancing mechanism to push capital out of fixed income and toward real_assets_aum, which is the structurally correct defensive rotation."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Monthly return credited to the fixed income sub-portfolio. fixed_income_monthly_return encodes the real yield: interest_rate minus credit_spread haircut minus inflation. This flow is the primary mechanism through which the interest rate environment shapes the portfolio. In the soft landing (A, rate=4.5%, inflation=3.2%, spread=1.2%): return = 0.078%/month \u2014 bonds provide modest positive real yield. In stagflation (D, rate=6%, inflation=7%, spread=3%): return = \u22120.158%/month \u2014 this flow turns NEGATIVE, meaning bonds are actively losing value each step. That scenario forces the rebalancing mechanism to push capital out of fixed income and toward real_assets_aum, which is the structurally correct defensive rotation.",
+      "operation": "fixed_income_aum * fixed_income_monthly_return"
     },
     {
       "name": "fixed_income_inflation_erosion",
-      "stock_name": "fixed_income_aum",
-      "operation": "-(fixed_income_aum * inflation_rate / 12)",
-      "operands": [
-        { "position": 0, "stock_name": "fixed_income_aum" },
-        { "position": 1, "aux_name": "inflation_rate" }
-      ],
-      "description": "PORTFOLIO L2 — Purchasing-power erosion of fixed income AUM from inflation. Fixed income is the most inflation-sensitive strategy in the model: unlike real_assets_aum (which has an explicit inflation hedge in its return formula), bonds hold no structural inflation protection. High inflation simultaneously crushes the return via fixed_income_monthly_return AND erodes the AUM value via this flow. In stagflation (D, inflation=7%): this flow removes 0.583%/month from an already negative-return strategy — the double impact that makes 2022-style stagflation so destructive to traditional 60/40 portfolios. The model captures this mechanistically, not as an assumption."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Purchasing-power erosion of fixed income AUM from inflation. Fixed income is the most inflation-sensitive strategy in the model: unlike real_assets_aum (which has an explicit inflation hedge in its return formula), bonds hold no structural inflation protection. High inflation simultaneously crushes the return via fixed_income_monthly_return AND erodes the AUM value via this flow. In stagflation (D, inflation=7%): this flow removes 0.583%/month from an already negative-return strategy \u2014 the double impact that makes 2022-style stagflation so destructive to traditional 60/40 portfolios. The model captures this mechanistically, not as an assumption.",
+      "operation": "-(fixed_income_aum * inflation_rate / 12)"
     },
     {
       "name": "fixed_income_drawdown_risk",
-      "stock_name": "fixed_income_aum",
-      "operation": "-(fixed_income_aum * credit_spread * fi_credit_sensitivity / 12)",
-      "operands": [
-        { "position": 0, "stock_name": "fixed_income_aum" },
-        { "position": 1, "aux_name": "credit_spread" },
-        { "position": 2, "aux_name": "fi_credit_sensitivity" }
-      ],
-      "description": "PORTFOLIO L2 — Credit-spread-driven drawdown in fixed income. Corporate bond prices fall directly when spreads widen: a 100bps credit spread widening typically causes a 5–7% mark-to-market loss on corporate bond portfolios. The 0.15 factor (vs 0.10 for equities) reflects fixed income's higher direct exposure — equities benefit from some credit cycle dynamics, but corporate bonds take the first hit when default probabilities rise. In rate shock (B, spread=250bps): monthly drawdown = fixed_income_aum × 0.003125 — ~$94k/month on $30M. Stagflation (D, spread=300bps): ~$112k/month. This flow, combined with the negative fixed_income_monthly_return, can cause fixed_income_aum to decline rapidly in stress scenarios, triggering automatic rebalancing inflows that must come from other strategies."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Credit-spread-driven drawdown in fixed income. Corporate bond prices fall directly when spreads widen: a 100bps credit spread widening typically causes a 5\u20137% mark-to-market loss on corporate bond portfolios. The 0.15 factor (vs 0.10 for equities) reflects fixed income's higher direct exposure \u2014 equities benefit from some credit cycle dynamics, but corporate bonds take the first hit when default probabilities rise. In rate shock (B, spread=250bps): monthly drawdown = fixed_income_aum \u00d7 0.003125 \u2014 ~$94k/month on $30M. Stagflation (D, spread=300bps): ~$112k/month. This flow, combined with the negative fixed_income_monthly_return, can cause fixed_income_aum to decline rapidly in stress scenarios, triggering automatic rebalancing inflows that must come from other strategies.",
+      "operation": "-(fixed_income_aum * credit_spread * fi_credit_sensitivity / 12)"
     },
     {
       "name": "fixed_income_rebalancing",
-      "stock_name": "fixed_income_aum",
-      "operation": "(total_aum_aux * target_fixed_income_allocation - fixed_income_aum) * rebalancing_speed / 12",
-      "operands": [
-        { "position": 0, "aux_name": "total_aum_aux" },
-        { "position": 1, "aux_name": "target_fixed_income_allocation" },
-        { "position": 2, "stock_name": "fixed_income_aum" },
-        { "position": 3, "aux_name": "rebalancing_speed" }
-      ],
-      "description": "PORTFOLIO L2 — Mean-reverting capital flow restoring fixed income to its target 30% allocation. In stagflation, as fixed_income_aum falls from negative returns AND credit losses, this flow turns strongly positive — the portfolio automatically \"buys the dip\" in bonds. Whether that is a good trade depends on how long stagflation persists: if the analyst reduces target_fixed_income_allocation in the scenario parameters, the rebalancing force weakens and capital flows to alternatives or real assets instead. This is exactly the 'plug-and-play' parameter change the model is designed to enable. Part of the zero-sum rebalancing system: this inflow must be funded by outflows from overweight strategies."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Mean-reverting capital flow restoring fixed income to its target 30% allocation. In stagflation, as fixed_income_aum falls from negative returns AND credit losses, this flow turns strongly positive \u2014 the portfolio automatically \"buys the dip\" in bonds. Whether that is a good trade depends on how long stagflation persists: if the analyst reduces target_fixed_income_allocation in the scenario parameters, the rebalancing force weakens and capital flows to alternatives or real assets instead. This is exactly the 'plug-and-play' parameter change the model is designed to enable. Part of the zero-sum rebalancing system: this inflow must be funded by outflows from overweight strategies.",
+      "operation": "(total_aum_aux * target_fixed_income_allocation - fixed_income_aum) * rebalancing_speed / 12"
     },
     {
       "name": "fixed_income_client_flows",
-      "stock_name": "fixed_income_aum",
-      "operation": "client_net_aum_flow * fixed_income_aum / total_aum_aux",
-      "operands": [
-        { "position": 0, "aux_name": "client_net_aum_flow" },
-        { "position": 1, "stock_name": "fixed_income_aum" },
-        { "position": 2, "aux_name": "total_aum_aux" }
-      ],
-      "description": "PORTFOLIO L2 ← FIRM L3 — Client deposit and withdrawal flows allocated to fixed income in proportion to its current weight. When clients churn in stagflation (where fixed_income_aum has already shrunk via negative returns), the outflow from this sub-portfolio is proportionally smaller — correctly reflecting that the portfolio already rotated away from bonds. Contrasts with target-weight routing, which would pull a fixed 30% from bonds even when bonds represent only 20% of actual holdings after a drawdown."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2190 FIRM L3 \u2014 Client deposit and withdrawal flows allocated to fixed income in proportion to its current weight. When clients churn in stagflation (where fixed_income_aum has already shrunk via negative returns), the outflow from this sub-portfolio is proportionally smaller \u2014 correctly reflecting that the portfolio already rotated away from bonds. Contrasts with target-weight routing, which would pull a fixed 30% from bonds even when bonds represent only 20% of actual holdings after a drawdown.",
+      "operation": "client_net_aum_flow * fixed_income_aum / total_aum_aux"
     },
-
     {
       "name": "alternatives_gross_return",
-      "stock_name": "alternatives_aum",
-      "operation": "alternatives_aum * alternatives_monthly_return",
-      "operands": [
-        { "position": 0, "stock_name": "alternatives_aum" },
-        { "position": 1, "aux_name": "alternatives_monthly_return" }
-      ],
-      "description": "PORTFOLIO L2 — Monthly return credited to the alternatives sub-portfolio. alternatives_monthly_return blends equity beta (0.7 × equity_risk_premium), credit alpha (0.5 × credit_spread — distressed and credit-event strategies extract value when spreads are wide), dampened by FX drag (−0.1 × fx_volatility). The credit alpha term is the key differentiator: in rate shock (B, spread=250bps), alternatives actually benefit partially from the credit stress that hurts fixed income directly. This creates a partial natural hedge between the two strategies, which is why institutional allocators typically hold alternatives alongside traditional fixed income. The FX drag ensures the benefit is not unlimited — high currency volatility in stress scenarios caps the upside."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Monthly return credited to the alternatives sub-portfolio. alternatives_monthly_return blends equity beta (0.7 \u00d7 equity_risk_premium), credit alpha (0.5 \u00d7 credit_spread \u2014 distressed and credit-event strategies extract value when spreads are wide), dampened by FX drag (\u22120.1 \u00d7 fx_volatility). The credit alpha term is the key differentiator: in rate shock (B, spread=250bps), alternatives actually benefit partially from the credit stress that hurts fixed income directly. This creates a partial natural hedge between the two strategies, which is why institutional allocators typically hold alternatives alongside traditional fixed income. The FX drag ensures the benefit is not unlimited \u2014 high currency volatility in stress scenarios caps the upside.",
+      "operation": "alternatives_aum * alternatives_monthly_return"
     },
     {
       "name": "alternatives_inflation_erosion",
-      "stock_name": "alternatives_aum",
-      "operation": "-(alternatives_aum * inflation_rate / 12)",
-      "operands": [
-        { "position": 0, "stock_name": "alternatives_aum" },
-        { "position": 1, "aux_name": "inflation_rate" }
-      ],
-      "description": "PORTFOLIO L2 — Inflation erosion of alternatives AUM. Unlike real assets, alternatives carry no structural inflation hedge — the purchasing power of gains in hedge funds and private equity vehicles erodes at the same rate as inflation. In stagflation (D, 7% inflation): this flow removes 0.583%/month, partially offsetting the credit alpha benefit. The alternatives strategy therefore provides partial, not complete, stagflation protection — the model captures this nuance by keeping both the credit alpha inflow and the inflation erosion outflow independent."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Inflation erosion of alternatives AUM. Unlike real assets, alternatives carry no structural inflation hedge \u2014 the purchasing power of gains in hedge funds and private equity vehicles erodes at the same rate as inflation. In stagflation (D, 7% inflation): this flow removes 0.583%/month, partially offsetting the credit alpha benefit. The alternatives strategy therefore provides partial, not complete, stagflation protection \u2014 the model captures this nuance by keeping both the credit alpha inflow and the inflation erosion outflow independent.",
+      "operation": "-(alternatives_aum * inflation_rate / 12)"
     },
     {
       "name": "alternatives_drawdown_risk",
-      "stock_name": "alternatives_aum",
-      "operation": "-(alternatives_aum * fx_volatility * alt_fx_sensitivity / 12)",
-      "operands": [
-        { "position": 0, "stock_name": "alternatives_aum" },
-        { "position": 1, "aux_name": "fx_volatility" },
-        { "position": 2, "aux_name": "alt_fx_sensitivity" }
-      ],
-      "description": "PORTFOLIO L2 — FX-volatility-driven drawdown specific to alternatives. Global hedge fund and private equity strategies carry significant currency exposure — when fx_volatility spikes, mark-to-market losses on unhedged international positions and commodity strategies accumulate rapidly. The 0.05 factor represents the fraction of alternatives AUM affected per unit of FX volatility per year. Rate shock (B, fx=25%): monthly drawdown = alternatives_aum × 0.00104 — ~$10k/month on $10M. Stagflation (D, fx=30%): ~$12.5k/month. This flow creates a causal pathway from macro FX stress (driven by divergent central bank policies under rate shock) directly to alternatives AUM destruction — a pathway often missing from simplified models."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 FX-volatility-driven drawdown specific to alternatives. Global hedge fund and private equity strategies carry significant currency exposure \u2014 when fx_volatility spikes, mark-to-market losses on unhedged international positions and commodity strategies accumulate rapidly. The 0.05 factor represents the fraction of alternatives AUM affected per unit of FX volatility per year. Rate shock (B, fx=25%): monthly drawdown = alternatives_aum \u00d7 0.00104 \u2014 ~$10k/month on $10M. Stagflation (D, fx=30%): ~$12.5k/month. This flow creates a causal pathway from macro FX stress (driven by divergent central bank policies under rate shock) directly to alternatives AUM destruction \u2014 a pathway often missing from simplified models.",
+      "operation": "-(alternatives_aum * fx_volatility * alt_fx_sensitivity / 12)"
     },
     {
       "name": "alternatives_rebalancing",
-      "stock_name": "alternatives_aum",
-      "operation": "(total_aum_aux * target_alternatives_allocation - alternatives_aum) * rebalancing_speed / 12",
-      "operands": [
-        { "position": 0, "aux_name": "total_aum_aux" },
-        { "position": 1, "aux_name": "target_alternatives_allocation" },
-        { "position": 2, "stock_name": "alternatives_aum" },
-        { "position": 3, "aux_name": "rebalancing_speed" }
-      ],
-      "description": "PORTFOLIO L2 — Mean-reverting rebalancing flow for the alternatives allocation. In scenarios where alternatives outperform (partly via credit alpha in rate shock), alternatives_aum becomes overweight and this flow turns negative — capital is redistributed to lagging strategies. This is a powerful cross-strategy feedback: if the analyst raises target_alternatives_allocation from 0.12 to 0.20 in the scenario parameters, the rebalancing force keeps more capital in alternatives and systematically draws it from equities and fixed income. The model allows any reallocation experiment with a single parameter change, exactly as designed."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Mean-reverting rebalancing flow for the alternatives allocation. In scenarios where alternatives outperform (partly via credit alpha in rate shock), alternatives_aum becomes overweight and this flow turns negative \u2014 capital is redistributed to lagging strategies. This is a powerful cross-strategy feedback: if the analyst raises target_alternatives_allocation from 0.12 to 0.20 in the scenario parameters, the rebalancing force keeps more capital in alternatives and systematically draws it from equities and fixed income. The model allows any reallocation experiment with a single parameter change, exactly as designed.",
+      "operation": "(total_aum_aux * target_alternatives_allocation - alternatives_aum) * rebalancing_speed / 12"
     },
     {
       "name": "alternatives_client_flows",
-      "stock_name": "alternatives_aum",
-      "operation": "client_net_aum_flow * alternatives_aum / total_aum_aux",
-      "operands": [
-        { "position": 0, "aux_name": "client_net_aum_flow" },
-        { "position": 1, "stock_name": "alternatives_aum" },
-        { "position": 2, "aux_name": "total_aum_aux" }
-      ],
-      "description": "PORTFOLIO L2 ← FIRM L3 — Client-driven capital movements into and out of alternatives, sized by the current alternatives weight. Because alternatives AUM is small (10% at t=0) and illiquid in practice, routing by real weight means redemption pressure hits the liquid strategies proportionally harder — a more realistic stress dynamic. When alternatives outperform and drift above 12%, inflows amplify the overweight until rebalancing corrects it."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2190 FIRM L3 \u2014 Client-driven capital movements into and out of alternatives, sized by the current alternatives weight. Because alternatives AUM is small (10% at t=0) and illiquid in practice, routing by real weight means redemption pressure hits the liquid strategies proportionally harder \u2014 a more realistic stress dynamic. When alternatives outperform and drift above 12%, inflows amplify the overweight until rebalancing corrects it.",
+      "operation": "client_net_aum_flow * alternatives_aum / total_aum_aux"
     },
-
     {
       "name": "real_assets_gross_return",
-      "stock_name": "real_assets_aum",
-      "operation": "real_assets_aum * real_assets_monthly_return",
-      "operands": [
-        { "position": 0, "stock_name": "real_assets_aum" },
-        { "position": 1, "aux_name": "real_assets_monthly_return" }
-      ],
-      "description": "PORTFOLIO L2 — Monthly return credited to the real assets sub-portfolio (real estate, infrastructure, commodities). This is the inflation hedge engine of the model: real_assets_monthly_return = (real_estate_cap_rate + inflation_rate × 0.8 + gdp_growth_rate × 0.5 − interest_rate × 0.3) / 12. In stagflation (D, inflation=7%, rate=6%): return = (0.055 + 0.056 − 0.0025 − 0.018) / 12 = 0.754%/month — the ONLY strategy with accelerating returns as inflation spikes. This creates a crucial portfolio diversification dynamic: in scenarios where equities and bonds both suffer, real_assets_aum grows, partially preserving total_aum_aux and buffering the fee revenue collapse. The analyst can amplify this hedge by raising target_real_assets_allocation — visible immediately in simulation."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Monthly return credited to the real assets sub-portfolio (real estate, infrastructure, commodities). This is the inflation hedge engine of the model: real_assets_monthly_return = (real_estate_cap_rate + inflation_rate \u00d7 0.8 + gdp_growth_rate \u00d7 0.5 \u2212 interest_rate \u00d7 0.3) / 12. In stagflation (D, inflation=7%, rate=6%): return = (0.055 + 0.056 \u2212 0.0025 \u2212 0.018) / 12 = 0.754%/month \u2014 the ONLY strategy with accelerating returns as inflation spikes. This creates a crucial portfolio diversification dynamic: in scenarios where equities and bonds both suffer, real_assets_aum grows, partially preserving total_aum_aux and buffering the fee revenue collapse. The analyst can amplify this hedge by raising target_real_assets_allocation \u2014 visible immediately in simulation.",
+      "operation": "real_assets_aum * real_assets_monthly_return"
     },
     {
       "name": "real_assets_inflation_partial_erosion",
-      "stock_name": "real_assets_aum",
-      "operation": "-(real_assets_aum * inflation_rate * real_inflation_erosion_factor / 12)",
-      "operands": [
-        { "position": 0, "stock_name": "real_assets_aum" },
-        { "position": 1, "aux_name": "inflation_rate" },
-        { "position": 2, "aux_name": "real_inflation_erosion_factor" }
-      ],
-      "description": "PORTFOLIO L2 — Partial inflation erosion of real assets (20% factor, vs 100% for equities and fixed income). Real assets carry an explicit inflation hedge in their return formula — rents, infrastructure tariffs, and commodity prices index to inflation — so only the residual 20% that is NOT naturally hedged erodes purchasing power here. The 80% hedge is already captured in the real_assets_monthly_return formula via the inflation × 0.8 term. In stagflation (D): gross return grows AND this erosion is only 20% × 7% / 12 = 0.117%/month vs 0.583% for unhedged strategies. Net real asset return in stagflation is strongly positive — this asymmetry is the structural argument for maintaining real asset exposure in every macro scenario."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Partial inflation erosion of real assets (20% factor, vs 100% for equities and fixed income). Real assets carry an explicit inflation hedge in their return formula \u2014 rents, infrastructure tariffs, and commodity prices index to inflation \u2014 so only the residual 20% that is NOT naturally hedged erodes purchasing power here. The 80% hedge is already captured in the real_assets_monthly_return formula via the inflation \u00d7 0.8 term. In stagflation (D): gross return grows AND this erosion is only 20% \u00d7 7% / 12 = 0.117%/month vs 0.583% for unhedged strategies. Net real asset return in stagflation is strongly positive \u2014 this asymmetry is the structural argument for maintaining real asset exposure in every macro scenario.",
+      "operation": "-(real_assets_aum * inflation_rate * real_inflation_erosion_factor / 12)"
     },
     {
       "name": "real_assets_drawdown_risk",
-      "stock_name": "real_assets_aum",
-      "operation": "-(real_assets_aum * credit_spread * real_credit_sensitivity / 12)",
-      "operands": [
-        { "position": 0, "stock_name": "real_assets_aum" },
-        { "position": 1, "aux_name": "credit_spread" },
-        { "position": 2, "aux_name": "real_credit_sensitivity" }
-      ],
-      "description": "PORTFOLIO L2 — Credit-spread-driven drawdown for real assets. Though real assets are inflation hedges, they are not immune to credit stress: REIT financing costs rise with credit spreads, infrastructure project financing tightens, and commodity trading firms face higher borrowing costs. The 0.05 factor is the lowest across all strategies, reflecting real assets' relative resilience to credit cycles compared to corporate bonds (0.15) and equities (0.10). In stagflation (D, spread=300bps): monthly loss = real_assets_aum × 0.00125 — a modest ~$6k/month on $5M — confirming real assets as the most defensible strategy in the harshest macro scenario."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Credit-spread-driven drawdown for real assets. Though real assets are inflation hedges, they are not immune to credit stress: REIT financing costs rise with credit spreads, infrastructure project financing tightens, and commodity trading firms face higher borrowing costs. The 0.05 factor is the lowest across all strategies, reflecting real assets' relative resilience to credit cycles compared to corporate bonds (0.15) and equities (0.10). In stagflation (D, spread=300bps): monthly loss = real_assets_aum \u00d7 0.00125 \u2014 a modest ~$6k/month on $5M \u2014 confirming real assets as the most defensible strategy in the harshest macro scenario.",
+      "operation": "-(real_assets_aum * credit_spread * real_credit_sensitivity / 12)"
     },
     {
       "name": "real_assets_rebalancing",
-      "stock_name": "real_assets_aum",
-      "operation": "(total_aum_aux * target_real_assets_allocation - real_assets_aum) * rebalancing_speed / 12",
-      "operands": [
-        { "position": 0, "aux_name": "total_aum_aux" },
-        { "position": 1, "aux_name": "target_real_assets_allocation" },
-        { "position": 2, "stock_name": "real_assets_aum" },
-        { "position": 3, "aux_name": "rebalancing_speed" }
-      ],
-      "description": "PORTFOLIO L2 — Mean-reverting rebalancing for the real assets allocation. In stagflation, real_assets_aum grows from strong returns — it becomes overweight, and this rebalancing flow turns negative, distributing gains from real assets to the beaten-down equity and fixed income strategies. This is the model's representation of disciplined rebalancing: the firm is forced to take profits from the winning inflation hedge and redeploy to lagging strategies. Whether this is the right decision in a persistent stagflation depends on the analyst's scenario assumptions — raising target_real_assets_allocation suppresses this outflow and lets the inflation hedge compound. The four rebalancing flows sum to zero by construction, ensuring portfolio coherence."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2014 Mean-reverting rebalancing for the real assets allocation. In stagflation, real_assets_aum grows from strong returns \u2014 it becomes overweight, and this rebalancing flow turns negative, distributing gains from real assets to the beaten-down equity and fixed income strategies. This is the model's representation of disciplined rebalancing: the firm is forced to take profits from the winning inflation hedge and redeploy to lagging strategies. Whether this is the right decision in a persistent stagflation depends on the analyst's scenario assumptions \u2014 raising target_real_assets_allocation suppresses this outflow and lets the inflation hedge compound. The four rebalancing flows sum to zero by construction, ensuring portfolio coherence.",
+      "operation": "(total_aum_aux * target_real_assets_allocation - real_assets_aum) * rebalancing_speed / 12"
     },
     {
       "name": "real_assets_client_flows",
-      "stock_name": "real_assets_aum",
-      "operation": "client_net_aum_flow * real_assets_aum / total_aum_aux",
-      "operands": [
-        { "position": 0, "aux_name": "client_net_aum_flow" },
-        { "position": 1, "stock_name": "real_assets_aum" },
-        { "position": 2, "aux_name": "total_aum_aux" }
-      ],
-      "description": "PORTFOLIO L2 ← FIRM L3 — Client-driven capital movements into real assets, sized by its current portfolio weight. In stagflation, real_assets_aum grows (strong returns) and its weight rises above the 8% target — routing client outflows proportionally means real assets absorbs a larger redemption share in the exact scenario where it is most performing. This is the realistic (painful) dynamic: the winning strategy also funds redemptions, partially offsetting its own gains. The rebalancing flows separately ensure the overall portfolio composition converges toward targets."
+      "kind": "stateless",
+      "description": "PORTFOLIO L2 \u2190 FIRM L3 \u2014 Client-driven capital movements into real assets, sized by its current portfolio weight. In stagflation, real_assets_aum grows (strong returns) and its weight rises above the 8% target \u2014 routing client outflows proportionally means real assets absorbs a larger redemption share in the exact scenario where it is most performing. This is the realistic (painful) dynamic: the winning strategy also funds redemptions, partially offsetting its own gains. The rebalancing flows separately ensure the overall portfolio composition converges toward targets.",
+      "operation": "client_net_aum_flow * real_assets_aum / total_aum_aux"
     },
-
     {
       "name": "retail_acquisition",
-      "stock_name": "retail_clients",
-      "operation": "monthly_marketing_budget * 0.7 / retail_acquisition_cost * brand_equity / 100",
-      "operands": [
-        { "position": 0, "aux_name": "monthly_marketing_budget" },
-        { "position": 1, "aux_name": "retail_acquisition_cost" },
-        { "position": 2, "stock_name": "brand_equity" }
-      ],
-      "description": "FIRM L3 — New HNW retail clients acquired per month from marketing spend. 70% of monthly_marketing_budget is directed at retail channels (digital, referrals, wealth advisor networks). The brand_equity / 100 multiplier is the key feedback: stronger brand makes every marketing dollar more efficient — the same $42k retail budget acquires 14 clients at brand=100 but only 9.1 at brand=65 (t=0). This creates the brand flywheel: good performance → high satisfaction → brand builds → more clients acquired per dollar → more AUM → more revenue → sustains quality → brand stays high. Conversely, brand erosion from underperformance makes client acquisition increasingly expensive, compressing the firm's growth even with the same marketing spend."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 New HNW retail clients acquired per month from marketing spend. 70% of monthly_marketing_budget is directed at retail channels (digital, referrals, wealth advisor networks). The brand_equity / 100 multiplier is the key feedback: stronger brand makes every marketing dollar more efficient \u2014 the same $42k retail budget acquires 14 clients at brand=100 but only 9.1 at brand=65 (t=0). This creates the brand flywheel: good performance \u2192 high satisfaction \u2192 brand builds \u2192 more clients acquired per dollar \u2192 more AUM \u2192 more revenue \u2192 sustains quality \u2192 brand stays high. Conversely, brand erosion from underperformance makes client acquisition increasingly expensive, compressing the firm's growth even with the same marketing spend.",
+      "operation": "monthly_marketing_budget * 0.7 / retail_acquisition_cost * brand_equity / 100"
     },
     {
       "name": "retail_churn",
-      "stock_name": "retail_clients",
-      "operation": "-(retail_clients * base_retail_churn_rate * (1 + (retail_satisfaction_threshold - client_satisfaction) * retail_churn_sensitivity))",
-      "operands": [
-        { "position": 0, "stock_name": "retail_clients" },
-        { "position": 1, "aux_name": "base_retail_churn_rate" },
-        { "position": 2, "aux_name": "retail_satisfaction_threshold" },
-        { "position": 3, "stock_name": "client_satisfaction" },
-        { "position": 4, "aux_name": "retail_churn_sensitivity" }
-      ],
-      "description": "FIRM L3 — Retail clients leaving per month, with a non-linear satisfaction multiplier. At the base satisfaction of 75: multiplier = 1 + (60−75) × 0.02 = 0.70 → churn = 120 × 0.015 × 0.70 = 1.26 clients/month (below-base rate — satisfied clients are stickier than average). At satisfaction=60: multiplier = 1.00 (base rate). At satisfaction=40: multiplier = 1.40 → churn = 2.52 clients/month — nearly double. This is the key transmission from portfolio underperformance to client count: poor real returns → satisfaction decays → churn multiplier rises → retail clients leave → AUM falls → fee revenue falls → agency_cash erodes → firm survival threatened. The 60-threshold captures the typical private wealth client: patient above expectations, rapid to exit below."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 Retail clients leaving per month, with a non-linear satisfaction multiplier. At the base satisfaction of 75: multiplier = 1 + (60\u221275) \u00d7 0.02 = 0.70 \u2192 churn = 120 \u00d7 0.015 \u00d7 0.70 = 1.26 clients/month (below-base rate \u2014 satisfied clients are stickier than average). At satisfaction=60: multiplier = 1.00 (base rate). At satisfaction=40: multiplier = 1.40 \u2192 churn = 2.52 clients/month \u2014 nearly double. This is the key transmission from portfolio underperformance to client count: poor real returns \u2192 satisfaction decays \u2192 churn multiplier rises \u2192 retail clients leave \u2192 AUM falls \u2192 fee revenue falls \u2192 agency_cash erodes \u2192 firm survival threatened. The 60-threshold captures the typical private wealth client: patient above expectations, rapid to exit below.",
+      "operation": "-(retail_clients * base_retail_churn_rate * (1 + (retail_satisfaction_threshold - client_satisfaction) * retail_churn_sensitivity))"
     },
     {
       "name": "institutional_acquisition",
-      "stock_name": "institutional_clients",
-      "operation": "monthly_marketing_budget * 0.3 / institutional_acquisition_cost * brand_equity / 100",
-      "operands": [
-        { "position": 0, "aux_name": "monthly_marketing_budget" },
-        { "position": 1, "aux_name": "institutional_acquisition_cost" },
-        { "position": 2, "stock_name": "brand_equity" }
-      ],
-      "description": "FIRM L3 — New institutional mandates won per month. 30% of monthly_marketing_budget is directed at institutional channels (consultant relationships, RFP processes, pension trustee networks). The acquisition cost is 10× retail ($30k) but each win brings 32× the AUM ($8M vs $250k). At t=0 (brand=65): 0.6 × 0.65 = 0.39 new institutional clients/month — roughly one mandate every 2.5 months. At brand=90: 0.54 clients/month — pace accelerates meaningfully with reputation. The brand_equity gate here is disproportionately important: institutional allocators rely on track record and reputation; a brand below 50 effectively shuts the institutional pipeline regardless of marketing spend."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 New institutional mandates won per month. 30% of monthly_marketing_budget is directed at institutional channels (consultant relationships, RFP processes, pension trustee networks). The acquisition cost is 10\u00d7 retail ($30k) but each win brings 32\u00d7 the AUM ($8M vs $250k). At t=0 (brand=65): 0.6 \u00d7 0.65 = 0.39 new institutional clients/month \u2014 roughly one mandate every 2.5 months. At brand=90: 0.54 clients/month \u2014 pace accelerates meaningfully with reputation. The brand_equity gate here is disproportionately important: institutional allocators rely on track record and reputation; a brand below 50 effectively shuts the institutional pipeline regardless of marketing spend.",
+      "operation": "monthly_marketing_budget * 0.3 / institutional_acquisition_cost * brand_equity / 100"
     },
     {
       "name": "institutional_churn",
-      "stock_name": "institutional_clients",
-      "operation": "-(institutional_clients * base_institutional_churn_rate * (1 + (institutional_satisfaction_threshold - client_satisfaction) * institutional_churn_sensitivity))",
-      "operands": [
-        { "position": 0, "stock_name": "institutional_clients" },
-        { "position": 1, "aux_name": "base_institutional_churn_rate" },
-        { "position": 2, "aux_name": "institutional_satisfaction_threshold" },
-        { "position": 3, "stock_name": "client_satisfaction" },
-        { "position": 4, "aux_name": "institutional_churn_sensitivity" }
-      ],
-      "description": "FIRM L3 — Institutional mandate terminations per month, with a higher satisfaction threshold (70 vs 60 for retail) and a different multiplier structure. At satisfaction=75: multiplier = 1 + (70−75) × 0.015 = 0.925 → churn = 8 × 0.005 × 0.925 = 0.037 mandates/month. At satisfaction=60: multiplier = 1.15 → churn = 0.046/month. Each departure removes $8M from total_aum_aux — a single event equivalent to losing 32 retail clients. Institutional clients have formal performance review committees: underperformance vs benchmark for 2+ consecutive quarters triggers automatic watchlist status, modeled here as the satisfaction < 70 threshold activating elevated churn. The AUM impact of even one institutional departure can push the firm below breakeven — making institutional retention the single highest-leverage variable in the model."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 Institutional mandate terminations per month, with a higher satisfaction threshold (70 vs 60 for retail) and a different multiplier structure. At satisfaction=75: multiplier = 1 + (70\u221275) \u00d7 0.015 = 0.925 \u2192 churn = 8 \u00d7 0.005 \u00d7 0.925 = 0.037 mandates/month. At satisfaction=60: multiplier = 1.15 \u2192 churn = 0.046/month. Each departure removes $8M from total_aum_aux \u2014 a single event equivalent to losing 32 retail clients. Institutional clients have formal performance review committees: underperformance vs benchmark for 2+ consecutive quarters triggers automatic watchlist status, modeled here as the satisfaction < 70 threshold activating elevated churn. The AUM impact of even one institutional departure can push the firm below breakeven \u2014 making institutional retention the single highest-leverage variable in the model.",
+      "operation": "-(institutional_clients * base_institutional_churn_rate * (1 + (institutional_satisfaction_threshold - client_satisfaction) * institutional_churn_sensitivity))"
     },
-
     {
       "name": "management_fee_revenue",
-      "stock_name": "agency_cash",
-      "operation": "total_aum_aux * blended_fee_rate / 12",
-      "operands": [
-        { "position": 0, "aux_name": "total_aum_aux" },
-        { "position": 1, "aux_name": "blended_fee_rate" }
-      ],
-      "description": "FIRM L3 — Monthly management fee revenue credited to agency_cash. This is the primary revenue engine: AUM × blended annual fee / 12. blended_fee_rate evolves endogenously as the retail/institutional client mix shifts — growing the institutional book gradually compresses the blended rate (0.8% vs 1.5%), creating a structural revenue per AUM dollar decline as the firm scales. At t=0: $100M × 1.456% / 12 = $121k/month. In goldilocks after 24 months (AUM ~$200M): ~$243k/month — approaching payroll + overhead coverage. This is the central survival mechanic: the simulation shows exactly how many months and what growth rate is needed to reach fee-revenue breakeven."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 Monthly management fee revenue credited to agency_cash. This is the primary revenue engine: AUM \u00d7 blended annual fee / 12. blended_fee_rate evolves endogenously as the retail/institutional client mix shifts \u2014 growing the institutional book gradually compresses the blended rate (0.8% vs 1.5%), creating a structural revenue per AUM dollar decline as the firm scales. At t=0: $100M \u00d7 1.456% / 12 = $121k/month. In goldilocks after 24 months (AUM ~$200M): ~$243k/month \u2014 approaching payroll + overhead coverage. This is the central survival mechanic: the simulation shows exactly how many months and what growth rate is needed to reach fee-revenue breakeven.",
+      "operation": "total_aum_aux * blended_fee_rate / 12"
     },
     {
       "name": "performance_fee_revenue",
-      "stock_name": "agency_cash",
-      "operation": "total_aum_aux * performance_fee_rate * ((portfolio_return - hurdle_rate) > 0) * (portfolio_return - hurdle_rate) * (total_aum_aux - high_water_mark_aum >= 0)",
-      "operands": [
-        { "position": 0, "aux_name": "total_aum_aux" },
-        { "position": 1, "aux_name": "performance_fee_rate" },
-        { "position": 2, "aux_name": "portfolio_return" },
-        { "position": 3, "aux_name": "hurdle_rate" },
-        { "position": 4, "stock_name": "high_water_mark_aum" }
-      ],
-      "description": "FIRM L3 — Monthly performance fee revenue, gated by both the hurdle_rate and the high-water mark. Two independent conditions must be true to charge carry: (1) portfolio_return > hurdle_rate (excess return above risk-free); (2) total_aum_aux >= high_water_mark_aum (AUM is at or above its all-time peak — no fees on drawdown recovery). The HWM gate is standard in AIFMD and ISDA fund documentation: after a drawdown, the manager must first recover prior AUM before extracting carry again. Without it, the model overestimates performance fees in volatile scenarios — charging 15% on a +4% monthly return even if the prior month was −5%. In goldilocks (monotonically growing AUM): HWM is always met, no change. In volatile scenarios: performance fees correctly go to zero during recovery phases."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 Monthly performance fee revenue, gated by both the hurdle_rate and the high-water mark. Two independent conditions must be true to charge carry: (1) portfolio_return > hurdle_rate (excess return above risk-free); (2) total_aum_aux >= high_water_mark_aum (AUM is at or above its all-time peak \u2014 no fees on drawdown recovery). The HWM gate is standard in AIFMD and ISDA fund documentation: after a drawdown, the manager must first recover prior AUM before extracting carry again. Without it, the model overestimates performance fees in volatile scenarios \u2014 charging 15% on a +4% monthly return even if the prior month was \u22125%. In goldilocks (monotonically growing AUM): HWM is always met, no change. In volatile scenarios: performance fees correctly go to zero during recovery phases.",
+      "operation": "total_aum_aux * performance_fee_rate * ((portfolio_return - hurdle_rate) > 0) * (portfolio_return - hurdle_rate) * (total_aum_aux - high_water_mark_aum >= 0)"
     },
     {
       "name": "payroll_expense",
-      "stock_name": "agency_cash",
-      "operation": "-(analyst_headcount * monthly_salary_per_analyst)",
-      "operands": [
-        { "position": 0, "stock_name": "analyst_headcount" },
-        { "position": 1, "aux_name": "monthly_salary_per_analyst" }
-      ],
-      "description": "FIRM L3 — Monthly analyst and PM payroll debited from agency_cash. This is the variable cost that scales with AUM growth: as total_aum_aux rises, target_analyst_count rises, analyst_hiring activates, and payroll grows. At t=0: 18 × $12k = $216k/month — the largest single cost line. This creates a growth paradox: winning more AUM requires hiring more analysts (payroll rises), which consumes the fee revenue growth. The firm only escapes this cost trap if revenue per analyst (= AUM per analyst × blended_fee_rate / 12) grows faster than salary. The model makes this treadmill visible across all scenarios."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 Monthly analyst and PM payroll debited from agency_cash. This is the variable cost that scales with AUM growth: as total_aum_aux rises, target_analyst_count rises, analyst_hiring activates, and payroll grows. At t=0: 18 \u00d7 $12k = $216k/month \u2014 the largest single cost line. This creates a growth paradox: winning more AUM requires hiring more analysts (payroll rises), which consumes the fee revenue growth. The firm only escapes this cost trap if revenue per analyst (= AUM per analyst \u00d7 blended_fee_rate / 12) grows faster than salary. The model makes this treadmill visible across all scenarios.",
+      "operation": "-(analyst_headcount * monthly_salary_per_analyst)"
     },
     {
       "name": "marketing_expense",
-      "stock_name": "agency_cash",
-      "operation": "-(monthly_marketing_budget)",
-      "operands": [
-        { "position": 0, "aux_name": "monthly_marketing_budget" }
-      ],
-      "description": "FIRM L3 — Fixed monthly marketing spend debited from agency_cash. Unlike payroll, this does not scale automatically with AUM — it is a policy lever the analyst can change. Reducing monthly_marketing_budget cuts client acquisition rates (retail_acquisition and institutional_acquisition both scale with it), slowing AUM growth. This models the classic cash-preservation vs growth dilemma: when agency_cash is under stress, cutting marketing seems logical but starves the acquisition pipeline, compressing future AUM and fee revenue. The model quantifies this intertemporal tradeoff precisely."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 Fixed monthly marketing spend debited from agency_cash. Unlike payroll, this does not scale automatically with AUM \u2014 it is a policy lever the analyst can change. Reducing monthly_marketing_budget cuts client acquisition rates (retail_acquisition and institutional_acquisition both scale with it), slowing AUM growth. This models the classic cash-preservation vs growth dilemma: when agency_cash is under stress, cutting marketing seems logical but starves the acquisition pipeline, compressing future AUM and fee revenue. The model quantifies this intertemporal tradeoff precisely.",
+      "operation": "-(monthly_marketing_budget)"
     },
     {
       "name": "overhead_expense",
-      "stock_name": "agency_cash",
-      "operation": "-(monthly_overhead)",
-      "operands": [
-        { "position": 0, "aux_name": "monthly_overhead" }
-      ],
-      "description": "FIRM L3 — Fixed monthly non-payroll overhead debited from agency_cash: Bloomberg terminals, risk platforms, compliance software, office lease, D&O insurance, regulatory reporting. These costs are largely contractual and cannot be quickly reduced without operational disruption. Together with marketing_expense and payroll_expense, they define the fixed cost base that management_fee_revenue must eventually cover. Total fixed + variable cost floor at t=0: $216k payroll + $60k marketing + $50k overhead = $326k/month vs $121k fee revenue — the firm is burning ~$205k/month net, giving a cash runway of approximately 11 months without AUM growth."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 Fixed monthly non-payroll overhead debited from agency_cash: Bloomberg terminals, risk platforms, compliance software, office lease, D&O insurance, regulatory reporting. These costs are largely contractual and cannot be quickly reduced without operational disruption. Together with marketing_expense and payroll_expense, they define the fixed cost base that management_fee_revenue must eventually cover. Total fixed + variable cost floor at t=0: $216k payroll + $60k marketing + $50k overhead = $326k/month vs $121k fee revenue \u2014 the firm is burning ~$205k/month net, giving a cash runway of approximately 11 months without AUM growth.",
+      "operation": "-(monthly_overhead)"
     },
     {
       "name": "talent_acquisition_cost",
-      "stock_name": "agency_cash",
-      "operation": "-((target_analyst_count - analyst_headcount > 0) * (target_analyst_count - analyst_headcount) * hiring_speed / 12 * hiring_cost_months * monthly_salary_per_analyst)",
-      "operands": [
-        { "position": 0, "aux_name": "target_analyst_count" },
-        { "position": 1, "stock_name": "analyst_headcount" },
-        { "position": 2, "aux_name": "hiring_speed" },
-        { "position": 3, "aux_name": "hiring_cost_months" },
-        { "position": 4, "aux_name": "monthly_salary_per_analyst" }
-      ],
-      "description": "FIRM L3 — One-time hiring and onboarding costs debited from agency_cash when the firm is actively growing headcount. Only activates when target_analyst_count > analyst_headcount (i.e. when the firm is net-hiring, not downsizing). Cost = number of analysts being hired this month × hiring_cost_months × monthly_salary_per_analyst. At t=0 (gap=2, hiring=0.05 analysts/month): monthly cost = 0.05 × 3 × $12k = $1.8k/month. In goldilocks when AUM doubles and target leaps to 40 (gap=22, hiring=0.55/month): ~$19.8k/month — a meaningful additional cash drain that the naive payroll-only model misses. This makes rapid scaling during bull markets visibly expensive and creates cash strain even when fee revenue is growing, capturing the real-world timing mismatch between AUM wins and cost of the talent required to service them."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 One-time hiring and onboarding costs debited from agency_cash when the firm is actively growing headcount. Only activates when target_analyst_count > analyst_headcount (i.e. when the firm is net-hiring, not downsizing). Cost = number of analysts being hired this month \u00d7 hiring_cost_months \u00d7 monthly_salary_per_analyst. At t=0 (gap=2, hiring=0.05 analysts/month): monthly cost = 0.05 \u00d7 3 \u00d7 $12k = $1.8k/month. In goldilocks when AUM doubles and target leaps to 40 (gap=22, hiring=0.55/month): ~$19.8k/month \u2014 a meaningful additional cash drain that the naive payroll-only model misses. This makes rapid scaling during bull markets visibly expensive and creates cash strain even when fee revenue is growing, capturing the real-world timing mismatch between AUM wins and cost of the talent required to service them.",
+      "operation": "-((target_analyst_count - analyst_headcount > 0) * (target_analyst_count - analyst_headcount) * hiring_speed / 12 * hiring_cost_months * monthly_salary_per_analyst)"
     },
-
     {
       "name": "analyst_hiring",
-      "stock_name": "analyst_headcount",
-      "operation": "(target_analyst_count - analyst_headcount) * hiring_speed / 12",
-      "operands": [
-        { "position": 0, "aux_name": "target_analyst_count" },
-        { "position": 1, "stock_name": "analyst_headcount" },
-        { "position": 2, "aux_name": "hiring_speed" }
-      ],
-      "description": "TALENT L3 — Gradual adjustment of analyst headcount toward the AUM-driven target. At t=0: target=20, actual=18, gap=2 → hiring = 2 × 0.30 / 12 = 0.05 analysts/month (one new hire every ~20 months from this gap alone). When AUM grows rapidly (goldilocks), target jumps faster than hiring can fill it, creating an understaffing lag that strains portfolio quality and client service. When AUM shrinks (stagflation), target falls below actual headcount and this flow turns negative — modelling gradual natural attrition-driven downsizing. The hiring_speed of 0.30 reflects the competitive specialist labour market: CFA/MBA talent takes months to recruit and onboard, and headcount cannot scale linearly with AUM spikes."
+      "kind": "stateless",
+      "description": "TALENT L3 \u2014 Gradual adjustment of analyst headcount toward the AUM-driven target. At t=0: target=20, actual=18, gap=2 \u2192 hiring = 2 \u00d7 0.30 / 12 = 0.05 analysts/month (one new hire every ~20 months from this gap alone). When AUM grows rapidly (goldilocks), target jumps faster than hiring can fill it, creating an understaffing lag that strains portfolio quality and client service. When AUM shrinks (stagflation), target falls below actual headcount and this flow turns negative \u2014 modelling gradual natural attrition-driven downsizing. The hiring_speed of 0.30 reflects the competitive specialist labour market: CFA/MBA talent takes months to recruit and onboard, and headcount cannot scale linearly with AUM spikes.",
+      "operation": "(target_analyst_count - analyst_headcount) * hiring_speed / 12"
     },
     {
       "name": "analyst_attrition",
-      "stock_name": "analyst_headcount",
-      "operation": "-(analyst_headcount * base_attrition_rate * (1 + (analyst_satisfaction_threshold - employee_satisfaction) * analyst_attrition_sensitivity))",
-      "operands": [
-        { "position": 0, "stock_name": "analyst_headcount" },
-        { "position": 1, "aux_name": "base_attrition_rate" },
-        { "position": 2, "aux_name": "analyst_satisfaction_threshold" },
-        { "position": 3, "aux_name": "employee_satisfaction" },
-        { "position": 4, "aux_name": "analyst_attrition_sensitivity" }
-      ],
-      "description": "TALENT L3 — Monthly analyst departures modulated by employee_satisfaction. At satisfaction=67 (t=0): multiplier = 1 + (60−67) × 0.01 = 0.93 → attrition = 18 × 0.02 × 0.93 = 0.335 analysts/month. At satisfaction=40 (cash-stressed stagflation): multiplier = 1.20 → attrition = 0.432/month — 30% higher turnover. employee_satisfaction is itself driven by agency_cash levels (firm financial health signals bonus capacity) and real_portfolio_return (professional pride in genuine alpha). This creates a reinforcing collapse loop in extreme scenarios: macro shock → portfolio underperforms → real returns negative → employee_satisfaction falls → attrition rises → analytical capacity shrinks → portfolio quality suffers further → worse returns → deeper employee dissatisfaction. Breaking this loop requires either a macro tailwind or a cash injection."
+      "kind": "stateless",
+      "description": "TALENT L3 \u2014 Monthly analyst departures modulated by employee_satisfaction. At satisfaction=67 (t=0): multiplier = 1 + (60\u221267) \u00d7 0.01 = 0.93 \u2192 attrition = 18 \u00d7 0.02 \u00d7 0.93 = 0.335 analysts/month. At satisfaction=40 (cash-stressed stagflation): multiplier = 1.20 \u2192 attrition = 0.432/month \u2014 30% higher turnover. employee_satisfaction is itself driven by agency_cash levels (firm financial health signals bonus capacity) and real_portfolio_return (professional pride in genuine alpha). This creates a reinforcing collapse loop in extreme scenarios: macro shock \u2192 portfolio underperforms \u2192 real returns negative \u2192 employee_satisfaction falls \u2192 attrition rises \u2192 analytical capacity shrinks \u2192 portfolio quality suffers further \u2192 worse returns \u2192 deeper employee dissatisfaction. Breaking this loop requires either a macro tailwind or a cash injection.",
+      "operation": "-(analyst_headcount * base_attrition_rate * (1 + (analyst_satisfaction_threshold - employee_satisfaction) * analyst_attrition_sensitivity))"
     },
-
     {
       "name": "satisfaction_gain",
-      "stock_name": "client_satisfaction",
-      "operation": "(satisfaction_gain_raw < satisfaction_gain_max) * satisfaction_gain_raw + (satisfaction_gain_raw >= satisfaction_gain_max) * satisfaction_gain_max",
-      "operands": [
-        { "position": 0, "aux_name": "satisfaction_gain_raw" },
-        { "position": 1, "aux_name": "satisfaction_gain_max" }
-      ],
-      "description": "CLIENTS L3 ← PORTFOLIO L2 — Satisfaction built each month, clamped at satisfaction_gain_max (2.0 pts/month). The raw gain (satisfaction_gain_raw) combines: (1) real return = portfolio_return − inflation/12, weighted by 200; (2) alpha = portfolio_return − benchmark_return, weighted by 100. At base case t=0: raw gain = 0.738 + 0.248 = +0.986/month (under cap). In goldilocks with portfolio_return=1.0%/month (inflation 2.5%): raw = 200×0.00792 + 100×0.00612 = 1.584 + 0.612 = 2.196 → clamped to 2.0. Without the cap, goldilocks satisfaction would hit 95 within 6 months and the ceiling_flow would become a permanent large countervailing force rather than an occasional boundary guard. In stagflation satisfaction_gain_raw turns negative, correctly driving satisfaction down — the cap only applies to the upside."
+      "kind": "stateless",
+      "description": "CLIENTS L3 \u2190 PORTFOLIO L2 \u2014 Satisfaction built each month, clamped at satisfaction_gain_max (2.0 pts/month). The raw gain (satisfaction_gain_raw) combines: (1) real return = portfolio_return \u2212 inflation/12, weighted by 200; (2) alpha = portfolio_return \u2212 benchmark_return, weighted by 100. At base case t=0: raw gain = 0.738 + 0.248 = +0.986/month (under cap). In goldilocks with portfolio_return=1.0%/month (inflation 2.5%): raw = 200\u00d70.00792 + 100\u00d70.00612 = 1.584 + 0.612 = 2.196 \u2192 clamped to 2.0. Without the cap, goldilocks satisfaction would hit 95 within 6 months and the ceiling_flow would become a permanent large countervailing force rather than an occasional boundary guard. In stagflation satisfaction_gain_raw turns negative, correctly driving satisfaction down \u2014 the cap only applies to the upside.",
+      "operation": "(satisfaction_gain_raw < satisfaction_gain_max) * satisfaction_gain_raw + (satisfaction_gain_raw >= satisfaction_gain_max) * satisfaction_gain_max"
     },
     {
       "name": "satisfaction_decay",
-      "stock_name": "client_satisfaction",
-      "operation": "-(client_satisfaction * satisfaction_decay_rate)",
-      "operands": [
-        { "position": 0, "stock_name": "client_satisfaction" },
-        { "position": 1, "aux_name": "satisfaction_decay_rate" }
-      ],
-      "description": "CLIENTS L3 — Continuous erosion of client satisfaction from rising expectations. At t=0: −75 × 0.02 = −1.5/month. This represents a fundamental behavioural reality: what satisfied clients last year is merely the baseline expectation this year. Even a constant positive real return does not sustain satisfaction indefinitely — the return must grow or improve to counteract this decay. The equilibrium satisfaction level is where satisfaction_gain = satisfaction_decay: in the base case that is approximately satisfaction_gain / satisfaction_decay_rate ≈ 49. This means even in a soft landing, satisfaction trends toward ~49 unless the firm actively improves its alpha or the macro environment improves. Raising real returns (better macro or better strategy mix) is the only lever to hold satisfaction above 60 — the critical churn threshold."
+      "kind": "stateless",
+      "description": "CLIENTS L3 \u2014 Continuous erosion of client satisfaction from rising expectations. At t=0: \u221275 \u00d7 0.02 = \u22121.5/month. This represents a fundamental behavioural reality: what satisfied clients last year is merely the baseline expectation this year. Even a constant positive real return does not sustain satisfaction indefinitely \u2014 the return must grow or improve to counteract this decay. The equilibrium satisfaction level is where satisfaction_gain = satisfaction_decay: in the base case that is approximately satisfaction_gain / satisfaction_decay_rate \u2248 49. This means even in a soft landing, satisfaction trends toward ~49 unless the firm actively improves its alpha or the macro environment improves. Raising real returns (better macro or better strategy mix) is the only lever to hold satisfaction above 60 \u2014 the critical churn threshold.",
+      "operation": "-(client_satisfaction * satisfaction_decay_rate)"
     },
     {
       "name": "satisfaction_stress_decay",
-      "stock_name": "client_satisfaction",
-      "operation": "-(client_satisfaction * (0 - real_portfolio_return > 0) * (0 - real_portfolio_return) * satisfaction_decay_stress_factor)",
-      "operands": [
-        { "position": 0, "stock_name": "client_satisfaction" },
-        { "position": 1, "aux_name": "real_portfolio_return" },
-        { "position": 2, "aux_name": "satisfaction_decay_stress_factor" }
-      ],
-      "description": "CLIENTS L3 — Additional satisfaction erosion that activates only when real portfolio returns turn negative. At positive real returns this flow is zero — clients gain or hold satisfaction through satisfaction_gain. When real returns go negative (negative real_portfolio_return), the gate flips on and this flow compounds the standard satisfaction_decay: each month of negative real returns accelerates how quickly clients move from indifferent to actively dissatisfied. At −0.5%/month real return (mild stagflation): extra decay = 0.005 × 0.5 × 75 = 0.19/month — 13% additional erosion on top of base decay. At −1.5%/month (severe stagflation): 0.015 × 0.5 × 75 = 0.56/month — satisfaction can collapse faster than satisfaction_gain can compensate. Captures the behavioural asymmetry documented in prospect theory: losses generate 2× the emotional response of equivalent gains."
+      "kind": "stateless",
+      "description": "CLIENTS L3 \u2014 Additional satisfaction erosion that activates only when real portfolio returns turn negative. At positive real returns this flow is zero \u2014 clients gain or hold satisfaction through satisfaction_gain. When real returns go negative (negative real_portfolio_return), the gate flips on and this flow compounds the standard satisfaction_decay: each month of negative real returns accelerates how quickly clients move from indifferent to actively dissatisfied. At \u22120.5%/month real return (mild stagflation): extra decay = 0.005 \u00d7 0.5 \u00d7 75 = 0.19/month \u2014 13% additional erosion on top of base decay. At \u22121.5%/month (severe stagflation): 0.015 \u00d7 0.5 \u00d7 75 = 0.56/month \u2014 satisfaction can collapse faster than satisfaction_gain can compensate. Captures the behavioural asymmetry documented in prospect theory: losses generate 2\u00d7 the emotional response of equivalent gains.",
+      "operation": "-(client_satisfaction * (0 - real_portfolio_return > 0) * (0 - real_portfolio_return) * satisfaction_decay_stress_factor)"
     },
     {
       "name": "service_quality_drag",
-      "stock_name": "client_satisfaction",
-      "operation": "-(client_satisfaction * understaffing_ratio * service_quality_sensitivity)",
-      "operands": [
-        { "position": 0, "stock_name": "client_satisfaction" },
-        { "position": 1, "aux_name": "understaffing_ratio" },
-        { "position": 2, "aux_name": "service_quality_sensitivity" }
-      ],
-      "description": "CLIENTS L3 ← TALENT L3 — Satisfaction penalty from analyst understaffing. Zero when fully or overstaffed. When headcount falls below AUM-driven target, portfolio coverage thins: trade execution quality falls, client meetings are missed, research updates slow. Clients notice this before returns suffer — satisfaction is the leading indicator. This flow closes the most important missing causal chain in the model: macro shock → AUM shrinks but layoffs lag → understaffing (overstaffed transitionally) or: AUM grows but hiring lags → understaffing → this drag fires. At 10% understaffing and satisfaction=75: drag = -75 × 0.10 × 0.08 = -0.6/month — shifts the satisfaction equilibrium from 49 down to ~44, accelerating approach to the retail churn threshold. Combined with satisfaction_stress_decay in stagflation, satisfaction can collapse from 75 to below 60 in under 8 months."
+      "kind": "stateless",
+      "description": "CLIENTS L3 \u2190 TALENT L3 \u2014 Satisfaction penalty from analyst understaffing. Zero when fully or overstaffed. When headcount falls below AUM-driven target, portfolio coverage thins: trade execution quality falls, client meetings are missed, research updates slow. Clients notice this before returns suffer \u2014 satisfaction is the leading indicator. This flow closes the most important missing causal chain in the model: macro shock \u2192 AUM shrinks but layoffs lag \u2192 understaffing (overstaffed transitionally) or: AUM grows but hiring lags \u2192 understaffing \u2192 this drag fires. At 10% understaffing and satisfaction=75: drag = -75 \u00d7 0.10 \u00d7 0.08 = -0.6/month \u2014 shifts the satisfaction equilibrium from 49 down to ~44, accelerating approach to the retail churn threshold. Combined with satisfaction_stress_decay in stagflation, satisfaction can collapse from 75 to below 60 in under 8 months.",
+      "operation": "-(client_satisfaction * understaffing_ratio * service_quality_sensitivity)"
     },
     {
       "name": "satisfaction_ceiling_flow",
-      "stock_name": "client_satisfaction",
-      "operation": "-(client_satisfaction - satisfaction_ceiling > 0) * (client_satisfaction - satisfaction_ceiling) * ceiling_reversion_rate",
-      "operands": [
-        { "position": 0, "stock_name": "client_satisfaction" },
-        { "position": 1, "aux_name": "satisfaction_ceiling" },
-        { "position": 2, "aux_name": "ceiling_reversion_rate" }
-      ],
-      "description": "CLIENTS L3 — Soft ceiling that prevents client_satisfaction from exceeding satisfaction_ceiling (95). Only activates above the ceiling — zero in all normal operating ranges. Without this, goldilocks scenarios compound satisfaction past 100, making the churn multiplier negative (clients spontaneously generate themselves) and the brand flywheel unbounded. In practice, even highly satisfied clients plateau: above 95, returns are taken for granted and satisfaction cannot be meaningfully separated from euphoria. The 0.5 reversion rate halves any overshoot within 2 months."
+      "kind": "stateless",
+      "description": "CLIENTS L3 \u2014 Soft ceiling that prevents client_satisfaction from exceeding satisfaction_ceiling (95). Only activates above the ceiling \u2014 zero in all normal operating ranges. Without this, goldilocks scenarios compound satisfaction past 100, making the churn multiplier negative (clients spontaneously generate themselves) and the brand flywheel unbounded. In practice, even highly satisfied clients plateau: above 95, returns are taken for granted and satisfaction cannot be meaningfully separated from euphoria. The 0.5 reversion rate halves any overshoot within 2 months.",
+      "operation": "-(client_satisfaction - satisfaction_ceiling > 0) * (client_satisfaction - satisfaction_ceiling) * ceiling_reversion_rate"
     },
     {
       "name": "brand_ceiling_flow",
-      "stock_name": "brand_equity",
-      "operation": "-(brand_equity - brand_ceiling > 0) * (brand_equity - brand_ceiling) * ceiling_reversion_rate",
-      "operands": [
-        { "position": 0, "stock_name": "brand_equity" },
-        { "position": 1, "aux_name": "brand_ceiling" },
-        { "position": 2, "aux_name": "ceiling_reversion_rate" }
-      ],
-      "description": "FIRM L3 — Soft ceiling that prevents brand_equity from exceeding brand_ceiling (95). Brand above 95 would imply near-total market awareness and zero competitive friction — unrealistic in any addressable market. Above this threshold, additional brand investment yields diminishing acquisition returns that the linear acquisition formula overstates. The ceiling keeps acquisition efficiency bounded and ensures the model produces meaningful marginal returns to brand investment across the full 0–95 range."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 Soft ceiling that prevents brand_equity from exceeding brand_ceiling (95). Brand above 95 would imply near-total market awareness and zero competitive friction \u2014 unrealistic in any addressable market. Above this threshold, additional brand investment yields diminishing acquisition returns that the linear acquisition formula overstates. The ceiling keeps acquisition efficiency bounded and ensures the model produces meaningful marginal returns to brand investment across the full 0\u201395 range.",
+      "operation": "-(brand_equity - brand_ceiling > 0) * (brand_equity - brand_ceiling) * ceiling_reversion_rate"
     },
     {
       "name": "satisfaction_floor",
-      "stock_name": "client_satisfaction",
-      "operation": "(satisfaction_floor_level - client_satisfaction > 0) * (satisfaction_floor_level - client_satisfaction) * satisfaction_floor_rate",
-      "operands": [
-        { "position": 0, "aux_name": "satisfaction_floor_level" },
-        { "position": 1, "stock_name": "client_satisfaction" },
-        { "position": 2, "aux_name": "satisfaction_floor_rate" }
-      ],
-      "description": "CLIENTS L3 — Soft restoring force that prevents client_satisfaction from collapsing below satisfaction_floor_level (20). Only activates when satisfaction drops below the floor — at satisfaction=75 this flow is zero. Models the structural anchor of the client base: even in the worst stagflation, locked-up institutional investors, long-term relationship clients, and regulatory governance constraints prevent complete satisfaction collapse. At satisfaction=10 (floor=20): restoring force = (20−10) × 0.10 = 1.0/month — strong enough to counteract runaway decay. At satisfaction=18: force = 0.2/month — gentle nudge. The floor makes the model absorbing rather than explosive and matches empirical asset management data: no large AM firm has ever gone to zero satisfaction."
+      "kind": "stateless",
+      "description": "CLIENTS L3 \u2014 Soft restoring force that prevents client_satisfaction from collapsing below satisfaction_floor_level (20). Only activates when satisfaction drops below the floor \u2014 at satisfaction=75 this flow is zero. Models the structural anchor of the client base: even in the worst stagflation, locked-up institutional investors, long-term relationship clients, and regulatory governance constraints prevent complete satisfaction collapse. At satisfaction=10 (floor=20): restoring force = (20\u221210) \u00d7 0.10 = 1.0/month \u2014 strong enough to counteract runaway decay. At satisfaction=18: force = 0.2/month \u2014 gentle nudge. The floor makes the model absorbing rather than explosive and matches empirical asset management data: no large AM firm has ever gone to zero satisfaction.",
+      "operation": "(satisfaction_floor_level - client_satisfaction > 0) * (satisfaction_floor_level - client_satisfaction) * satisfaction_floor_rate"
     },
-
     {
       "name": "brand_building",
-      "stock_name": "brand_equity",
-      "operation": "(client_satisfaction - brand_satisfaction_threshold) * brand_satisfaction_coefficient + performance_track_record * brand_track_record_coefficient",
-      "operands": [
-        { "position": 0, "stock_name": "client_satisfaction" },
-        { "position": 1, "aux_name": "brand_satisfaction_threshold" },
-        { "position": 2, "aux_name": "brand_satisfaction_coefficient" },
-        { "position": 3, "aux_name": "performance_track_record" },
-        { "position": 4, "aux_name": "brand_track_record_coefficient" }
-      ],
-      "description": "FIRM L3 ← CLIENTS + PORTFOLIO — Brand strengthens when client satisfaction exceeds 70 and when the firm has a positive performance track record. Above satisfaction=70: word-of-mouth referrals, positive consultant reviews, and conference visibility build reputation. Below 70: unhappy clients become detractors — the same channels that built brand start eroding it (this flow turns negative). performance_track_record adds a second reputation channel: consistent alpha vs the 60/40 benchmark is the institutional marketing story. At t=0: (75−70) × 0.05 + 0.0298 × 0.02 = 0.25 + 0.0006 = +0.251/month. In goldilocks with satisfaction at 85 and strong alpha: (85−70) × 0.05 + 0.08 × 0.02 = 0.75 + 0.0016 = +0.75/month — brand builds 3× faster. Brand feeds directly back into retail_acquisition and institutional_acquisition efficiency, closing the performance → brand → growth flywheel."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2190 CLIENTS + PORTFOLIO \u2014 Brand strengthens when client satisfaction exceeds 70 and when the firm has a positive performance track record. Above satisfaction=70: word-of-mouth referrals, positive consultant reviews, and conference visibility build reputation. Below 70: unhappy clients become detractors \u2014 the same channels that built brand start eroding it (this flow turns negative). performance_track_record adds a second reputation channel: consistent alpha vs the 60/40 benchmark is the institutional marketing story. At t=0: (75\u221270) \u00d7 0.05 + 0.0298 \u00d7 0.02 = 0.25 + 0.0006 = +0.251/month. In goldilocks with satisfaction at 85 and strong alpha: (85\u221270) \u00d7 0.05 + 0.08 \u00d7 0.02 = 0.75 + 0.0016 = +0.75/month \u2014 brand builds 3\u00d7 faster. Brand feeds directly back into retail_acquisition and institutional_acquisition efficiency, closing the performance \u2192 brand \u2192 growth flywheel.",
+      "operation": "(client_satisfaction - brand_satisfaction_threshold) * brand_satisfaction_coefficient + performance_track_record * brand_track_record_coefficient"
     },
     {
       "name": "hwm_update",
-      "stock_name": "high_water_mark_aum",
-      "operation": "(total_aum_aux - high_water_mark_aum > 0) * (total_aum_aux - high_water_mark_aum)",
-      "operands": [
-        { "position": 0, "aux_name": "total_aum_aux" },
-        { "position": 1, "stock_name": "high_water_mark_aum" }
-      ],
-      "description": "FIRM — Ratchets high_water_mark_aum up to total_aum_aux whenever total AUM sets a new all-time peak. One-directional: only fires when total_aum_aux exceeds the current mark; never reduces it. Evaluated simultaneously with performance_fee_revenue so that fees and HWM updates use the same snapshot of high_water_mark_aum — correct Euler-step behavior. After a drawdown, this flow stays at zero until the firm recovers past its previous peak, at which point both the HWM updates and fees resume simultaneously."
+      "kind": "stateless",
+      "description": "FIRM \u2014 Ratchets high_water_mark_aum up to total_aum_aux whenever total AUM sets a new all-time peak. One-directional: only fires when total_aum_aux exceeds the current mark; never reduces it. Evaluated simultaneously with performance_fee_revenue so that fees and HWM updates use the same snapshot of high_water_mark_aum \u2014 correct Euler-step behavior. After a drawdown, this flow stays at zero until the firm recovers past its previous peak, at which point both the HWM updates and fees resume simultaneously.",
+      "operation": "(total_aum_aux - high_water_mark_aum > 0) * (total_aum_aux - high_water_mark_aum)"
     },
-
     {
       "name": "brand_erosion",
-      "stock_name": "brand_equity",
-      "operation": "-(brand_equity * brand_decay_rate + (benchmark_return - portfolio_return > 0) * (benchmark_return - portfolio_return) * brand_underperformance_factor + retail_clients * base_retail_churn_rate * (1 + (retail_satisfaction_threshold - client_satisfaction) * retail_churn_sensitivity) * brand_churn_sensitivity)",
-      "operands": [
-        { "position": 0, "stock_name": "brand_equity" },
-        { "position": 1, "aux_name": "brand_decay_rate" },
-        { "position": 2, "aux_name": "benchmark_return" },
-        { "position": 3, "aux_name": "portfolio_return" },
-        { "position": 4, "aux_name": "brand_underperformance_factor" },
-        { "position": 5, "stock_name": "retail_clients" },
-        { "position": 6, "aux_name": "base_retail_churn_rate" },
-        { "position": 7, "aux_name": "retail_satisfaction_threshold" },
-        { "position": 8, "stock_name": "client_satisfaction" },
-        { "position": 9, "aux_name": "retail_churn_sensitivity" },
-        { "position": 10, "aux_name": "brand_churn_sensitivity" }
-      ],
-      "description": "FIRM L3 — Brand erosion from three independent mechanisms: (1) Passive decay: brand_equity × brand_decay_rate — structural visibility loss from competitive noise, regardless of performance. (2) Performance-contingent erosion: only activates when portfolio_return < benchmark_return — underperformance vs the passive 60/40 hurdle triggers institutional consultant flags, critical media coverage, and peer-group ranking drops. At 50bps/month underperformance: extra −0.25/month. (3) Churn-driven erosion: each departing retail client drives negative word-of-mouth, online reviews, and referral reversals. At t=0 with base churn ~1.8 clients/month: −1.8 × 0.02 = −0.036/month. Combined at t=0 (outperforming, so term 2 is zero): −0.325 − 0 − 0.036 = −0.361/month. In stagflation with 50bps underperformance and elevated churn (4 clients/month): −0.325 − 0.25 − 0.08 = −0.655/month — brand collapses 2× faster than the passive-decay-only model predicted. This makes the three causal pathways from market stress to firm demise explicit: underperformance erodes brand → acquisition efficiency falls → AUM stagnates → satisfaction decays → churn rises → brand erodes further."
+      "kind": "stateless",
+      "description": "FIRM L3 \u2014 Brand erosion from three independent mechanisms: (1) Passive decay: brand_equity \u00d7 brand_decay_rate \u2014 structural visibility loss from competitive noise, regardless of performance. (2) Performance-contingent erosion: only activates when portfolio_return < benchmark_return \u2014 underperformance vs the passive 60/40 hurdle triggers institutional consultant flags, critical media coverage, and peer-group ranking drops. At 50bps/month underperformance: extra \u22120.25/month. (3) Churn-driven erosion: each departing retail client drives negative word-of-mouth, online reviews, and referral reversals. At t=0 with base churn ~1.8 clients/month: \u22121.8 \u00d7 0.02 = \u22120.036/month. Combined at t=0 (outperforming, so term 2 is zero): \u22120.325 \u2212 0 \u2212 0.036 = \u22120.361/month. In stagflation with 50bps underperformance and elevated churn (4 clients/month): \u22120.325 \u2212 0.25 \u2212 0.08 = \u22120.655/month \u2014 brand collapses 2\u00d7 faster than the passive-decay-only model predicted. This makes the three causal pathways from market stress to firm demise explicit: underperformance erodes brand \u2192 acquisition efficiency falls \u2192 AUM stagnates \u2192 satisfaction decays \u2192 churn rises \u2192 brand erodes further.",
+      "operation": "-(brand_equity * brand_decay_rate + (benchmark_return - portfolio_return > 0) * (benchmark_return - portfolio_return) * brand_underperformance_factor + retail_clients * base_retail_churn_rate * (1 + (retail_satisfaction_threshold - client_satisfaction) * retail_churn_sensitivity) * brand_churn_sensitivity)"
     }
-
   ]
 }

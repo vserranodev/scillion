@@ -175,7 +175,7 @@ class Element:
         We explicitly raise a ValueError. This forces the user to choose between:
         1. Python Logic: Using `(a == b).value.all()` to get a single boolean.
         2. Differentiable Logic: Using `(a == b)` as a multiplier in an equation 
-           (e.g., `flow * (stock > 0)`).
+           (e.g., `stateless * (stateful > 0)`).
         """
         raise ValueError(
             "The truth value of an Element is ambiguous. "
@@ -304,7 +304,7 @@ class Element:
         """
         gradient = np.asarray(gradient, dtype=np.float64)
 
-        # If gradient has extra leading Stocks, collapse them first.
+        # If gradient has extra leading dimensions, collapse them first.
         # This handles cases like grad=(2, 3, 4) for target=(3, 4).
         while gradient.ndim > len(target_shape):
             gradient = gradient.sum(axis=0)
@@ -326,24 +326,24 @@ class Element:
             result += f", Operation: {self.operation}"
         return result
 
-class AuxiliaryVariable:
-    """In system dynamics, this is an AUXILIARY VARIABLE"""
+class Stateless:
+    """Stateless parameter — recomputes its value each step from its operation, or holds a constant if operation is None."""
     def __init__(self, name: str, operation: Callable | None = None, operands=None):
         self.name = name
         self.operation = operation
-        self.operands = operands if isinstance(operands, (list,tuple)) else [operands]
+        self.operands = operands if isinstance(operands, (list, tuple)) else [operands]
 
         if operation is None:
             if not self.operands or self.operands[0] is None:
-                raise ValueError("AuxiliaryVariable requires at least one operand.")
+                raise ValueError(f"Stateless parameter '{name}' with no operation requires at least one operand as its constant value.")
             value = self.operands[0]
             self.value = value if isinstance(value, Element) else Element(value, label=self.name)
         else:
             self.operands = [
-                operand if isinstance(operand, AuxiliaryVariable) or (
+                operand if isinstance(operand, Stateless) or (
                     hasattr(operand, "value") and not isinstance(operand, Element)
                 )
-                else AuxiliaryVariable(name=f"{self.name}_coefficient_{index}", operands=[operand], operation=None)
+                else Stateless(name=f"{self.name}_coefficient_{index}", operands=[operand], operation=None)
                 for index, operand in enumerate(self.operands)
             ]
             
@@ -356,10 +356,10 @@ class AuxiliaryVariable:
         if operands is not None:
             _operands = operands if isinstance(operands, (list, tuple)) else [operands]
             self.operands = [
-                operand if isinstance(operand, AuxiliaryVariable) or (
+                operand if isinstance(operand, Stateless) or (
                     hasattr(operand, "value") and not isinstance(operand, Element)
                 )
-                else AuxiliaryVariable(name=f"{self.name}_coefficient_{index}", operands=[operand], operation=None)
+                else Stateless(name=f"{self.name}_coefficient_{index}", operands=[operand], operation=None)
                 for index, operand in enumerate(_operands)
             ]
         
@@ -381,258 +381,243 @@ class AuxiliaryVariable:
     def gradient(self):
         return self.value.gradient
 
-class Flow(AuxiliaryVariable):
-    """Specific type of variable that represents a rate of change that affects the value of the Stock class"""
-    # We call the initialization method of the Variable class to access the Flows attributes
-    def __init__(self, name: str, operation: callable, operands):
-        super().__init__(name=name, operation=operation, operands=operands)
+# class StatefulRate(Stateless): # PREVIOUSLY, FLOWS
+#     """Stateless parameter — recomputed each step from its formula, or constant if formula is None."""
+#     def __init__(self, name: str, operation: callable, operands):
+#         super().__init__(name=name, operation=operation, operands=operands)
 
-class Stock:
-    """In system dynamics, this is a STOCK"""
-    def __init__(self, name, value, flows):
+class Stateful:
+    """Stateful parameter — retains value across steps and integrates its net-rate operation over time."""
+    def __init__(self, name, value, operation=None, operands=None):
         self.name = name
         self.initial_value = value if isinstance(value, Element) else Element(value, label=name)
         self.value = self.initial_value
-        self.flows = flows if isinstance(flows, list) else ([flows] if flows else [])
+        self.operation = operation      # callable | None — net rate of change
+        self.operands = operands or []
         self.reset()
 
+    def integrate(self, dt=1.0, attach_graph=False):
+        if self.operation is None:
+            return
 
-    def integrate(self, dt= 1.0, attach_graph=False):
-        if not self.flows: 
-            return 
-
-        new_element = self.value + sum(flow.value * dt for flow in self.flows)
+        operand_values = [operand.value if hasattr(operand, "value") else operand for operand in self.operands]
+        rate = self.operation(*operand_values)
+        new_value = self.value + (rate if isinstance(rate, Element) else Element(rate, label=self.name)) * dt
 
         if attach_graph:
-            # Option to optimize, mmaintaining the full graph
-            self.value = new_element
+            self.value = new_value
         else:
-            # Option to simulate: We "reset" history saving only the number
-            # We use .value to get a new Element without the history
-            self.value = Element(new_element.value, label=self.name)
+            self.value = Element(new_value.value, label=self.name)
 
-    def reset(self):
-        """This function resets the Stock value to its 
-        initial value to prepare it for a new simulation"""
-        self.value = Element(self.initial_value.value.copy(), label=self.name)
-
-class State:
-    def __init__(self, stocks, auxiliary_variables, dimensionality=1, deviations: dict | None = None, labels: list | None = None, dimension_deviations: list | None = None):
-        self.stocks = stocks if isinstance(stocks, list) else [stocks]
-        self.labels = labels
-        self.dimension_deviations = dimension_deviations
-        aux_list = auxiliary_variables if isinstance(auxiliary_variables, list) else [auxiliary_variables]
-        dev = lambda name: (deviations or {}).get(name, 0.0)
-        self.dimensionality = dimensionality
-
-        if dimensionality > 1:
-            for stock in self.stocks:
-                variable_deviation = dev(stock.name)
-                dim_deviations = np.array([
-                    variable_deviation + (dimension_deviations[index] if dimension_deviations else 0.0)
-                    for index in range(dimensionality)
-                ], dtype=np.float64)
-
-                values = getattr(stock, "initial_values", None)
-                if values is not None:
-                    base_value = np.array(values, dtype=np.float64)
-                else:
-                    base_value = np.ones(dimensionality) * stock.initial_value.value
-
-                deviated_value = np.random.normal(base_value, np.abs(base_value) * dim_deviations) if np.any(dim_deviations > 0) else base_value.copy()
-                stock.initial_value = Element(deviated_value, label=stock.name)
-                stock.reset()
-
-            for aux in aux_list:
-                if aux.operation is None:
-                    variable_deviation = dev(aux.name)
-                    dim_deviations = np.array([
-                        variable_deviation + (dimension_deviations[index] if dimension_deviations else 0.0)
-                        for index in range(dimensionality)
-                    ], dtype=np.float64)
-
-                    values = getattr(aux, "values", None)
-                    if values is not None:
-                        base_value = np.array(values, dtype=np.float64)
-                    else:
-                        base_value = np.ones(dimensionality) * aux.value.value
-
-                    aux.value = Element(
-                        np.random.normal(base_value, np.abs(base_value) * dim_deviations) if np.any(dim_deviations > 0) else base_value.copy(),
-                        label=aux.name
-                    )
-
-            for auxiliary_variable in self._topological_order(aux_list):
-                if auxiliary_variable.operation is not None:
-                    auxiliary_variable.update()
-
-            for flow in [f for s in self.stocks for f in s.flows]:
-                flow.update()
-        self.auxiliary_variables = self._topological_order(aux_list)
-
-    def _topological_order(self, aux_variables):
-            ordered = []
-            visited = set()
-            def visit(v):
-                if v not in visited:
-                    visited.add(v)
-                    if hasattr(v, 'operands'):
-                        for op in v.operands:
-                            if isinstance(op, AuxiliaryVariable): 
-                                visit(op)
-                    ordered.append(v)
-
-            for aux_variable in aux_variables:
-                visit(aux_variable)
-            return ordered
+    def reset(self, detach=True):
+        """Resets to initial value to prepare for a new simulation run."""
+        if detach:
+            self.value = Element(self.initial_value.value.copy(), label=self.name)
+        else:
+            self.value = self.initial_value
 
     @property
-    def flows(self):
-        return [flow for stock in self.stocks for flow in stock.flows]
+    def gradient(self):
+        return self.value.gradient
+
+class State:
+    def __init__(self, stateful_parameters, stateless_parameters, dimensionality=1, deviations: dict | None = None, labels: list | None = None, dimension_deviations: list | None = None):
+        self.stateful_parameters = stateful_parameters if isinstance(stateful_parameters, list) else [stateful_parameters]
+        self.labels = labels
+        self.dimension_deviations = dimension_deviations
+        self.dimensionality = dimensionality
+        stateless_parameter_list = stateless_parameters if isinstance(stateless_parameters, list) else [stateless_parameters]
+
+        def get_deviation(parameter_name):
+            return (deviations or {}).get(parameter_name, 0.0)
+
+        def compute_dimension_deviations(parameter_deviation: float | list, size: int) -> np.ndarray:
+            raw = np.array(parameter_deviation, dtype=np.float64) if isinstance(parameter_deviation, list) else None
+            if raw is not None:
+                combined = raw + np.array(self.dimension_deviations, dtype=np.float64) if self.dimension_deviations else raw
+                flat = combined.reshape(-1)
+                if flat.shape[0] != size:
+                    logger.warning(
+                        "Deviation list length %d does not match dimensionality %d — resizing.",
+                        flat.shape[0], size,
+                    )
+                    flat = np.resize(flat, size)
+                return flat
+            axis_deviations: list[float] = self.dimension_deviations or []
+            return np.array([
+                float(parameter_deviation) + (float(axis_deviations[index]) if axis_deviations else 0.0)
+                for index in range(size)
+            ], dtype=np.float64)
+
+        if dimensionality > 1:
+            for stateful_parameter in self.stateful_parameters:
+                parameter_deviation = get_deviation(stateful_parameter.name)
+                per_dimension_deviations = compute_dimension_deviations(parameter_deviation, dimensionality)
+
+                initial_values = getattr(stateful_parameter, "initial_values", None)
+                if initial_values is not None:
+                    base_value = np.array(initial_values, dtype=np.float64).reshape(-1)
+                    if base_value.shape[0] != dimensionality:
+                        base_value = np.resize(base_value, dimensionality)
+                else:
+                    base_value = np.ones(dimensionality) * stateful_parameter.initial_value.value
+
+                deviated_value = (
+                    np.random.normal(base_value, np.abs(base_value) * per_dimension_deviations)
+                    if np.any(per_dimension_deviations > 0) else base_value.copy()
+                )
+                stateful_parameter.initial_value = Element(deviated_value, label=stateful_parameter.name)
+                stateful_parameter.reset()
+
+            for stateless_parameter in stateless_parameter_list:
+                if stateless_parameter.operation is None:
+                    parameter_deviation = get_deviation(stateless_parameter.name)
+                    per_dimension_deviations = compute_dimension_deviations(parameter_deviation, dimensionality)
+
+                    initial_values = getattr(stateless_parameter, "values", None)
+                    if initial_values is not None:
+                        base_value = np.array(initial_values, dtype=np.float64).reshape(-1)
+                        if base_value.shape[0] != dimensionality:
+                            base_value = np.resize(base_value, dimensionality)
+                    else:
+                        base_value = np.ones(dimensionality) * stateless_parameter.value.value
+
+                    stateless_parameter.value = Element(
+                        np.random.normal(base_value, np.abs(base_value) * per_dimension_deviations)
+                        if np.any(per_dimension_deviations > 0) else base_value.copy(),
+                        label=stateless_parameter.name
+                    )
+
+            for stateless_parameter in self._topological_order(stateless_parameter_list):
+                if stateless_parameter.operation is not None:
+                    stateless_parameter.update()
+
+        self.stateless_parameters = self._topological_order(stateless_parameter_list)
+
+    def _topological_order(self, stateless_parameter_list):
+        ordered = []
+        visited = set()
+
+        def visit(stateless_parameter):
+            if stateless_parameter not in visited:
+                visited.add(stateless_parameter)
+                if hasattr(stateless_parameter, "operands"):
+                    for operand in stateless_parameter.operands:
+                        if isinstance(operand, Stateless):
+                            visit(operand)
+                ordered.append(stateless_parameter)
+
+        for stateless_parameter in stateless_parameter_list:
+            visit(stateless_parameter)
+        return ordered
 
     def step(self, dt=1.0, attach_graph=False):
-        for aux_variable in self.auxiliary_variables:
-            aux_variable.update(attach_graph=attach_graph)
+        for stateless_parameter in self.stateless_parameters:
+            stateless_parameter.update(attach_graph=attach_graph)
 
-        for stock in self.stocks:
-            for flow in stock.flows:
-                flow.update(attach_graph=attach_graph)
-
-        for stock in self.stocks:
-            stock.integrate(dt, attach_graph=attach_graph)
-
-        for stock in self.stocks:
-            for flow in stock.flows:
-                flow.update(attach_graph=attach_graph)
+        for stateful_parameter in self.stateful_parameters:
+            stateful_parameter.integrate(dt=dt, attach_graph=attach_graph)
 
     def simulate(self, steps, dt=1.0, attach_graph=False, constraints: dict | None = None, embed: bool = False):
-        # Guard: element names must be unique across stocks, aux vars, and flows.
-        names = (
-            [s.name for s in self.stocks]
-            + [a.name for a in self.auxiliary_variables]
-            + [f.name for f in self.flows]
-        )
+        parameter_names = [parameter.name for parameter in self.stateful_parameters + self.stateless_parameters]
         seen, duplicates = set(), set()
-        for name in names:
-            if name in seen:
-                duplicates.add(name)
-            seen.add(name)
+        for parameter_name in parameter_names:
+            if parameter_name in seen:
+                duplicates.add(parameter_name)
+            seen.add(parameter_name)
         if duplicates:
-            raise ValueError(f"Duplicate element names in model — each stock, parameter and flow must have a unique name. Duplicates: {sorted(duplicates)}")
+            raise ValueError(f"Duplicate parameter names in state — each parameter must have a unique name. Duplicates: {sorted(duplicates)}")
 
-        # Initialize history with stocks
-        history = {stock.name: [display_value(stock.value.value)] for stock in self.stocks}
-        flows = {flow for stock in self.stocks for flow in stock.flows}
-
-        # Initialize history with parameters (aux variables)
-        for aux_variable in self.auxiliary_variables:
-            if "_operand_" not in aux_variable.name:
-                history[aux_variable.name] = [display_value(aux_variable.value.value)]
-
-        for flow in flows:
-            history[flow.name] = [display_value(flow.value.value)]
+        history = {}
+        for stateful_parameter in self.stateful_parameters:
+            history[stateful_parameter.name] = [display_value(stateful_parameter.value.value)]
+        for stateless_parameter in self.stateless_parameters:
+            if "_coefficient_" not in stateless_parameter.name:
+                history[stateless_parameter.name] = [display_value(stateless_parameter.value.value)]
 
         for _ in range(steps):
             self.step(dt, attach_graph=attach_graph)
 
             if constraints:
-                # Apply constraints to stocks
-                for stock in self.stocks:
-                    if stock.name in constraints:
-                        boundaries = constraints[stock.name]
+                for stateful_parameter in self.stateful_parameters:
+                    if stateful_parameter.name in constraints:
+                        boundaries = constraints[stateful_parameter.name]
                         if "min" in boundaries:
-                            stock.value.value = np.maximum(stock.value.value, boundaries["min"])
+                            stateful_parameter.value.value = np.maximum(stateful_parameter.value.value, boundaries["min"])
                         if "max" in boundaries:
-                            stock.value.value = np.minimum(stock.value.value, boundaries["max"])
+                            stateful_parameter.value.value = np.minimum(stateful_parameter.value.value, boundaries["max"])
 
-                # Apply constraints to auxiliary variables
-                for aux_var in self.auxiliary_variables:
-                    if aux_var.name in constraints:
-                        boundaries = constraints[aux_var.name]
+                for stateless_parameter in self.stateless_parameters:
+                    if stateless_parameter.name in constraints:
+                        boundaries = constraints[stateless_parameter.name]
                         if "min" in boundaries:
-                            aux_var.value.value = np.maximum(aux_var.value.value, boundaries["min"])
+                            stateless_parameter.value.value = np.maximum(stateless_parameter.value.value, boundaries["min"])
                         if "max" in boundaries:
-                            aux_var.value.value = np.minimum(aux_var.value.value, boundaries["max"])
+                            stateless_parameter.value.value = np.minimum(stateless_parameter.value.value, boundaries["max"])
 
-                # Apply constraints to flows
-                
-                for flow in flows:
-                    if flow.name in constraints:
-                        boundaries = constraints[flow.name]
-                        if "min" in boundaries:
-                            flow.value.value = np.maximum(flow.value.value, boundaries["min"])
-                        if "max" in boundaries:
-                            flow.value.value = np.minimum(flow.value.value, boundaries["max"])
-
-            # Append stock values
-            for stock in self.stocks:
-                history[stock.name].append(display_value(stock.value.value))
-
-            # Append parameter values
-            for aux_variable in self.auxiliary_variables:
-                if "_operand_" not in aux_variable.name:
-                    history[aux_variable.name].append(display_value(aux_variable.value.value))
-
-            # Append flow values
-            for flow in flows:
-                history[flow.name].append(display_value(flow.value.value))
+            for stateful_parameter in self.stateful_parameters:
+                history[stateful_parameter.name].append(display_value(stateful_parameter.value.value))
+            for stateless_parameter in self.stateless_parameters:
+                if "_coefficient_" not in stateless_parameter.name:
+                    history[stateless_parameter.name].append(display_value(stateless_parameter.value.value))
 
         if embed:
             from backend.embeddings import Embedding
-            var_names = (
-                [s.name for s in self.stocks]
-                + [a.name for a in self.auxiliary_variables if "_operand_" not in a.name]
+            parameter_names = (
+                [stateful_parameter.name for stateful_parameter in self.stateful_parameters]
+                + [stateless_parameter.name for stateless_parameter in self.stateless_parameters if "_coefficient_" not in stateless_parameter.name]
             )
-            return history, Embedding.builder(history, var_names, dimensionality=self.dimensionality)
+            return history, Embedding.builder(history, parameter_names, dimensionality=self.dimensionality)
         return history
 
-    def optimize(self, steps, target_stock, parameters, mode, learning_rate=0.001, epochs=20, dt=1.0,
+    def optimize(self, steps, target_parameter, tunable_parameters, mode, learning_rate=0.001, epochs=20, dt=1.0,
                  beta=0.9, beta_=0.999, epsilon=1e-8):
 
-        for parameter in parameters:
-            if parameter.operation is not None:
+        for tunable_parameter in tunable_parameters:
+            if tunable_parameter.operation is not None:
                 raise ValueError(
-                    f"Parameter '{parameter.name}' has an operation and cannot be optimized. "
-                    f"Only leaf variables (constants/coefficients) are valid optimization targets."
+                    f"Parameter '{tunable_parameter.name}' has an operation and cannot be optimized. "
+                    f"Only constant parameters (no operation) are valid optimization targets."
                 )
 
         direction = 1.0 if mode == "maximize" else -1.0
 
-        # Adam optimizer state: first moment (mean) and second moment (variance) per parameter
-        mean = [np.zeros_like(parameter.value.value) for parameter in parameters]
-        variance = [np.zeros_like(parameter.value.value) for parameter in parameters]
+        mean     = [np.zeros_like((tp.initial_value if isinstance(tp, Stateful) else tp.value).value) for tp in tunable_parameters]
+        variance = [np.zeros_like((tp.initial_value if isinstance(tp, Stateful) else tp.value).value) for tp in tunable_parameters]
 
-        epoch_history = {target_stock.name: []}
-        for parameter in parameters:
-            epoch_history[parameter.name] = []
+        epoch_history = {target_parameter.name: []}
+        for tunable_parameter in tunable_parameters:
+            epoch_history[tunable_parameter.name] = []
+
+        tunable_stateful_names = {p.name for p in tunable_parameters if isinstance(p, Stateful)}
 
         for epoch in range(epochs):
-            for stock in self.stocks:
-                stock.reset()
+            for stateful_parameter in self.stateful_parameters:
+                stateful_parameter.reset(detach=stateful_parameter.name not in tunable_stateful_names)
 
             self.simulate(steps=steps, dt=dt, attach_graph=True)
 
-            epoch_history[target_stock.name].append(display_value(target_stock.value.value))
-            for parameter in parameters:
-                epoch_history[parameter.name].append(display_value(parameter.value.value))
+            epoch_history[target_parameter.name].append(display_value(target_parameter.value.value))
+            for tunable_parameter in tunable_parameters:
+                optimized = tunable_parameter.initial_value if isinstance(tunable_parameter, Stateful) else tunable_parameter.value
+                epoch_history[tunable_parameter.name].append(display_value(optimized.value))
 
-            target_stock.value.backprop()
+            target_parameter.value.backprop()
 
             t = epoch + 1
-            for index, parameter in enumerate(parameters):
-                grad = direction * parameter.gradient
+            for index, tunable_parameter in enumerate(tunable_parameters):
+                optimized = tunable_parameter.initial_value if isinstance(tunable_parameter, Stateful) else tunable_parameter.value
+                grad = direction * optimized.gradient
 
-                # Update biased first and second moment estimates
                 mean[index] = beta * mean[index] + (1 - beta) * grad
                 variance[index] = beta_ * variance[index] + (1 - beta_) * grad ** 2
 
-                # Bias-corrected estimates
                 mean_hat = mean[index] / (1 - beta ** t)
                 variance_hat = variance[index] / (1 - beta_ ** t)
 
                 # iadd MUST BE USED ONLY FOR OPTIMIZATION, NOT FOR EQUATIONS
-                parameter.value += learning_rate * mean_hat / (np.sqrt(variance_hat) + epsilon)
-                parameter.value.gradient = np.zeros_like(parameter.value.gradient)
+                optimized += learning_rate * mean_hat / (np.sqrt(variance_hat) + epsilon)
+                optimized.gradient = np.zeros_like(optimized.gradient)
 
         return epoch_history
 
@@ -738,20 +723,19 @@ class Patterns:
         
         score = sindy.score(x, t=time_step)
 
-        # We create an empty dictionary to store the equations of each stock (column)
-        # to return them later
+        # Equations keyed by parameter name (column)
         equations = {}
         features = [feature.replace(" ", "*").replace("^", "**") for feature in sindy.get_feature_names()]
-        stocks = [self.model.stocks[column] for column in columns]
+        stateful_parameters = [self.model.stateful_parameters[column] for column in columns]
 
         mapping = {f"x{index}": column_name for index, column_name in enumerate(columns)}
 
         for index, column in enumerate(columns):
-            auxiliary_variables = []
+            stateless_parameters = []
             terms = []
 
             for coefficient, feature in zip(sindy.coefficients()[index], features):
-                if abs(coefficient) < epsilon: 
+                if abs(coefficient) < epsilon:
                     continue
                 # We assign the feature to a new variable to avoid modifying the original
                 # item during the for loop
@@ -762,19 +746,19 @@ class Patterns:
 
                 # Pending to expand more types of operations within the PySINDy feature_library
                 feature_reformat = _feature.replace("**", "__pow__").replace("*", "_by_").replace(" ", "")
-                
-                if feature == "1":
-                    variable_name = f"{column}_coefficient" 
-                else:
-                    variable_name = f"{column}_{feature_reformat}_coefficient" 
 
-                auxiliary_variable = self.model.auxiliary_variable(variable_name, None, float(coefficient))
-                auxiliary_variables.append(auxiliary_variable)
-                                
                 if feature == "1":
-                    terms.append(auxiliary_variable.name)
+                    coefficient_name = f"{column}_coefficient"
                 else:
-                    terms.append(f"{auxiliary_variable.name} * {_feature}")
+                    coefficient_name = f"{column}_{feature_reformat}_coefficient"
+
+                stateless_parameter = self.model.stateless(coefficient_name, None, float(coefficient))
+                stateless_parameters.append(stateless_parameter)
+
+                if feature == "1":
+                    terms.append(stateless_parameter.name)
+                else:
+                    terms.append(f"{stateless_parameter.name} * {_feature}")
 
             if len(terms) == 0:
                 logger.warning("fit_sindy: column '%s' has no terms above epsilon — skipped", column)
@@ -792,7 +776,7 @@ class Patterns:
                 sys.setrecursionlimit(_prev_limit)
 
             # We compile the expression to a lambda function that evaluates the expression with the given arguments
-            names = columns + [aux_variable.name for aux_variable in auxiliary_variables]
+            names = columns + [stateless_parameter.name for stateless_parameter in stateless_parameters]
 
             # 2. La Lambda une todos los nombres con todos los valores (args)
             operation = lambda *args, code=code, names=names: (
@@ -802,12 +786,9 @@ class Patterns:
                     dict(zip(names, args)) 
                 )
             )
-            self.model.flow(
-                name=f"{column}_flow",
-                stock=self.model.stocks[column],
-                operation=operation,
-                operands = stocks + auxiliary_variables,
-            )
+            stateful_parameter = self.model.stateful_parameters[column]
+            stateful_parameter.operation = operation
+            stateful_parameter.operands = stateful_parameters + stateless_parameters
 
             equations[column] = expression
 
@@ -821,33 +802,27 @@ class Patterns:
 class Model:
     def __init__(self, patterns: Patterns | None = None):
         self._patterns = patterns if patterns is not None else Patterns(self)
-        self.stocks = {}
-        self.auxiliary_variables = {}
+        self.stateful_parameters = {}
+        self.stateless_parameters = {}
 
-    def stock(self, name: str, initial_value):
-        stock = Stock(name, initial_value, flows=[])
-        self.stocks[name] = stock
-        return stock
+    def stateful(self, name: str, initial_value):
+        stateful_parameter = Stateful(name, initial_value)
+        self.stateful_parameters[name] = stateful_parameter
+        return stateful_parameter
 
-    def auxiliary_variable(self, name: str, operation: callable = None, operands=None):
-        auxiliary_variable = AuxiliaryVariable(name, operation=operation, operands=operands)
-        self.auxiliary_variables[name] = auxiliary_variable
-        return auxiliary_variable
-
-    def flow(self, name: str, stock: Stock, operation: callable, operands=None):
-        flow = Flow(name, operation=operation, operands=operands)
-
-        if flow not in stock.flows:
-            stock.flows.append(flow)
-
-        return flow
+    def stateless(self, name: str, operation: callable = None, operands=None):
+        stateless_parameter = Stateless(name, operation=operation, operands=operands)
+        self.stateless_parameters[name] = stateless_parameter
+        return stateless_parameter
 
     def patterns(self, data):
         self._patterns.fit_sindy(data)
 
     def build(self):
-        return State(stocks=list(self.stocks.values()), 
-                     auxiliary_variables=list(self.auxiliary_variables.values()))
+        return State(
+            stateful_parameters=list(self.stateful_parameters.values()),
+            stateless_parameters=list(self.stateless_parameters.values())
+        )
 
     def plot(self, history, title="Model simulation"):
         # good luck plotting the whole thing

@@ -3,346 +3,242 @@
   "name": "Omnichannel Retail Operations",
   "description": "Three loops: store & digital inventory balancing, customer loyalty and lifetime value, and staff capacity & productivity. Markdowns and promotions connect all three.",
   "category": "operations",
-  "stocks": [
+  "parameters": [
     {
       "name": "instore_inventory",
-      "initial_value": 15000,
-      "description": "Units available in physical stores"
+      "kind": "stateful",
+      "value": 15000,
+      "description": "Units available in physical stores",
+      "operation": "store_sales + warehouse_to_store_transfer"
     },
     {
       "name": "warehouse_inventory",
-      "initial_value": 40000,
-      "description": "Central warehouse stock"
+      "kind": "stateful",
+      "value": 40000,
+      "description": "Central warehouse stock",
+      "operation": "warehouse_depletion_via_transfer + supplier_restock"
     },
     {
       "name": "online_available_stock",
-      "initial_value": 12000,
-      "description": "Units allocated to e-commerce channel"
+      "kind": "stateful",
+      "value": 12000,
+      "description": "Units allocated to e-commerce channel",
+      "operation": "online_sales"
     },
     {
       "name": "loyalty_program_members",
-      "initial_value": 8000,
-      "description": "Active loyalty card holders"
+      "kind": "stateful",
+      "value": 8000,
+      "description": "Active loyalty card holders",
+      "operation": "loyalty_signups + loyalty_lapse"
     },
     {
       "name": "avg_customer_ltv",
-      "initial_value": 420,
-      "description": "USD average lifetime value per loyal customer"
+      "kind": "stateful",
+      "value": 420,
+      "description": "USD average lifetime value per loyal customer",
+      "operation": "ltv_appreciation"
     },
     {
       "name": "store_staff_headcount",
-      "initial_value": 45,
-      "description": "Full-time equivalent store employees"
+      "kind": "stateful",
+      "value": 45,
+      "description": "Full-time equivalent store employees",
+      "operation": "staff_hiring + staff_attrition"
     },
     {
       "name": "markdown_budget",
-      "initial_value": 20000,
+      "kind": "stateful",
+      "value": 20000,
       "description": "Budget allocated to promotional markdowns"
     },
     {
       "name": "promotion_effectiveness",
-      "initial_value": 0.6,
-      "description": "Normalised 0\u20131 current promo performance"
+      "kind": "stateful",
+      "value": 0.6,
+      "description": "Normalised 0\u20131 current promo performance",
+      "operation": "promotion_decay + promotion_refresh"
     },
     {
       "name": "return_processing_backlog",
-      "initial_value": 200,
-      "description": "Units pending return processing"
+      "kind": "stateful",
+      "value": 200,
+      "description": "Units pending return processing",
+      "operation": "returns_received + returns_to_warehouse"
     },
     {
       "name": "supplier_lead_time",
-      "initial_value": 14,
+      "kind": "stateful",
+      "value": 14,
       "description": "Days from order to warehouse receipt"
-    }
-  ],
-  "auxiliary_variables": [
+    },
     {
       "name": "daily_store_demand",
+      "kind": "stateless",
       "value": 120,
       "description": "Units sold per day in stores"
     },
     {
       "name": "daily_online_demand",
+      "kind": "stateless",
       "value": 80,
       "description": "Units sold per day online"
     },
     {
       "name": "replenishment_threshold",
+      "kind": "stateless",
       "value": 3000,
       "description": "Store inventory level triggering warehouse transfer"
     },
     {
       "name": "transfer_batch_size",
+      "kind": "stateless",
       "value": 2000,
       "description": "Units moved per warehouse-to-store transfer"
     },
     {
       "name": "product_return_rate",
+      "kind": "stateless",
       "value": 0.08,
       "description": "Fraction of sales returned"
     },
     {
       "name": "loyalty_signup_rate",
+      "kind": "stateless",
       "value": 0.05,
       "description": "Fraction of buyers joining loyalty per month"
     },
     {
       "name": "loyalty_churn_rate",
+      "kind": "stateless",
       "value": 0.02,
       "description": "Fraction of members lapsing per month"
     },
     {
       "name": "ltv_growth_rate",
+      "kind": "stateless",
       "value": 0.03,
       "description": "Monthly LTV increase per loyal customer"
     },
     {
       "name": "staff_productivity",
+      "kind": "stateless",
       "value": 25,
       "description": "Units processed per staff per day"
     },
     {
       "name": "cost_per_staff_hire",
+      "kind": "stateless",
       "value": 1500,
       "description": "Recruitment cost per new hire"
     },
     {
       "name": "staff_attrition_rate",
+      "kind": "stateless",
       "value": 0.03,
       "description": "Monthly staff turnover fraction"
     },
     {
       "name": "markdown_depth",
+      "kind": "stateless",
       "value": 0.25,
       "description": "Average discount fraction"
     },
     {
       "name": "promo_effectiveness_decay",
+      "kind": "stateless",
       "value": 0.05,
       "description": "Monthly decay of promo effectiveness"
     },
     {
       "name": "restock_order_quantity",
+      "kind": "stateless",
       "value": 10000,
       "description": "Units ordered per supplier replenishment"
-    }
-  ],
-  "flows": [
+    },
     {
       "name": "store_sales",
-      "stock_name": "instore_inventory",
-      "operation": "daily_store_demand * promotion_effectiveness",
+      "kind": "stateless",
       "description": "Daily store sales adjusted by promo effectiveness",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "daily_store_demand"
-        },
-        {
-          "position": 1,
-          "stock_name": "promotion_effectiveness"
-        }
-      ]
+      "operation": "daily_store_demand * promotion_effectiveness"
     },
     {
       "name": "online_sales",
-      "stock_name": "online_available_stock",
-      "operation": "daily_online_demand * promotion_effectiveness",
+      "kind": "stateless",
       "description": "Daily online sales adjusted by promo effectiveness",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "daily_online_demand"
-        },
-        {
-          "position": 1,
-          "stock_name": "promotion_effectiveness"
-        }
-      ]
+      "operation": "daily_online_demand * promotion_effectiveness"
     },
     {
       "name": "warehouse_to_store_transfer",
-      "stock_name": "instore_inventory",
-      "operation": "transfer_batch_size",
+      "kind": "stateless",
       "description": "Batch replenishment from warehouse when threshold hit",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "transfer_batch_size"
-        }
-      ]
+      "operation": "transfer_batch_size"
     },
     {
       "name": "warehouse_depletion_via_transfer",
-      "stock_name": "warehouse_inventory",
-      "operation": "transfer_batch_size",
+      "kind": "stateless",
       "description": "Units leaving warehouse to stores and online",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "transfer_batch_size"
-        }
-      ]
+      "operation": "transfer_batch_size"
     },
     {
       "name": "supplier_restock",
-      "stock_name": "warehouse_inventory",
-      "operation": "restock_order_quantity",
+      "kind": "stateless",
       "description": "New stock arriving from supplier",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "restock_order_quantity"
-        }
-      ]
+      "operation": "restock_order_quantity"
     },
     {
       "name": "returns_received",
-      "stock_name": "return_processing_backlog",
-      "operation": "daily_store_demand * product_return_rate",
+      "kind": "stateless",
       "description": "Products returned from both channels",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "daily_store_demand"
-        },
-        {
-          "position": 1,
-          "aux_name": "product_return_rate"
-        }
-      ]
+      "operation": "daily_store_demand * product_return_rate"
     },
     {
       "name": "returns_to_warehouse",
-      "stock_name": "return_processing_backlog",
-      "operation": "store_staff_headcount * staff_productivity",
+      "kind": "stateless",
       "description": "Returns cleared and restocked by staff",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "store_staff_headcount"
-        },
-        {
-          "position": 1,
-          "aux_name": "staff_productivity"
-        }
-      ]
+      "operation": "store_staff_headcount * staff_productivity"
     },
     {
       "name": "loyalty_signups",
-      "stock_name": "loyalty_program_members",
-      "operation": "daily_store_demand * promotion_effectiveness * loyalty_signup_rate",
+      "kind": "stateless",
       "description": "New loyalty members from store and online sales",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "daily_store_demand"
-        },
-        {
-          "position": 1,
-          "stock_name": "promotion_effectiveness"
-        },
-        {
-          "position": 2,
-          "aux_name": "loyalty_signup_rate"
-        }
-      ]
+      "operation": "daily_store_demand * promotion_effectiveness * loyalty_signup_rate"
     },
     {
       "name": "loyalty_lapse",
-      "stock_name": "loyalty_program_members",
-      "operation": "loyalty_program_members * loyalty_churn_rate",
+      "kind": "stateless",
       "description": "Members lapsing due to inactivity",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "loyalty_program_members"
-        },
-        {
-          "position": 1,
-          "aux_name": "loyalty_churn_rate"
-        }
-      ]
+      "operation": "loyalty_program_members * loyalty_churn_rate"
     },
     {
       "name": "ltv_appreciation",
-      "stock_name": "avg_customer_ltv",
-      "operation": "avg_customer_ltv * ltv_growth_rate",
+      "kind": "stateless",
       "description": "LTV growing as loyal customers transact more",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "avg_customer_ltv"
-        },
-        {
-          "position": 1,
-          "aux_name": "ltv_growth_rate"
-        }
-      ]
+      "operation": "avg_customer_ltv * ltv_growth_rate"
     },
     {
       "name": "staff_hiring",
-      "stock_name": "store_staff_headcount",
-      "operation": "daily_store_demand * loyalty_signup_rate",
+      "kind": "stateless",
       "description": "New hires driven by demand growth",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "daily_store_demand"
-        },
-        {
-          "position": 1,
-          "aux_name": "loyalty_signup_rate"
-        }
-      ]
+      "operation": "daily_store_demand * loyalty_signup_rate"
     },
     {
       "name": "staff_attrition",
-      "stock_name": "store_staff_headcount",
-      "operation": "store_staff_headcount * staff_attrition_rate",
+      "kind": "stateless",
       "description": "Staff leaving monthly",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "store_staff_headcount"
-        },
-        {
-          "position": 1,
-          "aux_name": "staff_attrition_rate"
-        }
-      ]
+      "operation": "store_staff_headcount * staff_attrition_rate"
     },
     {
       "name": "promotion_decay",
-      "stock_name": "promotion_effectiveness",
-      "operation": "promotion_effectiveness * promo_effectiveness_decay",
+      "kind": "stateless",
       "description": "Effectiveness declining as promotions age",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "promotion_effectiveness"
-        },
-        {
-          "position": 1,
-          "aux_name": "promo_effectiveness_decay"
-        }
-      ]
+      "operation": "promotion_effectiveness * promo_effectiveness_decay"
     },
     {
       "name": "promotion_refresh",
-      "stock_name": "promotion_effectiveness",
-      "operation": "markdown_budget * markdown_depth",
+      "kind": "stateless",
       "description": "Effectiveness restored by spending markdown budget",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "markdown_budget"
-        },
-        {
-          "position": 1,
-          "aux_name": "markdown_depth"
-        }
-      ]
+      "operation": "markdown_budget * markdown_depth"
     }
   ]
 }

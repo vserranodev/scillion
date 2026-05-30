@@ -8,15 +8,15 @@ class TimeConfig(BaseModel):
     timestep_unit: Literal["hour", "day", "week", "month", "quarter", "year"]
     delta_t: int = Field(default=1, ge=1)
 
-value_types: TypeAlias = float | list[float] | list[list[float]]
+ParameterValue: TypeAlias = float | list[float] | list[list[float]]
 
 
 class ValueConstraints(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    variable_type: Literal["stock", "parameter"] | None = Field(
+    variable_type: Literal["stateful", "stateless"] | None = Field(
         default=None,
-        description="Whether the target is a stock or a parameter. Omit to apply to whichever matches by name.",
+        description="Whether the target is a stateful or stateless parameter. Omit to apply to whichever matches by name.",
     )
     min: float | None = Field(default=None, description="Lower bound (inclusive).")
     max: float | None = Field(default=None, description="Upper bound (inclusive).")
@@ -40,7 +40,7 @@ class SimulationCreate(BaseModel):
     name: str | None = None
     constraints: dict[str, ValueConstraints] | None = Field(
         default=None,
-        description="Per-variable bounds applied during simulation: {'variable_name': {'min': 0, 'max': 1000}}"
+        description="Per-variable bounds applied during simulation: {'parameter_name': {'min': 0, 'max': 1000}}"
     )
 
 
@@ -101,7 +101,7 @@ class SimulationUpdate(BaseModel):
 
 class OptimizationCreate(BaseModel):
     state_id: int
-    target_stock_id: int
+    target_parameter_id: int
     steps: int = Field(default=12, ge=1)
     dt: float = Field(default=1.0, gt=0)
     mode: Literal["maximize", "minimize"] = "maximize"
@@ -112,7 +112,7 @@ class OptimizationCreate(BaseModel):
 class OptimizationRead(BaseModel):
     id: int
     state_id: int
-    target_stock_id: int
+    target_parameter_id: int
     simulation_id: int | None
     steps: int
     dt: float
@@ -150,24 +150,19 @@ class SimulationExecutionRequest(BaseModel):
     save: bool = Field(default=True, description="Persist the simulation to the database. Pass false for ephemeral runs (e.g. model comparison).")
     constraints: dict[str, ValueConstraints] | None = Field(
         default=None,
-        description="Per-variable bounds applied during simulation: {'variable_name': {'min': 0, 'max': 1000}}"
+        description="Per-variable bounds applied during simulation: {'parameter_name': {'min': 0, 'max': 1000}}"
     )
-    stock_overrides: dict[int, float] | None = Field(
+    parameter_overrides: dict[int, ParameterValue] | None = Field(
         default=None,
-        description="Temporary initial_value overrides keyed by stock DB id. Not persisted."
-    )
-    param_overrides: dict[int, float] | None = Field(
-        default=None,
-        description="Temporary value overrides keyed by auxiliary_variable DB id. Not persisted."
+        description="Temporary value overrides keyed by parameter DB id. Scalar or N-dim list. Not persisted."
     )
 
 
 class SimulationExecutionResponse(BaseModel):
     state_id: int
-    stocks: dict[str, value_types]
-    parameters: dict[str, value_types] = Field(default_factory=dict)
-    history: dict[str, list[value_types]]
-    gradients: dict[str, value_types]
+    parameters: dict[str, ParameterValue] = Field(default_factory=dict)
+    history: dict[str, list[ParameterValue]]
+    gradients: dict[str, ParameterValue]
     gradient_matrix: dict[str, dict[str, float]] = Field(default_factory=dict)
     agent_suggestion: dict | None = None
     constraints: dict[str, ValueConstraints] | None = None
@@ -181,7 +176,7 @@ class BulkSimulationRequest(BaseModel):
     dt: float = Field(default=1.0, gt=0)
     constraints: dict[int, dict[str, ValueConstraints]] | None = Field(
         default=None,
-        description="Per-state constraints keyed by state_id: {state_id: {'variable_name': {'min': 0, 'max': 1000}}}",
+        description="Per-state constraints keyed by state_id: {state_id: {'parameter_name': {'min': 0, 'max': 1000}}}",
     )
 
 class BulkSimulationResponse(BaseModel):
@@ -194,8 +189,8 @@ class BulkSimulationResponse(BaseModel):
 
 class OptimizationExecutionRequest(BaseModel):
     state_id: int
-    target_stock_id: int
-    parameter_variable_ids: list[int] = Field(min_length=1)
+    target_parameter_id: int
+    tunable_parameter_ids: list[int] = Field(min_length=1)
     steps: int = Field(default=12, ge=1)
     dt: float = Field(default=1.0, gt=0)
     learning_rate: float = Field(default=0.01, gt=0)
@@ -206,10 +201,10 @@ class OptimizationExecutionRequest(BaseModel):
 
 class OptimizationExecutionResponse(BaseModel):
     state_id: int
-    target_stock_id: int
-    target_stock_name: str
-    target_value: value_types
-    optimized_parameters: dict[str, value_types]
-    epoch_history: dict[str, list[value_types]]
+    target_parameter_id: int
+    target_parameter_name: str
+    target_value: ParameterValue
+    optimized_parameters: dict[str, ParameterValue]
+    epoch_history: dict[str, list[ParameterValue]]
     agent_suggestion: dict | None = None
 

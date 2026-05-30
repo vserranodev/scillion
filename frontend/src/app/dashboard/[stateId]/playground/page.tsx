@@ -7,9 +7,7 @@ import Link from "next/link";
 import {
   getState,
   getStates,
-  getStocks,
-  getAuxiliaryVariables,
-  getFlows,
+  getParameters,
   getSimulations,
   getBulkSimulationGroup,
   loadExternalValues,
@@ -23,9 +21,7 @@ import {
   simulateBulk,
   SimulationExecutionResponse,
   type StateRead,
-  type StockRead,
-  type AuxiliaryVariableRead,
-  type FlowRead,
+  type ParameterRead,
   type OptimizationExecutionResponse,
   type SimulationRead,
   type PlaygroundModelRead,
@@ -39,7 +35,7 @@ import {
   Input,
   GoldBtn,
   InfoButton,
-  AuxVarPicker,
+  ParameterPicker,
   AIChatWidget,
   UserSettingsWidget,
   ConfirmModal,
@@ -329,8 +325,8 @@ function CompareModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.75)", backdropFilter: "blur(4px)" }} onClick={onClose}>
-      <div className="relative w-full max-w-4xl max-h-[90vh] flex flex-col rounded-2xl overflow-hidden" style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 24px 64px rgba(0,0,0,0.6)" }} onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center pt-[72px] px-4 pb-4" style={{ background: "rgba(0,0,0,0.75)", backdropFilter: "blur(4px)" }} onClick={onClose}>
+      <div className="relative w-full max-w-4xl max-h-[calc(100vh-120px)] flex flex-col rounded-2xl overflow-hidden" style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 24px 64px rgba(0,0,0,0.6)" }} onClick={e => e.stopPropagation()}>
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/5 flex-shrink-0">
@@ -454,11 +450,11 @@ function DownloadConfirmModal({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center pt-[72px] px-4 pb-4"
       style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(4px)" }}
     >
       <div
-        className="w-full max-w-md rounded-2xl flex flex-col gap-5 p-6"
+        className="w-full max-w-md rounded-2xl flex flex-col gap-5 p-6 max-h-[calc(100vh-120px)] overflow-y-auto"
         style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--fg-rgb),0.1)", boxShadow: "0 24px 64px rgba(0,0,0,0.6)" }}
       >
         <div className="flex items-start gap-3">
@@ -515,14 +511,14 @@ function DownloadConfirmModal({
 
 function PredictCard({
   stateId,
-  stocks,
+  stateful_parameters,
   parameters = [],
   refreshKey = 0,
   simHistory: latestHistory = null,
 }: {
   stateId: number;
-  stocks: StockRead[];
-  parameters?: AuxiliaryVariableRead[];
+  stateful_parameters: ParameterRead[];
+  parameters?: ParameterRead[];
   refreshKey?: number;
   simHistory?: Record<string, any[]> | null;
 }) {
@@ -552,24 +548,22 @@ function PredictCard({
 
   const selectedModel = models.find((m) => String(m.id) === selectedId);
 
-  // Pre-fill input vector from current stock initial values and parameter values.
-  // Computed aux vars (fixed_costs, staffing_ratio, etc.) are left as "0" here;
-  // the CompareModal fills them correctly by extracting step-0 from a simulation run.
+  // Pre-fill input vector from current stateful parameter values and stateless parameter values.
   useEffect(() => {
     if (!selectedModel) return;
     const prefilled: Record<string, string> = {};
     selectedModel.variable_names.forEach((name) => {
-      const stock = stocks.find((s) => s.name === name);
+      const stateful = stateful_parameters.find((s) => s.name === name);
       const param = parameters.find((p) => p.name === name);
-      prefilled[name] = stock
-        ? String(stock.initial_value)
+      prefilled[name] = stateful
+        ? String(Array.isArray(stateful.value) ? (stateful.value[0] ?? 0) : (stateful.value ?? 0))
         : param?.value !== undefined
         ? String(param.value)
         : "0";
     });
     setInputVector(prefilled);
     setResult(null);
-  }, [selectedId, selectedModel, stocks, parameters]);
+  }, [selectedId, selectedModel, stateful_parameters, parameters]);
 
   async function handleDeleteModel(id: number) {
     setConfirmDeleteModelId(null);
@@ -792,9 +786,9 @@ function PredictCard({
                 <InfoButton text="The model needs to know where your system is right now. Enter the current real-world value for each variable — the prediction will project forward from this exact state. Values are pre-filled from your model's initial settings. Adjust the values if needed before running a prediction run." />
               </div>
               {(() => {
-                const stockNamesSet = new Set(stocks.map((s) => s.name));
-                const stockInputVars = selectedModel.variable_names.filter((n) => stockNamesSet.has(n));
-                const paramInputVars = selectedModel.variable_names.filter((n) => !stockNamesSet.has(n));
+                const statefulNamesSet = new Set(stateful_parameters.map((s) => s.name));
+                const stateful_input_vars = selectedModel.variable_names.filter((n) => statefulNamesSet.has(n));
+                const paramInputVars = selectedModel.variable_names.filter((n) => !statefulNamesSet.has(n));
                 function renderInputField(name: string) {
                   return (
                     <div key={name} className="flex flex-col gap-1">
@@ -812,11 +806,11 @@ function PredictCard({
                 }
                 return (
                   <div className="max-h-[220px] overflow-y-auto pr-1 custom-scrollbar flex flex-col gap-3">
-                    {stockInputVars.length > 0 && (
+                    {stateful_input_vars.length > 0 && (
                       <div>
-                        <div className="text-[9px] font-bold text-amber-400/50 uppercase tracking-widest mb-2">Stocks</div>
+                        <div className="text-[9px] font-bold text-amber-400/50 uppercase tracking-widest mb-2">Stateful</div>
                         <div className="grid grid-cols-2 gap-2">
-                          {stockInputVars.map(renderInputField)}
+                          {stateful_input_vars.map(renderInputField)}
                         </div>
                       </div>
                     )}
@@ -892,9 +886,9 @@ function PredictCard({
 
           {/* Results */}
           {result && (() => {
-            const stockNames = new Set(stocks.map((s) => s.name));
+            const statefulNames = new Set(stateful_parameters.map((s) => s.name));
             const paramNames = new Set(parameters.filter((p) => !p.operation).map((p) => p.name));
-            const stockVars = result.variable_names.map((name, i) => ({ name, i })).filter(({ name }) => stockNames.has(name));
+            const stateful_vars = result.variable_names.map((name, i) => ({ name, i })).filter(({ name }) => statefulNames.has(name));
             const paramVars = result.variable_names.map((name, i) => ({ name, i })).filter(({ name }) => paramNames.has(name));
 
             function renderVarCard({ name, i }: { name: string; i: number }) {
@@ -946,10 +940,10 @@ function PredictCard({
                   {result.n_steps}-step forecast
                 </p>
                 <div className="flex flex-col gap-4 sm:max-h-[520px] sm:overflow-y-auto pr-1 custom-scrollbar">
-                  {stockVars.length > 0 && (
+                  {stateful_vars.length > 0 && (
                     <div className="flex flex-col gap-2">
-                      <p className="text-[9px] font-bold text-amber-500/50 uppercase tracking-widest px-1">Stocks</p>
-                      {stockVars.map(renderVarCard)}
+                      <p className="text-[9px] font-bold text-amber-500/50 uppercase tracking-widest px-1">Stateful</p>
+                      {stateful_vars.map(renderVarCard)}
                     </div>
                   )}
                   {paramVars.length > 0 && (
@@ -1022,12 +1016,12 @@ function SyncResultMessage({ items }: { items: { name: string; kind: string; val
               <span className="flex items-center gap-1.5 min-w-0">
                 <span
                   className="text-[8px] font-bold uppercase tracking-widest px-1 py-0.5 rounded shrink-0"
-                  style={item.kind === "stock"
+                  style={item.kind === "stateful"
                     ? { background: "rgba(245,158,11,0.1)", color: "rgba(245,158,11,0.75)", border: "1px solid rgba(245,158,11,0.2)" }
                     : { background: "rgba(96,165,250,0.1)", color: "rgba(96,165,250,0.75)", border: "1px solid rgba(96,165,250,0.2)" }
                   }
                 >
-                  {item.kind === "stock" ? "stock" : "param"}
+                  {item.kind === "stateful" ? "stateful" : "stateless"}
                 </span>
                 <span className="text-[11px] truncate" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{item.name}</span>
                 {item.domain && (
@@ -1056,9 +1050,7 @@ export default function PlaygroundPage() {
   const onboarding = useOnboarding();
 
   const [state, setState] = useState<StateRead | null>(null);
-  const [stocks, setStocks] = useState<StockRead[]>([]);
-  const [auxVars, setAuxVars] = useState<AuxiliaryVariableRead[]>([]);
-  const [flows, setFlows] = useState<FlowRead[]>([]);
+  const [parameters, setParameters] = useState<ParameterRead[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [showPageInfo, setShowPageInfo] = useState(false);
@@ -1067,7 +1059,7 @@ export default function PlaygroundPage() {
   const [availableStates, setAvailableStates] = useState<StateRead[]>([]);
   const [selectedSimRun, setSelectedSimRun] = useState<SimRun | null>(null);
   const [syncSuccessItems, setSyncSuccessItems] = useState<{ name: string; kind: string; value: number; domain?: string }[] | null>(null);
-  const [sourceErrors, setSourceErrors] = useState<{ name: string; kind: "stock" | "parameter"; id: number; error: string }[]>([]);
+  const [sourceErrors, setSourceErrors] = useState<{ name: string; kind: string; id: number; error: string }[]>([]);
   const [predictModelsVersion, setPredictModelsVersion] = useState(0);
   const [benchmarkModels, setBenchmarkModels] = useState<PlaygroundModelRead[] | null>(null);
   const [simHistory, setSimHistory] = useState<SimRun[]>([]);
@@ -1098,22 +1090,18 @@ export default function PlaygroundPage() {
 
   const load = useCallback(async () => {
     if (!getAccessToken()) { await handleAuthError(); return; }
-    const [sRes, stRes, avRes, fRes, simRes, allStatesRes] = await Promise.all([
+    const [sRes, pRes, simRes, allStatesRes] = await Promise.all([
       getState({ path: { state_id: stateId } }),
-      getStocks({ query: { state_id: stateId } }),
-      getAuxiliaryVariables({ query: { state_id: stateId } }),
-      getFlows({ query: { state_id: stateId } }),
+      getParameters({ query: { state_id: stateId } }),
       getSimulations({ query: { state_id: stateId } }),
       getStates(),
     ]);
-    if ([sRes, stRes, avRes, fRes].some(r => r.response?.status === 401)) {
+    if ([sRes, pRes].some(r => r.response?.status === 401)) {
       await handleAuthError(); return;
     }
     if (sRes.error) { setError("State not found"); return; }
     setState(sRes.data ?? null);
-    setStocks(stRes.data ?? []);
-    setAuxVars(avRes.data ?? []);
-    setFlows(fRes.data ?? []);
+    setParameters(pRes.data ?? []);
     setHasSavedSims((simRes.data ?? []).some(s => s.status === "completed"));
     setAvailableStates(allStatesRes.data ?? []);
   }, [stateId, handleAuthError]);
@@ -1125,13 +1113,13 @@ export default function PlaygroundPage() {
   }, [router]);
 
 
-  const hasExternalSources = stocks.some(s => Array.isArray(s.data_source) ? s.data_source.length > 0 : !!s.data_source) || auxVars.some(v => Array.isArray(v.data_source) ? v.data_source.length > 0 : !!v.data_source);
+  const hasExternalSources = parameters.some(p => Array.isArray(p.data_source) ? p.data_source.length > 0 : !!p.data_source);
 
   async function handleSyncSources() {
     setSourceErrors([]);
     const { data, error: syncErr } = await loadExternalValues({ path: { state_id: stateId } });
     if (syncErr) {
-      setSourceErrors([{ name: "External sources", kind: "stock", id: 0, error: "Could not reach the sync endpoint. Check your network connection." }]);
+      setSourceErrors([{ name: "External sources", kind: "stateless", id: 0, error: "Could not reach the sync endpoint. Check your network connection." }]);
       return;
     }
     if (data) {
@@ -1139,31 +1127,23 @@ export default function PlaygroundPage() {
       const failed = data.filter(r => r.status === "error");
       if (successful.length > 0) {
         setSyncSuccessItems(successful.map(r => {
-          const entity = r.kind === "stock"
-            ? stocks.find(s => s.name === r.name)
-            : auxVars.find(v => v.name === r.name);
+          const entity = parameters.find(p => p.name === r.name);
           const rawDataSource = entity?.data_source;
           const url: string | undefined = Array.isArray(rawDataSource) ? rawDataSource[0]?.url : rawDataSource?.url;
           let domain: string | undefined;
           try { if (url) domain = new URL(url).hostname.split(".").at(-2) ?? undefined; } catch {}
-          return { name: r.name ?? "", kind: r.kind ?? "stock", value: r.value ?? 0, domain };
+          return { name: r.name ?? "", kind: r.kind ?? "stateless", value: r.value ?? 0, domain };
         }));
       }
       if (failed.length > 0) {
         setSourceErrors(failed.map(r => {
-          const id = r.kind === "stock"
-            ? (stocks.find(s => s.name === r.name)?.id ?? 0)
-            : (auxVars.find(v => v.name === r.name)?.id ?? 0);
-          return { name: r.name ?? "", kind: (r.kind ?? "stock") as "stock" | "parameter", id, error: r.error ?? "Fetch failed" };
+          const id = parameters.find(p => p.name === r.name)?.id ?? 0;
+          return { name: r.name ?? "", kind: r.kind ?? "stateless", id, error: r.error ?? "Fetch failed" };
         }));
       }
-      setStocks(prev => prev.map(s => {
-        const hit = data.find(r => r.kind === "stock" && r.name === s.name && r.status === "ok");
-        return hit ? { ...s, initial_value: hit.value ?? s.initial_value } : s;
-      }));
-      setAuxVars(prev => prev.map(v => {
-        const hit = data.find(r => r.kind === "parameter" && r.name === v.name && r.status === "ok");
-        return hit ? { ...v, value: hit.value ?? v.value } : v;
+      setParameters(prev => prev.map(p => {
+        const hit = data.find(r => r.name === p.name && r.status === "ok");
+        return hit && hit.value != null ? { ...p, value: hit.value } : p;
       }));
     }
   }
@@ -1179,7 +1159,7 @@ export default function PlaygroundPage() {
       if (!res.data) return;
       const run: SimRun = {
         state_id: stateId,
-        stocks: res.data.runs[0]?.stocks ?? {},
+        parameters: res.data.runs[0]?.parameters ?? {},
         history: res.data.runs[0]?.history ?? {},
         gradients: {},
         gradient_matrix: {},
@@ -1200,7 +1180,7 @@ export default function PlaygroundPage() {
     const newRun: SimRun = {
       simulationId: Date.now(),
       state_id: stateId,
-      stocks: run.stocks,
+      parameters: run.parameters,
       history: run.history,
       gradients: run.gradients,
       agent_suggestion: null,
@@ -1224,8 +1204,8 @@ export default function PlaygroundPage() {
         state_id: stateId,
         steps: parseInt(optSteps, 10) || 12,
         dt: parseFloat(optDt) || 1,
-        target_stock_id: parseInt(optTarget, 10),
-        parameter_variable_ids: optParamIds,
+        target_parameter_id: parseInt(optTarget, 10),
+        tunable_parameter_ids: optParamIds,
         mode: optMode,
         learning_rate: parseFloat(optLr) || 0.01,
         epochs: parseInt(optEpochs, 10) || 20,
@@ -1297,7 +1277,7 @@ export default function PlaygroundPage() {
             message={
               <span>
                 {e.id > 0 ? (
-                  <Link href={`/dashboard/${stateId}/${e.kind === "stock" ? "stocks" : "parameters"}/${e.id}`} className="font-semibold underline underline-offset-2">
+                  <Link href={`/dashboard/${stateId}/parameters/${e.id}`} className="font-semibold underline underline-offset-2">
                     {e.name}
                   </Link>
                 ) : (
@@ -1342,7 +1322,7 @@ export default function PlaygroundPage() {
                   <div className="absolute top-full left-0 mt-2 w-[min(288px,calc(100vw-2rem))] z-50 rounded-xl px-3.5 py-3 text-[11.5px] leading-relaxed" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 12px 40px rgba(0,0,0,0.3)", color: "rgba(var(--fg-rgb),0.7)" }}>
                     <p className="font-semibold mb-1.5" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>What you can do here</p>
                     <ul className="space-y-1 list-none">
-                      <li>⏵ <span className="text-white/60">Run forward simulations</span> — step through your model and see how stocks evolve</li>
+                      <li>⏵ <span className="text-white/60">Run forward simulations</span> — step through your model and see how parameters evolve</li>
                       <li>⊞ <span className="text-white/60">Multi-model runs</span> — compare several scenarios side-by-side in parallel</li>
                       <li>◎ <span className="text-white/60">Train predictive models</span> — fit a ScillionNet to your simulation data for fast inference</li>
                       <li>⇢ <span className="text-white/60">Predict & export</span> — run trained models on custom inputs and export weights</li>
@@ -1372,9 +1352,8 @@ export default function PlaygroundPage() {
           <div data-onboarding="ob-sim-engine">
           <SimulationEngineCard
             stateId={stateId}
-            stocks={stocks}
-            auxVars={auxVars}
-            flows={flows}
+            stateful_parameters={parameters.filter(p => p.kind === "stateful")}
+            stateless_parameters={parameters.filter(p => p.kind === "stateless")}
             onSimulate={handleSimulateResult}
             onSimulateBulk={handleSimulateBulkResult}
             onError={(msg) => setError(msg)}
@@ -1389,7 +1368,7 @@ export default function PlaygroundPage() {
           </div>
 
           {/* Predict */}
-          <PredictCard stateId={stateId} stocks={stocks} parameters={auxVars} refreshKey={predictModelsVersion} simHistory={simHistory[0]?.history ?? null} />
+          <PredictCard stateId={stateId} stateful_parameters={parameters.filter(p => p.kind === "stateful")} parameters={parameters.filter(p => p.kind === "stateless")} refreshKey={predictModelsVersion} simHistory={simHistory[0]?.history ?? null} />
 
           {/* Optimization */}
           <div className="relative lg:col-span-2">
@@ -1407,7 +1386,7 @@ export default function PlaygroundPage() {
             <Card accentBorder="violet" className="bg-[#0a0c12] border-violet-500/10 shadow-2xl shadow-violet-500/5 flex flex-col">
               <div className="flex items-center gap-1">
                 <CardHeader label="Optimization engine" icon="◎" />
-                <InfoButton text="Find the parameter values that maximize or minimize a target stock. Choose which parameters to tune, set the learning rate and number of epochs, and let the engine run gradient descent over repeated simulations to find the optimal configuration." />
+                <InfoButton text="Find the stateless parameter values that maximize or minimize a target stateful parameter. Choose which stateless constants to tune, set the learning rate and epochs, and let the engine run gradient descent over repeated simulations to find the optimal configuration." />
               </div>
               <form onSubmit={handleOptimize} className="mt-6 flex-1 flex flex-col space-y-4">
                 <div className="flex flex-col gap-5 mb-2">
@@ -1418,7 +1397,7 @@ export default function PlaygroundPage() {
                   <Input label="EPOCHS" value={optEpochs} onChange={setOptEpochs} />
                   <Input label="LR" value={optLr} onChange={setOptLr} />
                 </div>
-                <AuxVarPicker label="TRAINABLE PARAMETERS" selectedIds={optParamIds} onChange={setOptParamIds} auxVars={auxVars.filter((a) => !a.operation)} />
+                <ParameterPicker label="TRAINABLE PARAMETERS" selectedIds={optParamIds} onChange={setOptParamIds} parameters={parameters} />
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-2 block">Mode</label>
@@ -1430,8 +1409,8 @@ export default function PlaygroundPage() {
                   <div>
                     <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-2 block">Target</label>
                     <select value={optTarget} onChange={(e) => setOptTarget(e.target.value)} className="w-full h-10 bg-white/5 border border-white/10 rounded-lg px-3 text-sm text-white outline-none focus:border-violet-500/50">
-                      <option value="">Stock</option>
-                      {stocks.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      <option value="">Stateful parameter</option>
+                      {parameters.filter(p => p.kind === "stateful").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                   </div>
                 </div>
@@ -1535,9 +1514,7 @@ export default function PlaygroundPage() {
           simRun={selectedSimRun ?? undefined}
           onClose={() => { setShowSimResultsModal(false); setSelectedSimulation(null); setSelectedSimRun(null); }}
           onBack={() => { setShowSimResultsModal(false); setSelectedSimulation(null); setSelectedSimRun(null); setShowSimHistoryModal(true); }}
-          stocks={stocks}
-          parameters={auxVars}
-          flows={flows}
+          parameters={parameters}
         />
       )}
 

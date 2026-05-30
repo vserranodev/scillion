@@ -16,7 +16,7 @@ class Embedding:
     Static snapshot of a simulation run as a float32 tensor.
     Shape: [T+1, n_vars, n_realizations]
       - T+1            : simulation steps including the initial state at t=0
-      - n_vars         : all variables (stocks, flows, parameters)
+      - n_vars         : all parameters (stateful and stateless)
       - n_realizations : Monte Carlo draws; 1 for scalar simulations
     """
 
@@ -664,7 +664,7 @@ class SerranaStructural(Serrana):
         ----------
         mult_pairs : list of (j, k) int pairs, 0-indexed in variable space.
             Each pair means φ = x_j * x_k is a relevant bilinear feature
-            (typically derived from multiplication terms in the flow formulas).
+            (typically derived from multiplication terms in the parameter formulas).
             Pass [] or None for pure DMD with no nonlinear correction.
         """
         embeddings: list[Embedding] = (
@@ -796,20 +796,20 @@ class SerranaStructural(Serrana):
 
 def extract_multiplicative_pairs(
     variable_names: list[str],
-    formulas:       list[str],
+    operations:     list[str],
 ) -> list[tuple[int, int]]:
     """
-    Parse simulation formulas (flow operations, parameter formulas) to find
+    Parse parameter operations to find
     all multiplicative variable pairs.
 
-    Scans for `var_a * var_b` tokens in each formula string.  Returns a
+    Scans for `var_a * var_b` tokens in each operation string.  Returns a
     deduplicated, sorted list of (j, k) 0-indexed pairs in canonical order
     (j < k), restricted to variables present in `variable_names`.
 
     Example
     -------
     variable_names = ["price", "units", "cost", "revenue"]
-    formulas       = ["price * units", "units * cost - revenue"]
+    operations     = ["price * units", "units * cost - revenue"]
     → [(0, 1), (1, 2)]   # (price,units) and (units,cost)
     """
     import re
@@ -817,10 +817,10 @@ def extract_multiplicative_pairs(
     pairs: set[tuple[int, int]] = set()
     pattern = re.compile(r'\b([A-Za-z_]\w*)\s*\*\s*([A-Za-z_]\w*)\b')
 
-    for formula in formulas:
-        if not formula:
+    for operation in operations:
+        if not operation:
             continue
-        for m in pattern.finditer(formula):
+        for m in pattern.finditer(operation):
             i = name_to_idx.get(m.group(1))
             j = name_to_idx.get(m.group(2))
             if i is not None and j is not None and i != j:

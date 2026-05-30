@@ -1,806 +1,673 @@
 {
   "id": "personal_investor_financial_plan",
   "name": "Personal Investor & Financial Plan",
-  "description": "Four-layer individual wealth model: (1) Human Capital — career level, skill level, and professional network with decay and obsolescence treadmill dynamics; (2) Income Engine — salary, scalable side income potential with saturation, and passive income; (3) Balance Sheet — savings, investments, retirement, real estate equity, and debt; (4) Behavioural Finance — financial stress as a feedback loop impairing career advancement and side income growth. Investment transfer rate dynamically scales with emergency fund adequacy. Key outputs: financial_independence_ratio (FIRE metric), fire_years_remaining (headline KPI), fire_portfolio_gap (concrete dollar target), down_payment_readiness, savings_rate.",
+  "description": "Four-layer individual wealth model: (1) Human Capital \u2014 career level, skill level, and professional network with decay and obsolescence treadmill dynamics; (2) Income Engine \u2014 salary, scalable side income potential with saturation, and passive income; (3) Balance Sheet \u2014 savings, investments, retirement, real estate equity, and debt; (4) Behavioural Finance \u2014 financial stress as a feedback loop impairing career advancement and side income growth. Investment transfer rate dynamically scales with emergency fund adequacy. Key outputs: financial_independence_ratio (FIRE metric), fire_years_remaining (headline KPI), fire_portfolio_gap (concrete dollar target), down_payment_readiness, savings_rate.",
   "category": "general",
   "dimensionality": 1,
   "deviation": 0.0,
-  "stocks": [
+  "parameters": [
     {
       "name": "liquid_savings",
-      "initial_value": 15000,
+      "kind": "stateful",
+      "value": 15000,
+      "description": "LAYER 3 \u2014 BALANCE SHEET \u2014 Cash and short-term savings buffer (USD). Receives net monthly income, bonus income, and portfolio yield; drains via living costs, debt payments, retirement deductions, and regular transfers to the investment portfolio. Maintains the emergency fund floor (3\u20136 months of living costs). The liquidity valve of the entire model.",
       "deviation": 0.05,
-      "description": "LAYER 3 — BALANCE SHEET — Cash and short-term savings buffer (USD). Receives net monthly income, bonus income, and portfolio yield; drains via living costs, debt payments, retirement deductions, and regular transfers to the investment portfolio. Maintains the emergency fund floor (3–6 months of living costs). The liquidity valve of the entire model."
+      "operation": "net_income_to_liquid + bonus_income_to_liquid + portfolio_yield_to_liquid + living_costs_outflow + debt_payment_from_liquid + retirement_deduction_from_liquid + investment_transfer_from_liquid"
     },
     {
       "name": "investment_portfolio",
-      "initial_value": 25000,
+      "kind": "stateful",
+      "value": 25000,
+      "description": "LAYER 3 \u2014 BALANCE SHEET \u2014 Market-invested assets: index funds, ETFs, broad equities (USD). Grows from monthly DCA contributions (at effective_investment_rate, which scales with emergency_fund_adequacy) and from capital appreciation. Portfolio yield flows separately to liquid_savings. Deviation 12% reflects equity market volatility. The primary compounding wealth engine and the fire_portfolio_target denominator.",
       "deviation": 0.12,
-      "description": "LAYER 3 — BALANCE SHEET — Market-invested assets: index funds, ETFs, broad equities (USD). Grows from monthly DCA contributions (at effective_investment_rate, which scales with emergency_fund_adequacy) and from capital appreciation. Portfolio yield flows separately to liquid_savings. Deviation 12% reflects equity market volatility. The primary compounding wealth engine and the fire_portfolio_target denominator."
+      "operation": "investment_contribution_inflow + investment_capital_appreciation"
     },
     {
       "name": "retirement_account",
-      "initial_value": 18000,
+      "kind": "stateful",
+      "value": 18000,
+      "description": "LAYER 3 \u2014 BALANCE SHEET \u2014 Tax-advantaged retirement savings: 401k, IRA, SIPP, or pension (USD). Funded monthly by employee salary deductions plus employer match. Returns compound tax-deferred. Modelled separately from investment_portfolio to isolate the contribution mechanics, employer match benefit, and illiquidity.",
       "deviation": 0.06,
-      "description": "LAYER 3 — BALANCE SHEET — Tax-advantaged retirement savings: 401k, IRA, SIPP, or pension (USD). Funded monthly by employee salary deductions plus employer match. Returns compound tax-deferred. Modelled separately from investment_portfolio to isolate the contribution mechanics, employer match benefit, and illiquidity."
+      "operation": "retirement_contribution_inflow + retirement_returns_accrual"
     },
     {
       "name": "outstanding_debt",
-      "initial_value": 12000,
+      "kind": "stateful",
+      "value": 12000,
+      "description": "LAYER 3 \u2014 BALANCE SHEET \u2014 Total remaining debt balance: student loans, personal credit, consumer debt (USD). Accrues interest monthly; reduced by fixed repayments. Self-terminating: once the balance reaches zero, both the interest_accrual and repayment flows stop, releasing the full monthly payment as investment capacity (~month 37\u201338 at defaults).",
       "deviation": 0.03,
-      "description": "LAYER 3 — BALANCE SHEET — Total remaining debt balance: student loans, personal credit, consumer debt (USD). Accrues interest monthly; reduced by fixed repayments. Self-terminating: once the balance reaches zero, both the interest_accrual and repayment flows stop, releasing the full monthly payment as investment capacity (~month 37–38 at defaults)."
+      "operation": "debt_interest_accrual + debt_repayment_reduction"
     },
     {
       "name": "monthly_gross_salary",
-      "initial_value": 5500,
+      "kind": "stateful",
+      "value": 5500,
+      "description": "LAYER 2 \u2014 INCOME ENGINE \u2014 Current monthly gross salary (USD). The central income stock. Grows from three coupled mechanisms: merit raises, career-level-driven increments, and professional network leverage. Long-run trajectory shaped by Layer 1 human capital investment is the single largest determinant of financial outcomes.",
       "deviation": 0.04,
-      "description": "LAYER 2 — INCOME ENGINE — Current monthly gross salary (USD). The central income stock. Grows from three coupled mechanisms: merit raises, career-level-driven increments, and professional network leverage. Long-run trajectory shaped by Layer 1 human capital investment is the single largest determinant of financial outcomes."
+      "operation": "merit_salary_growth + career_driven_salary_increment + network_salary_leverage_flow"
     },
     {
       "name": "career_level",
-      "initial_value": 32,
+      "kind": "stateful",
+      "value": 32,
+      "description": "LAYER 1 \u2014 HUMAN CAPITAL \u2014 Career seniority index (1\u2013100): title progression, scope of responsibility, organisational visibility. Grows from experience, skill level, and professional network. Impaired by financial_stress_index (Layer 4 feedback). Directly drives salary growth and network expansion.",
       "deviation": 0.05,
-      "description": "LAYER 1 — HUMAN CAPITAL — Career seniority index (1–100): title progression, scope of responsibility, organisational visibility. Grows from experience, skill level, and professional network. Impaired by financial_stress_index (Layer 4 feedback). Directly drives salary growth and network expansion."
+      "operation": "career_advancement_flow + network_career_advancement + stress_career_drag_flow"
     },
     {
       "name": "skill_level",
-      "initial_value": 40,
+      "kind": "stateful",
+      "value": 40,
+      "description": "LAYER 1 \u2014 HUMAN CAPITAL \u2014 Accumulated professional skill depth (1\u2013100): technical mastery, domain expertise, leadership, and problem-solving. Grows from autonomous learning and career context. Subject to obsolescence decay \u2014 technology evolves, knowledge stales, deliberate upskilling is required to stay current. Feeds into career advancement, network building, and side income potential growth.",
       "deviation": 0.04,
-      "description": "LAYER 1 — HUMAN CAPITAL — Accumulated professional skill depth (1–100): technical mastery, domain expertise, leadership, and problem-solving. Grows from autonomous learning and career context. Subject to obsolescence decay — technology evolves, knowledge stales, deliberate upskilling is required to stay current. Feeds into career advancement, network building, and side income potential growth."
+      "operation": "skill_learning_growth + skill_obsolescence_decay"
     },
     {
       "name": "monthly_living_costs",
-      "initial_value": 3200,
+      "kind": "stateful",
+      "value": 3200,
+      "description": "LAYER 3 \u2014 BALANCE SHEET \u2014 Total monthly expenditure: rent/mortgage, food, utilities, transport, subscriptions, discretionary spending (USD). Grows with consumer price inflation and lifestyle inflation. Appears in the financial_independence_ratio denominator and fire_portfolio_target \u2014 reducing it directly accelerates fire_portfolio_gap closure.",
       "deviation": 0.06,
-      "description": "LAYER 3 — BALANCE SHEET — Total monthly expenditure: rent/mortgage, food, utilities, transport, subscriptions, discretionary spending (USD). Grows with consumer price inflation and lifestyle inflation. Appears in the financial_independence_ratio denominator and fire_portfolio_target — reducing it directly accelerates fire_portfolio_gap closure."
+      "operation": "inflation_cost_growth + lifestyle_cost_growth"
     },
     {
       "name": "professional_network",
-      "initial_value": 18,
+      "kind": "stateful",
+      "value": 18,
+      "description": "LAYER 1 \u2014 HUMAN CAPITAL \u2014 Professional network strength (1\u2013100): quality of connections, industry reputation, referral capacity, and personal brand reach. Grows from career visibility and skill credibility. Subject to atrophy decay: relationships fade without maintenance. Creates the third human capital feedback loop: network \u2192 career \u2192 salary \u2192 more investment capacity \u2192 lower stress \u2192 better performance.",
       "deviation": 0.08,
-      "description": "LAYER 1 — HUMAN CAPITAL — Professional network strength (1–100): quality of connections, industry reputation, referral capacity, and personal brand reach. Grows from career visibility and skill credibility. Subject to atrophy decay: relationships fade without maintenance. Creates the third human capital feedback loop: network → career → salary → more investment capacity → lower stress → better performance."
+      "operation": "network_growth_flow + network_atrophy_decay"
     },
     {
       "name": "real_estate_equity",
-      "initial_value": 0,
+      "kind": "stateful",
+      "value": 0,
+      "description": "LAYER 3 \u2014 BALANCE SHEET \u2014 Accumulated home equity: property market value net of outstanding mortgage (USD). Default 0 = renter mode. For homeowner mode: set initial_value = down payment amount AND set mortgage_principal_monthly > 0. Track down_payment_readiness to see when liquid_savings approaches the down_payment_target.",
       "deviation": 0.08,
-      "description": "LAYER 3 — BALANCE SHEET — Accumulated home equity: property market value net of outstanding mortgage (USD). Default 0 = renter mode. For homeowner mode: set initial_value = down payment amount AND set mortgage_principal_monthly > 0. Track down_payment_readiness to see when liquid_savings approaches the down_payment_target."
+      "operation": "real_estate_appreciation_flow + mortgage_equity_buildup"
     },
     {
       "name": "financial_stress_index",
-      "initial_value": 25,
+      "kind": "stateful",
+      "value": 25,
+      "description": "LAYER 4 \u2014 BEHAVIOURAL FINANCE \u2014 Psychological financial stress level (0\u2013100 scale). Rises at a constant base rate; decays naturally and faster as the financial_independence_ratio climbs. Feeds back into career advancement drag and side income drag. Equilibrium stress = stress_monthly_pressure / (stress_recovery_rate \u00d7 (1 + FIR)): starts at 25, rises toward ~39 initially, falls as FI progress is made.",
       "deviation": 0.15,
-      "description": "LAYER 4 — BEHAVIOURAL FINANCE — Psychological financial stress level (0–100 scale). Rises at a constant base rate; decays naturally and faster as the financial_independence_ratio climbs. Feeds back into career advancement drag and side income drag. Equilibrium stress = stress_monthly_pressure / (stress_recovery_rate × (1 + FIR)): starts at 25, rises toward ~39 initially, falls as FI progress is made."
+      "operation": "stress_financial_pressure + stress_natural_recovery + stress_wealth_recovery"
     },
     {
       "name": "side_income_potential",
-      "initial_value": 8,
-      "deviation": 0.10,
-      "description": "LAYER 2 — INCOME ENGINE — Scalable second-income potential (0–100 index). Grows from skill level and professional network investment. Impaired by financial stress. Subject to quadratic saturation: effective ceiling ≈ sqrt(net_growth / saturation_rate), growing with skills and network. At early career ceiling (~74): total_side_income_monthly ≈ $2,150/month. Converts to USD via total_side_income_monthly = side_income_base + side_income_potential × side_income_dollars_per_point."
-    }
-  ],
-  "auxiliary_variables": [
+      "kind": "stateful",
+      "value": 8,
+      "description": "LAYER 2 \u2014 INCOME ENGINE \u2014 Scalable second-income potential (0\u2013100 index). Grows from skill level and professional network investment. Impaired by financial stress. Subject to quadratic saturation: effective ceiling \u2248 sqrt(net_growth / saturation_rate), growing with skills and network. At early career ceiling (~74): total_side_income_monthly \u2248 $2,150/month. Converts to USD via total_side_income_monthly = side_income_base + side_income_potential \u00d7 side_income_dollars_per_point.",
+      "deviation": 0.1,
+      "operation": "side_income_potential_growth + side_income_potential_saturation + stress_side_income_drag"
+    },
     {
       "name": "after_tax_income_rate",
+      "kind": "stateless",
       "value": 0.76,
-      "deviation": 0.03,
-      "description": "Net income fraction retained after income taxes (1 − effective rate). Default 0.76 = 24% effective tax. Adjust upward to 0.82–0.88 to model tax optimisation: maximising pension contributions, ISA/Roth contributions, or business expense deductions."
+      "description": "Net income fraction retained after income taxes (1 \u2212 effective rate). Default 0.76 = 24% effective tax. Adjust upward to 0.82\u20130.88 to model tax optimisation: maximising pension contributions, ISA/Roth contributions, or business expense deductions.",
+      "deviation": 0.03
     },
     {
       "name": "side_income_base",
+      "kind": "stateless",
       "value": 300,
-      "deviation": 0.30,
-      "description": "Fixed monthly non-salary income that does not scale with human capital: minimum freelance retainer, rental income, or other stable passive income (USD). Combined with the scalable component, total initial side income = 300 + 8 × 25 = $500/month. This base remains fixed; only the capacity-driven component grows."
+      "description": "Fixed monthly non-salary income that does not scale with human capital: minimum freelance retainer, rental income, or other stable passive income (USD). Combined with the scalable component, total initial side income = 300 + 8 \u00d7 25 = $500/month. This base remains fixed; only the capacity-driven component grows.",
+      "deviation": 0.3
     },
     {
       "name": "bonus_rate_monthly",
+      "kind": "stateless",
       "value": 0.0083,
-      "deviation": 0.25,
-      "description": "Monthly performance bonus as a fraction of gross salary (0.83%/month ≈ 10% annual bonus). High deviation reflects the discretionary nature of bonuses. Flows separately from salary into liquid savings. Raise to 0.025 for high-compensation finance or sales roles (≈ 30% annual bonus)."
+      "description": "Monthly performance bonus as a fraction of gross salary (0.83%/month \u2248 10% annual bonus). High deviation reflects the discretionary nature of bonuses. Flows separately from salary into liquid savings. Raise to 0.025 for high-compensation finance or sales roles (\u2248 30% annual bonus).",
+      "deviation": 0.25
     },
     {
       "name": "investment_transfer_rate",
+      "kind": "stateless",
       "value": 0.05,
-      "deviation": 0.10,
-      "description": "Base monthly fraction of liquid savings transferred to the investment portfolio (5%). This is the floor rate. The actual transfer rate applied is effective_investment_rate = investment_transfer_rate + investment_rate_safety_boost × emergency_fund_adequacy — dynamically rising as the emergency fund fills, reaching ~15% when fully funded. To model aggressive FIRE accumulation, raise this base to 0.10."
+      "description": "Base monthly fraction of liquid savings transferred to the investment portfolio (5%). This is the floor rate. The actual transfer rate applied is effective_investment_rate = investment_transfer_rate + investment_rate_safety_boost \u00d7 emergency_fund_adequacy \u2014 dynamically rising as the emergency fund fills, reaching ~15% when fully funded. To model aggressive FIRE accumulation, raise this base to 0.10.",
+      "deviation": 0.1
     },
     {
       "name": "portfolio_appreciation_monthly",
+      "kind": "stateless",
       "value": 0.004,
-      "deviation": 0.0,
-      "description": "Monthly portfolio capital appreciation rate (0.4%/month ≈ 4.8% annual): price growth on invested assets. Kept separate from portfolio_yield_monthly to allow yield (cash income) to flow to liquid_savings independently. Combined total return: portfolio_appreciation_monthly + portfolio_yield_monthly ≈ 7% annual."
+      "description": "Monthly portfolio capital appreciation rate (0.4%/month \u2248 4.8% annual): price growth on invested assets. Kept separate from portfolio_yield_monthly to allow yield (cash income) to flow to liquid_savings independently. Combined total return: portfolio_appreciation_monthly + portfolio_yield_monthly \u2248 7% annual.",
+      "deviation": 0.0
     },
     {
       "name": "portfolio_yield_monthly",
+      "kind": "stateless",
       "value": 0.003,
-      "deviation": 0.0,
-      "description": "Monthly portfolio income yield (0.3%/month ≈ 3.6% annual): dividends, bond coupons, REIT distributions. Flows directly to liquid_savings each month — the passive income stream. This yield divided by monthly_living_costs is the financial_independence_ratio. At $1M portfolio: $3,000/month passive income."
+      "description": "Monthly portfolio income yield (0.3%/month \u2248 3.6% annual): dividends, bond coupons, REIT distributions. Flows directly to liquid_savings each month \u2014 the passive income stream. This yield divided by monthly_living_costs is the financial_independence_ratio. At $1M portfolio: $3,000/month passive income.",
+      "deviation": 0.0
     },
     {
       "name": "retirement_contribution_rate",
+      "kind": "stateless",
       "value": 0.06,
-      "deviation": 0.02,
-      "description": "Fraction of gross monthly salary contributed to the tax-advantaged retirement account (6%). Combined with employer_match_rate = 4%, total retirement saving rate = 10% of gross. Always capture the full employer match before any other allocation."
+      "description": "Fraction of gross monthly salary contributed to the tax-advantaged retirement account (6%). Combined with employer_match_rate = 4%, total retirement saving rate = 10% of gross. Always capture the full employer match before any other allocation.",
+      "deviation": 0.02
     },
     {
       "name": "employer_match_rate",
+      "kind": "stateless",
       "value": 0.04,
-      "deviation": 0.0,
-      "description": "Employer contribution match rate (4% of gross salary). Free capital with an instant 100% return on the matched portion — always contribute at least to this threshold. As salary grows, the absolute value of the match grows proportionally."
+      "description": "Employer contribution match rate (4% of gross salary). Free capital with an instant 100% return on the matched portion \u2014 always contribute at least to this threshold. As salary grows, the absolute value of the match grows proportionally.",
+      "deviation": 0.0
     },
     {
       "name": "retirement_return_monthly",
+      "kind": "stateless",
       "value": 0.005,
-      "deviation": 0.0,
-      "description": "Monthly return rate on retirement account balance (0.5%/month ≈ 6% annual). Slightly below portfolio_appreciation_monthly + portfolio_yield_monthly, reflecting the more conservative target-date fund allocation typical in retirement accounts. Tax-deferred compounding adds ~1–2% effective return versus a taxable account over 20+ years."
+      "description": "Monthly return rate on retirement account balance (0.5%/month \u2248 6% annual). Slightly below portfolio_appreciation_monthly + portfolio_yield_monthly, reflecting the more conservative target-date fund allocation typical in retirement accounts. Tax-deferred compounding adds ~1\u20132% effective return versus a taxable account over 20+ years.",
+      "deviation": 0.0
     },
     {
       "name": "monthly_debt_payment",
+      "kind": "stateless",
       "value": 320,
-      "deviation": 0.05,
-      "description": "Fixed monthly debt repayment (USD). Flows simultaneously out of liquid_savings and reduces outstanding_debt. The payoff event (~month 37–38) permanently frees this $320/month for investment, creating a step-change in portfolio contribution rate."
+      "description": "Fixed monthly debt repayment (USD). Flows simultaneously out of liquid_savings and reduces outstanding_debt. The payoff event (~month 37\u201338) permanently frees this $320/month for investment, creating a step-change in portfolio contribution rate.",
+      "deviation": 0.05
     },
     {
       "name": "debt_interest_rate_monthly",
+      "kind": "stateless",
       "value": 0.005,
-      "deviation": 0.0,
-      "description": "Monthly interest rate on outstanding debt (0.5%/month ≈ 6% annual). Decision rule: when debt_interest_rate_monthly > portfolio_appreciation_monthly (0.005 > 0.004 at default), paying down debt gives a better guaranteed return than investing in equities."
+      "description": "Monthly interest rate on outstanding debt (0.5%/month \u2248 6% annual). Decision rule: when debt_interest_rate_monthly > portfolio_appreciation_monthly (0.005 > 0.004 at default), paying down debt gives a better guaranteed return than investing in equities.",
+      "deviation": 0.0
     },
     {
       "name": "merit_raise_rate_monthly",
+      "kind": "stateless",
       "value": 0.005,
-      "deviation": 0.10,
-      "description": "Monthly salary growth from annual merit cycles and cost-of-living adjustments (0.5%/month ≈ 6% annual). Applied proportionally to current salary. Below-inflation merit cycles (< 0.25%/month) indicate real salary erosion. Combined with career and network flows, total salary growth can reach 12–18% annually in strong career phases."
+      "description": "Monthly salary growth from annual merit cycles and cost-of-living adjustments (0.5%/month \u2248 6% annual). Applied proportionally to current salary. Below-inflation merit cycles (< 0.25%/month) indicate real salary erosion. Combined with career and network flows, total salary growth can reach 12\u201318% annually in strong career phases.",
+      "deviation": 0.1
     },
     {
       "name": "career_growth_base_rate",
+      "kind": "stateless",
       "value": 0.3,
-      "deviation": 0.10,
-      "description": "Career level points accumulated per month from pure time-in-role experience (0.3 points/month). Floor-level advancement from tenure alone. The meaningful differentiation comes from the skill_level and professional_network amplifiers — passive tenure accumulates career level far slower than deliberate human capital investment."
+      "description": "Career level points accumulated per month from pure time-in-role experience (0.3 points/month). Floor-level advancement from tenure alone. The meaningful differentiation comes from the skill_level and professional_network amplifiers \u2014 passive tenure accumulates career level far slower than deliberate human capital investment.",
+      "deviation": 0.1
     },
     {
       "name": "skill_to_career_rate",
+      "kind": "stateless",
       "value": 0.004,
-      "deviation": 0.15,
-      "description": "Career level points gained per unit of skill_level per month. At skill_level = 60, this adds 0.24 career points/month — 80% faster than base experience. The most direct human capital ROI lever: a focused 12-month skills investment compounds into career acceleration over the following years."
+      "description": "Career level points gained per unit of skill_level per month. At skill_level = 60, this adds 0.24 career points/month \u2014 80% faster than base experience. The most direct human capital ROI lever: a focused 12-month skills investment compounds into career acceleration over the following years.",
+      "deviation": 0.15
     },
     {
       "name": "skill_growth_base_rate",
+      "kind": "stateless",
       "value": 0.2,
-      "deviation": 0.12,
-      "description": "Autonomous skill development points per month (0.2/month): consistent moderate-intensity learning. The most directly controllable parameter in the model. Raise to 0.5–1.0 for intensive upskilling; lower to 0.05 for passive phases. Net growth = skill_growth_base_rate + career boost - skill_decay_rate."
+      "description": "Autonomous skill development points per month (0.2/month): consistent moderate-intensity learning. The most directly controllable parameter in the model. Raise to 0.5\u20131.0 for intensive upskilling; lower to 0.05 for passive phases. Net growth = skill_growth_base_rate + career boost - skill_decay_rate.",
+      "deviation": 0.12
     },
     {
       "name": "career_to_skill_rate",
+      "kind": "stateless",
       "value": 0.003,
-      "deviation": 0.15,
-      "description": "Skill growth per unit of career_level per month. Senior roles expose individuals to harder problems, stronger peers, and higher-stakes decisions — compounding skill depth through challenge and feedback quality. Creates the reinforcing loop: skill → career → skill."
+      "description": "Skill growth per unit of career_level per month. Senior roles expose individuals to harder problems, stronger peers, and higher-stakes decisions \u2014 compounding skill depth through challenge and feedback quality. Creates the reinforcing loop: skill \u2192 career \u2192 skill.",
+      "deviation": 0.15
     },
     {
       "name": "salary_gain_per_career_point",
+      "kind": "stateless",
       "value": 1.2,
-      "deviation": 0.15,
-      "description": "Monthly salary increase (USD) per unit of career_level. At $1.2/point/month, career_level = 50 drives $60/month in ongoing salary growth beyond merit — a convex income profile. The professional at career_level = 70 earns $84/month more from seniority alone than their peer at level 50."
+      "description": "Monthly salary increase (USD) per unit of career_level. At $1.2/point/month, career_level = 50 drives $60/month in ongoing salary growth beyond merit \u2014 a convex income profile. The professional at career_level = 70 earns $84/month more from seniority alone than their peer at level 50.",
+      "deviation": 0.15
     },
     {
       "name": "inflation_rate_monthly",
+      "kind": "stateless",
       "value": 0.003,
-      "deviation": 0.05,
-      "description": "Monthly consumer price inflation (0.3%/month ≈ 3.6% annual). Applied to monthly_living_costs each step. Also raises fire_portfolio_target over time: as living costs grow, the portfolio needed for FI grows proportionally — the finish line moves forward even as the portfolio grows."
+      "description": "Monthly consumer price inflation (0.3%/month \u2248 3.6% annual). Applied to monthly_living_costs each step. Also raises fire_portfolio_target over time: as living costs grow, the portfolio needed for FI grows proportionally \u2014 the finish line moves forward even as the portfolio grows.",
+      "deviation": 0.05
     },
     {
       "name": "spending_growth_per_salary_usd",
+      "kind": "stateless",
       "value": 0.0004,
-      "deviation": 0.15,
-      "description": "Monthly living cost increase per USD of monthly gross salary (lifestyle inflation / Diderot Effect). Default 0.0004: a $1,000 salary raise drives $0.40/month in higher spending. Set to 0 for strict frugality (FIRE-maximising). The single most impactful behavioural parameter for fire_years_remaining — lifestyle inflation raises the target while lowering the surplus available to close it."
+      "description": "Monthly living cost increase per USD of monthly gross salary (lifestyle inflation / Diderot Effect). Default 0.0004: a $1,000 salary raise drives $0.40/month in higher spending. Set to 0 for strict frugality (FIRE-maximising). The single most impactful behavioural parameter for fire_years_remaining \u2014 lifestyle inflation raises the target while lowering the surplus available to close it.",
+      "deviation": 0.15
     },
     {
       "name": "network_growth_base_rate",
+      "kind": "stateless",
       "value": 0.25,
-      "deviation": 0.12,
-      "description": "Professional network points gained per month from baseline networking activity: conferences, LinkedIn, alumni contacts (0.25/month). Combined with network_atrophy_decay (−0.054/month at network=18), net growth at baseline is +0.196/month — the atrophy treadmill requires ongoing engagement."
+      "description": "Professional network points gained per month from baseline networking activity: conferences, LinkedIn, alumni contacts (0.25/month). Combined with network_atrophy_decay (\u22120.054/month at network=18), net growth at baseline is +0.196/month \u2014 the atrophy treadmill requires ongoing engagement.",
+      "deviation": 0.12
     },
     {
       "name": "career_to_network_rate",
+      "kind": "stateless",
       "value": 0.003,
-      "deviation": 0.15,
-      "description": "Network growth per unit of career_level per month. Senior roles create natural network exposure: more colleagues, more stakeholders, more industry visibility. At career_level = 60, this adds 0.18 network points/month."
+      "description": "Network growth per unit of career_level per month. Senior roles create natural network exposure: more colleagues, more stakeholders, more industry visibility. At career_level = 60, this adds 0.18 network points/month.",
+      "deviation": 0.15
     },
     {
       "name": "skill_to_network_rate",
+      "kind": "stateless",
       "value": 0.002,
-      "deviation": 0.15,
-      "description": "Network growth per unit of skill_level per month. Deep expertise creates inbound network gravity: speaking at conferences, writing, being sought for advice, attracting mentees. At skill_level = 60, this adds 0.12 network points/month."
+      "description": "Network growth per unit of skill_level per month. Deep expertise creates inbound network gravity: speaking at conferences, writing, being sought for advice, attracting mentees. At skill_level = 60, this adds 0.12 network points/month.",
+      "deviation": 0.15
     },
     {
       "name": "network_to_career_rate",
+      "kind": "stateless",
       "value": 0.003,
-      "deviation": 0.15,
-      "description": "Career level points gained per unit of professional_network per month. Strong networks accelerate promotions through internal visibility, sponsor relationships, and external opportunities. At professional_network = 50, this adds 0.15 career points/month — 'who you know' made quantitative."
+      "description": "Career level points gained per unit of professional_network per month. Strong networks accelerate promotions through internal visibility, sponsor relationships, and external opportunities. At professional_network = 50, this adds 0.15 career points/month \u2014 'who you know' made quantitative.",
+      "deviation": 0.15
     },
     {
       "name": "salary_gain_per_network_point",
+      "kind": "stateless",
       "value": 0.8,
-      "deviation": 0.20,
-      "description": "Monthly salary increase (USD) per unit of professional_network strength. Models network-driven salary leverage: competing offers, referral premiums, above-market negotiations. At network = 18 (start): $14.4/month. At network = 60: $48/month. Individuals with identical skills and career levels but stronger networks consistently earn 10–20% more."
+      "description": "Monthly salary increase (USD) per unit of professional_network strength. Models network-driven salary leverage: competing offers, referral premiums, above-market negotiations. At network = 18 (start): $14.4/month. At network = 60: $48/month. Individuals with identical skills and career levels but stronger networks consistently earn 10\u201320% more.",
+      "deviation": 0.2
     },
     {
       "name": "side_income_dollars_per_point",
+      "kind": "stateless",
       "value": 25,
-      "deviation": 0.10,
-      "description": "USD earned per month per unit of side_income_potential. At potential = 8 (start): $200/month scalable income; combined with side_income_base $300, total = $500/month. At potential = 60: $1,500/month additional. Raise to 50–100 to model premium consulting or successful info-product creators."
+      "description": "USD earned per month per unit of side_income_potential. At potential = 8 (start): $200/month scalable income; combined with side_income_base $300, total = $500/month. At potential = 60: $1,500/month additional. Raise to 50\u2013100 to model premium consulting or successful info-product creators.",
+      "deviation": 0.1
     },
     {
       "name": "skill_to_side_income_rate",
+      "kind": "stateless",
       "value": 0.004,
-      "deviation": 0.15,
-      "description": "Side income potential points gained per unit of skill_level per month. Deep expertise enables higher-value freelance work, consulting, content. At skill_level = 60: adds 0.24 potential/month. Layer 1 skills investment pays dividends via this pathway in parallel with career_driven_salary_increment."
+      "description": "Side income potential points gained per unit of skill_level per month. Deep expertise enables higher-value freelance work, consulting, content. At skill_level = 60: adds 0.24 potential/month. Layer 1 skills investment pays dividends via this pathway in parallel with career_driven_salary_increment.",
+      "deviation": 0.15
     },
     {
       "name": "network_to_side_income_rate",
+      "kind": "stateless",
       "value": 0.003,
-      "deviation": 0.15,
-      "description": "Side income potential points gained per unit of professional_network per month. Networks create client pipelines, referral flows, and partnership opportunities. At network = 50: adds 0.15 potential/month. The 'distribution' mechanism: even average expertise, properly networked, converts into significant side income through warm referrals."
+      "description": "Side income potential points gained per unit of professional_network per month. Networks create client pipelines, referral flows, and partnership opportunities. At network = 50: adds 0.15 potential/month. The 'distribution' mechanism: even average expertise, properly networked, converts into significant side income through warm referrals.",
+      "deviation": 0.15
     },
     {
       "name": "skill_decay_rate",
+      "kind": "stateless",
       "value": 0.002,
-      "deviation": 0.0,
-      "description": "Monthly fraction of skill_level lost to obsolescence (0.2%/month ≈ 2.4% annual). Technology evolves, knowledge stales. At skill_level = 60: decay removes 0.12 points/month — slightly above half the base learning rate. The 'skills treadmill': passive learning (skill_growth_base_rate = 0.2) only marginally exceeds decay at moderate levels. Set to 0 for slow-changing domains; raise to 0.005 for fast-moving fields like AI."
+      "description": "Monthly fraction of skill_level lost to obsolescence (0.2%/month \u2248 2.4% annual). Technology evolves, knowledge stales. At skill_level = 60: decay removes 0.12 points/month \u2014 slightly above half the base learning rate. The 'skills treadmill': passive learning (skill_growth_base_rate = 0.2) only marginally exceeds decay at moderate levels. Set to 0 for slow-changing domains; raise to 0.005 for fast-moving fields like AI.",
+      "deviation": 0.0
     },
     {
       "name": "network_decay_rate",
+      "kind": "stateless",
       "value": 0.003,
-      "deviation": 0.0,
-      "description": "Monthly fraction of professional_network strength lost to atrophy (0.3%/month ≈ 3.6% annual). Relationships fade without contact, reputations stale without activity. At network = 40: atrophy removes 0.12 points/month — below the base growth rate (0.25), so moderate networking effort maintains growth. Models the cost of network neglect."
+      "description": "Monthly fraction of professional_network strength lost to atrophy (0.3%/month \u2248 3.6% annual). Relationships fade without contact, reputations stale without activity. At network = 40: atrophy removes 0.12 points/month \u2014 below the base growth rate (0.25), so moderate networking effort maintains growth. Models the cost of network neglect.",
+      "deviation": 0.0
     },
     {
       "name": "stress_monthly_pressure",
+      "kind": "stateless",
       "value": 2.0,
-      "deviation": 0.10,
-      "description": "Constant inflow of financial stress points per month (2.0 units/month). Always positive — the financial_independence_ratio reduces the recovery rate rather than this inflow, ensuring financial_stress_index is always positive and bounded. Equilibrium stress = stress_monthly_pressure / (stress_recovery_rate × (1 + FIR)). Raise for individuals with high financial anxiety; lower for naturally resilient personalities."
+      "description": "Constant inflow of financial stress points per month (2.0 units/month). Always positive \u2014 the financial_independence_ratio reduces the recovery rate rather than this inflow, ensuring financial_stress_index is always positive and bounded. Equilibrium stress = stress_monthly_pressure / (stress_recovery_rate \u00d7 (1 + FIR)). Raise for individuals with high financial anxiety; lower for naturally resilient personalities.",
+      "deviation": 0.1
     },
     {
       "name": "stress_recovery_rate",
+      "kind": "stateless",
       "value": 0.05,
-      "deviation": 0.0,
-      "description": "Fractional rate at which financial_stress_index naturally decays per month (5%/month). The financial_independence_ratio multiplies an additional recovery channel (stress_wealth_recovery), accelerating stress reduction as the portfolio grows. Combined recovery = −stress × rate × (1 + FIR). The path to financial peace is modelled quantitatively."
+      "description": "Fractional rate at which financial_stress_index naturally decays per month (5%/month). The financial_independence_ratio multiplies an additional recovery channel (stress_wealth_recovery), accelerating stress reduction as the portfolio grows. Combined recovery = \u2212stress \u00d7 rate \u00d7 (1 + FIR). The path to financial peace is modelled quantitatively.",
+      "deviation": 0.0
     },
     {
       "name": "stress_career_drag_rate",
+      "kind": "stateless",
       "value": 0.002,
-      "deviation": 0.15,
-      "description": "Career level points lost per unit of financial_stress_index per month (also used for side income potential drag). At stress = 30: impairs career at −0.06 points/month — 20% of the base career growth rate. Captures the documented performance impact of financial anxiety: difficulty focusing, risk aversion blocking promotion opportunities, reduced bandwidth for skills development."
+      "description": "Career level points lost per unit of financial_stress_index per month (also used for side income potential drag). At stress = 30: impairs career at \u22120.06 points/month \u2014 20% of the base career growth rate. Captures the documented performance impact of financial anxiety: difficulty focusing, risk aversion blocking promotion opportunities, reduced bandwidth for skills development.",
+      "deviation": 0.15
     },
     {
       "name": "property_appreciation_monthly",
+      "kind": "stateless",
       "value": 0.003,
-      "deviation": 0.0,
-      "description": "Monthly property equity appreciation rate (0.3%/month ≈ 3.6% annual). Applied to the current real_estate_equity stock. Zero in renter mode (equity = 0). Monitor down_payment_readiness to identify when liquid_savings can fund the transition from renter to homeowner mode."
+      "description": "Monthly property equity appreciation rate (0.3%/month \u2248 3.6% annual). Applied to the current real_estate_equity stock. Zero in renter mode (equity = 0). Monitor down_payment_readiness to identify when liquid_savings can fund the transition from renter to homeowner mode.",
+      "deviation": 0.0
     },
     {
       "name": "mortgage_principal_monthly",
+      "kind": "stateless",
       "value": 0,
-      "deviation": 0.05,
-      "description": "Fixed monthly principal repayment flowing into real_estate_equity (USD). Default 0 = renter mode. For homeowner mode: set initial real_estate_equity = down payment AND set this to the principal component of your mortgage payment (~$490/month for a $300k/5.5% mortgage). The housing payment total remains in monthly_living_costs — this only tracks the equity-building portion."
+      "description": "Fixed monthly principal repayment flowing into real_estate_equity (USD). Default 0 = renter mode. For homeowner mode: set initial real_estate_equity = down payment AND set this to the principal component of your mortgage payment (~$490/month for a $300k/5.5% mortgage). The housing payment total remains in monthly_living_costs \u2014 this only tracks the equity-building portion.",
+      "deviation": 0.05
     },
     {
       "name": "emergency_fund_target_months",
+      "kind": "stateless",
       "value": 6,
-      "deviation": 0.0,
-      "description": "Target emergency fund size in months of living expenses (default: 6). Used to compute emergency_fund_adequacy, which drives the dynamic effective_investment_rate. Crossing emergency_fund_adequacy = 1.0 is the key model inflection point: the investment flywheel accelerates automatically. Some planners recommend 12 months for self-employed individuals."
+      "description": "Target emergency fund size in months of living expenses (default: 6). Used to compute emergency_fund_adequacy, which drives the dynamic effective_investment_rate. Crossing emergency_fund_adequacy = 1.0 is the key model inflection point: the investment flywheel accelerates automatically. Some planners recommend 12 months for self-employed individuals.",
+      "deviation": 0.0
     },
     {
       "name": "investment_rate_safety_boost",
-      "value": 0.10,
-      "deviation": 0.05,
-      "description": "Additional monthly investment transfer rate per unit of emergency_fund_adequacy. effective_investment_rate = investment_transfer_rate (base 5%) + investment_rate_safety_boost × emergency_fund_adequacy. At EFA = 1.0 (fully funded): effective rate = 15%. At EFA = 2.0: 25%. This creates the model's first major structural inflection: once the emergency fund threshold is crossed, the investment flywheel accelerates automatically."
+      "kind": "stateless",
+      "value": 0.1,
+      "description": "Additional monthly investment transfer rate per unit of emergency_fund_adequacy. effective_investment_rate = investment_transfer_rate (base 5%) + investment_rate_safety_boost \u00d7 emergency_fund_adequacy. At EFA = 1.0 (fully funded): effective rate = 15%. At EFA = 2.0: 25%. This creates the model's first major structural inflection: once the emergency fund threshold is crossed, the investment flywheel accelerates automatically.",
+      "deviation": 0.05
     },
     {
       "name": "side_income_saturation_rate",
-      "value": 0.00003,
-      "deviation": 0.0,
-      "description": "Quadratic drag coefficient on side_income_potential growth. Creates a self-limiting ceiling: equilibrium potential = sqrt(net_growth / saturation_rate). At early-career net growth ≈ 0.164/month: ceiling ≈ 74 → $2,150/month total side income. The ceiling grows with skill and network investment — side income capacity is bounded but not fixed."
+      "kind": "stateless",
+      "value": 3e-05,
+      "description": "Quadratic drag coefficient on side_income_potential growth. Creates a self-limiting ceiling: equilibrium potential = sqrt(net_growth / saturation_rate). At early-career net growth \u2248 0.164/month: ceiling \u2248 74 \u2192 $2,150/month total side income. The ceiling grows with skill and network investment \u2014 side income capacity is bounded but not fixed.",
+      "deviation": 0.0
     },
     {
       "name": "down_payment_target",
+      "kind": "stateless",
       "value": 60000,
-      "deviation": 0.0,
-      "description": "Target down payment amount for property purchase (USD). Default $60,000 = 20% down on a $300,000 home. Used to compute down_payment_readiness = liquid_savings / down_payment_target. When down_payment_readiness crosses 1.0, liquid_savings can fund the homeowner transition."
+      "description": "Target down payment amount for property purchase (USD). Default $60,000 = 20% down on a $300,000 home. Used to compute down_payment_readiness = liquid_savings / down_payment_target. When down_payment_readiness crosses 1.0, liquid_savings can fund the homeowner transition.",
+      "deviation": 0.0
     },
     {
       "name": "months_per_year",
+      "kind": "stateless",
       "value": 12,
-      "deviation": 0.0,
-      "description": "Conversion constant: 12 months per year. Used in fire_years_remaining to convert monthly gap-closing progress into an annualised timeline. Declared as a named parameter because the operation engine requires all values to be named aux vars."
+      "description": "Conversion constant: 12 months per year. Used in fire_years_remaining to convert monthly gap-closing progress into an annualised timeline. Declared as a named parameter because the operation engine requires all values to be named aux vars.",
+      "deviation": 0.0
     },
     {
       "name": "financial_independence_ratio",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 THE PRIMARY FIRE METRIC. Fraction of monthly living costs covered by passive portfolio income. Starts near 0.023 (2.3%), climbs toward 1.0 (full financial independence). Also drives the stress_wealth_recovery flow \u2014 as FIR climbs, financial_stress_index equilibrium falls, creating a reinforcing feedback between wealth building and psychological wellbeing.",
       "deviation": 0.0,
-      "operation": "investment_portfolio * portfolio_yield_monthly / monthly_living_costs",
-      "description": "COMPUTED — THE PRIMARY FIRE METRIC. Fraction of monthly living costs covered by passive portfolio income. Starts near 0.023 (2.3%), climbs toward 1.0 (full financial independence). Also drives the stress_wealth_recovery flow — as FIR climbs, financial_stress_index equilibrium falls, creating a reinforcing feedback between wealth building and psychological wellbeing.",
-      "operands": [
-        { "position": 0, "stock_name": "investment_portfolio" },
-        { "position": 1, "aux_name": "portfolio_yield_monthly" },
-        { "position": 2, "stock_name": "monthly_living_costs" }
-      ]
+      "operation": "investment_portfolio * portfolio_yield_monthly / monthly_living_costs"
     },
     {
       "name": "emergency_fund_adequacy",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 Ratio of current liquid savings to the target emergency fund (liquid_savings \u00f7 living_costs \u00f7 target_months). Starts near 0.78 (78% of target). The model's first major decision threshold: crossing 1.0 causes effective_investment_rate to scale toward 15%+. Also feeds into stress dynamics: low adequacy maintains high financial_stress_index equilibrium.",
       "deviation": 0.0,
-      "operation": "liquid_savings / monthly_living_costs / emergency_fund_target_months",
-      "description": "COMPUTED — Ratio of current liquid savings to the target emergency fund (liquid_savings ÷ living_costs ÷ target_months). Starts near 0.78 (78% of target). The model's first major decision threshold: crossing 1.0 causes effective_investment_rate to scale toward 15%+. Also feeds into stress dynamics: low adequacy maintains high financial_stress_index equilibrium.",
-      "operands": [
-        { "position": 0, "stock_name": "liquid_savings" },
-        { "position": 1, "stock_name": "monthly_living_costs" },
-        { "position": 2, "aux_name": "emergency_fund_target_months" }
-      ]
+      "operation": "liquid_savings / monthly_living_costs / emergency_fund_target_months"
     },
     {
       "name": "effective_investment_rate",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 Dynamic monthly investment transfer rate: base rate (5%) + safety boost \u00d7 emergency fund adequacy. Starts at ~12.8% (0.05 + 0.10 \u00d7 0.78) and reaches 15% when the emergency fund is fully funded. Rises above 15% as liquid savings continue to accumulate beyond the target \u2014 the model automatically accelerates wealth accumulation as financial safety improves.",
       "deviation": 0.0,
-      "operation": "investment_transfer_rate + investment_rate_safety_boost * emergency_fund_adequacy",
-      "description": "COMPUTED — Dynamic monthly investment transfer rate: base rate (5%) + safety boost × emergency fund adequacy. Starts at ~12.8% (0.05 + 0.10 × 0.78) and reaches 15% when the emergency fund is fully funded. Rises above 15% as liquid savings continue to accumulate beyond the target — the model automatically accelerates wealth accumulation as financial safety improves.",
-      "operands": [
-        { "position": 0, "aux_name": "investment_transfer_rate" },
-        { "position": 1, "aux_name": "investment_rate_safety_boost" },
-        { "position": 2, "aux_name": "emergency_fund_adequacy" }
-      ]
+      "operation": "investment_transfer_rate + investment_rate_safety_boost * emergency_fund_adequacy"
     },
     {
       "name": "total_side_income_monthly",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 Total monthly side income: fixed base ($300) plus scalable potential component (side_income_potential \u00d7 $25/point). Starts at $500/month. As side_income_potential grows and saturates at its natural ceiling (~74 at early career), this converges toward ~$2,150/month. Track alongside monthly_gross_salary to observe the salary-vs-side-income balance shift over a career.",
       "deviation": 0.0,
-      "operation": "side_income_base + side_income_potential * side_income_dollars_per_point",
-      "description": "COMPUTED — Total monthly side income: fixed base ($300) plus scalable potential component (side_income_potential × $25/point). Starts at $500/month. As side_income_potential grows and saturates at its natural ceiling (~74 at early career), this converges toward ~$2,150/month. Track alongside monthly_gross_salary to observe the salary-vs-side-income balance shift over a career.",
-      "operands": [
-        { "position": 0, "aux_name": "side_income_base" },
-        { "position": 1, "stock_name": "side_income_potential" },
-        { "position": 2, "aux_name": "side_income_dollars_per_point" }
-      ]
+      "operation": "side_income_base + side_income_potential * side_income_dollars_per_point"
     },
     {
       "name": "net_monthly_surplus",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 Monthly cash available after all fixed obligations: net salary + total side income minus living costs, debt payment, and retirement deduction (pre-investment transfer). Starts at approximately $830/month. Grows as salary rises, side income scales, and debt is eliminated. The debt payoff event (~month 37\u201338) adds $320/month permanently.",
       "deviation": 0.0,
-      "operation": "monthly_gross_salary * after_tax_income_rate + side_income_base + side_income_potential * side_income_dollars_per_point - monthly_living_costs - monthly_debt_payment - monthly_gross_salary * retirement_contribution_rate",
-      "description": "COMPUTED — Monthly cash available after all fixed obligations: net salary + total side income minus living costs, debt payment, and retirement deduction (pre-investment transfer). Starts at approximately $830/month. Grows as salary rises, side income scales, and debt is eliminated. The debt payoff event (~month 37–38) adds $320/month permanently.",
-      "operands": [
-        { "position": 0, "stock_name": "monthly_gross_salary" },
-        { "position": 1, "aux_name": "after_tax_income_rate" },
-        { "position": 2, "aux_name": "side_income_base" },
-        { "position": 3, "stock_name": "side_income_potential" },
-        { "position": 4, "aux_name": "side_income_dollars_per_point" },
-        { "position": 5, "stock_name": "monthly_living_costs" },
-        { "position": 6, "aux_name": "monthly_debt_payment" },
-        { "position": 7, "aux_name": "retirement_contribution_rate" }
-      ]
+      "operation": "monthly_gross_salary * after_tax_income_rate + side_income_base + side_income_potential * side_income_dollars_per_point - monthly_living_costs - monthly_debt_payment - monthly_gross_salary * retirement_contribution_rate"
     },
     {
       "name": "total_net_worth",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 Complete wealth position across all assets (USD). Starts at approximately $46,000. Track alongside financial_independence_ratio: total_net_worth answers 'how wealthy am I?' while FIR answers 'how financially free am I?' \u2014 they can diverge when wealth is locked in illiquid retirement accounts.",
       "deviation": 0.0,
-      "operation": "liquid_savings + investment_portfolio + retirement_account + real_estate_equity - outstanding_debt",
-      "description": "COMPUTED — Complete wealth position across all assets (USD). Starts at approximately $46,000. Track alongside financial_independence_ratio: total_net_worth answers 'how wealthy am I?' while FIR answers 'how financially free am I?' — they can diverge when wealth is locked in illiquid retirement accounts.",
-      "operands": [
-        { "position": 0, "stock_name": "liquid_savings" },
-        { "position": 1, "stock_name": "investment_portfolio" },
-        { "position": 2, "stock_name": "retirement_account" },
-        { "position": 3, "stock_name": "real_estate_equity" },
-        { "position": 4, "stock_name": "outstanding_debt" }
-      ]
+      "operation": "liquid_savings + investment_portfolio + retirement_account + real_estate_equity - outstanding_debt"
     },
     {
       "name": "down_payment_readiness",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 Fraction of down payment target covered by current liquid savings. Starts at 0.25 ($15k / $60k). Crossing 1.0 signals the model is ready for the renter \u2192 homeowner transition: activate real_estate_equity by setting initial_value = 60,000 and mortgage_principal_monthly = 490.",
       "deviation": 0.0,
-      "operation": "liquid_savings / down_payment_target",
-      "description": "COMPUTED — Fraction of down payment target covered by current liquid savings. Starts at 0.25 ($15k / $60k). Crossing 1.0 signals the model is ready for the renter → homeowner transition: activate real_estate_equity by setting initial_value = 60,000 and mortgage_principal_monthly = 490.",
-      "operands": [
-        { "position": 0, "stock_name": "liquid_savings" },
-        { "position": 1, "aux_name": "down_payment_target" }
-      ]
+      "operation": "liquid_savings / down_payment_target"
     },
     {
       "name": "fire_portfolio_target",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 The investment_portfolio balance required to achieve full financial independence (monthly_living_costs \u00f7 portfolio_yield_monthly). Starts at ~$1,067,000. Rises with inflation and lifestyle inflation \u2014 the finish line moves forward as costs grow. Watch how it grows versus investment_portfolio: if fire_portfolio_target rises faster than the portfolio, the FI timeline is extending.",
       "deviation": 0.0,
-      "operation": "monthly_living_costs / portfolio_yield_monthly",
-      "description": "COMPUTED — The investment_portfolio balance required to achieve full financial independence (monthly_living_costs ÷ portfolio_yield_monthly). Starts at ~$1,067,000. Rises with inflation and lifestyle inflation — the finish line moves forward as costs grow. Watch how it grows versus investment_portfolio: if fire_portfolio_target rises faster than the portfolio, the FI timeline is extending.",
-      "operands": [
-        { "position": 0, "stock_name": "monthly_living_costs" },
-        { "position": 1, "aux_name": "portfolio_yield_monthly" }
-      ]
+      "operation": "monthly_living_costs / portfolio_yield_monthly"
     },
     {
       "name": "fire_portfolio_gap",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 Remaining portfolio needed to reach full financial independence: fire_portfolio_target \u2212 investment_portfolio. Starts at ~$1,042,000. The primary headline metric for tracking FI progress \u2014 more emotionally concrete than financial_independence_ratio percentage. A declining fire_portfolio_gap means you are closing in on financial independence. At $0: full FI achieved.",
       "deviation": 0.0,
-      "operation": "monthly_living_costs / portfolio_yield_monthly - investment_portfolio",
-      "description": "COMPUTED — Remaining portfolio needed to reach full financial independence: fire_portfolio_target − investment_portfolio. Starts at ~$1,042,000. The primary headline metric for tracking FI progress — more emotionally concrete than financial_independence_ratio percentage. A declining fire_portfolio_gap means you are closing in on financial independence. At $0: full FI achieved.",
-      "operands": [
-        { "position": 0, "stock_name": "monthly_living_costs" },
-        { "position": 1, "aux_name": "portfolio_yield_monthly" },
-        { "position": 2, "stock_name": "investment_portfolio" }
-      ]
+      "operation": "monthly_living_costs / portfolio_yield_monthly - investment_portfolio"
     },
     {
       "name": "monthly_fire_progress",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 Monthly USD rate at which fire_portfolio_gap is currently being closed: portfolio capital appreciation plus active DCA contributions. Starts at ~$2,020/month. Grows over time as the portfolio compounds (larger appreciation base) and contributions rise (salary growth \u2192 larger liquid_savings \u00d7 higher effective_investment_rate). The acceleration of this variable is the clearest signal of the compounding flywheel engaging. Used as the denominator in fire_years_remaining.",
       "deviation": 0.0,
-      "operation": "investment_portfolio * portfolio_appreciation_monthly + liquid_savings * effective_investment_rate",
-      "description": "COMPUTED — Monthly USD rate at which fire_portfolio_gap is currently being closed: portfolio capital appreciation plus active DCA contributions. Starts at ~$2,020/month. Grows over time as the portfolio compounds (larger appreciation base) and contributions rise (salary growth → larger liquid_savings × higher effective_investment_rate). The acceleration of this variable is the clearest signal of the compounding flywheel engaging. Used as the denominator in fire_years_remaining.",
-      "operands": [
-        { "position": 0, "stock_name": "investment_portfolio" },
-        { "position": 1, "aux_name": "portfolio_appreciation_monthly" },
-        { "position": 2, "stock_name": "liquid_savings" },
-        { "position": 3, "aux_name": "effective_investment_rate" }
-      ]
+      "operation": "investment_portfolio * portfolio_appreciation_monthly + liquid_savings * effective_investment_rate"
     },
     {
       "name": "fire_years_remaining",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 HEADLINE KPI: estimated years to full financial independence (fire_portfolio_gap \u00f7 monthly_fire_progress \u00f7 12). Starts at approximately 43 years. Calibration note: this is a linear estimate that ignores compounding \u2014 actual FI will arrive roughly 40% sooner (~25 years at defaults) because monthly_fire_progress accelerates as the portfolio grows. The key signal is the declining trajectory, not the absolute starting number: watch it fall from 43 \u2192 35 \u2192 25 \u2192 15 \u2192 5. When it drops below 20, the compounding flywheel is clearly engaging. This is the most emotionally actionable metric in the model.",
       "deviation": 0.0,
-      "operation": "fire_portfolio_gap / monthly_fire_progress / months_per_year",
-      "description": "COMPUTED — HEADLINE KPI: estimated years to full financial independence (fire_portfolio_gap ÷ monthly_fire_progress ÷ 12). Starts at approximately 43 years. Calibration note: this is a linear estimate that ignores compounding — actual FI will arrive roughly 40% sooner (~25 years at defaults) because monthly_fire_progress accelerates as the portfolio grows. The key signal is the declining trajectory, not the absolute starting number: watch it fall from 43 → 35 → 25 → 15 → 5. When it drops below 20, the compounding flywheel is clearly engaging. This is the most emotionally actionable metric in the model.",
-      "operands": [
-        { "position": 0, "aux_name": "fire_portfolio_gap" },
-        { "position": 1, "aux_name": "monthly_fire_progress" },
-        { "position": 2, "aux_name": "months_per_year" }
-      ]
+      "operation": "fire_portfolio_gap / monthly_fire_progress / months_per_year"
     },
     {
       "name": "savings_rate",
+      "kind": "stateless",
       "value": 0.0,
+      "description": "COMPUTED \u2014 Net monthly surplus as a fraction of gross salary. Starts near 0.15 (15% savings rate). At 50% savings rate (aggressive FIRE), FI is reached in ~17 years; at 15%, ~43 years. A rising savings_rate \u2014 salary growing faster than lifestyle costs \u2014 is the wealth acceleration signature.",
       "deviation": 0.0,
-      "operation": "net_monthly_surplus / monthly_gross_salary",
-      "description": "COMPUTED — Net monthly surplus as a fraction of gross salary. Starts near 0.15 (15% savings rate). At 50% savings rate (aggressive FIRE), FI is reached in ~17 years; at 15%, ~43 years. A rising savings_rate — salary growing faster than lifestyle costs — is the wealth acceleration signature.",
-      "operands": [
-        { "position": 0, "aux_name": "net_monthly_surplus" },
-        { "position": 1, "stock_name": "monthly_gross_salary" }
-      ]
-    }
-  ],
-  "flows": [
+      "operation": "net_monthly_surplus / monthly_gross_salary"
+    },
     {
       "name": "net_income_to_liquid",
-      "stock_name": "liquid_savings",
-      "operation": "monthly_gross_salary * after_tax_income_rate + side_income_base + side_income_potential * side_income_dollars_per_point",
-      "description": "LAYER 2 → LAYER 3. Monthly net income deposited into liquid savings: gross salary after income tax plus total side income. As side_income_potential grows (and saturates at its natural ceiling), this flow benefits from a second compound income engine running in parallel with salary.",
-      "operands": [
-        { "position": 0, "stock_name": "monthly_gross_salary" },
-        { "position": 1, "aux_name": "after_tax_income_rate" },
-        { "position": 2, "aux_name": "side_income_base" },
-        { "position": 3, "stock_name": "side_income_potential" },
-        { "position": 4, "aux_name": "side_income_dollars_per_point" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 2 \u2192 LAYER 3. Monthly net income deposited into liquid savings: gross salary after income tax plus total side income. As side_income_potential grows (and saturates at its natural ceiling), this flow benefits from a second compound income engine running in parallel with salary.",
+      "operation": "monthly_gross_salary * after_tax_income_rate + side_income_base + side_income_potential * side_income_dollars_per_point"
     },
     {
       "name": "bonus_income_to_liquid",
-      "stock_name": "liquid_savings",
-      "operation": "monthly_gross_salary * bonus_rate_monthly",
-      "description": "LAYER 2 → LAYER 3. Monthly-equivalent bonus income flowing directly to liquid savings. Modelled separately from salary to reflect the financially optimal behaviour of saving performance bonuses. As salary grows through career advancement, the absolute bonus scales proportionally.",
-      "operands": [
-        { "position": 0, "stock_name": "monthly_gross_salary" },
-        { "position": 1, "aux_name": "bonus_rate_monthly" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 2 \u2192 LAYER 3. Monthly-equivalent bonus income flowing directly to liquid savings. Modelled separately from salary to reflect the financially optimal behaviour of saving performance bonuses. As salary grows through career advancement, the absolute bonus scales proportionally.",
+      "operation": "monthly_gross_salary * bonus_rate_monthly"
     },
     {
       "name": "portfolio_yield_to_liquid",
-      "stock_name": "liquid_savings",
-      "operation": "investment_portfolio * portfolio_yield_monthly",
-      "description": "LAYER 3 INTERNAL — Portfolio income yield flowing to liquid savings: dividends, bond coupons, REIT distributions. The passive income stream that constitutes the financial_independence_ratio numerator. At $25k portfolio: ~$75/month; at $500k: $1,500/month.",
-      "operands": [
-        { "position": 0, "stock_name": "investment_portfolio" },
-        { "position": 1, "aux_name": "portfolio_yield_monthly" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Portfolio income yield flowing to liquid savings: dividends, bond coupons, REIT distributions. The passive income stream that constitutes the financial_independence_ratio numerator. At $25k portfolio: ~$75/month; at $500k: $1,500/month.",
+      "operation": "investment_portfolio * portfolio_yield_monthly"
     },
     {
       "name": "living_costs_outflow",
-      "stock_name": "liquid_savings",
-      "operation": "-monthly_living_costs",
-      "description": "LAYER 3 INTERNAL — Monthly living expenses draining from liquid savings. The primary recurring outflow. Grows via inflation_cost_growth and lifestyle_cost_growth flows.",
-      "operands": [
-        { "position": 0, "stock_name": "monthly_living_costs" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Monthly living expenses draining from liquid savings. The primary recurring outflow. Grows via inflation_cost_growth and lifestyle_cost_growth flows.",
+      "operation": "-monthly_living_costs"
     },
     {
       "name": "debt_payment_from_liquid",
-      "stock_name": "liquid_savings",
-      "operation": "-monthly_debt_payment",
-      "description": "LAYER 3 INTERNAL — Monthly debt repayment draining from liquid savings. Fixed outflow terminating at debt payoff (~month 37–38). The freed $320/month is then captured by investment_transfer_from_liquid via the effective_investment_rate mechanism.",
-      "operands": [
-        { "position": 0, "aux_name": "monthly_debt_payment" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Monthly debt repayment draining from liquid savings. Fixed outflow terminating at debt payoff (~month 37\u201338). The freed $320/month is then captured by investment_transfer_from_liquid via the effective_investment_rate mechanism.",
+      "operation": "-monthly_debt_payment"
     },
     {
       "name": "retirement_deduction_from_liquid",
-      "stock_name": "liquid_savings",
-      "operation": "-monthly_gross_salary * retirement_contribution_rate",
-      "description": "LAYER 3 INTERNAL — Pre-tax retirement contribution deducted from liquid take-home pay. The real cost is below the nominal deduction: at 24% tax, a $330 contribution costs only $251 in after-tax terms.",
-      "operands": [
-        { "position": 0, "stock_name": "monthly_gross_salary" },
-        { "position": 1, "aux_name": "retirement_contribution_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Pre-tax retirement contribution deducted from liquid take-home pay. The real cost is below the nominal deduction: at 24% tax, a $330 contribution costs only $251 in after-tax terms.",
+      "operation": "-monthly_gross_salary * retirement_contribution_rate"
     },
     {
       "name": "investment_transfer_from_liquid",
-      "stock_name": "liquid_savings",
-      "operation": "-liquid_savings * effective_investment_rate",
-      "description": "LAYER 3 INTERNAL — Regular DCA transfer from liquid savings to investment portfolio, at the dynamic effective_investment_rate. Scales with both the savings balance AND the emergency fund adequacy: as liquid_savings grows above the 6-month threshold, effective_investment_rate rises automatically.",
-      "operands": [
-        { "position": 0, "stock_name": "liquid_savings" },
-        { "position": 1, "aux_name": "effective_investment_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Regular DCA transfer from liquid savings to investment portfolio, at the dynamic effective_investment_rate. Scales with both the savings balance AND the emergency fund adequacy: as liquid_savings grows above the 6-month threshold, effective_investment_rate rises automatically.",
+      "operation": "-liquid_savings * effective_investment_rate"
     },
     {
       "name": "investment_contribution_inflow",
-      "stock_name": "investment_portfolio",
-      "operation": "liquid_savings * effective_investment_rate",
-      "description": "LAYER 3 INTERNAL — Mirror of investment_transfer_from_liquid. Inflow into the investment portfolio from systematic savings at the dynamic effective_investment_rate.",
-      "operands": [
-        { "position": 0, "stock_name": "liquid_savings" },
-        { "position": 1, "aux_name": "effective_investment_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Mirror of investment_transfer_from_liquid. Inflow into the investment portfolio from systematic savings at the dynamic effective_investment_rate.",
+      "operation": "liquid_savings * effective_investment_rate"
     },
     {
       "name": "investment_capital_appreciation",
-      "stock_name": "investment_portfolio",
-      "operation": "investment_portfolio * portfolio_appreciation_monthly",
-      "description": "LAYER 3 INTERNAL — Monthly capital appreciation on the investment portfolio (price growth, not yield). Together with portfolio_yield_to_liquid, delivers the full ~7% expected annual return. At $25k: $100/month; at $1M: $4,000/month.",
-      "operands": [
-        { "position": 0, "stock_name": "investment_portfolio" },
-        { "position": 1, "aux_name": "portfolio_appreciation_monthly" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Monthly capital appreciation on the investment portfolio (price growth, not yield). Together with portfolio_yield_to_liquid, delivers the full ~7% expected annual return. At $25k: $100/month; at $1M: $4,000/month.",
+      "operation": "investment_portfolio * portfolio_appreciation_monthly"
     },
     {
       "name": "retirement_contribution_inflow",
-      "stock_name": "retirement_account",
-      "operation": "monthly_gross_salary * retirement_contribution_rate + monthly_gross_salary * employer_match_rate",
-      "description": "LAYER 3 INTERNAL — Total monthly retirement account funding: employee contribution plus employer match (10% of gross combined by default). The employer match is a 100% guaranteed instant return — capturing it fully is always optimal.",
-      "operands": [
-        { "position": 0, "stock_name": "monthly_gross_salary" },
-        { "position": 1, "aux_name": "retirement_contribution_rate" },
-        { "position": 2, "aux_name": "employer_match_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Total monthly retirement account funding: employee contribution plus employer match (10% of gross combined by default). The employer match is a 100% guaranteed instant return \u2014 capturing it fully is always optimal.",
+      "operation": "monthly_gross_salary * retirement_contribution_rate + monthly_gross_salary * employer_match_rate"
     },
     {
       "name": "retirement_returns_accrual",
-      "stock_name": "retirement_account",
-      "operation": "retirement_account * retirement_return_monthly",
-      "description": "LAYER 3 INTERNAL — Monthly compounding returns on the retirement account balance. Tax-deferred compounding eliminates annual dividend and capital gains tax, adding ~1–2% to effective returns versus a taxable account.",
-      "operands": [
-        { "position": 0, "stock_name": "retirement_account" },
-        { "position": 1, "aux_name": "retirement_return_monthly" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Monthly compounding returns on the retirement account balance. Tax-deferred compounding eliminates annual dividend and capital gains tax, adding ~1\u20132% to effective returns versus a taxable account.",
+      "operation": "retirement_account * retirement_return_monthly"
     },
     {
       "name": "debt_interest_accrual",
-      "stock_name": "outstanding_debt",
-      "operation": "outstanding_debt * debt_interest_rate_monthly",
-      "description": "LAYER 3 INTERNAL — Monthly interest accruing on outstanding debt. A guaranteed negative real return. As the balance shrinks, this flow diminishes non-linearly — the final months of repayment are almost entirely principal reduction.",
-      "operands": [
-        { "position": 0, "stock_name": "outstanding_debt" },
-        { "position": 1, "aux_name": "debt_interest_rate_monthly" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Monthly interest accruing on outstanding debt. A guaranteed negative real return. As the balance shrinks, this flow diminishes non-linearly \u2014 the final months of repayment are almost entirely principal reduction.",
+      "operation": "outstanding_debt * debt_interest_rate_monthly"
     },
     {
       "name": "debt_repayment_reduction",
-      "stock_name": "outstanding_debt",
-      "operation": "-monthly_debt_payment",
-      "description": "LAYER 3 INTERNAL — Fixed monthly payment reducing outstanding debt. The self-terminating event: when outstanding_debt reaches zero, this flow and debt_interest_accrual both stop, the full $320/month is freed for investment.",
-      "operands": [
-        { "position": 0, "aux_name": "monthly_debt_payment" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Fixed monthly payment reducing outstanding debt. The self-terminating event: when outstanding_debt reaches zero, this flow and debt_interest_accrual both stop, the full $320/month is freed for investment.",
+      "operation": "-monthly_debt_payment"
     },
     {
       "name": "merit_salary_growth",
-      "stock_name": "monthly_gross_salary",
-      "operation": "monthly_gross_salary * merit_raise_rate_monthly",
-      "description": "LAYER 2 INTERNAL — Annual merit increase applied monthly: salary grows proportionally to current level. At 6% annual, $5,500 becomes $9,870 in 10 years from merit alone. The baseline trajectory on top of which career and network flows add further growth.",
-      "operands": [
-        { "position": 0, "stock_name": "monthly_gross_salary" },
-        { "position": 1, "aux_name": "merit_raise_rate_monthly" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 2 INTERNAL \u2014 Annual merit increase applied monthly: salary grows proportionally to current level. At 6% annual, $5,500 becomes $9,870 in 10 years from merit alone. The baseline trajectory on top of which career and network flows add further growth.",
+      "operation": "monthly_gross_salary * merit_raise_rate_monthly"
     },
     {
       "name": "career_driven_salary_increment",
-      "stock_name": "monthly_gross_salary",
-      "operation": "career_level * salary_gain_per_career_point",
-      "description": "LAYER 1 → LAYER 2. Salary growth driven by career advancement: promotions, title changes, expanded scope. The primary cross-layer coupling from Human Capital to Income. At $1.2/point/month, growing career_level from 32 to 60 adds $33.6/month in permanent salary growth.",
-      "operands": [
-        { "position": 0, "stock_name": "career_level" },
-        { "position": 1, "aux_name": "salary_gain_per_career_point" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 1 \u2192 LAYER 2. Salary growth driven by career advancement: promotions, title changes, expanded scope. The primary cross-layer coupling from Human Capital to Income. At $1.2/point/month, growing career_level from 32 to 60 adds $33.6/month in permanent salary growth.",
+      "operation": "career_level * salary_gain_per_career_point"
     },
     {
       "name": "network_salary_leverage_flow",
-      "stock_name": "monthly_gross_salary",
-      "operation": "professional_network * salary_gain_per_network_point",
-      "description": "LAYER 1 → LAYER 2. Salary growth from professional network leverage: competing offers, referral premiums, above-market negotiations. At network = 18: $14.4/month. At network = 60: $48/month.",
-      "operands": [
-        { "position": 0, "stock_name": "professional_network" },
-        { "position": 1, "aux_name": "salary_gain_per_network_point" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 1 \u2192 LAYER 2. Salary growth from professional network leverage: competing offers, referral premiums, above-market negotiations. At network = 18: $14.4/month. At network = 60: $48/month.",
+      "operation": "professional_network * salary_gain_per_network_point"
     },
     {
       "name": "career_advancement_flow",
-      "stock_name": "career_level",
-      "operation": "career_growth_base_rate + skill_level * skill_to_career_rate",
-      "description": "LAYER 1 INTERNAL — Career level growth from experience accumulation and skill amplification. At skill_level = 60: career advances at 0.54 points/month vs 0.3 for a non-learning peer — 80% faster. Partially offset by stress_career_drag_flow (Layer 4 feedback).",
-      "operands": [
-        { "position": 0, "aux_name": "career_growth_base_rate" },
-        { "position": 1, "stock_name": "skill_level" },
-        { "position": 2, "aux_name": "skill_to_career_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 1 INTERNAL \u2014 Career level growth from experience accumulation and skill amplification. At skill_level = 60: career advances at 0.54 points/month vs 0.3 for a non-learning peer \u2014 80% faster. Partially offset by stress_career_drag_flow (Layer 4 feedback).",
+      "operation": "career_growth_base_rate + skill_level * skill_to_career_rate"
     },
     {
       "name": "network_career_advancement",
-      "stock_name": "career_level",
-      "operation": "professional_network * network_to_career_rate",
-      "description": "LAYER 1 INTERNAL — Career advancement from professional network leverage: sponsor relationships, internal visibility, referrals for high-profile projects, external opportunities. At network = 40: adds 0.12 career points/month — 40% of the base experience rate.",
-      "operands": [
-        { "position": 0, "stock_name": "professional_network" },
-        { "position": 1, "aux_name": "network_to_career_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 1 INTERNAL \u2014 Career advancement from professional network leverage: sponsor relationships, internal visibility, referrals for high-profile projects, external opportunities. At network = 40: adds 0.12 career points/month \u2014 40% of the base experience rate.",
+      "operation": "professional_network * network_to_career_rate"
     },
     {
       "name": "skill_learning_growth",
-      "stock_name": "skill_level",
-      "operation": "skill_growth_base_rate + career_level * career_to_skill_rate",
-      "description": "LAYER 1 INTERNAL — Skill accumulation from autonomous learning and career-level context. Senior roles expose individuals to harder problems, better feedback, stronger peers. Partially offset by skill_obsolescence_decay. The reinforcing loop: skill → career → skill.",
-      "operands": [
-        { "position": 0, "aux_name": "skill_growth_base_rate" },
-        { "position": 1, "stock_name": "career_level" },
-        { "position": 2, "aux_name": "career_to_skill_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 1 INTERNAL \u2014 Skill accumulation from autonomous learning and career-level context. Senior roles expose individuals to harder problems, better feedback, stronger peers. Partially offset by skill_obsolescence_decay. The reinforcing loop: skill \u2192 career \u2192 skill.",
+      "operation": "skill_growth_base_rate + career_level * career_to_skill_rate"
     },
     {
       "name": "network_growth_flow",
-      "stock_name": "professional_network",
-      "operation": "network_growth_base_rate + career_level * career_to_network_rate + skill_level * skill_to_network_rate",
-      "description": "LAYER 1 INTERNAL — Professional network expansion from baseline activity plus career and skill amplification. Career_level drives exposure; skill_level drives inbound gravity. Partially offset by network_atrophy_decay. The three-way Layer 1 coupling: career → network → career → skill → network.",
-      "operands": [
-        { "position": 0, "aux_name": "network_growth_base_rate" },
-        { "position": 1, "stock_name": "career_level" },
-        { "position": 2, "aux_name": "career_to_network_rate" },
-        { "position": 3, "stock_name": "skill_level" },
-        { "position": 4, "aux_name": "skill_to_network_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 1 INTERNAL \u2014 Professional network expansion from baseline activity plus career and skill amplification. Career_level drives exposure; skill_level drives inbound gravity. Partially offset by network_atrophy_decay. The three-way Layer 1 coupling: career \u2192 network \u2192 career \u2192 skill \u2192 network.",
+      "operation": "network_growth_base_rate + career_level * career_to_network_rate + skill_level * skill_to_network_rate"
     },
     {
       "name": "inflation_cost_growth",
-      "stock_name": "monthly_living_costs",
-      "operation": "monthly_living_costs * inflation_rate_monthly",
-      "description": "LAYER 3 INTERNAL — Consumer price inflation raising monthly living costs proportionally. At 3.6% annual, costs rise 43% over 10 years. Also raises fire_portfolio_target: as living costs grow, the portfolio needed for FI grows proportionally.",
-      "operands": [
-        { "position": 0, "stock_name": "monthly_living_costs" },
-        { "position": 1, "aux_name": "inflation_rate_monthly" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Consumer price inflation raising monthly living costs proportionally. At 3.6% annual, costs rise 43% over 10 years. Also raises fire_portfolio_target: as living costs grow, the portfolio needed for FI grows proportionally.",
+      "operation": "monthly_living_costs * inflation_rate_monthly"
     },
     {
       "name": "lifestyle_cost_growth",
-      "stock_name": "monthly_living_costs",
-      "operation": "monthly_gross_salary * spending_growth_per_salary_usd",
-      "description": "LAYER 2 → LAYER 3. Lifestyle inflation: as salary grows, spending increases on better housing, dining, travel (Diderot Effect). Default spending_growth_per_salary_usd = 0.0004: a $1,000 salary raise drives $0.40/month in higher spending. Setting to 0 models FIRE-optimised frugality. Also raises fire_portfolio_target.",
-      "operands": [
-        { "position": 0, "stock_name": "monthly_gross_salary" },
-        { "position": 1, "aux_name": "spending_growth_per_salary_usd" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 2 \u2192 LAYER 3. Lifestyle inflation: as salary grows, spending increases on better housing, dining, travel (Diderot Effect). Default spending_growth_per_salary_usd = 0.0004: a $1,000 salary raise drives $0.40/month in higher spending. Setting to 0 models FIRE-optimised frugality. Also raises fire_portfolio_target.",
+      "operation": "monthly_gross_salary * spending_growth_per_salary_usd"
     },
     {
       "name": "side_income_potential_growth",
-      "stock_name": "side_income_potential",
-      "operation": "skill_level * skill_to_side_income_rate + professional_network * network_to_side_income_rate",
-      "description": "LAYER 1 → LAYER 2. Side income potential expansion driven by human capital depth. Skills provide expertise; network provides distribution. At skill_level = 40, network = 18: grows at +0.214 potential/month. Counteracted by side_income_potential_saturation and stress_side_income_drag.",
-      "operands": [
-        { "position": 0, "stock_name": "skill_level" },
-        { "position": 1, "aux_name": "skill_to_side_income_rate" },
-        { "position": 2, "stock_name": "professional_network" },
-        { "position": 3, "aux_name": "network_to_side_income_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 1 \u2192 LAYER 2. Side income potential expansion driven by human capital depth. Skills provide expertise; network provides distribution. At skill_level = 40, network = 18: grows at +0.214 potential/month. Counteracted by side_income_potential_saturation and stress_side_income_drag.",
+      "operation": "skill_level * skill_to_side_income_rate + professional_network * network_to_side_income_rate"
     },
     {
       "name": "side_income_potential_saturation",
-      "stock_name": "side_income_potential",
-      "operation": "-side_income_potential * side_income_potential * side_income_saturation_rate",
-      "description": "LAYER 2 INTERNAL — Quadratic saturation drag on side income potential: drag = −potential² × saturation_rate. Creates a natural equilibrium ceiling: potential stops growing when this drag equals the growth inflow. Early career ceiling ≈ 74 → $2,150/month total. Ceiling rises with skills and network — it's a soft, growing limit.",
-      "operands": [
-        { "position": 0, "stock_name": "side_income_potential" },
-        { "position": 1, "aux_name": "side_income_saturation_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 2 INTERNAL \u2014 Quadratic saturation drag on side income potential: drag = \u2212potential\u00b2 \u00d7 saturation_rate. Creates a natural equilibrium ceiling: potential stops growing when this drag equals the growth inflow. Early career ceiling \u2248 74 \u2192 $2,150/month total. Ceiling rises with skills and network \u2014 it's a soft, growing limit.",
+      "operation": "-side_income_potential * side_income_potential * side_income_saturation_rate"
     },
     {
       "name": "skill_obsolescence_decay",
-      "stock_name": "skill_level",
-      "operation": "-skill_level * skill_decay_rate",
-      "description": "LAYER 1 INTERNAL — Skill erosion from technological and domain obsolescence. At skill_level = 40: removes 0.08 points/month. Creates the treadmill: skill_learning_growth (0.296/month at career=32) outpaces decay, but the margin is not large. Stop learning for 2 years → lose ~1.9 skill points.",
-      "operands": [
-        { "position": 0, "stock_name": "skill_level" },
-        { "position": 1, "aux_name": "skill_decay_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 1 INTERNAL \u2014 Skill erosion from technological and domain obsolescence. At skill_level = 40: removes 0.08 points/month. Creates the treadmill: skill_learning_growth (0.296/month at career=32) outpaces decay, but the margin is not large. Stop learning for 2 years \u2192 lose ~1.9 skill points.",
+      "operation": "-skill_level * skill_decay_rate"
     },
     {
       "name": "network_atrophy_decay",
-      "stock_name": "professional_network",
-      "operation": "-professional_network * network_decay_rate",
-      "description": "LAYER 1 INTERNAL — Network strength erosion from relationship atrophy and reputation fade. At network = 18: removes 0.054 points/month. Net growth at baseline is +0.406/month — atrophy is dominated. But during career pauses, network_growth_base_rate drops and atrophy becomes the dominant force.",
-      "operands": [
-        { "position": 0, "stock_name": "professional_network" },
-        { "position": 1, "aux_name": "network_decay_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 1 INTERNAL \u2014 Network strength erosion from relationship atrophy and reputation fade. At network = 18: removes 0.054 points/month. Net growth at baseline is +0.406/month \u2014 atrophy is dominated. But during career pauses, network_growth_base_rate drops and atrophy becomes the dominant force.",
+      "operation": "-professional_network * network_decay_rate"
     },
     {
       "name": "stress_financial_pressure",
-      "stock_name": "financial_stress_index",
-      "operation": "stress_monthly_pressure",
-      "description": "LAYER 4 INTERNAL — Constant inflow of financial stress. Always positive; the financial_independence_ratio reduces stress via the recovery channels, not by reducing this inflow. Ensures financial_stress_index is always positive and bounded.",
-      "operands": [
-        { "position": 0, "aux_name": "stress_monthly_pressure" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 4 INTERNAL \u2014 Constant inflow of financial stress. Always positive; the financial_independence_ratio reduces stress via the recovery channels, not by reducing this inflow. Ensures financial_stress_index is always positive and bounded.",
+      "operation": "stress_monthly_pressure"
     },
     {
       "name": "stress_natural_recovery",
-      "stock_name": "financial_stress_index",
-      "operation": "-financial_stress_index * stress_recovery_rate",
-      "description": "LAYER 4 INTERNAL — Natural stress dissipation proportional to current stress level. Creates the mean-reverting dynamic: the higher the stress, the faster it decays toward equilibrium. Combined with stress_wealth_recovery, total recovery rate = stress × rate × (1 + FIR).",
-      "operands": [
-        { "position": 0, "stock_name": "financial_stress_index" },
-        { "position": 1, "aux_name": "stress_recovery_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 4 INTERNAL \u2014 Natural stress dissipation proportional to current stress level. Creates the mean-reverting dynamic: the higher the stress, the faster it decays toward equilibrium. Combined with stress_wealth_recovery, total recovery rate = stress \u00d7 rate \u00d7 (1 + FIR).",
+      "operation": "-financial_stress_index * stress_recovery_rate"
     },
     {
       "name": "stress_wealth_recovery",
-      "stock_name": "financial_stress_index",
-      "operation": "-financial_stress_index * stress_recovery_rate * financial_independence_ratio",
-      "description": "LAYER 4 INTERNAL — Accelerated stress recovery driven by financial independence progress. As FIR climbs from 0 to 1.0, this flow doubles total recovery speed at full FI. The financial wellbeing feedback: wealth building creates a psychological dividend. At FIR = 1.0, stress equilibrium drops to 20 from 40 — a 50% reduction in baseline financial anxiety.",
-      "operands": [
-        { "position": 0, "stock_name": "financial_stress_index" },
-        { "position": 1, "aux_name": "stress_recovery_rate" },
-        { "position": 2, "aux_name": "financial_independence_ratio" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 4 INTERNAL \u2014 Accelerated stress recovery driven by financial independence progress. As FIR climbs from 0 to 1.0, this flow doubles total recovery speed at full FI. The financial wellbeing feedback: wealth building creates a psychological dividend. At FIR = 1.0, stress equilibrium drops to 20 from 40 \u2014 a 50% reduction in baseline financial anxiety.",
+      "operation": "-financial_stress_index * stress_recovery_rate * financial_independence_ratio"
     },
     {
       "name": "stress_career_drag_flow",
-      "stock_name": "career_level",
-      "operation": "-financial_stress_index * stress_career_drag_rate",
-      "description": "LAYER 4 → LAYER 1. Financial stress impairing career advancement. At stress = 39 (initial equilibrium): −0.078 career points/month — 26% of the base career growth rate. The negative spiral: financial pressure → career drag → slower salary → more financial pressure.",
-      "operands": [
-        { "position": 0, "stock_name": "financial_stress_index" },
-        { "position": 1, "aux_name": "stress_career_drag_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 4 \u2192 LAYER 1. Financial stress impairing career advancement. At stress = 39 (initial equilibrium): \u22120.078 career points/month \u2014 26% of the base career growth rate. The negative spiral: financial pressure \u2192 career drag \u2192 slower salary \u2192 more financial pressure.",
+      "operation": "-financial_stress_index * stress_career_drag_rate"
     },
     {
       "name": "stress_side_income_drag",
-      "stock_name": "side_income_potential",
-      "operation": "-financial_stress_index * stress_career_drag_rate",
-      "description": "LAYER 4 → LAYER 2. Financial stress reducing side income potential growth: when stressed about money, individuals have less bandwidth for freelance work, content creation, or consulting. At stress = 39: −0.078 potential/month — partially offsetting the side_income_potential_growth (+0.214/month at start).",
-      "operands": [
-        { "position": 0, "stock_name": "financial_stress_index" },
-        { "position": 1, "aux_name": "stress_career_drag_rate" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 4 \u2192 LAYER 2. Financial stress reducing side income potential growth: when stressed about money, individuals have less bandwidth for freelance work, content creation, or consulting. At stress = 39: \u22120.078 potential/month \u2014 partially offsetting the side_income_potential_growth (+0.214/month at start).",
+      "operation": "-financial_stress_index * stress_career_drag_rate"
     },
     {
       "name": "real_estate_appreciation_flow",
-      "stock_name": "real_estate_equity",
-      "operation": "real_estate_equity * property_appreciation_monthly",
-      "description": "LAYER 3 INTERNAL — Monthly appreciation on home equity. Zero in renter mode (equity = 0). For homeowners at equity = 60,000: adds $180/month; at equity = 200,000: $600/month.",
-      "operands": [
-        { "position": 0, "stock_name": "real_estate_equity" },
-        { "position": 1, "aux_name": "property_appreciation_monthly" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Monthly appreciation on home equity. Zero in renter mode (equity = 0). For homeowners at equity = 60,000: adds $180/month; at equity = 200,000: $600/month.",
+      "operation": "real_estate_equity * property_appreciation_monthly"
     },
     {
       "name": "mortgage_equity_buildup",
-      "stock_name": "real_estate_equity",
-      "operation": "mortgage_principal_monthly",
-      "description": "LAYER 3 INTERNAL — Monthly equity accumulation from mortgage principal repayment. Default 0 (renter mode). For homeowner mode, set to the principal component of your mortgage payment. The dual real estate wealth engine: appreciation (real_estate_appreciation_flow) + principal paydown (this flow).",
-      "operands": [
-        { "position": 0, "aux_name": "mortgage_principal_monthly" }
-      ]
+      "kind": "stateless",
+      "description": "LAYER 3 INTERNAL \u2014 Monthly equity accumulation from mortgage principal repayment. Default 0 (renter mode). For homeowner mode, set to the principal component of your mortgage payment. The dual real estate wealth engine: appreciation (real_estate_appreciation_flow) + principal paydown (this flow).",
+      "operation": "mortgage_principal_monthly"
     }
   ]
 }

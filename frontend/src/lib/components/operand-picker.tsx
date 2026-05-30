@@ -1,26 +1,26 @@
 "use client";
 
-import type { StockRead, AuxiliaryVariableRead } from "@/lib/api";
+import type { ParameterRead } from "@/lib/api";
 import type { Operand } from "./ui";
 
-/** Chip-based operand selector for flows & aux variables.
+/** Chip-based operand selector for stateless and stateful parameters.
  *  Clicking a name chip adds it as the next xN operand and optionally
- *  calls onInsert("xN") so the parent can append it to the formula input.
+ *  calls onInsert("xN") so the parent can append it to the operation input.
  */
 export function OperandPicker({
   operands,
   onChange,
-  stocks,
-  auxVars,
+  stateful_parameters,
+  stateless_parameters,
   onInsert,
 }: {
   operands: Operand[];
   onChange: (ops: Operand[]) => void;
-  stocks: StockRead[];
-  auxVars: AuxiliaryVariableRead[];
+  stateful_parameters: ParameterRead[];
+  stateless_parameters: ParameterRead[];
   onInsert?: (token: string) => void;
 }) {
-  function handleAdd(kind: "stock" | "aux", id: number, name: string) {
+  function handleAdd(kind: "stateful" | "stateless", id: number, name: string) {
     onChange([...operands, { kind, id, name }]);
     onInsert?.(name);
   }
@@ -38,21 +38,21 @@ export function OperandPicker({
       {operands.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {operands.map((op, i) => {
-            const color = op.kind === "stock" ? stockColor : paramColor;
+            const color = op.kind === "stateful" ? stockColor : paramColor;
             return (
               <span
                 key={`${op.kind}-${op.id}-${i}`}
                 className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-mono"
                 style={{
-                  background: op.kind === "stock" ? "rgba(245,158,11,0.08)" : "rgba(96,165,250,0.08)",
-                  border: `1px solid ${op.kind === "stock" ? "rgba(245,158,11,0.25)" : "rgba(96,165,250,0.25)"}`,
+                  background: op.kind === "stateful" ? "rgba(245,158,11,0.08)" : "rgba(96,165,250,0.08)",
+                  border: `1px solid ${op.kind === "stateful" ? "rgba(245,158,11,0.25)" : "rgba(96,165,250,0.25)"}`,
                 }}
               >
                 <span
                   className="flex items-center justify-center rounded"
                   style={{ color, width: 14, height: 14 }}
                 >
-                  {op.kind === "stock" ? (
+                  {op.kind === "stateful" ? (
                     <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <rect x="2" y="7" width="20" height="14" rx="2" ry="2" /><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /><line x1="12" y1="12" x2="12" y2="17" /><line x1="9" y1="14.5" x2="15" y2="14.5" />
                     </svg>
@@ -78,21 +78,21 @@ export function OperandPicker({
       )}
 
       {/* Available chips — scrollable, grouped by type */}
-      {(stocks.length > 0 || auxVars.length > 0) && (
+      {(stateful_parameters.length > 0 || stateless_parameters.length > 0) && (
         <div className="rounded-lg" style={{ background: "rgba(var(--fg-rgb),0.02)", border: "1px solid var(--border-subtle)" }}>
           <p className="px-2 pt-2 pb-1 text-[9px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
-            Click to add to formula
+            Click to add to operation
           </p>
           <div className="overflow-y-auto px-2 pb-2 space-y-2" style={{ maxHeight: 96 }}>
-            {stocks.length > 0 && (
+            {stateful_parameters.length > 0 && (
               <div>
-                <p className="text-[9px] uppercase tracking-widest mb-1" style={{ color: "rgba(245,158,11,0.55)" }}>Stocks</p>
+                <p className="text-[9px] uppercase tracking-widest mb-1" style={{ color: "rgba(245,158,11,0.55)" }}>Stateful</p>
                 <div className="flex flex-wrap gap-1">
-                  {stocks.map((s) => (
+                  {stateful_parameters.map((s) => (
                     <button
                       key={`s-${s.id}`}
                       type="button"
-                      onClick={() => handleAdd("stock", s.id, s.name)}
+                      onClick={() => handleAdd("stateful", s.id, s.name)}
                       className="rounded px-2 py-0.5 text-[11px] font-medium"
                       style={{
                         background: "var(--bg-surface)",
@@ -110,15 +110,15 @@ export function OperandPicker({
                 </div>
               </div>
             )}
-            {auxVars.length > 0 && (
+            {stateless_parameters.length > 0 && (
               <div>
-                <p className="text-[9px] uppercase tracking-widest mb-1" style={{ color: "rgba(96,165,250,0.55)" }}>Parameters</p>
+                <p className="text-[9px] uppercase tracking-widest mb-1" style={{ color: "rgba(96,165,250,0.55)" }}>Stateless</p>
                 <div className="flex flex-wrap gap-1">
-                  {auxVars.map((a) => (
+                  {stateless_parameters.map((a) => (
                     <button
                       key={`a-${a.id}`}
                       type="button"
-                      onClick={() => handleAdd("aux", a.id, a.name)}
+                      onClick={() => handleAdd("stateless", a.id, a.name)}
                       className="rounded px-2 py-0.5 text-[11px] font-medium"
                       style={{
                         background: "var(--bg-surface)",

@@ -27,9 +27,7 @@ from backend.config import settings
 from backend.database import Base
 import models.state  # noqa: F401
 import models.user  # noqa: F401
-import models.stock  # noqa: F401
-import models.flow  # noqa: F401
-import models.auxiliary_variable  # noqa: F401
+import models.parameter  # noqa: F401
 import models.simulation  # noqa: F401
 import models.agent  # noqa: F401
 import models.predictive_model  # noqa: F401

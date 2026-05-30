@@ -86,7 +86,7 @@ function RunStrip({ runs, activeAt, onSelect, onDelete }: { runs: SimRun[]; acti
               <div className="flex flex-col gap-0.5">
                 <span className="font-mono text-[10px] opacity-60">{fmtDate(r.runAt)}</span>
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  {Object.entries(r.stocks ?? {}).slice(0, 2).map(([name, val]) => (
+                  {Object.entries(r.parameters ?? {}).slice(0, 2).map(([name, val]) => (
                     <span key={name} className="font-mono text-[10px]" style={{ color: "var(--accent)" }}>
                       {name}: {typeof val === "number" ? fmtNum(val) : "—"}
                     </span>
@@ -156,30 +156,26 @@ function MetricsTable({ values, height = 280 }: { values: number[]; height?: num
 
 export function SimulationResultsPanel({
   result,
-  history,
-  onSelectRun,
-  onDeleteRun,
 }: {
   result: SimRun;
-  history: SimRun[];
-  onSelectRun: (r: SimRun) => void;
+  history?: SimRun[];
+  onSelectRun?: (r: SimRun) => void;
   onDeleteRun?: (r: SimRun) => void;
 }) {
   const trajectories = toSeries(result.history as RawHistory);
   const gradients = toGradientBars(result.gradients as Record<string, number | number[] | number[][]>);
   const [selectedStockIdx, setSelectedStockIdx] = useState(0);
-  const selectedStockName = trajectories[selectedStockIdx]?.name ?? null;
   const selectedValues = selectedStockIdx < trajectories.length ? trajectories[selectedStockIdx].values : [];
 
   return (
     <div className="space-y-6">
 
-      {/* Headline — stocks */}
-      {Object.keys(result.stocks ?? {}).length > 0 && (
+      {/* Headline — stateful parameters */}
+      {Object.keys(result.parameters ?? {}).length > 0 && (
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-white/30 mb-2">Stocks</p>
+          <p className="text-[10px] font-bold uppercase tracking-widest text-white/30 mb-2">Parameters</p>
           <div className="flex flex-wrap gap-4">
-            {Object.entries(result.stocks).map(([name, val]) => (
+            {Object.entries(result.parameters ?? {}).map(([name, val]) => (
               <div key={name}>
                 <div className="text-[10px] text-white/40 uppercase tracking-widest font-semibold mb-1">{name}</div>
                 <span className="text-xl font-bold tracking-tight text-white tabular-nums">
@@ -214,8 +210,8 @@ export function SimulationResultsPanel({
           {/* Trajectories - span 2 cols */}
           <div className="lg:col-span-2">
             <div className="mb-4 flex items-center justify-between">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Stock dynamics over time</p>
-              <span className="text-[10px] text-white/30">{trajectories.length} stocks</span>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Parameter dynamics over time</p>
+              <span className="text-[10px] text-white/30">{trajectories.length} parameters</span>
             </div>
             <LineChart series={trajectories} x_label="Step" height={280} />
           </div>
@@ -225,7 +221,7 @@ export function SimulationResultsPanel({
             <div>
               <div className="flex items-center gap-2 mb-4">
                 <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Parameter sensitivity</p>
-                <InfoButton align="right" text="Shows how much each parameter influences the final stock values. A larger bar means a small change to that parameter has a big effect on the outcome — these are your highest-leverage levers. Bars pointing right are positive (increasing the parameter grows the result); left means negative." />
+                <InfoButton align="right" text="Shows how much each stateless parameter influences the final stateful parameter values. A larger bar means a small change to that parameter has a big effect on the outcome — these are your highest-leverage levers. Bars pointing right are positive (increasing the parameter grows the result); left means negative." />
               </div>
               <BarChart items={gradients} height={280} />
             </div>
@@ -240,7 +236,7 @@ export function SimulationResultsPanel({
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Metrics</p>
-              <InfoButton align="right" text="Per-stock statistics across the full simulation run. Min/max show the range the stock reached. Mean is the average value. Std dev measures volatility — a high value means the stock fluctuated a lot. Use these to spot instabilities or confirm a stock settles to a steady state." />
+              <InfoButton align="right" text="Per-parameter statistics across the full simulation run. Min/max show the range the parameter reached. Mean is the average value. Std dev measures volatility — a high value means the parameter fluctuated a lot. Use these to spot instabilities or confirm a parameter settles to a steady state." />
             </div>
             {trajectories.length > 1 && (
               <select
@@ -282,7 +278,7 @@ export function OptimizationResultsPanel({ result }: { result: OptimizationExecu
             <span className="text-3xl sm:text-5xl font-bold tracking-tight text-white tabular-nums">
               {typeof result.target_value === "number" ? fmtNum(result.target_value) : "—"}
             </span>
-            <span className="text-sm text-white/50">{result.target_stock_name}</span>
+            <span className="text-sm text-white/50">{result.target_parameter_name}</span>
           </div>
         </div>
       </div>

@@ -1,358 +1,324 @@
 {
   "id": "sleep_quality",
   "name": "Sleep Quality System",
-  "description": "A biophysiological model of human sleep. Tracks sleep debt, circadian rhythm strength, cortisol burden, physical recovery, and cognitive performance as dynamic stocks driven by daily habits — caffeine timing, exercise, screen exposure, alcohol, meal gap, bedroom temperature, and schedule consistency. Reveals how small habit changes compound over weeks into dramatically different sleep and cognitive outcomes.",
+  "description": "A biophysiological model of human sleep. Tracks sleep debt, circadian rhythm strength, cortisol burden, physical recovery, and cognitive performance as dynamic stocks driven by daily habits \u2014 caffeine timing, exercise, screen exposure, alcohol, meal gap, bedroom temperature, and schedule consistency. Reveals how small habit changes compound over weeks into dramatically different sleep and cognitive outcomes.",
   "category": "health",
   "dimensionality": 1,
   "deviation": 0.05,
-  "stocks": [
+  "constraints": {
+    "sleep_quality": {
+      "min": 0,
+      "max": 100
+    },
+    "sleep_debt": {
+      "min": 0,
+      "max": 30
+    },
+    "circadian_rhythm": {
+      "min": 5,
+      "max": 100
+    },
+    "cortisol_level": {
+      "min": 5,
+      "max": 100
+    },
+    "physical_recovery": {
+      "min": 0,
+      "max": 100
+    },
+    "cognitive_performance": {
+      "min": 0,
+      "max": 100
+    }
+  },
+  "parameters": [
     {
       "name": "sleep_quality",
-      "initial_value": 62,
-      "description": "Composite daily sleep quality score (0–100). Integrates sleep efficiency, continuity, and restorative depth. The primary outcome variable of the model."
+      "kind": "stateful",
+      "value": 62,
+      "description": "Composite daily sleep quality score (0\u2013100). Integrates sleep efficiency, continuity, and restorative depth. The primary outcome variable of the model.",
+      "operation": "sleep_quality_restoration + sleep_quality_decay"
     },
     {
       "name": "sleep_debt",
-      "initial_value": 3.0,
-      "description": "Cumulative sleep debt (hours). Builds when nightly sleep falls short of biological target; compounds over time and directly erodes cognitive performance and cortisol."
+      "kind": "stateful",
+      "value": 3.0,
+      "description": "Cumulative sleep debt (hours). Builds when nightly sleep falls short of biological target; compounds over time and directly erodes cognitive performance and cortisol.",
+      "operation": "debt_accumulation + debt_recovery"
     },
     {
       "name": "circadian_rhythm",
-      "initial_value": 58,
-      "description": "Circadian rhythm robustness (0–100). A strong rhythm anchors consistent sleep onset and deep-sleep architecture. Reinforced by morning light and schedule consistency; disrupted by evening screens and alcohol."
+      "kind": "stateful",
+      "value": 58,
+      "description": "Circadian rhythm robustness (0\u2013100). A strong rhythm anchors consistent sleep onset and deep-sleep architecture. Reinforced by morning light and schedule consistency; disrupted by evening screens and alcohol.",
+      "operation": "rhythm_reinforcement + rhythm_disruption"
     },
     {
       "name": "cortisol_level",
-      "initial_value": 42,
-      "description": "Chronic cortisol and stress hormone burden (0–100). Elevated cortisol delays sleep onset, suppresses slow-wave sleep, and creates a negative feedback loop with sleep debt."
+      "kind": "stateful",
+      "value": 42,
+      "description": "Chronic cortisol and stress hormone burden (0\u2013100). Elevated cortisol delays sleep onset, suppresses slow-wave sleep, and creates a negative feedback loop with sleep debt.",
+      "operation": "cortisol_loading + cortisol_clearance"
     },
     {
       "name": "physical_recovery",
-      "initial_value": 65,
-      "description": "Physical and cellular recovery state (0–100). Driven by deep sleep and well-timed exercise; drained by cortisol and unresolved sleep debt. Reflects muscle repair, HRV, and immune function."
+      "kind": "stateful",
+      "value": 65,
+      "description": "Physical and cellular recovery state (0\u2013100). Driven by deep sleep and well-timed exercise; drained by cortisol and unresolved sleep debt. Reflects muscle repair, HRV, and immune function.",
+      "operation": "recovery_gain + recovery_drain"
     },
     {
       "name": "cognitive_performance",
-      "initial_value": 68,
-      "description": "Cognitive performance index (0–100). Reflects working memory, reaction time, and executive function. The most sensitive outcome to sleep debt accumulation — detectable after just two nights of partial deprivation."
-    }
-  ],
-  "auxiliary_variables": [
+      "kind": "stateful",
+      "value": 68,
+      "description": "Cognitive performance index (0\u2013100). Reflects working memory, reaction time, and executive function. The most sensitive outcome to sleep debt accumulation \u2014 detectable after just two nights of partial deprivation.",
+      "operation": "cognitive_restoration + cognitive_fatigue"
+    },
     {
       "name": "sleep_hours_nightly",
+      "kind": "stateless",
       "value": 6.5,
-      "description": "Actual hours of sleep per night. The single most impactful lever — even 30-minute increments have measurable compound effects over weeks of simulation."
+      "description": "Actual hours of sleep per night. The single most impactful lever \u2014 even 30-minute increments have measurable compound effects over weeks of simulation."
     },
     {
       "name": "sleep_target_hours",
+      "kind": "stateless",
       "value": 7.5,
-      "description": "Biological sleep target (hours). Most adults need 7–9 hours; chronic deficit below this threshold builds sleep debt that impairs performance and recovery."
+      "description": "Biological sleep target (hours). Most adults need 7\u20139 hours; chronic deficit below this threshold builds sleep debt that impairs performance and recovery."
     },
     {
       "name": "caffeine_mg_daily",
+      "kind": "stateless",
       "value": 250,
-      "description": "Total daily caffeine intake (mg). Reference: 1 espresso ≈ 65mg, 1 filter coffee ≈ 100mg, energy drink ≈ 80mg, green tea ≈ 30mg."
+      "description": "Total daily caffeine intake (mg). Reference: 1 espresso \u2248 65mg, 1 filter coffee \u2248 100mg, energy drink \u2248 80mg, green tea \u2248 30mg."
     },
     {
       "name": "caffeine_cutoff_hours",
+      "kind": "stateless",
       "value": 4.0,
-      "description": "Hours before bed of last caffeine intake. Caffeine has a ~5 hour half-life — a 4-hour cutoff leaves ~57% still in circulation at sleep onset, raising arousal and delaying slow-wave sleep."
+      "description": "Hours before bed of last caffeine intake. Caffeine has a ~5 hour half-life \u2014 a 4-hour cutoff leaves ~57% still in circulation at sleep onset, raising arousal and delaying slow-wave sleep."
     },
     {
       "name": "exercise_minutes_daily",
+      "kind": "stateless",
       "value": 35,
       "description": "Daily aerobic or resistance exercise (minutes). Increases sleep pressure and promotes deep sleep when timed correctly relative to bedtime."
     },
     {
       "name": "exercise_hour_gap",
+      "kind": "stateless",
       "value": 3.0,
       "description": "Hours between end of exercise and bedtime. Exercise within 2 hours of sleep raises core temperature and cortisol, impairing sleep onset; 3+ hours allows full thermal recovery."
     },
     {
       "name": "screen_minutes_before_bed",
+      "kind": "stateless",
       "value": 45,
-      "description": "Minutes of screen exposure (phone, laptop, TV) in the last hour before bed. Blue-spectrum light suppresses melatonin onset by 1–3 hours and reduces total REM sleep."
+      "description": "Minutes of screen exposure (phone, laptop, TV) in the last hour before bed. Blue-spectrum light suppresses melatonin onset by 1\u20133 hours and reduces total REM sleep."
     },
     {
       "name": "alcohol_units_nightly",
+      "kind": "stateless",
       "value": 0.5,
       "description": "Alcoholic drinks consumed on a typical evening. Alcohol sedates but fragments REM sleep and suppresses melatonin secretion, reducing restorative sleep architecture."
     },
     {
       "name": "bedroom_temp_celsius",
+      "kind": "stateless",
       "value": 20.5,
-      "description": "Bedroom temperature (°C). Optimal sleep temperature is 17–19°C for most adults — the body needs to drop core temperature to initiate and maintain sleep; above 22°C significantly degrades continuity."
+      "description": "Bedroom temperature (\u00b0C). Optimal sleep temperature is 17\u201319\u00b0C for most adults \u2014 the body needs to drop core temperature to initiate and maintain sleep; above 22\u00b0C significantly degrades continuity."
     },
     {
       "name": "meal_gap_hours",
+      "kind": "stateless",
       "value": 2.5,
       "description": "Hours between last meal and sleep onset. Eating too close to bed elevates core temperature and activates the digestive system, disrupting sleep latency and slow-wave sleep."
     },
     {
       "name": "morning_light_minutes",
+      "kind": "stateless",
       "value": 15,
       "description": "Minutes of natural morning light exposure within the first hour of waking. The strongest daily zeitgeber for anchoring and advancing the circadian clock phase."
     },
     {
       "name": "sleep_schedule_consistency",
+      "kind": "stateless",
       "value": 0.65,
       "description": "Consistency of sleep and wake times across the week (0 = entirely random, 1 = same time every day). Variance greater than 30 minutes significantly weakens circadian rhythm strength."
     },
     {
       "name": "stress_events_daily",
+      "kind": "stateless",
       "value": 0.45,
-      "description": "Chronic daily stress load (0–1 scale). Captures work pressure, relationship stressors, and background anxiety. Directly drives cortisol and pre-sleep cognitive arousal."
+      "description": "Chronic daily stress load (0\u20131 scale). Captures work pressure, relationship stressors, and background anxiety. Directly drives cortisol and pre-sleep cognitive arousal."
     },
     {
       "name": "meditation_minutes_daily",
+      "kind": "stateless",
       "value": 10,
       "description": "Daily mindfulness, breathing, or body-scan practice (minutes). 10+ minutes shows measurable HRV improvement and cortisol reduction; highly leveraged per minute of investment."
     },
     {
       "name": "protein_grams_daily",
+      "kind": "stateless",
       "value": 80,
-      "description": "Daily protein intake (grams). Adequate protein supports the tryptophan → serotonin → melatonin synthesis pathway and enables physical tissue repair during sleep."
+      "description": "Daily protein intake (grams). Adequate protein supports the tryptophan \u2192 serotonin \u2192 melatonin synthesis pathway and enables physical tissue repair during sleep."
     },
     {
       "name": "caffeine_at_bedtime",
-      "operation": "caffeine_mg_daily * (0.5 ** (caffeine_cutoff_hours / 5.0)) / 400",
-      "operands": [
-        { "position": 0, "aux_name": "caffeine_mg_daily" },
-        { "position": 1, "aux_name": "caffeine_cutoff_hours" }
-      ],
-      "description": "Fraction of caffeine still bioavailable at sleep onset (0–1). Uses 5-hour half-life model; 400mg treated as saturation ceiling. At 250mg / 4hr cutoff ≈ 0.36."
+      "kind": "stateless",
+      "value": 0,
+      "description": "Fraction of caffeine still bioavailable at sleep onset (0\u20131). Uses 5-hour half-life model; 400mg treated as saturation ceiling. At 250mg / 4hr cutoff \u2248 0.36.",
+      "operation": "caffeine_mg_daily * (0.5 ** (caffeine_cutoff_hours / 5.0)) / 400"
     },
     {
       "name": "exercise_quality",
-      "operation": "exercise_minutes_daily / 60 * exercise_hour_gap / (exercise_hour_gap + 2)",
-      "operands": [
-        { "position": 0, "aux_name": "exercise_minutes_daily" },
-        { "position": 1, "aux_name": "exercise_hour_gap" }
-      ],
-      "description": "Net sleep benefit of exercise, discounted for proximity to bedtime. Full 60-min session 3+ hours before bed ≈ 0.36; same session 30 min before bed ≈ 0.10."
+      "kind": "stateless",
+      "value": 0,
+      "description": "Net sleep benefit of exercise, discounted for proximity to bedtime. Full 60-min session 3+ hours before bed \u2248 0.36; same session 30 min before bed \u2248 0.10.",
+      "operation": "exercise_minutes_daily / 60 * exercise_hour_gap / (exercise_hour_gap + 2)"
     },
     {
       "name": "light_disruption",
-      "operation": "screen_minutes_before_bed / 90",
-      "operands": [
-        { "position": 0, "aux_name": "screen_minutes_before_bed" }
-      ],
-      "description": "Melatonin suppression index from evening blue light (0–1+). 90 minutes of screens ≈ full melatonin suppression for the night."
+      "kind": "stateless",
+      "value": 0,
+      "description": "Melatonin suppression index from evening blue light (0\u20131+). 90 minutes of screens \u2248 full melatonin suppression for the night.",
+      "operation": "screen_minutes_before_bed / 90"
     },
     {
       "name": "alcohol_disruption",
-      "operation": "alcohol_units_nightly * 0.18",
-      "operands": [
-        { "position": 0, "aux_name": "alcohol_units_nightly" }
-      ],
-      "description": "Sleep architecture disruption from alcohol (0–1). Each unit degrades REM proportion and sleep continuity by ~18%."
+      "kind": "stateless",
+      "value": 0,
+      "description": "Sleep architecture disruption from alcohol (0\u20131). Each unit degrades REM proportion and sleep continuity by ~18%.",
+      "operation": "alcohol_units_nightly * 0.18"
     },
     {
       "name": "thermal_comfort",
-      "operation": "1 - ((bedroom_temp_celsius - 18.5) ** 2) * 0.012",
-      "operands": [
-        { "position": 0, "aux_name": "bedroom_temp_celsius" }
-      ],
-      "description": "Sleep environment comfort from bedroom temperature (0–1). Optimal at 18.5°C — bidirectional quadratic penalty: both too warm and too cold impair sleep onset and continuity. At 22°C ≈ 0.85, at 15°C ≈ 0.84, at 25°C ≈ 0.49. The body needs to drop core temperature to enter sleep; extremes in either direction fragment architecture."
+      "kind": "stateless",
+      "value": 0,
+      "description": "Sleep environment comfort from bedroom temperature (0\u20131). Optimal at 18.5\u00b0C \u2014 bidirectional quadratic penalty: both too warm and too cold impair sleep onset and continuity. At 22\u00b0C \u2248 0.85, at 15\u00b0C \u2248 0.84, at 25\u00b0C \u2248 0.49. The body needs to drop core temperature to enter sleep; extremes in either direction fragment architecture.",
+      "operation": "1 - ((bedroom_temp_celsius - 18.5) ** 2) * 0.012"
     },
     {
       "name": "meal_timing_quality",
-      "operation": "1 - (1 / (1 + meal_gap_hours))",
-      "operands": [
-        { "position": 0, "aux_name": "meal_gap_hours" }
-      ],
-      "description": "Sleep benefit from meal timing relative to bedtime (0–1). Eating 2.5hr before bed ≈ 0.71; eating immediately before ≈ 0. Captures thermic effect and digestion load."
+      "kind": "stateless",
+      "value": 0,
+      "description": "Sleep benefit from meal timing relative to bedtime (0\u20131). Eating 2.5hr before bed \u2248 0.71; eating immediately before \u2248 0. Captures thermic effect and digestion load.",
+      "operation": "1 - (1 / (1 + meal_gap_hours))"
     },
     {
       "name": "pre_sleep_arousal",
-      "operation": "0.05 + caffeine_at_bedtime * 0.5 + light_disruption * 0.25 + cortisol_level * 0.004 + alcohol_disruption * 0.15",
-      "operands": [
-        { "position": 0, "aux_name": "caffeine_at_bedtime" },
-        { "position": 1, "aux_name": "light_disruption" },
-        { "position": 2, "stock_name": "cortisol_level" },
-        { "position": 3, "aux_name": "alcohol_disruption" }
-      ],
-      "description": "Total physiological and psychological arousal at bedtime (0–1+). The 0.05 baseline represents irreducible resting arousal — even under ideal conditions the nervous system is never fully quiescent at sleep onset. Additional contributions from caffeine, blue light, chronic cortisol load, and alcohol-disrupted adenosine. The primary gating variable for sleep onset latency and slow-wave sleep proportion."
+      "kind": "stateless",
+      "value": 0,
+      "description": "Total physiological and psychological arousal at bedtime (0\u20131+). The 0.05 baseline represents irreducible resting arousal \u2014 even under ideal conditions the nervous system is never fully quiescent at sleep onset. Additional contributions from caffeine, blue light, chronic cortisol load, and alcohol-disrupted adenosine. The primary gating variable for sleep onset latency and slow-wave sleep proportion.",
+      "operation": "0.05 + caffeine_at_bedtime * 0.5 + light_disruption * 0.25 + cortisol_level * 0.004 + alcohol_disruption * 0.15"
     },
     {
       "name": "sleep_efficiency",
-      "operation": "(1 - pre_sleep_arousal * 0.6) * thermal_comfort * meal_timing_quality",
-      "operands": [
-        { "position": 0, "aux_name": "pre_sleep_arousal" },
-        { "position": 1, "aux_name": "thermal_comfort" },
-        { "position": 2, "aux_name": "meal_timing_quality" }
-      ],
-      "description": "Fraction of time in bed that is genuinely restorative (0–1). Integrates arousal, thermal comfort, and meal timing. Typical poor sleeper ≈ 0.58; ideal sleeper ≈ 0.90."
+      "kind": "stateless",
+      "value": 0,
+      "description": "Fraction of time in bed that is genuinely restorative (0\u20131). Integrates arousal, thermal comfort, and meal timing. Typical poor sleeper \u2248 0.58; ideal sleeper \u2248 0.90.",
+      "operation": "(1 - pre_sleep_arousal * 0.6) * thermal_comfort * meal_timing_quality"
     },
     {
       "name": "nightly_deficit",
-      "operation": "sleep_target_hours - sleep_hours_nightly",
-      "operands": [
-        { "position": 0, "aux_name": "sleep_target_hours" },
-        { "position": 1, "aux_name": "sleep_hours_nightly" }
-      ],
-      "description": "Nightly sleep shortfall (hours). Positive means underfuelling the system; the daily driver of cumulative sleep debt accumulation."
+      "kind": "stateless",
+      "value": 0,
+      "description": "Nightly sleep shortfall (hours). Positive means underfuelling the system; the daily driver of cumulative sleep debt accumulation.",
+      "operation": "sleep_target_hours - sleep_hours_nightly"
     },
     {
       "name": "circadian_driver",
-      "operation": "morning_light_minutes / 30 * sleep_schedule_consistency",
-      "operands": [
-        { "position": 0, "aux_name": "morning_light_minutes" },
-        { "position": 1, "aux_name": "sleep_schedule_consistency" }
-      ],
-      "description": "Daily reinforcement signal for the circadian clock (0–1). Morning light and schedule consistency are the two strongest zeitgebers; their product captures the reinforcement effect."
+      "kind": "stateless",
+      "value": 0,
+      "description": "Daily reinforcement signal for the circadian clock (0\u20131). Morning light and schedule consistency are the two strongest zeitgebers; their product captures the reinforcement effect.",
+      "operation": "morning_light_minutes / 30 * sleep_schedule_consistency"
     },
     {
       "name": "recovery_enabler",
-      "operation": "sleep_efficiency * sleep_hours_nightly / sleep_target_hours",
-      "operands": [
-        { "position": 0, "aux_name": "sleep_efficiency" },
-        { "position": 1, "aux_name": "sleep_hours_nightly" },
-        { "position": 2, "aux_name": "sleep_target_hours" }
-      ],
-      "description": "Net recovery delivered during sleep (0–1). Product of efficiency and completeness — efficient but short sleep cannot substitute for adequate duration."
+      "kind": "stateless",
+      "value": 0,
+      "description": "Net recovery delivered during sleep (0\u20131). Product of efficiency and completeness \u2014 efficient but short sleep cannot substitute for adequate duration.",
+      "operation": "sleep_efficiency * sleep_hours_nightly / sleep_target_hours"
     },
     {
       "name": "stress_relief_rate",
-      "operation": "meditation_minutes_daily / 60 * 0.5 + exercise_quality * 0.8 + protein_grams_daily / 200 * 0.1",
-      "operands": [
-        { "position": 0, "aux_name": "meditation_minutes_daily" },
-        { "position": 1, "aux_name": "exercise_quality" },
-        { "position": 2, "aux_name": "protein_grams_daily" }
-      ],
-      "description": "Composite daily stress relief rate from active recovery practices (0–1). Meditation, appropriately timed exercise, and adequate protein each contribute to cortisol clearance."
-    }
-  ],
-  "flows": [
+      "kind": "stateless",
+      "value": 0,
+      "description": "Composite daily stress relief rate from active recovery practices (0\u20131). Meditation, appropriately timed exercise, and adequate protein each contribute to cortisol clearance.",
+      "operation": "meditation_minutes_daily / 60 * 0.5 + exercise_quality * 0.8 + protein_grams_daily / 200 * 0.1"
+    },
     {
       "name": "sleep_quality_restoration",
-      "stock_name": "sleep_quality",
-      "operation": "sleep_efficiency * sleep_hours_nightly * 2.8 * (1 + circadian_rhythm / 200)",
-      "description": "Daily sleep quality gain from restorative sleep. Scales with efficiency, total duration, and circadian rhythm strength — a strong circadian rhythm amplifies restorative depth.",
-      "operands": [
-        { "position": 0, "aux_name": "sleep_efficiency" },
-        { "position": 1, "aux_name": "sleep_hours_nightly" },
-        { "position": 2, "stock_name": "circadian_rhythm" }
-      ]
+      "kind": "stateless",
+      "description": "Daily sleep quality gain from restorative sleep. Scales with efficiency, total duration, and circadian rhythm strength \u2014 a strong circadian rhythm amplifies restorative depth.",
+      "operation": "sleep_efficiency * sleep_hours_nightly * 2.8 * (1 + circadian_rhythm / 200)"
     },
     {
       "name": "sleep_quality_decay",
-      "stock_name": "sleep_quality",
-      "operation": "0 - sleep_quality * 0.18",
-      "description": "Natural daily decay in sleep quality score — without continued restorative sleep the score mean-reverts, reflecting the transient nature of a single good night.",
-      "operands": [
-        { "position": 0, "stock_name": "sleep_quality" }
-      ]
+      "kind": "stateless",
+      "description": "Natural daily decay in sleep quality score \u2014 without continued restorative sleep the score mean-reverts, reflecting the transient nature of a single good night.",
+      "operation": "0 - sleep_quality * 0.18"
     },
     {
       "name": "debt_accumulation",
-      "stock_name": "sleep_debt",
-      "operation": "nightly_deficit",
+      "kind": "stateless",
       "description": "Sleep debt added each night equal to the shortfall from biological target. Even 1 hour of nightly deficit compounds to 7 hours of debt per week.",
-      "operands": [
-        { "position": 0, "aux_name": "nightly_deficit" }
-      ]
+      "operation": "nightly_deficit"
     },
     {
       "name": "debt_recovery",
-      "stock_name": "sleep_debt",
-      "operation": "0 - sleep_hours_nightly * sleep_efficiency * 0.15",
+      "kind": "stateless",
       "description": "Sleep debt cleared through restorative sleep. Full-efficiency sleep at target hours clears ~1.1hr of debt per night; poor efficiency means debt persists even with adequate time in bed.",
-      "operands": [
-        { "position": 0, "aux_name": "sleep_hours_nightly" },
-        { "position": 1, "aux_name": "sleep_efficiency" }
-      ]
+      "operation": "0 - sleep_hours_nightly * sleep_efficiency * 0.15"
     },
     {
       "name": "rhythm_reinforcement",
-      "stock_name": "circadian_rhythm",
-      "operation": "circadian_driver * 8 + sleep_quality * 0.03",
+      "kind": "stateless",
       "description": "Daily circadian rhythm reinforcement from morning light, schedule consistency, and prior night quality. Good sleep creates a virtuous cycle for rhythm strength.",
-      "operands": [
-        { "position": 0, "aux_name": "circadian_driver" },
-        { "position": 1, "stock_name": "sleep_quality" }
-      ]
+      "operation": "circadian_driver * 8 + sleep_quality * 0.03"
     },
     {
       "name": "rhythm_disruption",
-      "stock_name": "circadian_rhythm",
-      "operation": "0 - light_disruption * 5 - (1 - sleep_schedule_consistency) * 4 - alcohol_disruption * 3 - circadian_rhythm * 0.005",
-      "description": "Circadian rhythm disruption from evening screen use, irregular timing, and alcohol. The 0.005 proportional decay term represents daily re-entrainment costs — it is calibrated so that the rhythm sits near equilibrium with typical habits, and prevents unbounded growth under ideal conditions.",
-      "operands": [
-        { "position": 0, "aux_name": "light_disruption" },
-        { "position": 1, "aux_name": "sleep_schedule_consistency" },
-        { "position": 2, "aux_name": "alcohol_disruption" },
-        { "position": 3, "stock_name": "circadian_rhythm" }
-      ]
+      "kind": "stateless",
+      "description": "Circadian rhythm disruption from evening screen use, irregular timing, and alcohol. The 0.005 proportional decay term represents daily re-entrainment costs \u2014 it is calibrated so that the rhythm sits near equilibrium with typical habits, and prevents unbounded growth under ideal conditions.",
+      "operation": "0 - light_disruption * 5 - (1 - sleep_schedule_consistency) * 4 - alcohol_disruption * 3 - circadian_rhythm * 0.005"
     },
     {
       "name": "cortisol_loading",
-      "stock_name": "cortisol_level",
-      "operation": "stress_events_daily * 15 + sleep_debt * 0.5",
-      "description": "Daily cortisol loading from external stressors and sleep debt. Chronic debt creates a self-reinforcing cortisol–sleep disruption cycle: debt raises cortisol, cortisol further fragments sleep.",
-      "operands": [
-        { "position": 0, "aux_name": "stress_events_daily" },
-        { "position": 1, "stock_name": "sleep_debt" }
-      ]
+      "kind": "stateless",
+      "description": "Daily cortisol loading from external stressors and sleep debt. Chronic debt creates a self-reinforcing cortisol\u2013sleep disruption cycle: debt raises cortisol, cortisol further fragments sleep.",
+      "operation": "stress_events_daily * 15 + sleep_debt * 0.5"
     },
     {
       "name": "cortisol_clearance",
-      "stock_name": "cortisol_level",
-      "operation": "0 - stress_relief_rate * 20 - sleep_quality * 0.05",
+      "kind": "stateless",
       "description": "Cortisol clearance from active recovery practices and restorative sleep. Deep slow-wave sleep is the primary biological cortisol reset mechanism.",
-      "operands": [
-        { "position": 0, "aux_name": "stress_relief_rate" },
-        { "position": 1, "stock_name": "sleep_quality" }
-      ]
+      "operation": "0 - stress_relief_rate * 20 - sleep_quality * 0.05"
     },
     {
       "name": "recovery_gain",
-      "stock_name": "physical_recovery",
-      "operation": "recovery_enabler * 20 + exercise_quality * 8",
+      "kind": "stateless",
       "description": "Physical recovery from deep sleep (growth hormone release, tissue repair, glycogen repletion) and well-timed exercise, which creates the adaptation stimulus resolved during sleep.",
-      "operands": [
-        { "position": 0, "aux_name": "recovery_enabler" },
-        { "position": 1, "aux_name": "exercise_quality" }
-      ]
+      "operation": "recovery_enabler * 20 + exercise_quality * 8"
     },
     {
       "name": "recovery_drain",
-      "stock_name": "physical_recovery",
-      "operation": "0 - physical_recovery * 0.1 - cortisol_level * 0.08",
+      "kind": "stateless",
       "description": "Recovery drain from daily physiological entropy and cortisol-driven catabolism. Chronically elevated cortisol is a direct antagonist to physical recovery and immune function.",
-      "operands": [
-        { "position": 0, "stock_name": "physical_recovery" },
-        { "position": 1, "stock_name": "cortisol_level" }
-      ]
+      "operation": "0 - physical_recovery * 0.1 - cortisol_level * 0.08"
     },
     {
       "name": "cognitive_restoration",
-      "stock_name": "cognitive_performance",
-      "operation": "sleep_quality * 0.15 + physical_recovery * 0.05",
+      "kind": "stateless",
       "description": "Cognitive recovery from sleep quality (synaptic homeostasis, memory consolidation, adenosine clearance) and physical recovery, which supports cerebral blood flow and neuroplasticity.",
-      "operands": [
-        { "position": 0, "stock_name": "sleep_quality" },
-        { "position": 1, "stock_name": "physical_recovery" }
-      ]
+      "operation": "sleep_quality * 0.15 + physical_recovery * 0.05"
     },
     {
       "name": "cognitive_fatigue",
-      "stock_name": "cognitive_performance",
-      "operation": "0 - sleep_debt * 0.6 - cortisol_level * 0.06 - cognitive_performance * 0.1",
-      "description": "Cognitive decline from sleep debt accumulation, cortisol-driven neural inflammation, and natural performance entropy. Sleep debt effects are non-linear — impairment accelerates beyond 10 hours of accumulated deficit.",
-      "operands": [
-        { "position": 0, "stock_name": "sleep_debt" },
-        { "position": 1, "stock_name": "cortisol_level" },
-        { "position": 2, "stock_name": "cognitive_performance" }
-      ]
+      "kind": "stateless",
+      "description": "Cognitive decline from sleep debt accumulation, cortisol-driven neural inflammation, and natural performance entropy. Sleep debt effects are non-linear \u2014 impairment accelerates beyond 10 hours of accumulated deficit.",
+      "operation": "0 - sleep_debt * 0.6 - cortisol_level * 0.06 - cognitive_performance * 0.1"
     }
-  ],
-  "constraints": {
-    "sleep_quality":         { "min": 0, "max": 100 },
-    "sleep_debt":            { "min": 0, "max": 30  },
-    "circadian_rhythm":      { "min": 5, "max": 100 },
-    "cortisol_level":        { "min": 5, "max": 100 },
-    "physical_recovery":     { "min": 0, "max": 100 },
-    "cognitive_performance": { "min": 0, "max": 100 }
-  }
+  ]
 }

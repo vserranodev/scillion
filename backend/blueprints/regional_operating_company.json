@@ -4,1261 +4,6 @@
   "description": "Full-stack simulation of a mid-market industrial operating company (\u20ac50M\u2013\u20ac1B revenue) with three causally-coupled layers: (1) MACRO LAYER \u2014 interest rates, FX, commodity prices, demand cycles; (2) OPERATIONS LAYER \u2014 production capacity, inventory, supply chain lead times, workforce, working capital; (3) FINANCIAL LAYER \u2014 P&L, balance sheet, cash flow, debt covenants, and CapEx allocation. Designed for CFOs of established companies with multi-product lines, import/export exposure, fixed assets, and institutional debt. The central insight the model reveals: working capital, FX translation, and debt covenant constraints interact non-linearly \u2014 a company can be growing revenue and EBITDA while simultaneously running out of cash and breaching covenants, a failure mode invisible to any static spreadsheet.",
   "category": "finance",
   "dimensionality": 14,
-  "stocks": [
-    {
-      "name": "operating_cash",
-      "initial_value": 8500000,
-      "deviation": 0.06,
-      "description": "FINANCE \u2014 Unrestricted cash and liquid equivalents (\u20ac). Driven by operating cash flow (collections minus payments), CapEx disbursements, debt service, and FX translation. This is NOT EBITDA and NOT net income \u2014 it is actual bank account cash after every obligation. At t=0 the company has ~1.2 months of revenue as cash buffer. Key feedback: when operating_cash falls below the covenant_cash_floor, the revolving credit line activates automatically (increasing debt_outstanding), and below a secondary floor, dividend policy is suspended. The model surfaces the gap between accounting profitability and cash solvency."
-    },
-    {
-      "name": "accounts_receivable",
-      "initial_value": 14200000,
-      "deviation": 0.08,
-      "description": "FINANCE [DELAY STOCK] \u2014 Trade receivables outstanding (\u20ac). Inflow: invoiced revenue each month. Outflow: cash collected at rate 1/dso_days \u00d7 30. At t=0: DSO = ~47 days, consistent with a mix of domestic (30-day terms) and export clients (60\u201390-day terms). The delay here is the first working capital trap: revenue grows faster than collections when client mix shifts toward export \u2014 AR balloons even as reported revenue looks healthy. FX translation applies to foreign-currency AR when exchange rates move."
-    },
-    {
-      "name": "inventory_raw",
-      "initial_value": 5800000,
-      "deviation": 0.1,
-      "description": "OPERATIONS [DELAY STOCK] \u2014 Raw material and component inventory valued at cost (\u20ac). Replenished from suppliers with a lead time of supplier_lead_time_months. Consumed by production at the rate of actual_production_volume \u00d7 unit_material_cost. High inventory buffers protect against supply disruptions but consume working capital. Low inventory creates production stoppages. The reorder model is a target-coverage policy: maintain inventory_raw at target_inventory_days \u00d7 daily_material_consumption. Commodity price changes directly reprice this stock on each step \u2014 a 15% steel price spike immediately increases inventory_raw valuation and future COGS."
-    },
-    {
-      "name": "inventory_finished",
-      "initial_value": 3900000,
-      "deviation": 0.12,
-      "description": "OPERATIONS [DELAY STOCK] \u2014 Finished goods inventory at standard cost (\u20ac). Inflow: completed production. Outflow: shipments to customers. The gap between production volume and shipment volume creates inventory accumulation or depletion. In demand downturns, production does not stop immediately \u2014 inventory_finished builds, absorbing cash and increasing storage costs. When inventory_finished > target_inventory_finished, production orders are throttled, reducing factory utilization and increasing unit fixed-cost absorption \u2014 the capacity underutilization spiral."
-    },
-    {
-      "name": "accounts_payable",
-      "initial_value": 6100000,
-      "deviation": 0.07,
-      "description": "FINANCE [DELAY STOCK] \u2014 Trade payables outstanding (\u20ac). Inflow: purchase orders placed with suppliers. Outflow: payments made at rate 1/dpo_days \u00d7 30. At t=0: DPO = ~41 days. AP is the primary lever CFOs use to manage cash in downturns \u2014 extending DPO from 41 to 55 days releases ~\u20ac2M of cash at current purchase volumes. But supplier relationships have limits: DPO extension beyond contractual terms triggers early-payment discount loss and, at extreme stretches, supply disruption risk modeled via supplier_risk_score."
-    },
-    {
-      "name": "production_capacity",
-      "initial_value": 9200000,
-      "deviation": 0.04,
-      "description": "OPERATIONS \u2014 Monthly maximum production output at full utilization (\u20ac of finished goods at standard cost). Determined by installed equipment, shift structure, and certified headcount. Grows only through CapEx (new equipment, facility expansion) with a capex_deployment_lag. Degrades through equipment aging at depreciation_rate and unplanned downtime. The ratio of actual_production_volume / production_capacity is capacity_utilization \u2014 the single most important driver of unit economics. At high utilization (>85%), fixed costs are fully absorbed and margins expand. At low utilization (<65%), fixed costs per unit explode."
-    },
-    {
-      "name": "capex_in_deployment",
-      "initial_value": 1200000,
-      "deviation": 0.2,
-      "description": "OPERATIONS [DELAY STOCK] \u2014 CapEx committed but not yet operational (\u20ac). Money has been spent (cash outflow has occurred) but the capacity increase has not yet materialized. Governed by capex_deployment_lag_months. This is the critical delay that makes capital allocation decisions look wrong for 6\u201318 months before they look right. CFOs who cut CapEx to protect short-term cash destroy future capacity; those who invest in downturns gain competitive position but strain covenants. The model makes this intertemporal trade-off visible and quantifiable."
-    },
-    {
-      "name": "debt_outstanding",
-      "initial_value": 22000000,
-      "deviation": 0.04,
-      "description": "FINANCE \u2014 Total financial debt outstanding (\u20ac): term loan + revolving credit facility. At t=0: 2.2\u00d7 EBITDA (within covenant). Grows from revolving credit drawdowns (triggered when operating_cash falls below covenant_cash_floor) and new term debt for CapEx financing. Reduces from scheduled amortization and voluntary prepayment. The interest burden (debt_outstanding \u00d7 blended_interest_rate / 12) flows directly to income_statement_interest and from there to operating_cash. Higher rates (rate shock scenario) double the monthly interest burden on variable-rate tranches. Covenant breach (net_debt_ebitda > covenant_nd_ebitda_limit) triggers technical default \u2014 modeled as an emergency cash cost (legal, renegotiation fees) and forces immediate deleveraging."
-    },
-    {
-      "name": "workforce_fte",
-      "initial_value": 340,
-      "deviation": 0.03,
-      "description": "OPERATIONS \u2014 Total full-time equivalent employees across production, logistics, commercial, and admin functions. Target headcount is a function of production volume and administrative scale. Hiring has a recruitment_lag_months delay; layoffs have a notice_period_months delay plus severance cost. The workforce_fte \u00d7 avg_monthly_cost_per_fte is the largest single operating cost line. Employee productivity index (driven by training investment and morale) multiplies effective capacity \u2014 the same 340 FTE can produce materially different output depending on productivity_index."
-    },
-    {
-      "name": "workforce_in_hiring",
-      "initial_value": 12,
-      "deviation": 0.3,
-      "description": "OPERATIONS [DELAY STOCK] \u2014 Positions in the recruitment pipeline: job posted, interviews ongoing, offer made, in notice period. Graduates into workforce_fte at rate 1/recruitment_lag_months. High deviation because recruitment velocity is lumpy \u2014 a graduate fair or recruiter partnership can accelerate hiring dramatically. At t=0: 12 positions in pipeline \u00d7 \u20ac4,800 avg monthly cost = \u20ac57.6k/month committed before any new FTE is productive."
-    },
-    {
-      "name": "revenue_backlog",
-      "initial_value": 18600000,
-      "deviation": 0.15,
-      "description": "GROWTH \u2014 Confirmed orders not yet shipped or invoiced (\u20ac). Inflow: new orders won. Outflow: shipments and revenue recognition. Backlog is the forward visibility metric \u2014 a healthy backlog (>1.5 months revenue) provides operational planning clarity. Declining backlog (< 0.8 months) signals demand weakness before revenue drops, making it the primary leading indicator the model generates. Sensitive to macro demand conditions, competitor pricing pressure, and the company's own delivery reliability track record."
-    },
-    {
-      "name": "customer_concentration_risk",
-      "initial_value": 0.34,
-      "deviation": 0.12,
-      "description": "GROWTH \u2014 Revenue fraction from top-3 customers (0\u20131). At t=0: 34% concentration. Grows if commercial team wins from the same clients repeatedly (land-and-expand without diversification). Reduces as new customer acquisition adds breadth. High concentration means: (1) losing one anchor client is a 10\u201312% revenue shock; (2) pricing power is lower in renewals; (3) working capital terms are dictated by the customer rather than the company. The model surfaces how concentration amplifies all other risks \u2014 macro downturns that hit the key customer cascade directly into revenue."
-    },
-    {
-      "name": "productivity_index",
-      "initial_value": 0.82,
-      "deviation": 0.05,
-      "description": "OPERATIONS \u2014 Workforce efficiency multiplier (0\u20131). Represents the fraction of theoretical capacity that the current team actually delivers, given current skill levels, process maturity, absenteeism, and morale. Improves slowly with training investment and workforce stability. Degrades when rapid hiring dilutes experience density, when overtime is extended (fatigue), or when restructuring creates uncertainty. At t=0: 82% means the company operates at 82% of what fully-skilled, fully-motivated team could produce. The gap from 82% to 95% is equivalent to adding ~160 FTE without hiring anyone."
-    },
-    {
-      "name": "market_share_index",
-      "initial_value": 0.61,
-      "deviation": 0.06,
-      "description": "GROWTH \u2014 Relative competitive position in core served markets (0\u20131). Grows when product_competitiveness_score exceeds competition, price positioning is strong, and delivery reliability is high. Erodes when competitors invest more aggressively or when the company's service quality slips. Translates directly into order_win_rate for new commercial opportunities. The most structurally important long-run stock \u2014 a company that lets market_share_index erode while protecting short-term margins is mortgaging its future. Market share in industrial B2B is slow to lose and slow to recover."
-    },
-    {
-      "name": "fx_rate_export",
-      "initial_value": 1.08,
-      "deviation": 0.02,
-      "description": "MACRO L1 \u2014 EUR/USD exchange rate for export revenue (1.08 at t=0). Export revenue earned in USD translates back to EUR at this rate \u2014 appreciation of EUR (rate rises to 1.20) reduces translated revenue on the same USD contract. FX impact has two channels: (1) P&L translation \u2014 USD invoices converted at spot; (2) AR valuation \u2014 outstanding USD receivables revalued each period. Hedging_coverage_ratio determines what fraction of export revenue is hedged and therefore insulated from rate movements."
-    },
-    {
-      "name": "fx_rate_import",
-      "initial_value": 1.08,
-      "deviation": 0.02,
-      "description": "MACRO L1 \u2014 EUR/USD rate for imported component costs (1.08 at t=0). Import costs denominated in USD rise when EUR weakens (rate falls). This creates a natural partial hedge in the P&L \u2014 EUR depreciation increases import costs but also makes EUR-priced exports cheaper and more competitive, partially offsetting the margin impact. The net FX position (export USD revenue minus import USD costs) determines the company's true economic FX exposure."
-    },
-    {
-      "name": "commodity_price_index",
-      "initial_value": 1.0,
-      "deviation": 0.05,
-      "description": "MACRO L1 \u2014 Commodity/raw material price index (1.0 = baseline). Directly multiplies unit_material_cost_base. A 20% steel/resin/energy price spike (index = 1.20) immediately increases COGS and inventory_raw revaluation. Pass-through to customers is modeled via commodity_passthrough_rate \u2014 industrial companies typically pass through 40\u201380% of commodity cost increases with a 3\u20136 month lag, creating a temporary margin squeeze on every commodity shock."
-    },
-    {
-      "name": "demand_cycle_index",
-      "initial_value": 1.0,
-      "deviation": 0.04,
-      "description": "MACRO L1 \u2014 End-market demand multiplier (1.0 = normal). Drives order_inflow_rate. Automotive cycle downturn: 0.75 (25% demand decline). Construction boom: 1.25. This is the primary macro-to-revenue transmission mechanism. The company cannot fully offset demand cycle weakness through commercial effort \u2014 sales teams can capture market share but cannot create demand that isn't there. Combined with customer_concentration_risk, a cycle downturn hitting the primary end-market is the most common large-revenue-shock scenario."
-    },
-    {
-      "name": "interest_rate_base",
-      "initial_value": 0.045,
-      "deviation": 0.005,
-      "description": "MACRO L1 \u2014 ECB/central bank base rate (4.5%). Drives the variable-rate component of debt_outstanding (typically EURIBOR + spread). Rate shock scenario: 7.5% \u2014 doubles interest burden on floating-rate tranches. Rate cut scenario: 2.5% \u2014 releases significant cash from debt service, improving covenant headroom. The company has a blended rate (fixed + floating) set by blended_interest_rate = fixed_rate_fraction \u00d7 fixed_rate + (1 - fixed_rate_fraction) \u00d7 interest_rate_base + credit_spread."
-    },
-    {
-      "name": "gdp_growth_rate",
-      "initial_value": 0.022,
-      "deviation": 0.003,
-      "description": "MACRO L1 \u2014 Real GDP growth rate in core served markets (2.2%). Background demand tailwind. Positive GDP amplifies order_inflow_rate above the demand_cycle_index. Recession scenario (\u22120.5%): compounds the demand cycle downturn and lengthens the recovery. Strong growth (3.5%): allows price increases above commodity pass-through and supports market_share_index expansion. Most industrial companies operate with a GDP beta of ~1.5\u20132.0x \u2014 a 1% GDP move translates to 1.5\u20132% revenue move."
-    },
-    {
-      "name": "competitor_pricing_pressure",
-      "initial_value": 0.04,
-      "deviation": 0.008,
-      "description": "MACRO L1 \u2014 Annual rate of competitive price erosion in core product lines (4%). Low-cost competitors, private-label displacement, or commodity substitution erodes realized prices over time. The company must continuously invest in product differentiation (R&D spend \u2192 product_competitiveness_score) to offset this. If R&D investment falls and competitor_pricing_pressure continues at 4%/year, the company's price premium erodes and margin compresses even at stable volumes."
-    },
-    {
-      "name": "product_competitiveness_score",
-      "initial_value": 0.68,
-      "deviation": 0.05,
-      "description": "DEVELOPMENT \u2014 Relative product quality and feature positioning vs. competition (0\u20131). Improves with R&D investment (14-month lag). Degrades passively as competitors advance. Directly multiplies order_win_rate \u2014 a 10-point competitiveness drop reduces win rate by ~6\u20138 percentage points. In industrial B2B, product competitiveness also supports price premium: companies above 0.75 competitiveness can charge 8\u201312% above market; below 0.55, they must discount to compete."
-    }
-  ],
-  "auxiliary_variables": [
-    {
-      "name": "dso_days",
-      "value": 47,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Days Sales Outstanding (collection lag, 47 days). Governs the AR-to-cash conversion rate: collection_rate = accounts_receivable / (dso_days / 30). Lengthening DSO (customers paying slower in a downturn) directly reduces operating_cash inflow even as revenue is unchanged. The relationship between DSO and customer_concentration_risk is important: large anchor customers typically demand and receive longer payment terms, so concentration growth mechanically extends DSO."
-    },
-    {
-      "name": "dpo_days",
-      "value": 41,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Days Payable Outstanding (payment lag to suppliers, 41 days). Governs AP-to-cash conversion: payment_rate = accounts_payable / (dpo_days / 30). Extending DPO is a cash management lever \u2014 every additional 10 days buys ~\u20ac2M of cash at current AP levels. But supplier_risk_score rises with aggressive DPO extension, and beyond contractual maximums, suppliers may demand prepayment or shorter terms, reversing the benefit suddenly. The CCC (Cash Conversion Cycle) = DSO + inventory_days \u2212 DPO is the master working capital metric."
-    },
-    {
-      "name": "target_inventory_days",
-      "value": 45,
-      "deviation": 0,
-      "description": "OPERATIONS \u2014 Target raw material inventory coverage (45 days of production). Governs the reorder policy: when inventory_raw falls below target_inventory_days \u00d7 daily_consumption, purchase orders are issued. Higher target = larger safety buffer but more working capital consumed. Lower target = leaner cash requirement but higher stockout risk. In supply disruption scenarios (supplier_lead_time spikes), a 45-day buffer may prove insufficient \u2014 the model shows exactly how many days of production stoppage would result under different buffer policies."
-    },
-    {
-      "name": "supplier_lead_time_months",
-      "value": 2.5,
-      "deviation": 0,
-      "description": "OPERATIONS \u2014 Average supplier lead time for key materials (2.5 months). The primary supply chain delay. When this extends (supply chain disruption: 5.0 months), the company either increases inventory buffer (cash cost) or accepts production stoppages (revenue cost). When it compresses (nearshoring/dual-sourcing investment: 1.5 months), working capital requirements fall significantly. One of the highest-leverage operational parameters \u2014 a 1-month reduction in supplier_lead_time frees ~\u20ac2.3M of inventory_raw at current consumption rates."
-    },
-    {
-      "name": "avg_monthly_cost_per_fte",
-      "value": 5800,
-      "deviation": 0,
-      "description": "OPERATIONS \u2014 Fully-loaded monthly cost per employee (\u20ac): base salary + social contributions + benefits + training + occupancy share. At t=0: 340 FTE \u00d7 \u20ac5,800 = \u20ac1.972M/month personnel cost \u2014 the largest single operating cost line. This does not scale proportionally with revenue \u2014 most of it is fixed in the short run. When revenue drops 20%, personnel costs drop by at most 5\u20138% in the same period (notice periods, retraining, skeleton crew requirements). This fixed-cost stickiness is why operational leverage cuts both ways."
-    },
-    {
-      "name": "capex_deployment_lag_months",
-      "value": 9,
-      "deviation": 0,
-      "description": "OPERATIONS [DELAY PARAMETER] \u2014 Average months from CapEx commitment to operational capacity increase (9 months). Covers equipment procurement (3\u20134 months), installation and commissioning (2\u20133 months), operator training and run-at-rate (2\u20133 months). Governs graduation rate from capex_in_deployment to production_capacity. The 9-month lag is why CapEx decisions made today only affect capacity in Q3 of next year \u2014 and why under-investment compounds: you are always 9 months behind demand."
-    },
-    {
-      "name": "recruitment_lag_months",
-      "value": 3.2,
-      "deviation": 0,
-      "description": "OPERATIONS [DELAY PARAMETER] \u2014 Average months from hiring decision to productive employee (3.2 months): job posting (2\u20133 weeks) + interviews (3\u20134 weeks) + notice period (4\u20138 weeks) + onboarding and ramp (4\u20136 weeks). Governs graduation from workforce_in_hiring to workforce_fte. Specialist roles (engineers, quality managers, export compliance) take longer; production operators take less. This lag means headcount planning must anticipate demand 3+ months ahead \u2014 companies that hire reactively are always understaffed when demand is growing."
-    },
-    {
-      "name": "fixed_rate_fraction",
-      "value": 0.55,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Fraction of debt_outstanding at fixed rate (55%). The remaining 45% floats with interest_rate_base + credit_spread. Higher fixed fraction reduces interest rate risk but foregoes benefit of rate cuts. Typical for investment-grade mid-market companies after recent refinancing. In the rate shock scenario, only the floating 45% \u00d7 \u20ac22M = \u20ac9.9M is repriced \u2014 limiting but not eliminating the interest cost increase."
-    },
-    {
-      "name": "fixed_rate",
-      "value": 0.038,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Fixed interest rate on the fixed-rate debt tranche (3.8%). Set at refinancing. Below current base rate, reflecting when rates were lower. This tranche provides a natural benefit in the rate shock scenario \u2014 the company's blended rate is insulated from the full base rate increase."
-    },
-    {
-      "name": "credit_spread",
-      "value": 0.018,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Company-specific credit spread above base rate (180bps). Driven by leverage ratio, coverage ratio, and industry risk. In a downside scenario where net_debt_ebitda rises toward the covenant limit, credit spread widens (rating pressure) \u2014 creating a feedback loop: deterioration \u2192 higher spread \u2192 higher interest \u2192 weaker cash \u2192 further deterioration."
-    },
-    {
-      "name": "covenant_nd_ebitda_limit",
-      "value": 3.5,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Net Debt/EBITDA covenant ceiling (3.5\u00d7). The single most important constraint in the model. When net_debt_ebitda_ratio approaches this limit, the CFO must choose: cut CapEx (protects covenant, destroys future capacity), reduce dividends (protects covenant, frustrates shareholders), accelerate AR collection (one-time lever), or extend AP (limited by supplier terms). The model shows exactly which scenario trajectories trigger covenant breach and by how much margin."
-    },
-    {
-      "name": "covenant_interest_coverage_floor",
-      "value": 3,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Minimum Interest Coverage Ratio covenant (EBIT/Interest \u2265 3.0\u00d7). A second binding constraint, especially relevant in rate shock scenarios where interest costs rise while EBIT may be declining simultaneously. The model computes this ratio endogenously and flags breach quarters. Breach has a hard cost: technical default remediation (\u20ac200\u2013500k in legal and advisory fees) + mandatory amortization acceleration."
-    },
-    {
-      "name": "covenant_cash_floor",
-      "value": 3000000,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Minimum cash balance required by debt covenants (\u20ac3M). If operating_cash falls below this, the revolving credit line activates automatically (increasing debt_outstanding). This creates a non-obvious feedback: in a cash-tight scenario, the company draws on the revolver to meet the cash floor \u2192 debt rises \u2192 interest costs rise \u2192 cash is consumed faster \u2192 revolver draws again. The spiral is slow but self-reinforcing."
-    },
-    {
-      "name": "export_revenue_fraction",
-      "value": 0.38,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Fraction of revenue generated in foreign currencies (primarily USD, 38%). Determines the FX translation exposure. As the company internationalizes, this fraction rises \u2014 each percentage point increase creates additional currency sensitivity. The hedging_coverage_ratio governs how much of this is insulated. At 38% export with 60% hedging: net unhedged exposure = 38% \u00d7 40% = 15.2% of revenue exposed to spot FX movements."
-    },
-    {
-      "name": "hedging_coverage_ratio",
-      "value": 0.6,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Fraction of export revenue hedged via forward contracts or options (60%). The unhedged 40% is subject to spot FX translation. Increasing coverage reduces FX risk but has a cost (hedging premium) and requires treasury management capability. In the FX stress scenario (EUR appreciates 10%), the hedged 60% is insulated but the unhedged 40% sees a 10% revenue reduction on the export fraction \u2014 a visible EBIT impact the model quantifies precisely."
-    },
-    {
-      "name": "base_revenue_monthly",
-      "value": 7100000,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Monthly revenue run-rate at t=0 (\u20ac7.1M = \u20ac85.2M annualised). The output of the commercial system: driven by order_win_rate \u00d7 order_inflow_rate and constrained by capacity_utilization (can't ship more than production allows). This is the top line from which COGS, operating expenses, interest, and taxes flow. The model tracks revenue with a 1-month lag from shipment (revenue_backlog discharge) to cash collection (accounts_receivable discharge)."
-    },
-    {
-      "name": "gross_margin_base",
-      "value": 0.38,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Base gross margin before commodity and FX adjustments (38%). Actual gross margin is endogenous: gross_margin = gross_margin_base \u2212 commodity_margin_impact \u2212 fx_margin_impact \u2212 capacity_underutilization_drag. In a commodity spike + EUR appreciation + demand downturn scenario, all three compression forces hit simultaneously \u2014 actual gross margin can compress from 38% to 25% in 3\u20134 months. This triple compression is what creates the EBITDA cliff that the model predicts 6\u20139 months before it appears in reported financials."
-    },
-    {
-      "name": "opex_fixed_monthly",
-      "value": 1650000,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Fixed monthly operating expenses excluding COGS and personnel (\u20ac1.65M): facility lease/depreciation, utilities, IT infrastructure, insurance, compliance, management team, sales force fixed costs. These do not scale with volume in the short run, creating high operational leverage. At t=0: opex_fixed represents 23% of revenue \u2014 a high fixed-cost structure that amplifies both upside (strong margins in a boom) and downside (rapid losses in a bust)."
-    },
-    {
-      "name": "rd_investment_monthly",
-      "value": 280000,
-      "deviation": 0,
-      "description": "DEVELOPMENT \u2014 Monthly R&D investment (\u20ac280k = 3.9% of revenue). Drives product_competitiveness_score with a long lag. Below-average R&D intensity for an industrial company with differentiated products \u2014 any CFO cutting this below \u20ac200k/month creates a product pipeline gap that shows up in market_share_index erosion 18\u201324 months later. The model makes the long-run cost of short-term R&D cuts visible by tracking the full causal chain: R&D \u2192 competitiveness \u2192 pricing power \u2192 market share \u2192 revenue."
-    },
-    {
-      "name": "rd_to_competitiveness_lag",
-      "value": 14,
-      "deviation": 0,
-      "description": "DEVELOPMENT [DELAY PARAMETER] \u2014 Months from R&D investment to market-ready product improvement (14 months). Long lag reflects: development cycles (6\u20139 months), testing and certification (4\u20136 months for industrial products requiring CE/ISO marks), market launch and ramp (3\u20136 months for B2B with long evaluation cycles). This is why cutting R&D during a cash crisis looks costless \u2014 the market only notices 14 months later, long after the decision was made and potentially irreversible."
-    },
-    {
-      "name": "capex_monthly_budget",
-      "value": 620000,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Monthly CapEx authorization (\u20ac620k = 7.3% of revenue = ~\u20ac7.4M annualised). Split between maintenance CapEx (~\u20ac200k/month \u2014 keeps existing capacity operational, replaces depreciated assets) and growth CapEx (~\u20ac420k/month \u2014 expands production_capacity). When CFOs cut CapEx to protect cash, maintenance CapEx must be preserved or equipment failure increases; growth CapEx is the lever. Cutting growth CapEx from \u20ac420k to \u20ac0 saves \u20ac5M/year but destroys capacity expansion for 2+ years given the 9-month deployment lag."
-    },
-    {
-      "name": "dividend_policy_monthly",
-      "value": 180000,
-      "deviation": 0,
-      "description": "FINANCE \u2014 Monthly dividend/distribution to shareholders (\u20ac180k = \u20ac2.16M annualised). For PE-backed companies, this may be structured as a preferred return or management fee. Suspended when covenant_cash_floor is approached. Including this explicitly in the model is important because dividend distributions often appear in PE-backed companies as a hidden cash drain that is invisible in EBITDA-focused reporting but material to cash runway."
-    },
-    {
-      "name": "unit_material_cost_base",
-      "value": 0.41,
-      "deviation": 0,
-      "description": "OPERATIONS \u2014 Base material cost as fraction of revenue (41%). Actual unit_material_cost = unit_material_cost_base \u00d7 commodity_price_index \u00d7 fx_rate_import_adjustment, where the FX adjustment captures the imported component of materials. Material cost is the largest component of COGS and the primary channel through which commodity and FX shocks transmit to the P&L."
-    },
-    {
-      "name": "commodity_passthrough_rate",
-      "value": 0.55,
-      "deviation": 0,
-      "description": "OPERATIONS \u2014 Fraction of commodity cost increases passed through to customers via price adjustments (55%). The remaining 45% is absorbed as margin compression. Passthrough is limited by contract terms (typically 3\u20136 month indexation review cycles), competitive dynamics (market_share_index determines pricing power), and customer relationships. Companies with higher product_competitiveness_score and lower customer_concentration_risk have higher pass-through power. The 3-month lag in pass-through creates a temporary margin squeeze on every commodity shock."
-    },
-    {
-      "name": "commodity_passthrough_lag",
-      "value": 3,
-      "deviation": 0,
-      "description": "OPERATIONS [DELAY PARAMETER] \u2014 Months until commodity cost increases are reflected in customer pricing (3 months). Contractual review cycle. During this lag, the company absorbs the full commodity spike; after it, passthrough_rate \u00d7 spike is recovered. This is why commodity shocks create a predictable but temporary EBIT dip \u2014 the model shows the recovery trajectory precisely."
-    },
-    {
-      "name": "production_efficiency_rate",
-      "value": 0.89,
-      "deviation": 0,
-      "description": "OPERATIONS \u2014 Fraction of scheduled production hours that translate to saleable output (89%). The remaining 11% is waste, rework, changeover, and unplanned downtime. Improves with Lean/Six Sigma investment (opex line), workforce experience (productivity_index), and equipment reliability. At 89%: the company loses ~\u20ac1M/month of potential production to inefficiency at current capacity. Improving from 89% to 94% would be equivalent to adding \u20ac500k/month of revenue without any new CapEx."
-    },
-    {
-      "name": "order_win_rate",
-      "value": 0.43,
-      "deviation": 0,
-      "description": "GROWTH \u2014 Fraction of qualified commercial opportunities that result in signed orders (43%). Endogenous: driven by product_competitiveness_score \u00d7 market_share_index, modulated by delivery_reliability_score (operational execution track record) and relative pricing. In a downside scenario where competitiveness degrades and the company must discount to compete, order_win_rate can decline to 0.30\u20130.35 \u2014 each percentage point drop directly reduces order_inflow and therefore revenue_backlog."
-    },
-    {
-      "name": "delivery_reliability_score",
-      "value": 0.91,
-      "deviation": 0,
-      "description": "OPERATIONS \u2014 On-time-in-full delivery performance (91%). Drives customer satisfaction and repeat purchase probability. When production_capacity is strained (high utilization) or inventory_raw is depleted (supply disruption), delivery reliability falls \u2014 impacting order_win_rate in subsequent periods. The lag is important: operational degradation today appears in order_win_rate in 1\u20133 months, and in revenue 3\u20136 months later. This is the primary forward signal of commercial deterioration from operational problems."
-    },
-    {
-      "name": "total_aum_aux",
-      "operation": "accounts_receivable + inventory_raw + inventory_finished - accounts_payable",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "accounts_receivable"
-        },
-        {
-          "position": 1,
-          "stock_name": "inventory_raw"
-        },
-        {
-          "position": 2,
-          "stock_name": "inventory_finished"
-        },
-        {
-          "position": 3,
-          "stock_name": "accounts_payable"
-        }
-      ],
-      "description": "FINANCE \u2014 Net Working Capital (\u20ac): AR + Raw Inventory + Finished Inventory \u2212 AP. The master liquidity metric. At t=0: \u20ac14.2M + \u20ac5.8M + \u20ac3.9M \u2212 \u20ac6.1M = \u20ac17.8M. NWC grows automatically when revenue grows (more AR, more inventory needed) \u2014 which is why fast-growing companies can run out of cash despite being profitable. NWC destruction (rapid decline in orders with no immediate cost reduction) also consumes cash. The model makes visible how much cash growth will consume before it generates returns."
-    },
-    {
-      "name": "ebitda_monthly",
-      "operation": "base_revenue_monthly * gross_margin_base - opex_fixed_monthly - workforce_fte * avg_monthly_cost_per_fte - rd_investment_monthly",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "base_revenue_monthly"
-        },
-        {
-          "position": 1,
-          "aux_name": "gross_margin_base"
-        },
-        {
-          "position": 2,
-          "aux_name": "opex_fixed_monthly"
-        },
-        {
-          "position": 3,
-          "stock_name": "workforce_fte"
-        },
-        {
-          "position": 4,
-          "aux_name": "avg_monthly_cost_per_fte"
-        },
-        {
-          "position": 5,
-          "aux_name": "rd_investment_monthly"
-        }
-      ],
-      "description": "FINANCE \u2014 Simplified monthly EBITDA (\u20ac). Not a stock \u2014 computed each step as an auxiliary. Approximation: revenue \u00d7 actual gross margin \u2212 fixed opex \u2212 personnel \u2212 R&D. At t=0: ~\u20ac1.18M/month = \u20ac14.2M annualised (~16.7% EBITDA margin). The gap between ebitda_monthly and operating_cash_change is entirely the working capital movement \u2014 the insight CFOs using Excel most consistently miss."
-    },
-    {
-      "name": "net_debt_ebitda_ratio",
-      "operation": "debt_outstanding / (ebitda_monthly * 12 + 0.01)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "debt_outstanding"
-        },
-        {
-          "position": 1,
-          "aux_name": "ebitda_monthly"
-        }
-      ],
-      "description": "FINANCE \u2014 Net Debt / LTM EBITDA leverage ratio. The primary covenant ratio. At t=0: \u20ac22M / \u20ac14.2M = 1.55\u00d7 (well within the 3.5\u00d7 covenant). In a scenario where EBITDA drops 35% (commodity + demand double hit) and debt draws up from the revolver: ratio rises to 2.8\u20133.2\u00d7, approaching the covenant ceiling. The model shows the trajectory 12 months before it breaches, enabling CFOs to take preventive action. This is precisely the forward visibility that Anaplan and Excel cannot generate from structural simulation."
-    },
-    {
-      "name": "blended_interest_rate",
-      "operation": "fixed_rate_fraction * fixed_rate + (1 - fixed_rate_fraction) * (interest_rate_base + credit_spread)",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "fixed_rate_fraction"
-        },
-        {
-          "position": 1,
-          "aux_name": "fixed_rate"
-        },
-        {
-          "position": 2,
-          "stock_name": "interest_rate_base"
-        },
-        {
-          "position": 3,
-          "aux_name": "credit_spread"
-        }
-      ],
-      "description": "FINANCE \u2014 Blended annual interest rate on total debt. At t=0: 0.55 \u00d7 3.8% + 0.45 \u00d7 (4.5% + 1.8%) = 2.09% + 2.835% = 4.925%. Monthly interest cost = debt_outstanding \u00d7 blended_interest_rate / 12 = \u20ac90k/month. In rate shock (base = 7.5%): blended rate rises to 6.58%, monthly interest = \u20ac120k \u2014 a \u20ac360k/year additional burden appearing directly in cash."
-    },
-    {
-      "name": "capacity_utilization",
-      "operation": "base_revenue_monthly / (production_capacity + 0.01)",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "base_revenue_monthly"
-        },
-        {
-          "position": 1,
-          "stock_name": "production_capacity"
-        }
-      ],
-      "description": "OPERATIONS \u2014 Production capacity utilization rate (0\u20131). At t=0: ~77%. Below 65%: fixed cost absorption collapses, unit economics deteriorate rapidly. 65\u201385%: normal operating range, reasonable unit economics. Above 85%: strong unit economics but delivery risk rises. Above 95%: overtime costs mount, quality degrades, delivery reliability falls. This non-linear relationship between utilization and profitability is one of the most important dynamics in industrial companies \u2014 and one that linear FP&A models systematically miss."
-    },
-    {
-      "name": "cash_conversion_cycle",
-      "operation": "dso_days + (inventory_raw + inventory_finished) / (base_revenue_monthly * 12 / 365 * (1 - gross_margin_base) + 0.01) - dpo_days",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "dso_days"
-        },
-        {
-          "position": 1,
-          "stock_name": "inventory_raw"
-        },
-        {
-          "position": 2,
-          "stock_name": "inventory_finished"
-        },
-        {
-          "position": 3,
-          "aux_name": "base_revenue_monthly"
-        },
-        {
-          "position": 4,
-          "aux_name": "gross_margin_base"
-        },
-        {
-          "position": 5,
-          "aux_name": "dpo_days"
-        }
-      ],
-      "description": "FINANCE \u2014 Cash Conversion Cycle (days): DSO + Inventory Days \u2212 DPO. At t=0: 47 + ~51 \u2212 41 = 57 days. Every day the CCC improves by 1 day releases \u20ac(annual_revenue / 365) = ~\u20ac233k of cash. Improving from 57 to 47 days would release \u20ac2.3M \u2014 more than the monthly CapEx budget. CFOs obsess over CCC because it is the clearest lever for cash generation that does not require cutting investment. The model quantifies the exact cash release from DSO, DPO, or inventory day improvements."
-    },
-    {
-      "name": "supplier_risk_score",
-      "operation": "(dpo_days - 41) * 0.02 + (1 - inventory_raw / (base_revenue_monthly * 0.41 * target_inventory_days / 30 + 0.01)) * 0.5",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "dpo_days"
-        },
-        {
-          "position": 1,
-          "stock_name": "inventory_raw"
-        },
-        {
-          "position": 2,
-          "aux_name": "base_revenue_monthly"
-        },
-        {
-          "position": 3,
-          "aux_name": "target_inventory_days"
-        }
-      ],
-      "description": "OPERATIONS \u2014 Supplier relationship stress index (0 = healthy, 1 = critical). Two components: (1) DPO extension stress: each day beyond 41 adds 0.02 to the score \u2014 at DPO 65 days, score adds 0.48 from this alone; (2) inventory depletion stress: when inventory falls below target, suppliers sense demand pull and may prioritise other customers. When supplier_risk_score exceeds 0.6, the model applies a delivery disruption penalty to incoming inventory flows, creating the supply disruption spiral: cash stress \u2192 AP extension \u2192 supplier risk \u2192 supply disruption \u2192 production stoppage \u2192 revenue loss \u2192 more cash stress."
-    },
-    {
-      "name": "fx_trend",
-      "value": 1,
-      "deviation": 1.0,
-      "description": "MACRO [VARIABLE] \u2014 Signed trend direction for EUR/USD. Sampled once per simulation path from N(1, 1): positive paths = EUR appreciating, negative = depreciating. Formula scales by 0.01 monthly vol. Change value to bias direction; deviation 1.0 gives ~16% of paths trending opposite to the mean."
-    },
-    {
-      "name": "commodity_trend",
-      "value": 1,
-      "deviation": 1.0,
-      "description": "MACRO [VARIABLE] \u2014 Signed trend direction for commodity prices. N(1, 1) per path: positive = rising input costs, negative = deflationary. Formula scales by 0.02 monthly vol (~24% annual). The primary source of COGS divergence across simulation paths."
-    },
-    {
-      "name": "demand_trend",
-      "value": 1,
-      "deviation": 1.0,
-      "description": "MACRO [VARIABLE] \u2014 Signed trend direction for end-market demand. N(1, 1) per path: positive = expansion, negative = contraction. Formula scales by 0.008. Negative-trend paths generate demand contraction that cascades through order_inflow \u2192 revenue_backlog \u2192 cash without any manual override."
-    },
-    {
-      "name": "rate_trend",
-      "value": 1,
-      "deviation": 1.0,
-      "description": "MACRO [VARIABLE] \u2014 Signed trend direction for interest rates. N(1, 1) per path: positive = hawkish surprise paths, negative = dovish. Formula scales by 0.002 (additive, \u00b124bps monthly). Propagates to blended_interest_rate \u2192 debt service \u2192 operating_cash."
-    },
-    {
-      "name": "gdp_trend",
-      "value": 1,
-      "deviation": 1.0,
-      "description": "MACRO [VARIABLE] \u2014 Signed trend direction for GDP growth rate. N(1, 1) per path: positive = boom paths, negative = recession. Formula scales by 0.001 (additive). GDP contraction paths automatically compress the demand tailwind in order_inflow."
-    },
-    {
-      "name": "competition_trend",
-      "value": 1,
-      "deviation": 0,
-      "description": "MACRO \u2014 Competitive pressure secular trend (deterministic). Formula multiplied by 0.0002 monthly drift. Deterministic: competition slowly increases over time at 0.24%/year. Raise value to model faster commoditisation."
-    }
-  ],
-  "flows": [
-    {
-      "name": "revenue_invoiced",
-      "stock_name": "accounts_receivable",
-      "operation": "revenue_backlog / 1.5 * (1 + (capacity_utilization - 0.77) * 0.5)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "revenue_backlog"
-        },
-        {
-          "position": 1,
-          "aux_name": "capacity_utilization"
-        }
-      ],
-      "description": "FINANCE \u2190 OPERATIONS \u2014 Monthly revenue recognised from backlog discharge (\u20ac). Rate = backlog / 1.5 (targeting 1.5-month backlog coverage). Capacity_utilization modifier: when production is above t=0 level, the firm ships faster; when constrained, shipping slows. This flow creates the first major delay chain: orders \u2192 backlog \u2192 shipment \u2192 invoice \u2192 AR \u2192 cash. Revenues appear on the income statement 1\u20133 months before cash is received, explaining why profitable companies run out of cash during rapid growth."
-    },
-    {
-      "name": "cash_collected",
-      "stock_name": "operating_cash",
-      "operation": "accounts_receivable / (dso_days / 30)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "accounts_receivable"
-        },
-        {
-          "position": 1,
-          "aux_name": "dso_days"
-        }
-      ],
-      "description": "FINANCE \u2014 Cash received from customers each month (\u20ac). Rate = AR / (DSO in months). At t=0: \u20ac14.2M / 1.567 = \u20ac9.06M/month collections vs \u20ac7.1M revenue \u2014 the difference reflects prior-month AR working off. When DSO extends (export growth, customer payment delays in downturn), this flow compresses even as revenue_invoiced stays constant \u2014 the working capital trap that makes cash flow negative while P&L looks healthy."
-    },
-    {
-      "name": "ar_collection_drain",
-      "stock_name": "accounts_receivable",
-      "operation": "-(accounts_receivable / (dso_days / 30))",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "accounts_receivable"
-        },
-        {
-          "position": 1,
-          "aux_name": "dso_days"
-        }
-      ],
-      "description": "FINANCE \u2014 Mirror drain on AR as cash is collected. Without this, AR accumulates indefinitely. Paired with revenue_invoiced: the difference (revenue_invoiced \u2212 ar_collection_drain) is the change in working capital from receivables \u2014 positive means the company is funding its customers' working capital; negative means it is collecting faster than invoicing (downturn AR runoff)."
-    },
-    {
-      "name": "supplier_payments",
-      "stock_name": "operating_cash",
-      "operation": "-(accounts_payable / (dpo_days / 30))",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "accounts_payable"
-        },
-        {
-          "position": 1,
-          "aux_name": "dpo_days"
-        }
-      ],
-      "description": "FINANCE \u2014 Cash paid to suppliers each month (\u20ac). Rate = AP / (DPO in months). At t=0: \u20ac6.1M / 1.367 = \u20ac4.46M/month outgoing. The DPO lever is explicit here: increasing dpo_days from 41 to 51 reduces this monthly outflow by ~\u20ac420k \u2014 immediate cash benefit with a deferred risk. When dpo_days is extended aggressively in a cash crisis, this flow provides temporary relief but feeds the supplier_risk_score feedback loop."
-    },
-    {
-      "name": "ap_payment_drain",
-      "stock_name": "accounts_payable",
-      "operation": "-(accounts_payable / (dpo_days / 30))",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "accounts_payable"
-        },
-        {
-          "position": 1,
-          "aux_name": "dpo_days"
-        }
-      ],
-      "description": "FINANCE \u2014 Mirror drain on AP as supplier payments are made. Without this, AP accumulates indefinitely. Paired with purchase_orders_placed: the difference is working capital change from payables \u2014 positive AP growth (buying more than paying) releases cash in the short term. This flow closes the AP side of the CCC."
-    },
-    {
-      "name": "purchase_orders_placed",
-      "stock_name": "accounts_payable",
-      "operation": "base_revenue_monthly * unit_material_cost_base * commodity_price_index * (1 + (target_inventory_days - (inventory_raw / (base_revenue_monthly * unit_material_cost_base / 30 + 0.01))) * 0.1)",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "base_revenue_monthly"
-        },
-        {
-          "position": 1,
-          "aux_name": "unit_material_cost_base"
-        },
-        {
-          "position": 2,
-          "stock_name": "commodity_price_index"
-        },
-        {
-          "position": 3,
-          "aux_name": "target_inventory_days"
-        },
-        {
-          "position": 4,
-          "stock_name": "inventory_raw"
-        }
-      ],
-      "description": "OPERATIONS/FINANCE \u2014 Monthly purchase orders placed with suppliers, entering AP (\u20ac). Base = revenue \u00d7 material cost rate \u00d7 commodity index. Inventory restocking modifier: when inventory_raw is below target coverage, orders are increased 10% per day of shortfall; when above, they are reduced. Commodity price spikes directly increase this flow \u2014 the company must spend more to buy the same physical volume, inflating AP and eventually cash outflows."
-    },
-    {
-      "name": "inventory_raw_replenishment",
-      "stock_name": "inventory_raw",
-      "operation": "base_revenue_monthly * unit_material_cost_base * commodity_price_index / supplier_lead_time_months",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "base_revenue_monthly"
-        },
-        {
-          "position": 1,
-          "aux_name": "unit_material_cost_base"
-        },
-        {
-          "position": 2,
-          "stock_name": "commodity_price_index"
-        },
-        {
-          "position": 3,
-          "aux_name": "supplier_lead_time_months"
-        }
-      ],
-      "description": "OPERATIONS [DELAY COMPLETION] \u2014 Materials arriving from suppliers each month (\u20ac). Rate = monthly_purchases / lead_time_months. The lead time delay means that purchase orders placed today arrive in 2.5 months \u2014 creating the supply chain buffer problem. When demand spikes, reorders are placed but inventory_raw stays flat for 2.5 months while consumption rises. This delay is why production stoppages follow demand spikes by approximately the lead time. Commodity price index directly inflates this flow \u2014 the same physical delivery has higher \u20ac value."
-    },
-    {
-      "name": "inventory_raw_consumed",
-      "stock_name": "inventory_raw",
-      "operation": "-(base_revenue_monthly * unit_material_cost_base * commodity_price_index * production_efficiency_rate * productivity_index)",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "base_revenue_monthly"
-        },
-        {
-          "position": 1,
-          "aux_name": "unit_material_cost_base"
-        },
-        {
-          "position": 2,
-          "stock_name": "commodity_price_index"
-        },
-        {
-          "position": 3,
-          "aux_name": "production_efficiency_rate"
-        },
-        {
-          "position": 4,
-          "stock_name": "productivity_index"
-        }
-      ],
-      "description": "OPERATIONS \u2014 Raw materials consumed by production each month (\u20ac). Modulated by production_efficiency_rate (less waste = less consumption per unit of output) and productivity_index (more productive teams convert materials more efficiently). This is the flow that connects Operations to the P&L \u2014 every unit of efficiency improvement here reduces COGS directly. The commodity_price_index inflates consumption in value terms even when physical volume is unchanged."
-    },
-    {
-      "name": "production_to_finished",
-      "stock_name": "inventory_finished",
-      "operation": "production_capacity * capacity_utilization * production_efficiency_rate * productivity_index",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "production_capacity"
-        },
-        {
-          "position": 1,
-          "aux_name": "capacity_utilization"
-        },
-        {
-          "position": 2,
-          "aux_name": "production_efficiency_rate"
-        },
-        {
-          "position": 3,
-          "stock_name": "productivity_index"
-        }
-      ],
-      "description": "OPERATIONS \u2014 Finished goods produced and added to inventory each month (\u20ac at standard cost). The central production flow connecting all operational inputs: capacity \u00d7 utilization \u00d7 efficiency \u00d7 productivity. When any one of these falls (equipment downtime, understaffing, material shortage, low morale), finished goods production drops \u2014 within 1\u20132 months, backlog grows and delivery reliability falls, creating customer dissatisfaction 3\u20134 months before revenue impact is visible."
-    },
-    {
-      "name": "finished_goods_shipped",
-      "stock_name": "inventory_finished",
-      "operation": "-(revenue_backlog / 1.5 * (1 - gross_margin_base))",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "revenue_backlog"
-        },
-        {
-          "position": 1,
-          "aux_name": "gross_margin_base"
-        }
-      ],
-      "description": "OPERATIONS \u2014 Finished goods leaving inventory as orders are shipped (\u20ac at cost). Rate mirrors revenue_invoiced converted at cost (\u00d7 (1 \u2212 gross_margin)). When shipments consistently exceed production_to_finished, inventory_finished depletes \u2014 eventually constraining shipment velocity and forcing backlog extension. This is the inventory pressure valve: if production can't keep up with orders, finished goods buffer absorbs the gap until it's exhausted."
-    },
-    {
-      "name": "capex_commitment",
-      "stock_name": "capex_in_deployment",
-      "operation": "capex_monthly_budget * (1 - (debt_outstanding / (ebitda_monthly * 12 + 0.01) / covenant_nd_ebitda_limit))",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "capex_monthly_budget"
-        },
-        {
-          "position": 1,
-          "stock_name": "debt_outstanding"
-        },
-        {
-          "position": 2,
-          "aux_name": "ebitda_monthly"
-        },
-        {
-          "position": 3,
-          "aux_name": "covenant_nd_ebitda_limit"
-        }
-      ],
-      "description": "FINANCE/OPERATIONS \u2014 Monthly CapEx committed and entering the deployment pipeline (\u20ac). The covenant modifier is the critical feedback: as net_debt_ebitda_ratio approaches the covenant ceiling, CapEx is automatically throttled \u2014 when ratio is 50% of limit (1.75\u00d7), full budget is maintained; when ratio reaches 90% of limit (3.15\u00d7), CapEx is cut to 10% of budget. This models the real CFO behavior: covenant proximity forces defensive CapEx cuts that reduce future production_capacity, creating a doom loop. The 9-month deployment lag means these cuts compound invisibly before they show in capacity."
-    },
-    {
-      "name": "capex_cash_outflow",
-      "stock_name": "operating_cash",
-      "operation": "-(capex_monthly_budget * (1 - (debt_outstanding / (ebitda_monthly * 12 + 0.01) / covenant_nd_ebitda_limit)))",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "capex_monthly_budget"
-        },
-        {
-          "position": 1,
-          "stock_name": "debt_outstanding"
-        },
-        {
-          "position": 2,
-          "aux_name": "ebitda_monthly"
-        },
-        {
-          "position": 3,
-          "aux_name": "covenant_nd_ebitda_limit"
-        }
-      ],
-      "description": "FINANCE \u2014 Cash outflow for CapEx spending (\u20ac). Mirror of capex_commitment \u2014 same amount, negative sign on operating_cash. Critical distinction from accounting treatment: cash leaves today but production_capacity only increases in 9 months. In the intervening period, the company has less cash AND no capacity benefit \u2014 the period of maximum pain that most CFO models don't show because they blend CapEx with capacity on the same timeline."
-    },
-    {
-      "name": "capex_capacity_deployment",
-      "stock_name": "production_capacity",
-      "operation": "capex_in_deployment / capex_deployment_lag_months",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "capex_in_deployment"
-        },
-        {
-          "position": 1,
-          "aux_name": "capex_deployment_lag_months"
-        }
-      ],
-      "description": "OPERATIONS [DELAY COMPLETION] \u2014 Committed CapEx graduating into operational production capacity (\u20ac/month). Rate = pipeline / lag. This is the reward for earlier investment \u2014 9 months after committing \u20ac620k/month, production_capacity expands by that amount. The stock-and-delay structure makes visible the full investment cycle: cash out today \u2192 pipeline builds \u2192 capacity increases in 9 months \u2192 higher utilization supports revenue growth \u2192 improved cash generation. Cutting the first step (capex_commitment) collapses the whole chain."
-    },
-    {
-      "name": "capacity_depreciation",
-      "stock_name": "production_capacity",
-      "operation": "-(production_capacity * 0.008)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "production_capacity"
-        }
-      ],
-      "description": "OPERATIONS \u2014 Monthly capacity erosion from equipment aging, obsolescence, and retirements (0.8%/month = ~9.6%/year). At t=0: \u2212\u20ac73.6k/month of capacity is lost. This is why maintenance CapEx (\u20ac200k/month of the budget) is not optional \u2014 it merely offsets this natural decay. Net capacity change from CapEx is only (total CapEx deployment \u2212 depreciation). Without the maintenance portion of CapEx, production_capacity shrinks by \u20ac73.6k/month even with zero growth investment."
-    },
-    {
-      "name": "order_inflow",
-      "stock_name": "revenue_backlog",
-      "operation": "base_revenue_monthly * demand_cycle_index * (1 + gdp_growth_rate / 12) * order_win_rate / 0.43 * (1 - customer_concentration_risk * 0.2)",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "base_revenue_monthly"
-        },
-        {
-          "position": 1,
-          "stock_name": "demand_cycle_index"
-        },
-        {
-          "position": 2,
-          "stock_name": "gdp_growth_rate"
-        },
-        {
-          "position": 3,
-          "aux_name": "order_win_rate"
-        },
-        {
-          "position": 4,
-          "stock_name": "customer_concentration_risk"
-        }
-      ],
-      "description": "GROWTH \u2014 New confirmed orders entering the backlog each month (\u20ac). Driven by: demand_cycle_index (macro demand), gdp_growth_rate (structural tailwind), order_win_rate normalized to base (commercial performance), and concentration discount (high concentration = lower diversification = volume lumpiness). This is the top of the operational chain: every other flow in the model is ultimately driven by whether orders come in. The model shows \u2014 often counterintuitively \u2014 that winning more orders than capacity can service actually degrades delivery_reliability_score and therefore reduces future order_win_rate."
-    },
-    {
-      "name": "backlog_shipped",
-      "stock_name": "revenue_backlog",
-      "operation": "-(revenue_backlog / 1.5 * delivery_reliability_score)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "revenue_backlog"
-        },
-        {
-          "position": 1,
-          "aux_name": "delivery_reliability_score"
-        }
-      ],
-      "description": "GROWTH/OPERATIONS \u2014 Orders discharged from backlog as shipments are made (\u20ac). Rate = backlog / target_coverage \u00d7 delivery_reliability. When delivery_reliability_score falls (operational stress), shipments slow \u2014 backlog builds, customers become frustrated, and order_win_rate in future periods is suppressed. This link between operational execution and commercial performance is the most important cross-functional feedback in the model."
-    },
-    {
-      "name": "debt_interest_payment",
-      "stock_name": "operating_cash",
-      "operation": "-(debt_outstanding * blended_interest_rate / 12)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "debt_outstanding"
-        },
-        {
-          "position": 1,
-          "aux_name": "blended_interest_rate"
-        }
-      ],
-      "description": "FINANCE \u2014 Monthly interest cash outflow (\u20ac). At t=0: \u20ac22M \u00d7 4.925% / 12 = \u20ac90.2k/month. In rate shock scenario: rises to \u20ac120k/month. This flow directly connects macro (interest_rate_base) to firm survival (operating_cash). It also connects financial leverage (debt_outstanding level) to cash: every \u20ac1M of additional debt costs \u20ac4,100/month in cash at blended rate. The model makes this cost concrete and accumulating \u2014 not a percentage in a footnote."
-    },
-    {
-      "name": "scheduled_debt_amortization",
-      "stock_name": "debt_outstanding",
-      "operation": "-(debt_outstanding * 0.012)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "debt_outstanding"
-        }
-      ],
-      "description": "FINANCE \u2014 Scheduled principal repayment reducing debt_outstanding (1.2%/month = ~14%/year amortization). Simultaneously reduces debt_outstanding (improving leverage ratio) and consumes cash (via the paired cash_amortization_payment flow). In covenant-stress scenarios, accelerated amortization may be required \u2014 modeled as a multiplier on this rate. The natural amortization of \u20ac264k/month at current debt levels reduces net_debt_ebitda_ratio by ~0.22\u00d7 per year, providing natural covenant headroom if EBITDA holds."
-    },
-    {
-      "name": "cash_amortization_payment",
-      "stock_name": "operating_cash",
-      "operation": "-(debt_outstanding * 0.012)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "debt_outstanding"
-        }
-      ],
-      "description": "FINANCE \u2014 Cash outflow for scheduled principal repayment (\u20ac). Mirror of scheduled_debt_amortization, negative sign on operating_cash. At t=0: \u20ac264k/month. Combined with interest payments: total monthly debt service = \u20ac90k + \u20ac264k = \u20ac354k/month. This fixed obligation exists regardless of revenue \u2014 in a bad month, it still must be paid, drawing down operating_cash. When cash reaches the covenant_cash_floor, the revolver activates (increasing debt), partially offsetting the amortization drain but worsening leverage."
-    },
-    {
-      "name": "revolver_drawdown",
-      "stock_name": "operating_cash",
-      "operation": "(covenant_cash_floor - operating_cash > 0) * (covenant_cash_floor - operating_cash)",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "covenant_cash_floor"
-        },
-        {
-          "position": 1,
-          "stock_name": "operating_cash"
-        }
-      ],
-      "description": "FINANCE \u2014 Automatic revolving credit drawdown when cash approaches covenant floor (\u20ac). Only activates when operating_cash < covenant_cash_floor. Amount = exactly the shortfall. This is the safety valve that prevents immediate technical default \u2014 but it worsens debt_outstanding, raises interest burden, and may push net_debt_ebitda_ratio toward the covenant limit. The revolver has a maximum capacity (not modeled here as a separate stock for simplicity) \u2014 at some point, the revolver is fully drawn and the company faces true liquidity crisis."
-    },
-    {
-      "name": "revolver_debt_increase",
-      "stock_name": "debt_outstanding",
-      "operation": "(covenant_cash_floor - operating_cash > 0) * (covenant_cash_floor - operating_cash)",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "covenant_cash_floor"
-        },
-        {
-          "position": 1,
-          "stock_name": "operating_cash"
-        }
-      ],
-      "description": "FINANCE \u2014 Mirror increase in debt_outstanding from revolver drawdown. Every euro drawn from the revolver to protect the cash floor simultaneously increases debt_outstanding by the same amount \u2014 directly worsening the net_debt_ebitda_ratio. This is the feedback loop: cash floor breach \u2192 revolver draw \u2192 higher debt \u2192 higher interest \u2192 lower cash \u2192 potential new breach. The model makes this spiral visible; linear FP&A tools that treat the revolver as an exogenous parameter miss it entirely."
-    },
-    {
-      "name": "dividend_payment",
-      "stock_name": "operating_cash",
-      "operation": "-(dividend_policy_monthly * (operating_cash > covenant_cash_floor * 1.5))",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "dividend_policy_monthly"
-        },
-        {
-          "position": 1,
-          "stock_name": "operating_cash"
-        },
-        {
-          "position": 2,
-          "aux_name": "covenant_cash_floor"
-        }
-      ],
-      "description": "FINANCE \u2014 Monthly distribution to shareholders (\u20ac). Automatically suspended when operating_cash falls within 1.5\u00d7 of covenant_cash_floor (i.e., below \u20ac4.5M). At t=0: \u20ac180k/month paid. Suspension saves \u20ac2.16M/year \u2014 meaningful but not sufficient alone in a deep stress scenario. For PE-backed companies, dividend suspension triggers governance discussions and may affect the PE firm's own fund distributions, creating pressure from above precisely when the company needs operating flexibility."
-    },
-    {
-      "name": "opex_cash_outflow",
-      "stock_name": "operating_cash",
-      "operation": "-(opex_fixed_monthly + workforce_fte * avg_monthly_cost_per_fte + rd_investment_monthly)",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "opex_fixed_monthly"
-        },
-        {
-          "position": 1,
-          "stock_name": "workforce_fte"
-        },
-        {
-          "position": 2,
-          "aux_name": "avg_monthly_cost_per_fte"
-        },
-        {
-          "position": 3,
-          "aux_name": "rd_investment_monthly"
-        }
-      ],
-      "description": "FINANCE \u2014 Monthly operating expenses paid in cash (\u20ac): fixed opex + payroll + R&D. At t=0: \u20ac1.65M + \u20ac1.972M + \u20ac0.28M = \u20ac3.902M/month. The largest single monthly cash outflow. The majority is fixed or semi-fixed in the short run \u2014 revenue can drop 30% before operating_cash outflows can be reduced by more than 10% in the same period. This is the fundamental industrial P&L structure: high fixed costs create operational leverage that amplifies both boom-time margins and bust-time losses."
-    },
-    {
-      "name": "fx_translation_gain_loss",
-      "stock_name": "operating_cash",
-      "operation": "base_revenue_monthly * export_revenue_fraction * (1 - hedging_coverage_ratio) * (1.08 / fx_rate_export - 1) + base_revenue_monthly * unit_material_cost_base * 0.3 * (fx_rate_import / 1.08 - 1)",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "base_revenue_monthly"
-        },
-        {
-          "position": 1,
-          "aux_name": "export_revenue_fraction"
-        },
-        {
-          "position": 2,
-          "aux_name": "hedging_coverage_ratio"
-        },
-        {
-          "position": 3,
-          "stock_name": "fx_rate_export"
-        },
-        {
-          "position": 4,
-          "aux_name": "unit_material_cost_base"
-        },
-        {
-          "position": 5,
-          "stock_name": "fx_rate_import"
-        }
-      ],
-      "description": "FINANCE \u2014 Monthly cash P&L impact from FX movements (\u20ac). Two components: (1) Export revenue translation: unhedged export fraction \u00d7 revenue \u00d7 (base/current rate \u2212 1) \u2014 EUR appreciation (rate rising from 1.08 to 1.20) reduces this inflow; (2) Import cost translation: imported material fraction \u00d7 costs \u00d7 (current/base rate \u2212 1) \u2014 EUR depreciation increases import costs. The net FX position determines whether the company is naturally long or short EUR. Most mid-market industrial companies are naturally long EUR but import USD-priced commodities \u2014 creating a partial natural hedge that the model quantifies precisely."
-    },
-    {
-      "name": "workforce_hiring_start",
-      "stock_name": "workforce_in_hiring",
-      "operation": "(workforce_fte * (base_revenue_monthly / 7100000) - workforce_fte) * 0.20 * (workforce_fte * (base_revenue_monthly / 7100000) > workforce_fte)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "workforce_fte"
-        },
-        {
-          "position": 1,
-          "aux_name": "base_revenue_monthly"
-        }
-      ],
-      "description": "OPERATIONS \u2014 New positions entering the recruitment pipeline per month. Only activates when actual headcount is below demand-implied target. Rate: 20%/month of the gap (conservative \u2014 reflects that hiring is constrained by recruiter capacity and interview bandwidth). When revenue grows 15%, demand-implied target rises by ~51 FTE \u2014 at 20% gap closure per month, it takes ~5 months to fill the gap, during which productivity_index degrades from overwork and the existing team is stretched."
-    },
-    {
-      "name": "workforce_hiring_completion",
-      "stock_name": "workforce_fte",
-      "operation": "workforce_in_hiring / recruitment_lag_months",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "workforce_in_hiring"
-        },
-        {
-          "position": 1,
-          "aux_name": "recruitment_lag_months"
-        }
-      ],
-      "description": "OPERATIONS [DELAY COMPLETION] \u2014 New employees completing recruitment and becoming productive (FTE/month). Rate = pipeline / lag. At t=0: 12 / 3.2 = 3.75 FTE/month joining. Pairs with workforce_attrition to determine net headcount change. The 3.2-month lag is why headcount decisions made today don't relieve operational pressure for 3 months \u2014 and why rapid growth creates a persistent understaffing gap that reduces productivity_index and delivery_reliability_score before it resolves."
-    },
-    {
-      "name": "workforce_in_hiring_drain",
-      "stock_name": "workforce_in_hiring",
-      "operation": "-(workforce_in_hiring / recruitment_lag_months)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "workforce_in_hiring"
-        },
-        {
-          "position": 1,
-          "aux_name": "recruitment_lag_months"
-        }
-      ],
-      "description": "OPERATIONS \u2014 Mirror drain from hiring pipeline as recruits graduate to workforce_fte. Without this, workforce_in_hiring accumulates indefinitely. The paired inflow (workforce_hiring_start) and outflow (this flow) maintain a realistic pipeline stock that represents positions actually in progress."
-    },
-    {
-      "name": "workforce_attrition",
-      "stock_name": "workforce_fte",
-      "operation": "-(workforce_fte * 0.014 * (1 + (0.82 - productivity_index) * 0.5))",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "workforce_fte"
-        },
-        {
-          "position": 1,
-          "stock_name": "productivity_index"
-        }
-      ],
-      "description": "OPERATIONS \u2014 Monthly workforce attrition (1.4% base = ~16.8% annually) modulated by morale proxy (productivity_index). When productivity_index falls below 0.82 baseline, attrition rises \u2014 overworked, stressed employees leave at higher rates, compounding the understaffing problem. The attrition \u00d7 avg_cost_per_fte is the true cost: not just replacement cost but the knowledge loss and productivity gap during the 3.2-month recruitment lag. High-attrition spirals are self-reinforcing: fewer people \u2192 more overtime \u2192 more burnout \u2192 more attrition."
-    },
-    {
-      "name": "market_share_growth",
-      "stock_name": "market_share_index",
-      "operation": "(product_competitiveness_score - 0.50) * 0.008 * (1 - market_share_index) * delivery_reliability_score",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "product_competitiveness_score"
-        },
-        {
-          "position": 1,
-          "stock_name": "market_share_index"
-        },
-        {
-          "position": 2,
-          "aux_name": "delivery_reliability_score"
-        }
-      ],
-      "description": "GROWTH \u2190 DEVELOPMENT + OPERATIONS \u2014 Market share grows when product_competitiveness_score exceeds the competitive threshold (0.50) AND delivery_reliability_score is high (customers refer and renew). Diminishing returns as market_share_index approaches 1. The delivery_reliability gate is key: a company with excellent products but poor delivery loses market share even if competitors are weaker \u2014 industrial buyers weight reliability heavily. Rate of share gain: at competitiveness 0.68 and reliability 0.91: +0.008 \u00d7 (0.68\u22120.50) \u00d7 (1\u22120.61) \u00d7 0.91 = +0.0010/month."
-    },
-    {
-      "name": "market_share_erosion",
-      "stock_name": "market_share_index",
-      "operation": "-(competitor_pricing_pressure * market_share_index * (1 - product_competitiveness_score) * 0.5 / 12)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "competitor_pricing_pressure"
-        },
-        {
-          "position": 1,
-          "stock_name": "market_share_index"
-        },
-        {
-          "position": 2,
-          "stock_name": "product_competitiveness_score"
-        }
-      ],
-      "description": "GROWTH \u2014 Passive market share erosion from competitive pricing pressure and product aging. Rate = competitor_pressure \u00d7 share \u00d7 (1 \u2212 competitiveness) / 12. When product_competitiveness_score is high (0.80+), erosion approaches zero \u2014 the company's differentiation insulates market share. When competitiveness falls below 0.60 (insufficient R&D), erosion accelerates \u2014 each year of under-investment creates compounding share loss. At t=0: \u22120.04 \u00d7 0.61 \u00d7 0.32 / 12 = \u22120.00065/month. Modest, but cumulative: over 3 years of R&D under-investment, 2.3% market share erodes."
-    },
-    {
-      "name": "product_competitiveness_improvement",
-      "stock_name": "product_competitiveness_score",
-      "operation": "(1 - product_competitiveness_score) * rd_investment_monthly / 4000000 / (rd_to_competitiveness_lag / 12)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "product_competitiveness_score"
-        },
-        {
-          "position": 1,
-          "aux_name": "rd_investment_monthly"
-        },
-        {
-          "position": 2,
-          "aux_name": "rd_to_competitiveness_lag"
-        }
-      ],
-      "description": "DEVELOPMENT \u2014 Product competitiveness improving from R&D investment, with 14-month lag built into the rate. Diminishing returns: improvement slows as competitiveness approaches 1.0. The rate formula amortizes the monthly R&D spend across the full lag period: at \u20ac280k/month over 14 months = \u20ac3.92M investment per competitiveness cycle. At t=0: (1\u22120.68) \u00d7 280k/4000k / (14/12) = 0.32 \u00d7 0.07 / 1.167 = +0.0019/month. Cutting R&D to \u20ac150k/month would reduce this to +0.0010/month \u2014 market share erosion would eventually exceed improvement."
-    },
-    {
-      "name": "competitiveness_decay",
-      "stock_name": "product_competitiveness_score",
-      "operation": "-(product_competitiveness_score * competitor_pricing_pressure * 0.3 / 12)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "product_competitiveness_score"
-        },
-        {
-          "position": 1,
-          "stock_name": "competitor_pricing_pressure"
-        }
-      ],
-      "description": "DEVELOPMENT \u2014 Passive product competitiveness decay as competitors advance. At 4% annual competitive pressure, competitiveness erodes 1.2%/year from this flow alone. The company must invest R&D continuously to stay ahead. When R&D is cut and competitors maintain investment, this decay is unmasked and competitiveness drifts toward 0.50\u20130.55 (commodity zone) over 2\u20133 years. The 14-month lag in product_competitiveness_improvement means the deterioration is well underway before anyone notices in market share or pricing power."
-    },
-    {
-      "name": "customer_concentration_natural_growth",
-      "stock_name": "customer_concentration_risk",
-      "operation": "(order_win_rate - 0.43) * 0.1 * customer_concentration_risk",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "order_win_rate"
-        },
-        {
-          "position": 1,
-          "stock_name": "customer_concentration_risk"
-        }
-      ],
-      "description": "GROWTH \u2014 Concentration increases when commercial team wins disproportionately from existing large accounts (order_win_rate above baseline suggests penetration into known relationships rather than new customer acquisition). Concentration is self-reinforcing: large customers demand better pricing and service, consuming commercial resources that could diversify the base. The model shows how a successful land-and-expand strategy paradoxically increases structural risk."
-    },
-    {
-      "name": "customer_concentration_diversification",
-      "stock_name": "customer_concentration_risk",
-      "operation": "-(market_share_index - 0.60) * 0.015 * customer_concentration_risk",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "market_share_index"
-        },
-        {
-          "position": 1,
-          "stock_name": "customer_concentration_risk"
-        }
-      ],
-      "description": "GROWTH \u2014 Concentration decreases as market_share_index grows (more customers in the served market means the top 3 represent a smaller fraction). This is the natural diversification mechanism \u2014 companies that grow market share broadly reduce concentration risk. The lever: investing in commercial reach (new geographies, new verticals) rather than deepening existing accounts reduces concentration but may temporarily slow order_win_rate (new customers have longer conversion cycles)."
-    },
-    {
-      "name": "fx_export_dynamics",
-      "stock_name": "fx_rate_export",
-      "operation": "fx_rate_export * fx_trend * 0.01 + (1.08 - fx_rate_export) * 0.01",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "fx_rate_export"
-        },
-        {
-          "position": 1,
-          "aux_name": "fx_trend"
-        }
-      ],
-      "description": "MACRO DYNAMICS \u2014 Monthly EUR/USD change: fx_trend (path-sampled direction) \u00d7 1% monthly vol + 1%/month reversion to 1.08. With fx_trend ~ N(1,1): most paths appreciate modestly, ~16% depreciate."
-    },
-    {
-      "name": "fx_import_dynamics",
-      "stock_name": "fx_rate_import",
-      "operation": "fx_rate_import * fx_trend * 0.01 + (1.08 - fx_rate_import) * 0.01",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "fx_rate_import"
-        },
-        {
-          "position": 1,
-          "aux_name": "fx_trend"
-        }
-      ],
-      "description": "MACRO DYNAMICS \u2014 Same as fx_export_dynamics, shares fx_trend \u2014 both FX rates track the same path direction."
-    },
-    {
-      "name": "commodity_dynamics",
-      "stock_name": "commodity_price_index",
-      "operation": "commodity_price_index * commodity_trend * 0.02 + (1.0 - commodity_price_index) * 0.015",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "commodity_price_index"
-        },
-        {
-          "position": 1,
-          "aux_name": "commodity_trend"
-        }
-      ],
-      "description": "MACRO DYNAMICS \u2014 Monthly commodity change: commodity_trend \u00d7 2% monthly vol + reversion to 1.0. With commodity_trend ~ N(1,1): ~24% annual vol, consistent with industrial commodity markets."
-    },
-    {
-      "name": "demand_dynamics",
-      "stock_name": "demand_cycle_index",
-      "operation": "demand_cycle_index * demand_trend * 0.008 + (1.0 - demand_cycle_index) * 0.02",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "demand_cycle_index"
-        },
-        {
-          "position": 1,
-          "aux_name": "demand_trend"
-        }
-      ],
-      "description": "MACRO DYNAMICS \u2014 Monthly demand change: demand_trend \u00d7 0.8% monthly vol + 2%/month reversion. Negative-trend paths hit demand contraction; entire revenue chain follows."
-    },
-    {
-      "name": "rate_dynamics",
-      "stock_name": "interest_rate_base",
-      "operation": "(0.03 - interest_rate_base) * 0.015 + rate_trend * 0.002",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "interest_rate_base"
-        },
-        {
-          "position": 1,
-          "aux_name": "rate_trend"
-        }
-      ],
-      "description": "MACRO DYNAMICS \u2014 Monthly rate change: Vasicek reversion to 3% + rate_trend \u00d7 20bps monthly shock. Additive process. Positive-trend paths \u2192 rate shock \u2192 higher debt service \u2192 covenant pressure."
-    },
-    {
-      "name": "gdp_dynamics",
-      "stock_name": "gdp_growth_rate",
-      "operation": "(0.022 - gdp_growth_rate) * 0.025 + gdp_trend * 0.001",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "gdp_growth_rate"
-        },
-        {
-          "position": 1,
-          "aux_name": "gdp_trend"
-        }
-      ],
-      "description": "MACRO DYNAMICS \u2014 Monthly GDP change: reversion to 2.2% potential + gdp_trend \u00d7 10bps. Negative-trend paths generate persistent below-potential growth that compresses order_inflow tailwind."
-    },
-    {
-      "name": "competition_dynamics",
-      "stock_name": "competitor_pricing_pressure",
-      "operation": "(0.04 - competitor_pricing_pressure) * 0.005 + competition_trend * 0.0002",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "competitor_pricing_pressure"
-        },
-        {
-          "position": 1,
-          "aux_name": "competition_trend"
-        }
-      ],
-      "description": "MACRO DYNAMICS \u2014 Monthly competition change: slow reversion to 4% equilibrium + 0.02%/month secular drift. Deterministic (competition_trend deviation=0). Effects visible in market_share_erosion over 2-3 year horizon."
-    }
-  ],
   "stochastic_processes": {
     "_comment": "Drop this block at the root level of any blueprint JSON, alongside 'stocks', 'flows', 'auxiliary_variables'. The simulation engine reads it before each Monte Carlo run and replaces the static aux value with a dynamic trajectory. Variables NOT listed here remain static constants (scenario dials). Each variable's trajectory is: x[t+1] = x[t] * exp((mu - 0.5*sigma^2)*dt + sigma*sqrt(dt)*Z[t]) * reversion_pull[t] + jump[t], where Z[t] ~ N(0,1) correlated via the Cholesky decomposition of 'correlation_matrix'.",
     "timestep": "monthly",
@@ -1597,5 +342,715 @@
         }
       }
     }
-  }
+  },
+  "parameters": [
+    {
+      "name": "operating_cash",
+      "kind": "stateful",
+      "value": 8500000,
+      "description": "FINANCE \u2014 Unrestricted cash and liquid equivalents (\u20ac). Driven by operating cash flow (collections minus payments), CapEx disbursements, debt service, and FX translation. This is NOT EBITDA and NOT net income \u2014 it is actual bank account cash after every obligation. At t=0 the company has ~1.2 months of revenue as cash buffer. Key feedback: when operating_cash falls below the covenant_cash_floor, the revolving credit line activates automatically (increasing debt_outstanding), and below a secondary floor, dividend policy is suspended. The model surfaces the gap between accounting profitability and cash solvency.",
+      "deviation": 0.06,
+      "operation": "cash_collected + supplier_payments + capex_cash_outflow + debt_interest_payment + cash_amortization_payment + revolver_drawdown + dividend_payment + opex_cash_outflow + fx_translation_gain_loss"
+    },
+    {
+      "name": "accounts_receivable",
+      "kind": "stateful",
+      "value": 14200000,
+      "description": "FINANCE [DELAY STOCK] \u2014 Trade receivables outstanding (\u20ac). Inflow: invoiced revenue each month. Outflow: cash collected at rate 1/dso_days \u00d7 30. At t=0: DSO = ~47 days, consistent with a mix of domestic (30-day terms) and export clients (60\u201390-day terms). The delay here is the first working capital trap: revenue grows faster than collections when client mix shifts toward export \u2014 AR balloons even as reported revenue looks healthy. FX translation applies to foreign-currency AR when exchange rates move.",
+      "deviation": 0.08,
+      "operation": "revenue_invoiced + ar_collection_drain"
+    },
+    {
+      "name": "inventory_raw",
+      "kind": "stateful",
+      "value": 5800000,
+      "description": "OPERATIONS [DELAY STOCK] \u2014 Raw material and component inventory valued at cost (\u20ac). Replenished from suppliers with a lead time of supplier_lead_time_months. Consumed by production at the rate of actual_production_volume \u00d7 unit_material_cost. High inventory buffers protect against supply disruptions but consume working capital. Low inventory creates production stoppages. The reorder model is a target-coverage policy: maintain inventory_raw at target_inventory_days \u00d7 daily_material_consumption. Commodity price changes directly reprice this stock on each step \u2014 a 15% steel price spike immediately increases inventory_raw valuation and future COGS.",
+      "deviation": 0.1,
+      "operation": "inventory_raw_replenishment + inventory_raw_consumed"
+    },
+    {
+      "name": "inventory_finished",
+      "kind": "stateful",
+      "value": 3900000,
+      "description": "OPERATIONS [DELAY STOCK] \u2014 Finished goods inventory at standard cost (\u20ac). Inflow: completed production. Outflow: shipments to customers. The gap between production volume and shipment volume creates inventory accumulation or depletion. In demand downturns, production does not stop immediately \u2014 inventory_finished builds, absorbing cash and increasing storage costs. When inventory_finished > target_inventory_finished, production orders are throttled, reducing factory utilization and increasing unit fixed-cost absorption \u2014 the capacity underutilization spiral.",
+      "deviation": 0.12,
+      "operation": "production_to_finished + finished_goods_shipped"
+    },
+    {
+      "name": "accounts_payable",
+      "kind": "stateful",
+      "value": 6100000,
+      "description": "FINANCE [DELAY STOCK] \u2014 Trade payables outstanding (\u20ac). Inflow: purchase orders placed with suppliers. Outflow: payments made at rate 1/dpo_days \u00d7 30. At t=0: DPO = ~41 days. AP is the primary lever CFOs use to manage cash in downturns \u2014 extending DPO from 41 to 55 days releases ~\u20ac2M of cash at current purchase volumes. But supplier relationships have limits: DPO extension beyond contractual terms triggers early-payment discount loss and, at extreme stretches, supply disruption risk modeled via supplier_risk_score.",
+      "deviation": 0.07,
+      "operation": "ap_payment_drain + purchase_orders_placed"
+    },
+    {
+      "name": "production_capacity",
+      "kind": "stateful",
+      "value": 9200000,
+      "description": "OPERATIONS \u2014 Monthly maximum production output at full utilization (\u20ac of finished goods at standard cost). Determined by installed equipment, shift structure, and certified headcount. Grows only through CapEx (new equipment, facility expansion) with a capex_deployment_lag. Degrades through equipment aging at depreciation_rate and unplanned downtime. The ratio of actual_production_volume / production_capacity is capacity_utilization \u2014 the single most important driver of unit economics. At high utilization (>85%), fixed costs are fully absorbed and margins expand. At low utilization (<65%), fixed costs per unit explode.",
+      "deviation": 0.04,
+      "operation": "capex_capacity_deployment + capacity_depreciation"
+    },
+    {
+      "name": "capex_in_deployment",
+      "kind": "stateful",
+      "value": 1200000,
+      "description": "OPERATIONS [DELAY STOCK] \u2014 CapEx committed but not yet operational (\u20ac). Money has been spent (cash outflow has occurred) but the capacity increase has not yet materialized. Governed by capex_deployment_lag_months. This is the critical delay that makes capital allocation decisions look wrong for 6\u201318 months before they look right. CFOs who cut CapEx to protect short-term cash destroy future capacity; those who invest in downturns gain competitive position but strain covenants. The model makes this intertemporal trade-off visible and quantifiable.",
+      "deviation": 0.2,
+      "operation": "capex_commitment"
+    },
+    {
+      "name": "debt_outstanding",
+      "kind": "stateful",
+      "value": 22000000,
+      "description": "FINANCE \u2014 Total financial debt outstanding (\u20ac): term loan + revolving credit facility. At t=0: 2.2\u00d7 EBITDA (within covenant). Grows from revolving credit drawdowns (triggered when operating_cash falls below covenant_cash_floor) and new term debt for CapEx financing. Reduces from scheduled amortization and voluntary prepayment. The interest burden (debt_outstanding \u00d7 blended_interest_rate / 12) flows directly to income_statement_interest and from there to operating_cash. Higher rates (rate shock scenario) double the monthly interest burden on variable-rate tranches. Covenant breach (net_debt_ebitda > covenant_nd_ebitda_limit) triggers technical default \u2014 modeled as an emergency cash cost (legal, renegotiation fees) and forces immediate deleveraging.",
+      "deviation": 0.04,
+      "operation": "scheduled_debt_amortization + revolver_debt_increase"
+    },
+    {
+      "name": "workforce_fte",
+      "kind": "stateful",
+      "value": 340,
+      "description": "OPERATIONS \u2014 Total full-time equivalent employees across production, logistics, commercial, and admin functions. Target headcount is a function of production volume and administrative scale. Hiring has a recruitment_lag_months delay; layoffs have a notice_period_months delay plus severance cost. The workforce_fte \u00d7 avg_monthly_cost_per_fte is the largest single operating cost line. Employee productivity index (driven by training investment and morale) multiplies effective capacity \u2014 the same 340 FTE can produce materially different output depending on productivity_index.",
+      "deviation": 0.03,
+      "operation": "workforce_hiring_completion + workforce_attrition"
+    },
+    {
+      "name": "workforce_in_hiring",
+      "kind": "stateful",
+      "value": 12,
+      "description": "OPERATIONS [DELAY STOCK] \u2014 Positions in the recruitment pipeline: job posted, interviews ongoing, offer made, in notice period. Graduates into workforce_fte at rate 1/recruitment_lag_months. High deviation because recruitment velocity is lumpy \u2014 a graduate fair or recruiter partnership can accelerate hiring dramatically. At t=0: 12 positions in pipeline \u00d7 \u20ac4,800 avg monthly cost = \u20ac57.6k/month committed before any new FTE is productive.",
+      "deviation": 0.3,
+      "operation": "workforce_hiring_start + workforce_in_hiring_drain"
+    },
+    {
+      "name": "revenue_backlog",
+      "kind": "stateful",
+      "value": 18600000,
+      "description": "GROWTH \u2014 Confirmed orders not yet shipped or invoiced (\u20ac). Inflow: new orders won. Outflow: shipments and revenue recognition. Backlog is the forward visibility metric \u2014 a healthy backlog (>1.5 months revenue) provides operational planning clarity. Declining backlog (< 0.8 months) signals demand weakness before revenue drops, making it the primary leading indicator the model generates. Sensitive to macro demand conditions, competitor pricing pressure, and the company's own delivery reliability track record.",
+      "deviation": 0.15,
+      "operation": "order_inflow + backlog_shipped"
+    },
+    {
+      "name": "customer_concentration_risk",
+      "kind": "stateful",
+      "value": 0.34,
+      "description": "GROWTH \u2014 Revenue fraction from top-3 customers (0\u20131). At t=0: 34% concentration. Grows if commercial team wins from the same clients repeatedly (land-and-expand without diversification). Reduces as new customer acquisition adds breadth. High concentration means: (1) losing one anchor client is a 10\u201312% revenue shock; (2) pricing power is lower in renewals; (3) working capital terms are dictated by the customer rather than the company. The model surfaces how concentration amplifies all other risks \u2014 macro downturns that hit the key customer cascade directly into revenue.",
+      "deviation": 0.12,
+      "operation": "customer_concentration_natural_growth + customer_concentration_diversification"
+    },
+    {
+      "name": "productivity_index",
+      "kind": "stateful",
+      "value": 0.82,
+      "description": "OPERATIONS \u2014 Workforce efficiency multiplier (0\u20131). Represents the fraction of theoretical capacity that the current team actually delivers, given current skill levels, process maturity, absenteeism, and morale. Improves slowly with training investment and workforce stability. Degrades when rapid hiring dilutes experience density, when overtime is extended (fatigue), or when restructuring creates uncertainty. At t=0: 82% means the company operates at 82% of what fully-skilled, fully-motivated team could produce. The gap from 82% to 95% is equivalent to adding ~160 FTE without hiring anyone.",
+      "deviation": 0.05
+    },
+    {
+      "name": "market_share_index",
+      "kind": "stateful",
+      "value": 0.61,
+      "description": "GROWTH \u2014 Relative competitive position in core served markets (0\u20131). Grows when product_competitiveness_score exceeds competition, price positioning is strong, and delivery reliability is high. Erodes when competitors invest more aggressively or when the company's service quality slips. Translates directly into order_win_rate for new commercial opportunities. The most structurally important long-run stock \u2014 a company that lets market_share_index erode while protecting short-term margins is mortgaging its future. Market share in industrial B2B is slow to lose and slow to recover.",
+      "deviation": 0.06,
+      "operation": "market_share_growth + market_share_erosion"
+    },
+    {
+      "name": "fx_rate_export",
+      "kind": "stateful",
+      "value": 1.08,
+      "description": "MACRO L1 \u2014 EUR/USD exchange rate for export revenue (1.08 at t=0). Export revenue earned in USD translates back to EUR at this rate \u2014 appreciation of EUR (rate rises to 1.20) reduces translated revenue on the same USD contract. FX impact has two channels: (1) P&L translation \u2014 USD invoices converted at spot; (2) AR valuation \u2014 outstanding USD receivables revalued each period. Hedging_coverage_ratio determines what fraction of export revenue is hedged and therefore insulated from rate movements.",
+      "deviation": 0.02,
+      "operation": "fx_export_dynamics"
+    },
+    {
+      "name": "fx_rate_import",
+      "kind": "stateful",
+      "value": 1.08,
+      "description": "MACRO L1 \u2014 EUR/USD rate for imported component costs (1.08 at t=0). Import costs denominated in USD rise when EUR weakens (rate falls). This creates a natural partial hedge in the P&L \u2014 EUR depreciation increases import costs but also makes EUR-priced exports cheaper and more competitive, partially offsetting the margin impact. The net FX position (export USD revenue minus import USD costs) determines the company's true economic FX exposure.",
+      "deviation": 0.02,
+      "operation": "fx_import_dynamics"
+    },
+    {
+      "name": "commodity_price_index",
+      "kind": "stateful",
+      "value": 1.0,
+      "description": "MACRO L1 \u2014 Commodity/raw material price index (1.0 = baseline). Directly multiplies unit_material_cost_base. A 20% steel/resin/energy price spike (index = 1.20) immediately increases COGS and inventory_raw revaluation. Pass-through to customers is modeled via commodity_passthrough_rate \u2014 industrial companies typically pass through 40\u201380% of commodity cost increases with a 3\u20136 month lag, creating a temporary margin squeeze on every commodity shock.",
+      "deviation": 0.05,
+      "operation": "commodity_dynamics"
+    },
+    {
+      "name": "demand_cycle_index",
+      "kind": "stateful",
+      "value": 1.0,
+      "description": "MACRO L1 \u2014 End-market demand multiplier (1.0 = normal). Drives order_inflow_rate. Automotive cycle downturn: 0.75 (25% demand decline). Construction boom: 1.25. This is the primary macro-to-revenue transmission mechanism. The company cannot fully offset demand cycle weakness through commercial effort \u2014 sales teams can capture market share but cannot create demand that isn't there. Combined with customer_concentration_risk, a cycle downturn hitting the primary end-market is the most common large-revenue-shock scenario.",
+      "deviation": 0.04,
+      "operation": "demand_dynamics"
+    },
+    {
+      "name": "interest_rate_base",
+      "kind": "stateful",
+      "value": 0.045,
+      "description": "MACRO L1 \u2014 ECB/central bank base rate (4.5%). Drives the variable-rate component of debt_outstanding (typically EURIBOR + spread). Rate shock scenario: 7.5% \u2014 doubles interest burden on floating-rate tranches. Rate cut scenario: 2.5% \u2014 releases significant cash from debt service, improving covenant headroom. The company has a blended rate (fixed + floating) set by blended_interest_rate = fixed_rate_fraction \u00d7 fixed_rate + (1 - fixed_rate_fraction) \u00d7 interest_rate_base + credit_spread.",
+      "deviation": 0.005,
+      "operation": "rate_dynamics"
+    },
+    {
+      "name": "gdp_growth_rate",
+      "kind": "stateful",
+      "value": 0.022,
+      "description": "MACRO L1 \u2014 Real GDP growth rate in core served markets (2.2%). Background demand tailwind. Positive GDP amplifies order_inflow_rate above the demand_cycle_index. Recession scenario (\u22120.5%): compounds the demand cycle downturn and lengthens the recovery. Strong growth (3.5%): allows price increases above commodity pass-through and supports market_share_index expansion. Most industrial companies operate with a GDP beta of ~1.5\u20132.0x \u2014 a 1% GDP move translates to 1.5\u20132% revenue move.",
+      "deviation": 0.003,
+      "operation": "gdp_dynamics"
+    },
+    {
+      "name": "competitor_pricing_pressure",
+      "kind": "stateful",
+      "value": 0.04,
+      "description": "MACRO L1 \u2014 Annual rate of competitive price erosion in core product lines (4%). Low-cost competitors, private-label displacement, or commodity substitution erodes realized prices over time. The company must continuously invest in product differentiation (R&D spend \u2192 product_competitiveness_score) to offset this. If R&D investment falls and competitor_pricing_pressure continues at 4%/year, the company's price premium erodes and margin compresses even at stable volumes.",
+      "deviation": 0.008,
+      "operation": "competition_dynamics"
+    },
+    {
+      "name": "product_competitiveness_score",
+      "kind": "stateful",
+      "value": 0.68,
+      "description": "DEVELOPMENT \u2014 Relative product quality and feature positioning vs. competition (0\u20131). Improves with R&D investment (14-month lag). Degrades passively as competitors advance. Directly multiplies order_win_rate \u2014 a 10-point competitiveness drop reduces win rate by ~6\u20138 percentage points. In industrial B2B, product competitiveness also supports price premium: companies above 0.75 competitiveness can charge 8\u201312% above market; below 0.55, they must discount to compete.",
+      "deviation": 0.05,
+      "operation": "product_competitiveness_improvement + competitiveness_decay"
+    },
+    {
+      "name": "dso_days",
+      "kind": "stateless",
+      "value": 47,
+      "description": "FINANCE \u2014 Days Sales Outstanding (collection lag, 47 days). Governs the AR-to-cash conversion rate: collection_rate = accounts_receivable / (dso_days / 30). Lengthening DSO (customers paying slower in a downturn) directly reduces operating_cash inflow even as revenue is unchanged. The relationship between DSO and customer_concentration_risk is important: large anchor customers typically demand and receive longer payment terms, so concentration growth mechanically extends DSO.",
+      "deviation": 0
+    },
+    {
+      "name": "dpo_days",
+      "kind": "stateless",
+      "value": 41,
+      "description": "FINANCE \u2014 Days Payable Outstanding (payment lag to suppliers, 41 days). Governs AP-to-cash conversion: payment_rate = accounts_payable / (dpo_days / 30). Extending DPO is a cash management lever \u2014 every additional 10 days buys ~\u20ac2M of cash at current AP levels. But supplier_risk_score rises with aggressive DPO extension, and beyond contractual maximums, suppliers may demand prepayment or shorter terms, reversing the benefit suddenly. The CCC (Cash Conversion Cycle) = DSO + inventory_days \u2212 DPO is the master working capital metric.",
+      "deviation": 0
+    },
+    {
+      "name": "target_inventory_days",
+      "kind": "stateless",
+      "value": 45,
+      "description": "OPERATIONS \u2014 Target raw material inventory coverage (45 days of production). Governs the reorder policy: when inventory_raw falls below target_inventory_days \u00d7 daily_consumption, purchase orders are issued. Higher target = larger safety buffer but more working capital consumed. Lower target = leaner cash requirement but higher stockout risk. In supply disruption scenarios (supplier_lead_time spikes), a 45-day buffer may prove insufficient \u2014 the model shows exactly how many days of production stoppage would result under different buffer policies.",
+      "deviation": 0
+    },
+    {
+      "name": "supplier_lead_time_months",
+      "kind": "stateless",
+      "value": 2.5,
+      "description": "OPERATIONS \u2014 Average supplier lead time for key materials (2.5 months). The primary supply chain delay. When this extends (supply chain disruption: 5.0 months), the company either increases inventory buffer (cash cost) or accepts production stoppages (revenue cost). When it compresses (nearshoring/dual-sourcing investment: 1.5 months), working capital requirements fall significantly. One of the highest-leverage operational parameters \u2014 a 1-month reduction in supplier_lead_time frees ~\u20ac2.3M of inventory_raw at current consumption rates.",
+      "deviation": 0
+    },
+    {
+      "name": "avg_monthly_cost_per_fte",
+      "kind": "stateless",
+      "value": 5800,
+      "description": "OPERATIONS \u2014 Fully-loaded monthly cost per employee (\u20ac): base salary + social contributions + benefits + training + occupancy share. At t=0: 340 FTE \u00d7 \u20ac5,800 = \u20ac1.972M/month personnel cost \u2014 the largest single operating cost line. This does not scale proportionally with revenue \u2014 most of it is fixed in the short run. When revenue drops 20%, personnel costs drop by at most 5\u20138% in the same period (notice periods, retraining, skeleton crew requirements). This fixed-cost stickiness is why operational leverage cuts both ways.",
+      "deviation": 0
+    },
+    {
+      "name": "capex_deployment_lag_months",
+      "kind": "stateless",
+      "value": 9,
+      "description": "OPERATIONS [DELAY PARAMETER] \u2014 Average months from CapEx commitment to operational capacity increase (9 months). Covers equipment procurement (3\u20134 months), installation and commissioning (2\u20133 months), operator training and run-at-rate (2\u20133 months). Governs graduation rate from capex_in_deployment to production_capacity. The 9-month lag is why CapEx decisions made today only affect capacity in Q3 of next year \u2014 and why under-investment compounds: you are always 9 months behind demand.",
+      "deviation": 0
+    },
+    {
+      "name": "recruitment_lag_months",
+      "kind": "stateless",
+      "value": 3.2,
+      "description": "OPERATIONS [DELAY PARAMETER] \u2014 Average months from hiring decision to productive employee (3.2 months): job posting (2\u20133 weeks) + interviews (3\u20134 weeks) + notice period (4\u20138 weeks) + onboarding and ramp (4\u20136 weeks). Governs graduation from workforce_in_hiring to workforce_fte. Specialist roles (engineers, quality managers, export compliance) take longer; production operators take less. This lag means headcount planning must anticipate demand 3+ months ahead \u2014 companies that hire reactively are always understaffed when demand is growing.",
+      "deviation": 0
+    },
+    {
+      "name": "fixed_rate_fraction",
+      "kind": "stateless",
+      "value": 0.55,
+      "description": "FINANCE \u2014 Fraction of debt_outstanding at fixed rate (55%). The remaining 45% floats with interest_rate_base + credit_spread. Higher fixed fraction reduces interest rate risk but foregoes benefit of rate cuts. Typical for investment-grade mid-market companies after recent refinancing. In the rate shock scenario, only the floating 45% \u00d7 \u20ac22M = \u20ac9.9M is repriced \u2014 limiting but not eliminating the interest cost increase.",
+      "deviation": 0
+    },
+    {
+      "name": "fixed_rate",
+      "kind": "stateless",
+      "value": 0.038,
+      "description": "FINANCE \u2014 Fixed interest rate on the fixed-rate debt tranche (3.8%). Set at refinancing. Below current base rate, reflecting when rates were lower. This tranche provides a natural benefit in the rate shock scenario \u2014 the company's blended rate is insulated from the full base rate increase.",
+      "deviation": 0
+    },
+    {
+      "name": "credit_spread",
+      "kind": "stateless",
+      "value": 0.018,
+      "description": "FINANCE \u2014 Company-specific credit spread above base rate (180bps). Driven by leverage ratio, coverage ratio, and industry risk. In a downside scenario where net_debt_ebitda rises toward the covenant limit, credit spread widens (rating pressure) \u2014 creating a feedback loop: deterioration \u2192 higher spread \u2192 higher interest \u2192 weaker cash \u2192 further deterioration.",
+      "deviation": 0
+    },
+    {
+      "name": "covenant_nd_ebitda_limit",
+      "kind": "stateless",
+      "value": 3.5,
+      "description": "FINANCE \u2014 Net Debt/EBITDA covenant ceiling (3.5\u00d7). The single most important constraint in the model. When net_debt_ebitda_ratio approaches this limit, the CFO must choose: cut CapEx (protects covenant, destroys future capacity), reduce dividends (protects covenant, frustrates shareholders), accelerate AR collection (one-time lever), or extend AP (limited by supplier terms). The model shows exactly which scenario trajectories trigger covenant breach and by how much margin.",
+      "deviation": 0
+    },
+    {
+      "name": "covenant_interest_coverage_floor",
+      "kind": "stateless",
+      "value": 3,
+      "description": "FINANCE \u2014 Minimum Interest Coverage Ratio covenant (EBIT/Interest \u2265 3.0\u00d7). A second binding constraint, especially relevant in rate shock scenarios where interest costs rise while EBIT may be declining simultaneously. The model computes this ratio endogenously and flags breach quarters. Breach has a hard cost: technical default remediation (\u20ac200\u2013500k in legal and advisory fees) + mandatory amortization acceleration.",
+      "deviation": 0
+    },
+    {
+      "name": "covenant_cash_floor",
+      "kind": "stateless",
+      "value": 3000000,
+      "description": "FINANCE \u2014 Minimum cash balance required by debt covenants (\u20ac3M). If operating_cash falls below this, the revolving credit line activates automatically (increasing debt_outstanding). This creates a non-obvious feedback: in a cash-tight scenario, the company draws on the revolver to meet the cash floor \u2192 debt rises \u2192 interest costs rise \u2192 cash is consumed faster \u2192 revolver draws again. The spiral is slow but self-reinforcing.",
+      "deviation": 0
+    },
+    {
+      "name": "export_revenue_fraction",
+      "kind": "stateless",
+      "value": 0.38,
+      "description": "FINANCE \u2014 Fraction of revenue generated in foreign currencies (primarily USD, 38%). Determines the FX translation exposure. As the company internationalizes, this fraction rises \u2014 each percentage point increase creates additional currency sensitivity. The hedging_coverage_ratio governs how much of this is insulated. At 38% export with 60% hedging: net unhedged exposure = 38% \u00d7 40% = 15.2% of revenue exposed to spot FX movements.",
+      "deviation": 0
+    },
+    {
+      "name": "hedging_coverage_ratio",
+      "kind": "stateless",
+      "value": 0.6,
+      "description": "FINANCE \u2014 Fraction of export revenue hedged via forward contracts or options (60%). The unhedged 40% is subject to spot FX translation. Increasing coverage reduces FX risk but has a cost (hedging premium) and requires treasury management capability. In the FX stress scenario (EUR appreciates 10%), the hedged 60% is insulated but the unhedged 40% sees a 10% revenue reduction on the export fraction \u2014 a visible EBIT impact the model quantifies precisely.",
+      "deviation": 0
+    },
+    {
+      "name": "base_revenue_monthly",
+      "kind": "stateless",
+      "value": 7100000,
+      "description": "FINANCE \u2014 Monthly revenue run-rate at t=0 (\u20ac7.1M = \u20ac85.2M annualised). The output of the commercial system: driven by order_win_rate \u00d7 order_inflow_rate and constrained by capacity_utilization (can't ship more than production allows). This is the top line from which COGS, operating expenses, interest, and taxes flow. The model tracks revenue with a 1-month lag from shipment (revenue_backlog discharge) to cash collection (accounts_receivable discharge).",
+      "deviation": 0
+    },
+    {
+      "name": "gross_margin_base",
+      "kind": "stateless",
+      "value": 0.38,
+      "description": "FINANCE \u2014 Base gross margin before commodity and FX adjustments (38%). Actual gross margin is endogenous: gross_margin = gross_margin_base \u2212 commodity_margin_impact \u2212 fx_margin_impact \u2212 capacity_underutilization_drag. In a commodity spike + EUR appreciation + demand downturn scenario, all three compression forces hit simultaneously \u2014 actual gross margin can compress from 38% to 25% in 3\u20134 months. This triple compression is what creates the EBITDA cliff that the model predicts 6\u20139 months before it appears in reported financials.",
+      "deviation": 0
+    },
+    {
+      "name": "opex_fixed_monthly",
+      "kind": "stateless",
+      "value": 1650000,
+      "description": "FINANCE \u2014 Fixed monthly operating expenses excluding COGS and personnel (\u20ac1.65M): facility lease/depreciation, utilities, IT infrastructure, insurance, compliance, management team, sales force fixed costs. These do not scale with volume in the short run, creating high operational leverage. At t=0: opex_fixed represents 23% of revenue \u2014 a high fixed-cost structure that amplifies both upside (strong margins in a boom) and downside (rapid losses in a bust).",
+      "deviation": 0
+    },
+    {
+      "name": "rd_investment_monthly",
+      "kind": "stateless",
+      "value": 280000,
+      "description": "DEVELOPMENT \u2014 Monthly R&D investment (\u20ac280k = 3.9% of revenue). Drives product_competitiveness_score with a long lag. Below-average R&D intensity for an industrial company with differentiated products \u2014 any CFO cutting this below \u20ac200k/month creates a product pipeline gap that shows up in market_share_index erosion 18\u201324 months later. The model makes the long-run cost of short-term R&D cuts visible by tracking the full causal chain: R&D \u2192 competitiveness \u2192 pricing power \u2192 market share \u2192 revenue.",
+      "deviation": 0
+    },
+    {
+      "name": "rd_to_competitiveness_lag",
+      "kind": "stateless",
+      "value": 14,
+      "description": "DEVELOPMENT [DELAY PARAMETER] \u2014 Months from R&D investment to market-ready product improvement (14 months). Long lag reflects: development cycles (6\u20139 months), testing and certification (4\u20136 months for industrial products requiring CE/ISO marks), market launch and ramp (3\u20136 months for B2B with long evaluation cycles). This is why cutting R&D during a cash crisis looks costless \u2014 the market only notices 14 months later, long after the decision was made and potentially irreversible.",
+      "deviation": 0
+    },
+    {
+      "name": "capex_monthly_budget",
+      "kind": "stateless",
+      "value": 620000,
+      "description": "FINANCE \u2014 Monthly CapEx authorization (\u20ac620k = 7.3% of revenue = ~\u20ac7.4M annualised). Split between maintenance CapEx (~\u20ac200k/month \u2014 keeps existing capacity operational, replaces depreciated assets) and growth CapEx (~\u20ac420k/month \u2014 expands production_capacity). When CFOs cut CapEx to protect cash, maintenance CapEx must be preserved or equipment failure increases; growth CapEx is the lever. Cutting growth CapEx from \u20ac420k to \u20ac0 saves \u20ac5M/year but destroys capacity expansion for 2+ years given the 9-month deployment lag.",
+      "deviation": 0
+    },
+    {
+      "name": "dividend_policy_monthly",
+      "kind": "stateless",
+      "value": 180000,
+      "description": "FINANCE \u2014 Monthly dividend/distribution to shareholders (\u20ac180k = \u20ac2.16M annualised). For PE-backed companies, this may be structured as a preferred return or management fee. Suspended when covenant_cash_floor is approached. Including this explicitly in the model is important because dividend distributions often appear in PE-backed companies as a hidden cash drain that is invisible in EBITDA-focused reporting but material to cash runway.",
+      "deviation": 0
+    },
+    {
+      "name": "unit_material_cost_base",
+      "kind": "stateless",
+      "value": 0.41,
+      "description": "OPERATIONS \u2014 Base material cost as fraction of revenue (41%). Actual unit_material_cost = unit_material_cost_base \u00d7 commodity_price_index \u00d7 fx_rate_import_adjustment, where the FX adjustment captures the imported component of materials. Material cost is the largest component of COGS and the primary channel through which commodity and FX shocks transmit to the P&L.",
+      "deviation": 0
+    },
+    {
+      "name": "commodity_passthrough_rate",
+      "kind": "stateless",
+      "value": 0.55,
+      "description": "OPERATIONS \u2014 Fraction of commodity cost increases passed through to customers via price adjustments (55%). The remaining 45% is absorbed as margin compression. Passthrough is limited by contract terms (typically 3\u20136 month indexation review cycles), competitive dynamics (market_share_index determines pricing power), and customer relationships. Companies with higher product_competitiveness_score and lower customer_concentration_risk have higher pass-through power. The 3-month lag in pass-through creates a temporary margin squeeze on every commodity shock.",
+      "deviation": 0
+    },
+    {
+      "name": "commodity_passthrough_lag",
+      "kind": "stateless",
+      "value": 3,
+      "description": "OPERATIONS [DELAY PARAMETER] \u2014 Months until commodity cost increases are reflected in customer pricing (3 months). Contractual review cycle. During this lag, the company absorbs the full commodity spike; after it, passthrough_rate \u00d7 spike is recovered. This is why commodity shocks create a predictable but temporary EBIT dip \u2014 the model shows the recovery trajectory precisely.",
+      "deviation": 0
+    },
+    {
+      "name": "production_efficiency_rate",
+      "kind": "stateless",
+      "value": 0.89,
+      "description": "OPERATIONS \u2014 Fraction of scheduled production hours that translate to saleable output (89%). The remaining 11% is waste, rework, changeover, and unplanned downtime. Improves with Lean/Six Sigma investment (opex line), workforce experience (productivity_index), and equipment reliability. At 89%: the company loses ~\u20ac1M/month of potential production to inefficiency at current capacity. Improving from 89% to 94% would be equivalent to adding \u20ac500k/month of revenue without any new CapEx.",
+      "deviation": 0
+    },
+    {
+      "name": "order_win_rate",
+      "kind": "stateless",
+      "value": 0.43,
+      "description": "GROWTH \u2014 Fraction of qualified commercial opportunities that result in signed orders (43%). Endogenous: driven by product_competitiveness_score \u00d7 market_share_index, modulated by delivery_reliability_score (operational execution track record) and relative pricing. In a downside scenario where competitiveness degrades and the company must discount to compete, order_win_rate can decline to 0.30\u20130.35 \u2014 each percentage point drop directly reduces order_inflow and therefore revenue_backlog.",
+      "deviation": 0
+    },
+    {
+      "name": "delivery_reliability_score",
+      "kind": "stateless",
+      "value": 0.91,
+      "description": "OPERATIONS \u2014 On-time-in-full delivery performance (91%). Drives customer satisfaction and repeat purchase probability. When production_capacity is strained (high utilization) or inventory_raw is depleted (supply disruption), delivery reliability falls \u2014 impacting order_win_rate in subsequent periods. The lag is important: operational degradation today appears in order_win_rate in 1\u20133 months, and in revenue 3\u20136 months later. This is the primary forward signal of commercial deterioration from operational problems.",
+      "deviation": 0
+    },
+    {
+      "name": "total_aum_aux",
+      "kind": "stateless",
+      "value": 0,
+      "description": "FINANCE \u2014 Net Working Capital (\u20ac): AR + Raw Inventory + Finished Inventory \u2212 AP. The master liquidity metric. At t=0: \u20ac14.2M + \u20ac5.8M + \u20ac3.9M \u2212 \u20ac6.1M = \u20ac17.8M. NWC grows automatically when revenue grows (more AR, more inventory needed) \u2014 which is why fast-growing companies can run out of cash despite being profitable. NWC destruction (rapid decline in orders with no immediate cost reduction) also consumes cash. The model makes visible how much cash growth will consume before it generates returns.",
+      "operation": "accounts_receivable + inventory_raw + inventory_finished - accounts_payable"
+    },
+    {
+      "name": "ebitda_monthly",
+      "kind": "stateless",
+      "value": 0,
+      "description": "FINANCE \u2014 Simplified monthly EBITDA (\u20ac). Not a stock \u2014 computed each step as an auxiliary. Approximation: revenue \u00d7 actual gross margin \u2212 fixed opex \u2212 personnel \u2212 R&D. At t=0: ~\u20ac1.18M/month = \u20ac14.2M annualised (~16.7% EBITDA margin). The gap between ebitda_monthly and operating_cash_change is entirely the working capital movement \u2014 the insight CFOs using Excel most consistently miss.",
+      "operation": "base_revenue_monthly * gross_margin_base - opex_fixed_monthly - workforce_fte * avg_monthly_cost_per_fte - rd_investment_monthly"
+    },
+    {
+      "name": "net_debt_ebitda_ratio",
+      "kind": "stateless",
+      "value": 0,
+      "description": "FINANCE \u2014 Net Debt / LTM EBITDA leverage ratio. The primary covenant ratio. At t=0: \u20ac22M / \u20ac14.2M = 1.55\u00d7 (well within the 3.5\u00d7 covenant). In a scenario where EBITDA drops 35% (commodity + demand double hit) and debt draws up from the revolver: ratio rises to 2.8\u20133.2\u00d7, approaching the covenant ceiling. The model shows the trajectory 12 months before it breaches, enabling CFOs to take preventive action. This is precisely the forward visibility that Anaplan and Excel cannot generate from structural simulation.",
+      "operation": "debt_outstanding / (ebitda_monthly * 12 + 0.01)"
+    },
+    {
+      "name": "blended_interest_rate",
+      "kind": "stateless",
+      "value": 0,
+      "description": "FINANCE \u2014 Blended annual interest rate on total debt. At t=0: 0.55 \u00d7 3.8% + 0.45 \u00d7 (4.5% + 1.8%) = 2.09% + 2.835% = 4.925%. Monthly interest cost = debt_outstanding \u00d7 blended_interest_rate / 12 = \u20ac90k/month. In rate shock (base = 7.5%): blended rate rises to 6.58%, monthly interest = \u20ac120k \u2014 a \u20ac360k/year additional burden appearing directly in cash.",
+      "operation": "fixed_rate_fraction * fixed_rate + (1 - fixed_rate_fraction) * (interest_rate_base + credit_spread)"
+    },
+    {
+      "name": "capacity_utilization",
+      "kind": "stateless",
+      "value": 0,
+      "description": "OPERATIONS \u2014 Production capacity utilization rate (0\u20131). At t=0: ~77%. Below 65%: fixed cost absorption collapses, unit economics deteriorate rapidly. 65\u201385%: normal operating range, reasonable unit economics. Above 85%: strong unit economics but delivery risk rises. Above 95%: overtime costs mount, quality degrades, delivery reliability falls. This non-linear relationship between utilization and profitability is one of the most important dynamics in industrial companies \u2014 and one that linear FP&A models systematically miss.",
+      "operation": "base_revenue_monthly / (production_capacity + 0.01)"
+    },
+    {
+      "name": "cash_conversion_cycle",
+      "kind": "stateless",
+      "value": 0,
+      "description": "FINANCE \u2014 Cash Conversion Cycle (days): DSO + Inventory Days \u2212 DPO. At t=0: 47 + ~51 \u2212 41 = 57 days. Every day the CCC improves by 1 day releases \u20ac(annual_revenue / 365) = ~\u20ac233k of cash. Improving from 57 to 47 days would release \u20ac2.3M \u2014 more than the monthly CapEx budget. CFOs obsess over CCC because it is the clearest lever for cash generation that does not require cutting investment. The model quantifies the exact cash release from DSO, DPO, or inventory day improvements.",
+      "operation": "dso_days + (inventory_raw + inventory_finished) / (base_revenue_monthly * 12 / 365 * (1 - gross_margin_base) + 0.01) - dpo_days"
+    },
+    {
+      "name": "supplier_risk_score",
+      "kind": "stateless",
+      "value": 0,
+      "description": "OPERATIONS \u2014 Supplier relationship stress index (0 = healthy, 1 = critical). Two components: (1) DPO extension stress: each day beyond 41 adds 0.02 to the score \u2014 at DPO 65 days, score adds 0.48 from this alone; (2) inventory depletion stress: when inventory falls below target, suppliers sense demand pull and may prioritise other customers. When supplier_risk_score exceeds 0.6, the model applies a delivery disruption penalty to incoming inventory flows, creating the supply disruption spiral: cash stress \u2192 AP extension \u2192 supplier risk \u2192 supply disruption \u2192 production stoppage \u2192 revenue loss \u2192 more cash stress.",
+      "operation": "(dpo_days - 41) * 0.02 + (1 - inventory_raw / (base_revenue_monthly * 0.41 * target_inventory_days / 30 + 0.01)) * 0.5"
+    },
+    {
+      "name": "fx_trend",
+      "kind": "stateless",
+      "value": 1,
+      "description": "MACRO [VARIABLE] \u2014 Signed trend direction for EUR/USD. Sampled once per simulation path from N(1, 1): positive paths = EUR appreciating, negative = depreciating. Formula scales by 0.01 monthly vol. Change value to bias direction; deviation 1.0 gives ~16% of paths trending opposite to the mean.",
+      "deviation": 1.0
+    },
+    {
+      "name": "commodity_trend",
+      "kind": "stateless",
+      "value": 1,
+      "description": "MACRO [VARIABLE] \u2014 Signed trend direction for commodity prices. N(1, 1) per path: positive = rising input costs, negative = deflationary. Formula scales by 0.02 monthly vol (~24% annual). The primary source of COGS divergence across simulation paths.",
+      "deviation": 1.0
+    },
+    {
+      "name": "demand_trend",
+      "kind": "stateless",
+      "value": 1,
+      "description": "MACRO [VARIABLE] \u2014 Signed trend direction for end-market demand. N(1, 1) per path: positive = expansion, negative = contraction. Formula scales by 0.008. Negative-trend paths generate demand contraction that cascades through order_inflow \u2192 revenue_backlog \u2192 cash without any manual override.",
+      "deviation": 1.0
+    },
+    {
+      "name": "rate_trend",
+      "kind": "stateless",
+      "value": 1,
+      "description": "MACRO [VARIABLE] \u2014 Signed trend direction for interest rates. N(1, 1) per path: positive = hawkish surprise paths, negative = dovish. Formula scales by 0.002 (additive, \u00b124bps monthly). Propagates to blended_interest_rate \u2192 debt service \u2192 operating_cash.",
+      "deviation": 1.0
+    },
+    {
+      "name": "gdp_trend",
+      "kind": "stateless",
+      "value": 1,
+      "description": "MACRO [VARIABLE] \u2014 Signed trend direction for GDP growth rate. N(1, 1) per path: positive = boom paths, negative = recession. Formula scales by 0.001 (additive). GDP contraction paths automatically compress the demand tailwind in order_inflow.",
+      "deviation": 1.0
+    },
+    {
+      "name": "competition_trend",
+      "kind": "stateless",
+      "value": 1,
+      "description": "MACRO \u2014 Competitive pressure secular trend (deterministic). Formula multiplied by 0.0002 monthly drift. Deterministic: competition slowly increases over time at 0.24%/year. Raise value to model faster commoditisation.",
+      "deviation": 0
+    },
+    {
+      "name": "revenue_invoiced",
+      "kind": "stateless",
+      "description": "FINANCE \u2190 OPERATIONS \u2014 Monthly revenue recognised from backlog discharge (\u20ac). Rate = backlog / 1.5 (targeting 1.5-month backlog coverage). Capacity_utilization modifier: when production is above t=0 level, the firm ships faster; when constrained, shipping slows. This flow creates the first major delay chain: orders \u2192 backlog \u2192 shipment \u2192 invoice \u2192 AR \u2192 cash. Revenues appear on the income statement 1\u20133 months before cash is received, explaining why profitable companies run out of cash during rapid growth.",
+      "operation": "revenue_backlog / 1.5 * (1 + (capacity_utilization - 0.77) * 0.5)"
+    },
+    {
+      "name": "cash_collected",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Cash received from customers each month (\u20ac). Rate = AR / (DSO in months). At t=0: \u20ac14.2M / 1.567 = \u20ac9.06M/month collections vs \u20ac7.1M revenue \u2014 the difference reflects prior-month AR working off. When DSO extends (export growth, customer payment delays in downturn), this flow compresses even as revenue_invoiced stays constant \u2014 the working capital trap that makes cash flow negative while P&L looks healthy.",
+      "operation": "accounts_receivable / (dso_days / 30)"
+    },
+    {
+      "name": "ar_collection_drain",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Mirror drain on AR as cash is collected. Without this, AR accumulates indefinitely. Paired with revenue_invoiced: the difference (revenue_invoiced \u2212 ar_collection_drain) is the change in working capital from receivables \u2014 positive means the company is funding its customers' working capital; negative means it is collecting faster than invoicing (downturn AR runoff).",
+      "operation": "-(accounts_receivable / (dso_days / 30))"
+    },
+    {
+      "name": "supplier_payments",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Cash paid to suppliers each month (\u20ac). Rate = AP / (DPO in months). At t=0: \u20ac6.1M / 1.367 = \u20ac4.46M/month outgoing. The DPO lever is explicit here: increasing dpo_days from 41 to 51 reduces this monthly outflow by ~\u20ac420k \u2014 immediate cash benefit with a deferred risk. When dpo_days is extended aggressively in a cash crisis, this flow provides temporary relief but feeds the supplier_risk_score feedback loop.",
+      "operation": "-(accounts_payable / (dpo_days / 30))"
+    },
+    {
+      "name": "ap_payment_drain",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Mirror drain on AP as supplier payments are made. Without this, AP accumulates indefinitely. Paired with purchase_orders_placed: the difference is working capital change from payables \u2014 positive AP growth (buying more than paying) releases cash in the short term. This flow closes the AP side of the CCC.",
+      "operation": "-(accounts_payable / (dpo_days / 30))"
+    },
+    {
+      "name": "purchase_orders_placed",
+      "kind": "stateless",
+      "description": "OPERATIONS/FINANCE \u2014 Monthly purchase orders placed with suppliers, entering AP (\u20ac). Base = revenue \u00d7 material cost rate \u00d7 commodity index. Inventory restocking modifier: when inventory_raw is below target coverage, orders are increased 10% per day of shortfall; when above, they are reduced. Commodity price spikes directly increase this flow \u2014 the company must spend more to buy the same physical volume, inflating AP and eventually cash outflows.",
+      "operation": "base_revenue_monthly * unit_material_cost_base * commodity_price_index * (1 + (target_inventory_days - (inventory_raw / (base_revenue_monthly * unit_material_cost_base / 30 + 0.01))) * 0.1)"
+    },
+    {
+      "name": "inventory_raw_replenishment",
+      "kind": "stateless",
+      "description": "OPERATIONS [DELAY COMPLETION] \u2014 Materials arriving from suppliers each month (\u20ac). Rate = monthly_purchases / lead_time_months. The lead time delay means that purchase orders placed today arrive in 2.5 months \u2014 creating the supply chain buffer problem. When demand spikes, reorders are placed but inventory_raw stays flat for 2.5 months while consumption rises. This delay is why production stoppages follow demand spikes by approximately the lead time. Commodity price index directly inflates this flow \u2014 the same physical delivery has higher \u20ac value.",
+      "operation": "base_revenue_monthly * unit_material_cost_base * commodity_price_index / supplier_lead_time_months"
+    },
+    {
+      "name": "inventory_raw_consumed",
+      "kind": "stateless",
+      "description": "OPERATIONS \u2014 Raw materials consumed by production each month (\u20ac). Modulated by production_efficiency_rate (less waste = less consumption per unit of output) and productivity_index (more productive teams convert materials more efficiently). This is the flow that connects Operations to the P&L \u2014 every unit of efficiency improvement here reduces COGS directly. The commodity_price_index inflates consumption in value terms even when physical volume is unchanged.",
+      "operation": "-(base_revenue_monthly * unit_material_cost_base * commodity_price_index * production_efficiency_rate * productivity_index)"
+    },
+    {
+      "name": "production_to_finished",
+      "kind": "stateless",
+      "description": "OPERATIONS \u2014 Finished goods produced and added to inventory each month (\u20ac at standard cost). The central production flow connecting all operational inputs: capacity \u00d7 utilization \u00d7 efficiency \u00d7 productivity. When any one of these falls (equipment downtime, understaffing, material shortage, low morale), finished goods production drops \u2014 within 1\u20132 months, backlog grows and delivery reliability falls, creating customer dissatisfaction 3\u20134 months before revenue impact is visible.",
+      "operation": "production_capacity * capacity_utilization * production_efficiency_rate * productivity_index"
+    },
+    {
+      "name": "finished_goods_shipped",
+      "kind": "stateless",
+      "description": "OPERATIONS \u2014 Finished goods leaving inventory as orders are shipped (\u20ac at cost). Rate mirrors revenue_invoiced converted at cost (\u00d7 (1 \u2212 gross_margin)). When shipments consistently exceed production_to_finished, inventory_finished depletes \u2014 eventually constraining shipment velocity and forcing backlog extension. This is the inventory pressure valve: if production can't keep up with orders, finished goods buffer absorbs the gap until it's exhausted.",
+      "operation": "-(revenue_backlog / 1.5 * (1 - gross_margin_base))"
+    },
+    {
+      "name": "capex_commitment",
+      "kind": "stateless",
+      "description": "FINANCE/OPERATIONS \u2014 Monthly CapEx committed and entering the deployment pipeline (\u20ac). The covenant modifier is the critical feedback: as net_debt_ebitda_ratio approaches the covenant ceiling, CapEx is automatically throttled \u2014 when ratio is 50% of limit (1.75\u00d7), full budget is maintained; when ratio reaches 90% of limit (3.15\u00d7), CapEx is cut to 10% of budget. This models the real CFO behavior: covenant proximity forces defensive CapEx cuts that reduce future production_capacity, creating a doom loop. The 9-month deployment lag means these cuts compound invisibly before they show in capacity.",
+      "operation": "capex_monthly_budget * (1 - (debt_outstanding / (ebitda_monthly * 12 + 0.01) / covenant_nd_ebitda_limit))"
+    },
+    {
+      "name": "capex_cash_outflow",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Cash outflow for CapEx spending (\u20ac). Mirror of capex_commitment \u2014 same amount, negative sign on operating_cash. Critical distinction from accounting treatment: cash leaves today but production_capacity only increases in 9 months. In the intervening period, the company has less cash AND no capacity benefit \u2014 the period of maximum pain that most CFO models don't show because they blend CapEx with capacity on the same timeline.",
+      "operation": "-(capex_monthly_budget * (1 - (debt_outstanding / (ebitda_monthly * 12 + 0.01) / covenant_nd_ebitda_limit)))"
+    },
+    {
+      "name": "capex_capacity_deployment",
+      "kind": "stateless",
+      "description": "OPERATIONS [DELAY COMPLETION] \u2014 Committed CapEx graduating into operational production capacity (\u20ac/month). Rate = pipeline / lag. This is the reward for earlier investment \u2014 9 months after committing \u20ac620k/month, production_capacity expands by that amount. The stock-and-delay structure makes visible the full investment cycle: cash out today \u2192 pipeline builds \u2192 capacity increases in 9 months \u2192 higher utilization supports revenue growth \u2192 improved cash generation. Cutting the first step (capex_commitment) collapses the whole chain.",
+      "operation": "capex_in_deployment / capex_deployment_lag_months"
+    },
+    {
+      "name": "capacity_depreciation",
+      "kind": "stateless",
+      "description": "OPERATIONS \u2014 Monthly capacity erosion from equipment aging, obsolescence, and retirements (0.8%/month = ~9.6%/year). At t=0: \u2212\u20ac73.6k/month of capacity is lost. This is why maintenance CapEx (\u20ac200k/month of the budget) is not optional \u2014 it merely offsets this natural decay. Net capacity change from CapEx is only (total CapEx deployment \u2212 depreciation). Without the maintenance portion of CapEx, production_capacity shrinks by \u20ac73.6k/month even with zero growth investment.",
+      "operation": "-(production_capacity * 0.008)"
+    },
+    {
+      "name": "order_inflow",
+      "kind": "stateless",
+      "description": "GROWTH \u2014 New confirmed orders entering the backlog each month (\u20ac). Driven by: demand_cycle_index (macro demand), gdp_growth_rate (structural tailwind), order_win_rate normalized to base (commercial performance), and concentration discount (high concentration = lower diversification = volume lumpiness). This is the top of the operational chain: every other flow in the model is ultimately driven by whether orders come in. The model shows \u2014 often counterintuitively \u2014 that winning more orders than capacity can service actually degrades delivery_reliability_score and therefore reduces future order_win_rate.",
+      "operation": "base_revenue_monthly * demand_cycle_index * (1 + gdp_growth_rate / 12) * order_win_rate / 0.43 * (1 - customer_concentration_risk * 0.2)"
+    },
+    {
+      "name": "backlog_shipped",
+      "kind": "stateless",
+      "description": "GROWTH/OPERATIONS \u2014 Orders discharged from backlog as shipments are made (\u20ac). Rate = backlog / target_coverage \u00d7 delivery_reliability. When delivery_reliability_score falls (operational stress), shipments slow \u2014 backlog builds, customers become frustrated, and order_win_rate in future periods is suppressed. This link between operational execution and commercial performance is the most important cross-functional feedback in the model.",
+      "operation": "-(revenue_backlog / 1.5 * delivery_reliability_score)"
+    },
+    {
+      "name": "debt_interest_payment",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Monthly interest cash outflow (\u20ac). At t=0: \u20ac22M \u00d7 4.925% / 12 = \u20ac90.2k/month. In rate shock scenario: rises to \u20ac120k/month. This flow directly connects macro (interest_rate_base) to firm survival (operating_cash). It also connects financial leverage (debt_outstanding level) to cash: every \u20ac1M of additional debt costs \u20ac4,100/month in cash at blended rate. The model makes this cost concrete and accumulating \u2014 not a percentage in a footnote.",
+      "operation": "-(debt_outstanding * blended_interest_rate / 12)"
+    },
+    {
+      "name": "scheduled_debt_amortization",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Scheduled principal repayment reducing debt_outstanding (1.2%/month = ~14%/year amortization). Simultaneously reduces debt_outstanding (improving leverage ratio) and consumes cash (via the paired cash_amortization_payment flow). In covenant-stress scenarios, accelerated amortization may be required \u2014 modeled as a multiplier on this rate. The natural amortization of \u20ac264k/month at current debt levels reduces net_debt_ebitda_ratio by ~0.22\u00d7 per year, providing natural covenant headroom if EBITDA holds.",
+      "operation": "-(debt_outstanding * 0.012)"
+    },
+    {
+      "name": "cash_amortization_payment",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Cash outflow for scheduled principal repayment (\u20ac). Mirror of scheduled_debt_amortization, negative sign on operating_cash. At t=0: \u20ac264k/month. Combined with interest payments: total monthly debt service = \u20ac90k + \u20ac264k = \u20ac354k/month. This fixed obligation exists regardless of revenue \u2014 in a bad month, it still must be paid, drawing down operating_cash. When cash reaches the covenant_cash_floor, the revolver activates (increasing debt), partially offsetting the amortization drain but worsening leverage.",
+      "operation": "-(debt_outstanding * 0.012)"
+    },
+    {
+      "name": "revolver_drawdown",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Automatic revolving credit drawdown when cash approaches covenant floor (\u20ac). Only activates when operating_cash < covenant_cash_floor. Amount = exactly the shortfall. This is the safety valve that prevents immediate technical default \u2014 but it worsens debt_outstanding, raises interest burden, and may push net_debt_ebitda_ratio toward the covenant limit. The revolver has a maximum capacity (not modeled here as a separate stock for simplicity) \u2014 at some point, the revolver is fully drawn and the company faces true liquidity crisis.",
+      "operation": "(covenant_cash_floor - operating_cash > 0) * (covenant_cash_floor - operating_cash)"
+    },
+    {
+      "name": "revolver_debt_increase",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Mirror increase in debt_outstanding from revolver drawdown. Every euro drawn from the revolver to protect the cash floor simultaneously increases debt_outstanding by the same amount \u2014 directly worsening the net_debt_ebitda_ratio. This is the feedback loop: cash floor breach \u2192 revolver draw \u2192 higher debt \u2192 higher interest \u2192 lower cash \u2192 potential new breach. The model makes this spiral visible; linear FP&A tools that treat the revolver as an exogenous parameter miss it entirely.",
+      "operation": "(covenant_cash_floor - operating_cash > 0) * (covenant_cash_floor - operating_cash)"
+    },
+    {
+      "name": "dividend_payment",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Monthly distribution to shareholders (\u20ac). Automatically suspended when operating_cash falls within 1.5\u00d7 of covenant_cash_floor (i.e., below \u20ac4.5M). At t=0: \u20ac180k/month paid. Suspension saves \u20ac2.16M/year \u2014 meaningful but not sufficient alone in a deep stress scenario. For PE-backed companies, dividend suspension triggers governance discussions and may affect the PE firm's own fund distributions, creating pressure from above precisely when the company needs operating flexibility.",
+      "operation": "-(dividend_policy_monthly * (operating_cash > covenant_cash_floor * 1.5))"
+    },
+    {
+      "name": "opex_cash_outflow",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Monthly operating expenses paid in cash (\u20ac): fixed opex + payroll + R&D. At t=0: \u20ac1.65M + \u20ac1.972M + \u20ac0.28M = \u20ac3.902M/month. The largest single monthly cash outflow. The majority is fixed or semi-fixed in the short run \u2014 revenue can drop 30% before operating_cash outflows can be reduced by more than 10% in the same period. This is the fundamental industrial P&L structure: high fixed costs create operational leverage that amplifies both boom-time margins and bust-time losses.",
+      "operation": "-(opex_fixed_monthly + workforce_fte * avg_monthly_cost_per_fte + rd_investment_monthly)"
+    },
+    {
+      "name": "fx_translation_gain_loss",
+      "kind": "stateless",
+      "description": "FINANCE \u2014 Monthly cash P&L impact from FX movements (\u20ac). Two components: (1) Export revenue translation: unhedged export fraction \u00d7 revenue \u00d7 (base/current rate \u2212 1) \u2014 EUR appreciation (rate rising from 1.08 to 1.20) reduces this inflow; (2) Import cost translation: imported material fraction \u00d7 costs \u00d7 (current/base rate \u2212 1) \u2014 EUR depreciation increases import costs. The net FX position determines whether the company is naturally long or short EUR. Most mid-market industrial companies are naturally long EUR but import USD-priced commodities \u2014 creating a partial natural hedge that the model quantifies precisely.",
+      "operation": "base_revenue_monthly * export_revenue_fraction * (1 - hedging_coverage_ratio) * (1.08 / fx_rate_export - 1) + base_revenue_monthly * unit_material_cost_base * 0.3 * (fx_rate_import / 1.08 - 1)"
+    },
+    {
+      "name": "workforce_hiring_start",
+      "kind": "stateless",
+      "description": "OPERATIONS \u2014 New positions entering the recruitment pipeline per month. Only activates when actual headcount is below demand-implied target. Rate: 20%/month of the gap (conservative \u2014 reflects that hiring is constrained by recruiter capacity and interview bandwidth). When revenue grows 15%, demand-implied target rises by ~51 FTE \u2014 at 20% gap closure per month, it takes ~5 months to fill the gap, during which productivity_index degrades from overwork and the existing team is stretched.",
+      "operation": "(workforce_fte * (base_revenue_monthly / 7100000) - workforce_fte) * 0.20 * (workforce_fte * (base_revenue_monthly / 7100000) > workforce_fte)"
+    },
+    {
+      "name": "workforce_hiring_completion",
+      "kind": "stateless",
+      "description": "OPERATIONS [DELAY COMPLETION] \u2014 New employees completing recruitment and becoming productive (FTE/month). Rate = pipeline / lag. At t=0: 12 / 3.2 = 3.75 FTE/month joining. Pairs with workforce_attrition to determine net headcount change. The 3.2-month lag is why headcount decisions made today don't relieve operational pressure for 3 months \u2014 and why rapid growth creates a persistent understaffing gap that reduces productivity_index and delivery_reliability_score before it resolves.",
+      "operation": "workforce_in_hiring / recruitment_lag_months"
+    },
+    {
+      "name": "workforce_in_hiring_drain",
+      "kind": "stateless",
+      "description": "OPERATIONS \u2014 Mirror drain from hiring pipeline as recruits graduate to workforce_fte. Without this, workforce_in_hiring accumulates indefinitely. The paired inflow (workforce_hiring_start) and outflow (this flow) maintain a realistic pipeline stock that represents positions actually in progress.",
+      "operation": "-(workforce_in_hiring / recruitment_lag_months)"
+    },
+    {
+      "name": "workforce_attrition",
+      "kind": "stateless",
+      "description": "OPERATIONS \u2014 Monthly workforce attrition (1.4% base = ~16.8% annually) modulated by morale proxy (productivity_index). When productivity_index falls below 0.82 baseline, attrition rises \u2014 overworked, stressed employees leave at higher rates, compounding the understaffing problem. The attrition \u00d7 avg_cost_per_fte is the true cost: not just replacement cost but the knowledge loss and productivity gap during the 3.2-month recruitment lag. High-attrition spirals are self-reinforcing: fewer people \u2192 more overtime \u2192 more burnout \u2192 more attrition.",
+      "operation": "-(workforce_fte * 0.014 * (1 + (0.82 - productivity_index) * 0.5))"
+    },
+    {
+      "name": "market_share_growth",
+      "kind": "stateless",
+      "description": "GROWTH \u2190 DEVELOPMENT + OPERATIONS \u2014 Market share grows when product_competitiveness_score exceeds the competitive threshold (0.50) AND delivery_reliability_score is high (customers refer and renew). Diminishing returns as market_share_index approaches 1. The delivery_reliability gate is key: a company with excellent products but poor delivery loses market share even if competitors are weaker \u2014 industrial buyers weight reliability heavily. Rate of share gain: at competitiveness 0.68 and reliability 0.91: +0.008 \u00d7 (0.68\u22120.50) \u00d7 (1\u22120.61) \u00d7 0.91 = +0.0010/month.",
+      "operation": "(product_competitiveness_score - 0.50) * 0.008 * (1 - market_share_index) * delivery_reliability_score"
+    },
+    {
+      "name": "market_share_erosion",
+      "kind": "stateless",
+      "description": "GROWTH \u2014 Passive market share erosion from competitive pricing pressure and product aging. Rate = competitor_pressure \u00d7 share \u00d7 (1 \u2212 competitiveness) / 12. When product_competitiveness_score is high (0.80+), erosion approaches zero \u2014 the company's differentiation insulates market share. When competitiveness falls below 0.60 (insufficient R&D), erosion accelerates \u2014 each year of under-investment creates compounding share loss. At t=0: \u22120.04 \u00d7 0.61 \u00d7 0.32 / 12 = \u22120.00065/month. Modest, but cumulative: over 3 years of R&D under-investment, 2.3% market share erodes.",
+      "operation": "-(competitor_pricing_pressure * market_share_index * (1 - product_competitiveness_score) * 0.5 / 12)"
+    },
+    {
+      "name": "product_competitiveness_improvement",
+      "kind": "stateless",
+      "description": "DEVELOPMENT \u2014 Product competitiveness improving from R&D investment, with 14-month lag built into the rate. Diminishing returns: improvement slows as competitiveness approaches 1.0. The rate formula amortizes the monthly R&D spend across the full lag period: at \u20ac280k/month over 14 months = \u20ac3.92M investment per competitiveness cycle. At t=0: (1\u22120.68) \u00d7 280k/4000k / (14/12) = 0.32 \u00d7 0.07 / 1.167 = +0.0019/month. Cutting R&D to \u20ac150k/month would reduce this to +0.0010/month \u2014 market share erosion would eventually exceed improvement.",
+      "operation": "(1 - product_competitiveness_score) * rd_investment_monthly / 4000000 / (rd_to_competitiveness_lag / 12)"
+    },
+    {
+      "name": "competitiveness_decay",
+      "kind": "stateless",
+      "description": "DEVELOPMENT \u2014 Passive product competitiveness decay as competitors advance. At 4% annual competitive pressure, competitiveness erodes 1.2%/year from this flow alone. The company must invest R&D continuously to stay ahead. When R&D is cut and competitors maintain investment, this decay is unmasked and competitiveness drifts toward 0.50\u20130.55 (commodity zone) over 2\u20133 years. The 14-month lag in product_competitiveness_improvement means the deterioration is well underway before anyone notices in market share or pricing power.",
+      "operation": "-(product_competitiveness_score * competitor_pricing_pressure * 0.3 / 12)"
+    },
+    {
+      "name": "customer_concentration_natural_growth",
+      "kind": "stateless",
+      "description": "GROWTH \u2014 Concentration increases when commercial team wins disproportionately from existing large accounts (order_win_rate above baseline suggests penetration into known relationships rather than new customer acquisition). Concentration is self-reinforcing: large customers demand better pricing and service, consuming commercial resources that could diversify the base. The model shows how a successful land-and-expand strategy paradoxically increases structural risk.",
+      "operation": "(order_win_rate - 0.43) * 0.1 * customer_concentration_risk"
+    },
+    {
+      "name": "customer_concentration_diversification",
+      "kind": "stateless",
+      "description": "GROWTH \u2014 Concentration decreases as market_share_index grows (more customers in the served market means the top 3 represent a smaller fraction). This is the natural diversification mechanism \u2014 companies that grow market share broadly reduce concentration risk. The lever: investing in commercial reach (new geographies, new verticals) rather than deepening existing accounts reduces concentration but may temporarily slow order_win_rate (new customers have longer conversion cycles).",
+      "operation": "-(market_share_index - 0.60) * 0.015 * customer_concentration_risk"
+    },
+    {
+      "name": "fx_export_dynamics",
+      "kind": "stateless",
+      "description": "MACRO DYNAMICS \u2014 Monthly EUR/USD change: fx_trend (path-sampled direction) \u00d7 1% monthly vol + 1%/month reversion to 1.08. With fx_trend ~ N(1,1): most paths appreciate modestly, ~16% depreciate.",
+      "operation": "fx_rate_export * fx_trend * 0.01 + (1.08 - fx_rate_export) * 0.01"
+    },
+    {
+      "name": "fx_import_dynamics",
+      "kind": "stateless",
+      "description": "MACRO DYNAMICS \u2014 Same as fx_export_dynamics, shares fx_trend \u2014 both FX rates track the same path direction.",
+      "operation": "fx_rate_import * fx_trend * 0.01 + (1.08 - fx_rate_import) * 0.01"
+    },
+    {
+      "name": "commodity_dynamics",
+      "kind": "stateless",
+      "description": "MACRO DYNAMICS \u2014 Monthly commodity change: commodity_trend \u00d7 2% monthly vol + reversion to 1.0. With commodity_trend ~ N(1,1): ~24% annual vol, consistent with industrial commodity markets.",
+      "operation": "commodity_price_index * commodity_trend * 0.02 + (1.0 - commodity_price_index) * 0.015"
+    },
+    {
+      "name": "demand_dynamics",
+      "kind": "stateless",
+      "description": "MACRO DYNAMICS \u2014 Monthly demand change: demand_trend \u00d7 0.8% monthly vol + 2%/month reversion. Negative-trend paths hit demand contraction; entire revenue chain follows.",
+      "operation": "demand_cycle_index * demand_trend * 0.008 + (1.0 - demand_cycle_index) * 0.02"
+    },
+    {
+      "name": "rate_dynamics",
+      "kind": "stateless",
+      "description": "MACRO DYNAMICS \u2014 Monthly rate change: Vasicek reversion to 3% + rate_trend \u00d7 20bps monthly shock. Additive process. Positive-trend paths \u2192 rate shock \u2192 higher debt service \u2192 covenant pressure.",
+      "operation": "(0.03 - interest_rate_base) * 0.015 + rate_trend * 0.002"
+    },
+    {
+      "name": "gdp_dynamics",
+      "kind": "stateless",
+      "description": "MACRO DYNAMICS \u2014 Monthly GDP change: reversion to 2.2% potential + gdp_trend \u00d7 10bps. Negative-trend paths generate persistent below-potential growth that compresses order_inflow tailwind.",
+      "operation": "(0.022 - gdp_growth_rate) * 0.025 + gdp_trend * 0.001"
+    },
+    {
+      "name": "competition_dynamics",
+      "kind": "stateless",
+      "description": "MACRO DYNAMICS \u2014 Monthly competition change: slow reversion to 4% equilibrium + 0.02%/month secular drift. Deterministic (competition_trend deviation=0). Effects visible in market_share_erosion over 2-3 year horizon.",
+      "operation": "(0.04 - competitor_pricing_pressure) * 0.005 + competition_trend * 0.0002"
+    }
+  ]
 }

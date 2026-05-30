@@ -42,7 +42,7 @@ function TrashIcon() {
 function CalibrationDetail({ rec, onBack }: { rec: CalibrationRecord; onBack: () => void }) {
   const applied = Array.isArray(rec.applied_updates) && rec.applied_updates.length > 0;
   const appliedIds = new Set(
-    (rec.applied_updates ?? []).map((u) => (u as { variable_id: number }).variable_id)
+    (rec.applied_updates ?? []).map((u) => (u as { parameter_id: number }).parameter_id)
   );
   const drifts: { name: string; rms_drift_pct: number; drift_pct: number }[] =
     Array.isArray(rec.variable_drifts)
@@ -52,7 +52,7 @@ function CalibrationDetail({ rec, onBack }: { rec: CalibrationRecord; onBack: ()
           drift_pct: Number((d.components as Record<string, unknown>[])?.[0]?.drift_pct ?? d.rms_drift_pct ?? 0),
         }))
       : [];
-  const suggestions: { variable_name: string; variable_id: number; current_value: number; suggested_value: number; impact_score: number; impact_label: string }[] =
+  const suggestions: { parameter_name: string; parameter_id: number; current_value: number; suggested_value: number; impact_score: number; impact_label: string }[] =
     Array.isArray(rec.suggestions) ? rec.suggestions as typeof suggestions : [];
 
   const overallColor = driftColor(rec.overall_drift_pct);
@@ -125,14 +125,14 @@ function CalibrationDetail({ rec, onBack }: { rec: CalibrationRecord; onBack: ()
           <div className="space-y-1.5">
             {suggestions.map(s => {
               const pct = ((s.suggested_value - s.current_value) / (Math.abs(s.current_value) + 1e-8)) * 100;
-              const wasApplied = appliedIds.has(s.variable_id);
+              const wasApplied = appliedIds.has(s.parameter_id);
               return (
-                <div key={s.variable_name} className="flex items-center gap-2 rounded-lg px-3 py-2"
+                <div key={s.parameter_name} className="flex items-center gap-2 rounded-lg px-3 py-2"
                   style={{
                     background: wasApplied ? "rgba(74,222,128,0.05)" : "rgba(var(--fg-rgb),0.03)",
                     border: wasApplied ? "1px solid rgba(74,222,128,0.18)" : "1px solid rgba(var(--fg-rgb),0.06)",
                   }}>
-                  <span className="flex-1 text-[11px] font-mono truncate" style={{ color: "rgba(var(--fg-rgb),0.8)" }}>{s.variable_name}</span>
+                  <span className="flex-1 text-[11px] font-mono truncate" style={{ color: "rgba(var(--fg-rgb),0.8)" }}>{s.parameter_name}</span>
                   <span className="text-[10px] tabular-nums flex-shrink-0" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
                     {s.current_value} → {s.suggested_value}
                   </span>

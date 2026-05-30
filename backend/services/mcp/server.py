@@ -62,14 +62,14 @@ def chat(
       2. Fetch — reads live model data from the database (entity lists,
          simulation results, IDs). Only fetches what is needed for the plan.
       3. Plan — reasons over the fetched data and calls propose_changes with
-         the full set of write operations (stocks, flows, parameters, operands,
+         the full set of write operations (stateful parameters, stateless parameters, operands,
          scheduled operations).
       4. Execute — runs the proposed changes immediately (autonomous mode)
          or queues them for user confirmation (supervised mode).
 
     The agent writes formulas using readable entity names (e.g.
     `customers * churn_rate`).
-    Entity names in responses are wrapped as `§stock:name`, `§flow:name`,
+    Entity names in responses are wrapped as `§stateful:name`, `§stateless:name`,
     or `§param:name` for UI colour rendering.
 
     ## Autonomy modes
@@ -90,9 +90,8 @@ def chat(
 
     ## Important
 
-    - Never mention internal numeric IDs (state_id, stock_id, flow_id,
-      variable_id, etc.) to the user. Use names only. IDs are for tool
-      call parameters only.
+    - Never mention internal numeric IDs (state_id, parameter_id, etc.) to
+      the user. Use names only. IDs are for tool call parameters only.
     - In supervised mode, `confirm_action_ids` must list the exact IDs from
       `proposed_actions`. There is no magic value like "all" — pass the
       actual ID strings.

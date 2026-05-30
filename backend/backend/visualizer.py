@@ -34,7 +34,7 @@ def visualize_system(last_element):
             
             for operand in node.operands:
                 build_graph(operand)
-                # The edge (arrow) represents the flow from operand to result
+                # The edge (arrow) represents the dependency from operand to result
                 graph.add_edge(id(operand), node_id)
 
     # Start building the graph from the root (last element)

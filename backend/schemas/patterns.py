@@ -22,12 +22,12 @@ class PatternsRequest(BaseModel):
     apply_if_pass: Optional[bool] = True
     equations_override: Optional[Dict[str, str]] = None
     with_agent: Optional[bool] = False
-    roles: Optional[Dict[str, Literal["stock", "parameter"]]] = Field(
+    roles: Optional[Dict[str, Literal["stateful", "stateless"]]] = Field(
         default=None,
         description=(
             "Per-column role assigned by user after analysis. "
-            "'stock' → DB stock created + flow from SINDy equation; "
-            "'parameter' → DB aux_var created (fixed input, no flow). "
+            "'stateful' → parameter with kind=stateful created + rate parameter from SINDy equation; "
+            "'stateless' → parameter with kind=stateless created (fixed input, no integration). "
             "Time column is auto-detected and excluded before SINDy."
         ),
     )
@@ -39,6 +39,6 @@ class PatternsResponse(BaseModel):
     coefficients: List[List[float]]
     applied: bool = False
     below_threshold: bool = False
-    created_flows: List[str] = []
+    created_parameters: List[str] = []
     state_id: Optional[int] = None
     agent_suggestion: Dict[str, Any] | None = None

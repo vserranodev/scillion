@@ -1,6 +1,6 @@
 """
 Shared state-building helpers used by both the HTTP simulation router and the
-Celery task runner.  No FastAPI / fastapi_users / pysindy dependencies here.
+Celery task runner. No FastAPI / fastapi_users / pysindy dependencies here.
 """
 import math
 import re
@@ -11,8 +11,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
-from models.flow import Flow as flow_model
 from models.state import State as state_model
 
 logger = logging.getLogger(__name__)
@@ -29,41 +27,53 @@ def display_value(value):
     return array.tolist()
 
 
-def _wrap_named_operation(formula: str, operands: list):
-    name_map = {obj.name: obj for obj in operands}
-    var_names = list(name_map.keys())
-    normalized = formula
-    name_to_placeholder = {}
-    for idx, name in sorted(enumerate(var_names), key=lambda x: len(x[1]), reverse=True):
-        placeholder = f"v{idx}"
-        name_to_placeholder[name] = placeholder
-        pattern = r'(?<![a-zA-Z0-9_])' + re.escape(name) + r'(?![a-zA-Z0-9_])'
-        normalized = re.sub(pattern, placeholder, normalized)
+def _parse_operation_referenced_names(operation: str, known_names: set[str]) -> list[str]:
+    """Return all parameter names from known_names that appear as whole words in operation.
+    Sorts by length descending to avoid matching shorter names inside longer ones.
+    """
+    referenced = []
+    for name in sorted(known_names, key=len, reverse=True):
+        pattern = r"(?<![a-zA-Z0-9_])" + re.escape(name) + r"(?![a-zA-Z0-9_])"
+        if re.search(pattern, operation):
+            referenced.append(name)
+    return referenced
 
-    def operation_with_names(*_):
-        scope = {ph: (name_map[n].value if hasattr(name_map[n], 'value') else name_map[n])
-                 for n, ph in name_to_placeholder.items()}
+
+def _normalize_operation(operation: str) -> str:
+    """Replace all Unicode non-standard whitespace (e.g. U+00A0 non-breaking space) with ASCII space."""
+    return re.sub(r"[^\S ]", " ", operation).strip()
+
+
+def _wrap_named_operation(operation: str, operands: list):
+    name_map = {operand.name: operand for operand in operands}
+    operand_names = list(name_map.keys())
+    normalized_operation = _normalize_operation(operation)
+    name_to_placeholder = {}
+    for index, name in sorted(enumerate(operand_names), key=lambda entry: len(entry[1]), reverse=True):
+        placeholder = f"v{index}"
+        name_to_placeholder[name] = placeholder
+        pattern = r"(?<![a-zA-Z0-9_])" + re.escape(name) + r"(?![a-zA-Z0-9_])"
+        normalized_operation = re.sub(pattern, placeholder, normalized_operation)
+
+    def operation_with_named_operands(*_):
+        scope = {
+            placeholder: (name_map[name].value if hasattr(name_map[name], "value") else name_map[name])
+            for name, placeholder in name_to_placeholder.items()
+        }
         try:
-            return eval(normalized, {"__builtins__": {}}, scope)
-        except Exception as e:
-            logger.error(f"Formula evaluation failed for '{normalized}': {e}", exc_info=True)
+            return eval(normalized_operation, {"__builtins__": {}}, scope)
+        except Exception as exc:
+            logger.error(f"Operation evaluation failed for '{normalized_operation}': {exc}", exc_info=True)
             raise
 
-    return operation_with_names
+    return operation_with_named_operands
 
 
-async def _load_state_graph(db_session: AsyncSession, state_id: int, user_id: int):
+async def _load_state_with_parameters(db_session: AsyncSession, state_id: int, user_id: int):
     result = await db_session.execute(
         select(state_model)
         .where(state_model.id == state_id, state_model.user_id == user_id)
-        .options(
-            selectinload(state_model.auxiliary_variables).selectinload(
-                auxiliary_variable_model.output_operand_links
-            ),
-            selectinload(state_model.stocks),
-            selectinload(state_model.flows).selectinload(flow_model.operands),
-            selectinload(state_model.flows).selectinload(flow_model.targets),
-        )
+        .options(selectinload(state_model.parameters))
     )
     return result.scalar_one_or_none()
 
@@ -71,106 +81,122 @@ async def _load_state_graph(db_session: AsyncSession, state_id: int, user_id: in
 async def build_state_from_db(db_session: AsyncSession, state_id: int, user_id: int):
     """
     Load a State from the DB and build the runtime engine objects.
-    Returns (simulation_state, stocks_by_id, variables_by_id).
+    Returns (simulation_state, stateful_parameters_by_id, stateless_parameters_by_id).
     Raises ValueError if not found or cannot be assembled.
     """
-    # Engine imports are lazy so this module never triggers pysindy at import time.
     from backend.engine import (
-        AuxiliaryVariable as engine_auxiliary_variable,
-        Flow as engine_flow,
+        Stateless as engine_stateless,
+        Stateful as engine_stateful,
         State as engine_state,
-        Stock as engine_stock,
     )
 
-    db_state = await _load_state_graph(db_session, state_id, user_id=user_id)
+    db_state = await _load_state_with_parameters(db_session, state_id, user_id=user_id)
     if not db_state:
         raise ValueError(f"State {state_id} not found for user {user_id}")
 
     try:
-        stocks_by_id: dict = {}
-        for s in db_state.stocks:
-            eng = engine_stock(name=s.name, value=s.initial_value, flows=[])
-            if s.initial_values:
-                eng.initial_values = s.initial_values
-            stocks_by_id[s.id] = eng
+        all_parameters = db_state.parameters
+        known_parameter_names = {parameter.name for parameter in all_parameters}
 
-        variables_by_id: dict = {}
-        db_vars_by_id = {v.id: v for v in db_state.auxiliary_variables}
-        pending = set(db_vars_by_id.keys())
+        stateful_db_parameters = [parameter for parameter in all_parameters if parameter.kind == "stateful"]
+        stateless_db_parameters = [parameter for parameter in all_parameters if parameter.kind == "stateless"]
 
-        while pending:
-            built = False
-            for vid in list(pending):
-                db_var = db_vars_by_id[vid]
-                if db_var.operation is None:
-                    eng_var = engine_auxiliary_variable(
-                        name=db_var.name, operands=[db_var.value], operation=None,
+        # Step 1: Build stateful engine objects first (operation set later after stateless are built)
+        stateful_engine_by_id: dict = {}
+        stateful_engine_by_name: dict = {}
+        for db_parameter in stateful_db_parameters:
+            parameter_value = db_parameter.value
+            engine_parameter = engine_stateful(name=db_parameter.name, value=parameter_value)
+            if isinstance(parameter_value, list):
+                engine_parameter.initial_values = parameter_value
+            stateful_engine_by_id[db_parameter.id] = engine_parameter
+            stateful_engine_by_name[db_parameter.name] = engine_parameter
+
+        # Step 2: Build stateless engine objects in topological order
+        # (stateless parameters may reference other stateless OR stateful parameters)
+        stateless_engine_by_id: dict = {}
+        stateless_engine_by_name: dict = {}
+        stateless_db_by_id = {parameter.id: parameter for parameter in stateless_db_parameters}
+        pending_parameter_ids = set(stateless_db_by_id.keys())
+
+        while pending_parameter_ids:
+            progress_made = False
+            for parameter_id in list(pending_parameter_ids):
+                db_parameter = stateless_db_by_id[parameter_id]
+
+                if db_parameter.operation is None:
+                    # Constant parameter — no operand dependencies
+                    parameter_value = db_parameter.value
+                    engine_value = parameter_value[0] if isinstance(parameter_value, list) and len(parameter_value) == 1 else (parameter_value if not isinstance(parameter_value, list) else parameter_value[0])
+                    engine_parameter = engine_stateless(
+                        name=db_parameter.name,
+                        operands=[engine_value],
+                        operation=None,
                     )
-                    if db_var.values:
-                        eng_var.values = db_var.values
-                    variables_by_id[vid] = eng_var
-                    pending.remove(vid)
-                    built = True
+                    if isinstance(parameter_value, list):
+                        engine_parameter.values = parameter_value
+                    stateless_engine_by_id[parameter_id] = engine_parameter
+                    stateless_engine_by_name[db_parameter.name] = engine_parameter
+                    pending_parameter_ids.remove(parameter_id)
+                    progress_made = True
                     continue
 
-                ordered_links = sorted(db_var.output_operand_links, key=lambda x: x.position)
-                operands, resolved = [], True
-                for link in ordered_links:
-                    if link.operand_auxiliary_variable_id is not None:
-                        dep = variables_by_id.get(link.operand_auxiliary_variable_id)
-                        if dep is None:
-                            resolved = False
-                            break
-                        operands.append(dep)
-                    elif link.operand_stock_id is not None:
-                        s = stocks_by_id.get(link.operand_stock_id)
-                        if s is None:
-                            raise ValueError(f"Operand stock {link.operand_stock_id} not found")
-                        operands.append(s)
-                if not resolved:
+                # Computed parameter — resolve operands from formula
+                referenced_names = _parse_operation_referenced_names(db_parameter.operation, known_parameter_names)
+                resolved_operands = []
+                all_operands_available = True
+
+                for referenced_name in referenced_names:
+                    if referenced_name in stateless_engine_by_name:
+                        resolved_operands.append(stateless_engine_by_name[referenced_name])
+                    elif referenced_name in stateful_engine_by_name:
+                        resolved_operands.append(stateful_engine_by_name[referenced_name])
+                    else:
+                        all_operands_available = False
+                        break
+
+                if not all_operands_available:
                     continue
 
-                variables_by_id[vid] = engine_auxiliary_variable(
-                    name=db_var.name,
-                    operands=operands,
-                    operation=_wrap_named_operation(db_var.operation, operands),
+                engine_parameter = engine_stateless(
+                    name=db_parameter.name,
+                    operands=resolved_operands,
+                    operation=_wrap_named_operation(db_parameter.operation, resolved_operands),
                 )
-                pending.remove(vid)
-                built = True
+                stateless_engine_by_id[parameter_id] = engine_parameter
+                stateless_engine_by_name[db_parameter.name] = engine_parameter
+                pending_parameter_ids.remove(parameter_id)
+                progress_made = True
 
-            if not built:
-                unresolved = ", ".join(str(x) for x in sorted(pending))
-                raise ValueError(f"Circular or missing operand dependencies for: {unresolved}")
+            if not progress_made:
+                unresolved_names = [stateless_db_by_id[parameter_id].name for parameter_id in pending_parameter_ids]
+                raise ValueError(f"Circular dependency detected among stateless parameters: {unresolved_names}")
 
-        for db_flow in db_state.flows:
-            flow_operands = []
-            for op in sorted(db_flow.operands, key=lambda x: x.position):
-                if op.operand_auxiliary_variable_id is not None:
-                    flow_operands.append(variables_by_id[op.operand_auxiliary_variable_id])
-                elif op.operand_stock_id is not None:
-                    flow_operands.append(stocks_by_id[op.operand_stock_id])
-            sim_flow = engine_flow(
-                name=db_flow.name,
-                operation=_wrap_named_operation(db_flow.operation, flow_operands),
-                operands=flow_operands,
-            )
-            for target in db_flow.targets:
-                stocks_by_id[target.stock_id].flows.append(sim_flow)
+        # Step 3: Set operations on stateful parameters now that all stateless are built
+        all_engine_by_name = {**stateful_engine_by_name, **stateless_engine_by_name}
+        for db_parameter in stateful_db_parameters:
+            if db_parameter.operation:
+                referenced_names = _parse_operation_referenced_names(db_parameter.operation, set(all_engine_by_name.keys()))
+                resolved_operands = [all_engine_by_name[name] for name in referenced_names if name in all_engine_by_name]
+                engine_parameter = stateful_engine_by_id[db_parameter.id]
+                engine_parameter.operation = _wrap_named_operation(db_parameter.operation, resolved_operands)
+                engine_parameter.operands = resolved_operands
 
-        deviations = {s.name: s.deviation for s in db_state.stocks}
-        deviations.update({
-            a.name: a.deviation for a in db_state.auxiliary_variables if a.operation is None
-        })
+        deviations = {
+            parameter.name: parameter.deviation
+            for parameter in all_parameters
+            if parameter.deviation is not None
+        }
 
         simulation_state = engine_state(
-            stocks=list(stocks_by_id.values()),
-            auxiliary_variables=list(variables_by_id.values()),
+            stateful_parameters=list(stateful_engine_by_id.values()),
+            stateless_parameters=list(stateless_engine_by_id.values()),
             dimensionality=math.prod(db_state.dimensionality) if isinstance(db_state.dimensionality, list) else (db_state.dimensionality or 1),
             deviations=deviations,
             labels=db_state.labels,
             dimension_deviations=db_state.dimension_deviations,
         )
-        return simulation_state, stocks_by_id, variables_by_id
+        return simulation_state, stateful_engine_by_id, stateless_engine_by_id
 
     except ValueError:
         raise

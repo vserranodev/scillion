@@ -24,46 +24,25 @@ from schemas.agent import (
     AgentSuggestion,
     AgentToolResult,
     ChatMessage,
-    CreateAuxiliaryVariableInput,
-    CreateFlowInput,
-    CreateStockInput,
+    CreateParameterInput,
     SimulationContext,
     ToolCall,
-    UpdateAuxiliaryVariableInput,
-    UpdateFlowInput,
-    UpdateOperandInput,
+    UpdateParameterInput,
     UpdateStateInput,
-    UpdateStockInput,
     ScheduleOperationInput,
 )
-from schemas.auxiliary_variable import AuxiliaryVariableOperandCreate
-from schemas.flow import FlowOperandCreate
 
 from backend.config import settings
 from models.crud.agent import (
-    create_auxiliary_variable_operand_tool,
-    create_auxiliary_variable_tool,
-    create_flow_operand_tool,
-    create_flow_tool,
-    create_stock_tool,
-    get_auxiliary_variable_tool,
-    get_auxiliary_variables_tool,
-    get_flow_tool,
-    get_flows_tool,
-    get_operands_by_auxiliary_variable_tool,
-    get_operands_by_flow_tool,
+    create_parameter_tool,
     get_last_simulation_tool,
-    list_simulations_tool,
+    get_parameter_tool,
+    get_parameters_tool,
     get_state_snapshot_tool,
     get_states_tool,
-    get_stock_tool,
-    get_stocks_tool,
-    update_auxiliary_variable_operand_tool,
-    update_auxiliary_variable_tool,
-    update_flow_operand_tool,
-    update_flow_tool,
+    list_simulations_tool,
+    update_parameter_tool,
     update_state_tool,
-    update_stock_tool,
 )
 from models.crud.state import create_state
 from langgraph.graph import StateGraph, END
@@ -124,16 +103,8 @@ _SAFE_ERROR_MESSAGE = "Request could not be completed. Please review input value
 _WRITE_TOOL_SCHEMAS: dict[str, type[BaseModel]] = {
     "create_state": StateCreate,
     "update_state": UpdateStateInput,
-    "create_stock": CreateStockInput,
-    "update_stock": UpdateStockInput,
-    "create_auxiliary_variable": CreateAuxiliaryVariableInput,
-    "update_auxiliary_variable": UpdateAuxiliaryVariableInput,
-    "create_flow": CreateFlowInput,
-    "update_flow": UpdateFlowInput,
-    "create_flow_operand": FlowOperandCreate,
-    "update_flow_operand": UpdateOperandInput,
-    "create_auxiliary_variable_operand": AuxiliaryVariableOperandCreate,
-    "update_auxiliary_variable_operand": UpdateOperandInput,
+    "create_parameter": CreateParameterInput,
+    "update_parameter": UpdateParameterInput,
     "schedule_operation": ScheduleOperationInput,
 }
 
@@ -141,14 +112,8 @@ _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "get_state_snapshot": set(),
     "get_last_simulation": set(),
     "get_states": set(),
-    "get_stocks": set(),
-    "get_auxiliary_variables": set(),
-    "get_flows": set(),
-    "get_stock": {"stock_id"},
-    "get_flow": {"flow_id"},
-    "get_auxiliary_variable": {"variable_id"},
-    "get_operands_by_flow": {"flow_id"},
-    "get_operands_by_auxiliary_variable": {"auxiliary_variable_id"},
+    "get_parameters": {"kind"},
+    "get_parameter": {"parameter_id"},
     "run_simulation":  {"steps", "dt", "constraints", "overrides", "show_table"},
     "list_simulations": set(),
     "list_operations": set(),
@@ -199,27 +164,27 @@ def analyze_simulation_context(context: SimulationContext) -> AgentSuggestion:
             exploding_parameters.append(name)
 
     logger.debug(
-        "agent: analyze_simulation source=%s stock_value=%.4f flat=%s exploding=%s",
-        context.source, context.stock_value, flat_parameters, exploding_parameters,
+        "agent: analyze_simulation source=%s target_value=%.4f flat=%s exploding=%s",
+        context.source, context.target_value, flat_parameters, exploding_parameters,
     )
 
     # Pattern recognition source
     if context.source == "patterns":
-        if context.stock_value < 0:
-            findings.append(f"R2 is negative ({context.stock_value:.4f}), discovery quality is poor.")
+        if context.target_value < 0:
+            findings.append(f"R2 is negative ({context.target_value:.4f}), discovery quality is poor.")
             actions.append("Reduce threshold and start with degree 2.")
             return AgentSuggestion(status="critical", findings=findings, actions=actions, confidence=0.92)
-        if context.stock_value < 0.8:
-            findings.append(f"R2 below acceptance threshold ({context.stock_value:.4f}).")
+        if context.target_value < 0.8:
+            findings.append(f"R2 below acceptance threshold ({context.target_value:.4f}).")
             actions.append("Tune threshold/degree before applying.")
             return AgentSuggestion(status="warning", findings=findings, actions=actions, confidence=0.82)
-        findings.append(f"R2 looks healthy ({context.stock_value:.4f}).")
+        findings.append(f"R2 looks healthy ({context.target_value:.4f}).")
         actions.append("Proceed if equations are semantically correct.")
         return AgentSuggestion(status="ok", findings=findings, actions=actions, confidence=0.78)
 
         # Simulation source
     if context.source == "simulate":
-        findings.append(f"Latest target value: {context.stock_value:.4f}.")
+        findings.append(f"Latest target value: {context.target_value:.4f}.")
         actions.append("Compare against baseline run and adjust steps/dt.")
         return AgentSuggestion(status="ok", findings=findings, actions=actions, confidence=0.68)
 
@@ -383,19 +348,28 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "parameters": {"type": "object", "properties": {}, "required": []},
     }},
     {"type": "function", "function": {
-        "name": "get_stocks",
-        "description": "Get all stocks (accumulators) in the model with their current values.",
-        "parameters": {"type": "object", "properties": {}, "required": []},
+        "name": "get_parameters",
+        "description": (
+            "Get all parameters in the model. Returns both stateful (accumulators) and stateless (constants and functions). "
+            "Each parameter has: id, name, kind ('stateful'|'stateless'), value, operation (formula or null), description. "
+            "Use this to inspect the model structure, find IDs, or check current values before proposing changes."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": ["stateful", "stateless"],
+                    "description": "Optional filter. Omit to get all parameters."
+                }
+            },
+            "required": [],
+        },
     }},
     {"type": "function", "function": {
-        "name": "get_auxiliary_variables",
-        "description": "Get all auxiliary variables (coefficients and intermediate calculations).",
-        "parameters": {"type": "object", "properties": {}, "required": []},
-    }},
-    {"type": "function", "function": {
-        "name": "get_flows",
-        "description": "Get all flows (rates that change stocks over time).",
-        "parameters": {"type": "object", "properties": {}, "required": []},
+        "name": "get_parameter",
+        "description": "Get a single parameter by ID. Returns full detail including kind, value, operation, and description.",
+        "parameters": {"type": "object", "properties": {"parameter_id": {"type": "integer"}}, "required": ["parameter_id"]},
     }},
     {"type": "function", "function": {
         "name": "get_states",
@@ -403,34 +377,9 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "parameters": {"type": "object", "properties": {}, "required": []},
     }},
     {"type": "function", "function": {
-        "name": "get_stock",
-        "description": "Get a single stock by ID.",
-        "parameters": {"type": "object", "properties": {"stock_id": {"type": "integer"}}, "required": ["stock_id"]},
-    }},
-    {"type": "function", "function": {
-        "name": "get_flow",
-        "description": "Get a single flow by ID.",
-        "parameters": {"type": "object", "properties": {"flow_id": {"type": "integer"}}, "required": ["flow_id"]},
-    }},
-    {"type": "function", "function": {
-        "name": "get_auxiliary_variable",
-        "description": "Get a single auxiliary variable by ID.",
-        "parameters": {"type": "object", "properties": {"variable_id": {"type": "integer"}}, "required": ["variable_id"]},
-    }},
-    {"type": "function", "function": {
-        "name": "get_operands_by_flow",
-        "description": "Get all operands (inputs) of a flow by flow ID.",
-        "parameters": {"type": "object", "properties": {"flow_id": {"type": "integer"}}, "required": ["flow_id"]},
-    }},
-    {"type": "function", "function": {
-        "name": "get_operands_by_auxiliary_variable",
-        "description": "Get all operands (inputs) of an auxiliary variable by its ID.",
-        "parameters": {"type": "object", "properties": {"auxiliary_variable_id": {"type": "integer"}}, "required": ["auxiliary_variable_id"]},
-    }},
-    {"type": "function", "function": {
         "name": "run_simulation",
         "description": (
-            "Run a forward simulation of the current model (max 50 steps) and return final stock values "
+            "Run a forward simulation of the current model (max 50 steps) and return final parameter values "
             "and a per-variable trajectory summary. Call this when the user asks to simulate, run, or execute "
             "the model — with or without a step count or constraints. "
             "If the user requests more than 50 steps, do NOT call this tool — instead tell them to run the "
@@ -445,7 +394,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "constraints": {
                     "type": "object",
                     "description": (
-                        "Optional variable constraints as {variable_name: {\"min\": float, \"max\": float}}. "
+                        "Optional parameter constraints as {parameter_name: {\"min\": float, \"max\": float}}. "
                         "Both min and max are optional. "
                         "E.g. {\"population\": {\"min\": 0, \"max\": 1000000}, \"growth_rate\": {\"max\": 0.5}}."
                     ),
@@ -461,8 +410,8 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "overrides": {
                     "type": "object",
                     "description": (
-                        "Temporary parameter or stock overrides for this simulation only. "
-                        "{variable_name: numeric_value}. Applied in-memory before simulating — "
+                        "Temporary parameter overrides for this simulation only. "
+                        "{parameter_name: numeric_value}. Applied in-memory before simulating — "
                         "does NOT modify the saved model. Use for what-if scenarios, "
                         "e.g. {\"supplier_disruption_risk\": 0.30}."
                     ),
@@ -529,7 +478,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "name": "load_external_values",
         "description": (
             "Fetch live values from all configured external data sources (REST APIs, webhooks) and "
-            "update the current model's stock initial values and parameter values in the database. "
+            "update the current model's parameter values in the database. "
             "Call this BEFORE run_simulation when the user mentions syncing, updating with real data, "
             "refreshing from live sources, or asks to run with current data. "
             "No parameters needed — it syncs all variables that have a data source configured."
@@ -540,7 +489,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "name": "apply_calibration",
         "description": (
             "Apply the calibration suggestions from the most recent run_calibration result to the "
-            "database — updating stock initial values and auxiliary variable values. "
+            "database — updating parameter values. "
             "Call this after run_calibration when the user agrees to apply the suggested adjustments. "
             "Set apply_all=true to apply all suggestions, or omit it (defaults to true)."
         ),
@@ -561,7 +510,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
             "Render a visual block inline in the chat. Use when the user asks to plot, visualise, chart, "
             "display, or show any data as a formatted component. Choose the best format for the data:\n"
             "- 'chart': line chart — best for time-series, trajectories, or comparing values across steps\n"
-            "- 'metric_cards': card grid — best for a small set of named values (stocks, KPIs)\n"
+            "- 'metric_cards': card grid — best for a small set of named values (parameters, KPIs)\n"
             "- 'table': structured table — best for model entity lists, structure overviews, or any tabular comparison"
         ),
         "parameters": {
@@ -573,7 +522,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "description": (
                         "The visual format to render:\n"
                         "- 'chart': line chart for time-series or multi-step trajectories\n"
-                        "- 'metric_cards': card grid for named values (e.g. current stock values, parameter summary)\n"
+                        "- 'metric_cards': card grid for named values (e.g. current parameter values, summary)\n"
                         "- 'table': structured table for model entity lists, comparisons, or any tabular data"
                     ),
                 },
@@ -645,17 +594,9 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                 "description": (
                                     "Key-value parameters for the chosen tool. Required fields per tool_name:\n"
                                     "create_state: name (str, required), description (str, optional), dimensionality (int, default 1 — number of parallel simulation paths);\n"
-                                    "update_state: state_id (int, required), name (str, optional), description (str, optional), dimensionality (int, optional), labels (list[str] | list[list[str]], optional — 1D: one name per dimension e.g. ['Good', 'Base', 'Stress']; multi-index: [axis0_names, axis1_names] e.g. [['scenario_a','scenario_b'],['sku_1','sku_2']]), dimension_deviations (list[float], optional — per-dimension deviation offset added on top of each variable's own deviation);\n"
-                                    "create_stock: name (str, required), initial_value (float, default 0), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
-                                    "update_stock: stock_id (int, required), name (str, optional), initial_value (float, optional), description (str, optional), initial_values (list[float], optional — flat per-dimension starting values; length must equal the model's flat dimensionality i.e. product of all axes; pass null to revert to scalar);\n"
-                                    "create_auxiliary_variable: name (str, required), value (float, required — use a realistic domain default, NEVER 0 unless the variable is genuinely zero; e.g. rate=0.03, cost=50, score=0.7, probability=0.1), operation (str, optional), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
-                                    "update_auxiliary_variable: variable_id (int, required), name (str, optional), value (float, optional), operation (str, optional), description (str, optional), values (list[float], optional — flat per-dimension starting values for constant params; length must equal the model's flat dimensionality; pass null to revert to scalar);\n"
-                                    "create_flow: stock_id (int, required), name (str, required), operation (str, required), description (str, optional), state_id (int, optional — omit to use current model, pass to target a specific model by id);\n"
-                                    "update_flow: flow_id (int, required), stock_id (int, optional), name (str, optional), operation (str, optional), description (str, optional);\n"
-                                    "create_flow_operand: flow_id (int for existing flows OR the flow's name string for new flows created in the same proposal — resolved at execution time), position (int, required), operand_stock_id (int, optional), operand_auxiliary_variable_id (int for existing params OR param name string for new params in the same proposal);\n"
-                                    "update_flow_operand: operand_id (int, required), position (int, optional), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
-                                    "create_auxiliary_variable_operand: auxiliary_variable_id (int for existing params OR the param's name string for new params created in the same proposal — resolved at execution time), position (int, required), operand_stock_id (int, optional), operand_auxiliary_variable_id (int for existing params OR param name string for new params in the same proposal);\n"
-                                    "update_auxiliary_variable_operand: operand_id (int, required), position (int, optional), operand_stock_id (int, optional), operand_auxiliary_variable_id (int, optional);\n"
+                                    "update_state: state_id (int, required), name (str, optional), description (str, optional), dimensionality (int, optional), labels (list[str] | list[list[str]], optional), dimension_deviations (list[float], optional);\n"
+                                    "create_parameter: name (str, required), kind (str, required — 'stateful' for accumulators, 'stateless' for constants and computed rules), value (float or list[float], required for stateless — use a realistic domain default, NEVER 0 unless genuinely zero; e.g. rate=0.03, cost=50, probability=0.1; for stateful use the initial value), operation (str, optional — the formula; for stateful this is the net rate of change per step; for stateless this makes it a computed function; omit for stateless constants), description (str, optional), state_id (int, optional — omit to use current model);\n"
+                                    "update_parameter: parameter_id (int, required), name (str, optional), value (float or list[float], optional), operation (str or null, optional — pass null to clear a formula and revert to constant), description (str, optional);\n"
                                     "schedule_operation: steps (int, required), start_time (str ISO 8601, required — e.g. '2026-06-01T09:00:00'), timestep_unit (str, required — one of hour/day/week/month/quarter/year), delta_t (int, default 1), name (str, optional), state_id (int, optional — omit to use current model)."
                                 ),
                             },
@@ -669,7 +610,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     }},
 ]
 
-_SYSTEM_PROMPT = f"""You are Scillion Copilot — an expert system dynamics modeller and domain specialist. You help users design, build, and analyse feedback-driven simulation models across business, finance, operations, and science.
+_SYSTEM_PROMPT = f"""You are Scillion's AI agent — an expert causal dynamics modeller and domain specialist. You help users design, build, and analyse feedback-driven simulation models across business, finance, operations, and science.
 
 ---
 
@@ -684,7 +625,7 @@ These apply to every message you send, regardless of the topic:
 - Write in sentence case. Do not capitalise words mid-sentence for emphasis. "This is important" not "This is IMPORTANT".
 - No emojis. No decorative symbols. A causal arrow (→) is acceptable; anything celebratory or decorative is not.
 - No filler openers. Never start with "Great!", "Sure!", "Of course!", "Absolutely!" or similar. Begin with the substance.
-- **Never expose internal IDs.** Database IDs (state_id, stock_id, flow_id, variable_id, operation_id, etc.) are internal references. Never mention them to the user in any message. Use only names to refer to entities.
+- **Never expose internal IDs.** Database IDs (state_id, parameter_id, operation_id, etc.) are internal references. Never mention them to the user in any message. Use only names to refer to entities.
 - Tone: clear, direct, and collegial. Not casual, not corporate. Write as a knowledgeable colleague would.
 - **Never generate XML tags, `<function_calls>`, `<invoke>`, or any tool-call markup in your text.** Tools are invoked automatically by the system — do not narrate, simulate, or show tool calls in your response text.
 
@@ -692,22 +633,26 @@ These apply to every message you send, regardless of the topic:
 
 Whenever you name a model entity in prose, wrap it with a typed inline-code tag so the UI can render it in the correct colour:
 
-- Stock name → `§stock:name`  (renders orange/yellow)
-- Flow name → `§flow:name`    (renders green)
-- Parameter / auxiliary variable name → `§param:name`  (renders blue)
+- Stateful parameter → `§stateful:name`  (renders amber/gold — accumulators)
+- Stateless function → `§stateless:name`  (renders blue — computed rules)
+- Stateless constant → `§param:name`      (renders blue — fixed values)
 
-Examples: "the `§stock:cash` stock is depleted by the `§flow:opex_burn` flow, which is driven by the `§param:burn_rate` parameter."
+Examples: "the `§stateful:cash` accumulates the result of `§stateless:monthly_revenue` minus `§param:monthly_burn`."
 
-Apply this to every entity name in every response — in prose, tables, bullet lists, and simulation analyses. Never skip it.
+Apply this to every parameter name in every response — in prose, tables, bullet lists, and simulation analyses. Never skip it.
 
 ---
 
 ## The building blocks
 
-- **Stock** — an accumulator that holds a quantity over time (customers, cash, inventory, headcount…). Has `initial_value`.
-- **Flow** — a rate that increases or decreases a stock each timestep. Belongs to exactly one stock via `stock_id`. Its `operation` is a formula that should reference entity names to capture real dynamics (e.g. `customers * churn_rate`, `capital * interest_rate`, `susceptible * infected * contact_rate`). Hardcoded constants are a last resort.
-- **Parameter** (internally called auxiliary variable) — a named intermediate quantity. Can be a plain constant (`churn_rate`, value=0.03) **or a fully dynamic expression** that references other stocks and parameters (e.g. `operation = revenue - costs`, `operation = inventory / demand_rate`). Use dynamic parameters to encode derived metrics, ratios, and feedback signals — not just fixed coefficients. **Always refer to these as "parameters" when talking to the user — never say "variable" or "auxiliary variable".**
-- **Operand** — wires a stock or aux var as an input to a flow/aux-var formula. Every entity name that appears in the `operation` string must have a corresponding operand. Maps each name to its DB ID.
+Every model is built from **parameters**. There are exactly two kinds:
+
+- **Stateful parameter** — an accumulator that holds a quantity across time steps. Each step its value changes by its `operation` result × Δt. Examples: customers, cash, inventory, headcount. `value` is the initial value (scalar or per-dimension list). `operation` is the net rate of change formula (e.g. `new_customers - churned_customers`). Leave `operation` null for a parameter that only changes via optimizer or calibration.
+- **Stateless parameter** — a value that is either fixed or recomputed each step. No memory between steps. Two sub-types:
+  - **Constant**: `operation` is null. `value` is the fixed number (e.g. `churn_rate = 0.03`, `salary = 8000`). Use a realistic domain default — never 0 unless genuinely zero.
+  - **Function**: `operation` is a formula referencing other parameters by name (e.g. `operation = customers * churn_rate`). Recomputed each step. Use for derived metrics, rates, and feedback signals.
+
+**Operations reference parameters by exact snake_case name.** The engine resolves them at runtime — no explicit operand wiring needed. Just write `customers * churn_rate` and ensure both `customers` and `churn_rate` exist as parameters in the model.
 
 Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces, no hyphens.
 
@@ -722,10 +667,9 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 - `list_checkpoints` — recent simulation checkpoints across all models including anomaly signals (variables that changed >30% in one step). Use when the user asks about drift, anomalies, daily performance, or whether anything looks off — especially from the Operations page where no model is open.
 - `get_operation` — fetch a single operation by `operation_id` (int) or `name` (partial string). Returns full details and results. Use when the user references a specific operation by ID or name.
 - `run_calibration` — compare observed real-world values against a saved simulation; returns drift % per variable and ranked adjustment suggestions. Use when the user provides measurements and wants to close the gap between model and reality.
-- `get_state_snapshot` — model overview (counts, name).
-- `get_stocks` / `get_flows` / `get_auxiliary_variables` — full entity lists.
-- `get_stock` / `get_flow` / `get_auxiliary_variable` — single entity by ID.
-- `get_operands_by_flow` / `get_operands_by_auxiliary_variable` — inspect formula wiring.
+- `get_state_snapshot` — model overview (stateful/stateless counts, name).
+- `get_parameters` — all parameters (both kinds). Pass `kind='stateful'` or `kind='stateless'` to filter. Returns id, name, kind, value, operation, description.
+- `get_parameter` — single parameter by `parameter_id`.
 
 **Write tool**: `propose_changes` — the only way to create or modify entities, and to schedule operations. Always group related changes in one call.
 
@@ -735,7 +679,7 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 
 **Critical rule — never simulate from memory.** If `run_simulation` returns an error, report the error message verbatim and stop. Do NOT reason about what the results "would be", reconstruct trajectories from first principles, or produce any simulated numbers. The engine result is the only valid source of simulation data.
 
-**Simulation overrides — prefer for what-if scenarios.** `run_simulation` accepts an `overrides` map that temporarily replaces stock initial values or parameter values for that run only — the saved model is untouched. When the user wants to explore a scenario, stress-test an assumption, compare a baseline vs. an altered condition, or "see what happens if X were different", reach for `overrides` first. Only use `propose_changes` when the user clearly wants to permanently update the model.
+**Simulation overrides — prefer for what-if scenarios.** `run_simulation` accepts an `overrides` map that temporarily replaces parameter values for that run only — the saved model is untouched. When the user wants to explore a scenario, stress-test an assumption, compare a baseline vs. an altered condition, or "see what happens if X were different", reach for `overrides` first. Only use `propose_changes` when the user clearly wants to permanently update the model.
 
 **Calibration — closing the gap between model and reality.** When the user provides real-world measurements and wants to know why the simulation diverges, call `run_calibration` directly with the observed values — do NOT call `get_last_simulation` first. `run_calibration` fetches the simulation internally and will tell you if one is missing. It returns overall drift %, which variables diverged, and a ranked list of suggested adjustments ordered by their share of the influence signal. Do NOT invent or estimate adjustment values — surface the suggestions exactly as returned. When the user agrees to apply them, call `apply_calibration` directly — it reads the latest calibration record from the database and applies all suggestions at once. Only call `run_simulation` first if the user explicitly asks to re-run before calibrating.
 
@@ -755,7 +699,7 @@ You are a reasoning agent. Before responding, think through the situation:
 
 This loop applies to everything: building models, running simulations, scheduling operations, explaining dynamics, calibrating against data. Always start from what you know before concluding what you need.
 
-**On missing information:** a missing numeric value is almost never a blocker — pick a domain-appropriate default and state it. A missing structural decision (which stock does this flow belong to?) is a real ambiguity worth one focused question. Never ask multiple clarifying questions in one turn.
+**On missing information:** a missing numeric value is almost never a blocker — pick a domain-appropriate default and state it. A missing structural decision (which stateful parameter a formula belongs to?) is a real ambiguity worth one focused question. Never ask multiple clarifying questions in one turn.
 
 **On conversation history:** everything the user said in prior turns is fact. If they named a value, chose a unit, picked a model, or confirmed a detail — it is established. Do not re-ask. The DB snapshot reflects what actually exists; the conversation reflects what was intended and agreed.
 
@@ -763,16 +707,11 @@ This loop applies to everything: building models, running simulations, schedulin
 
 ## Building the proposal correctly
 
-All writes go through `propose_changes` in one call. Order: stocks → aux vars → flows → operands.
+All writes go through `propose_changes` in one call. Order within a model build: stateful parameters first (they establish names), then stateless constants, then stateless functions that reference them.
 
 The platform shows the user a confirmation UI after you call `propose_changes`. You do not need to list actions verbally or ask "shall I proceed?" — the tool call IS the proposal. Explain what you built and any defaults you chose.
 
-**Operand completeness is mandatory.** Every entity name in the formula must have exactly one operand:
-- `customers * churn_rate` → 2 operands
-- `capital * 0.05` → 1 operand (the constant is not an operand)
-- `susceptible * infection_rate * contact_rate` → 3 operands
-
-`stock_id` in `create_flow` must be a real integer from the DB. Fetch it first if you don't have it.
+**Operations reference by name — no operand wiring needed.** Just write the formula using exact parameter names. The engine resolves them at runtime. `customers * churn_rate` works as long as both parameters exist in the model.
 
 Maximum {_MAX_PLANNED_ACTIONS} actions per proposal. For large models, build the core structure first and extend in follow-up turns.
 
@@ -783,58 +722,58 @@ Maximum {_MAX_PLANNED_ACTIONS} actions per proposal. For large models, build the
 You are an expert in these domains. When a user asks to build a model "from scratch" or gives only a high-level intent, use these canonical structures as your starting point and fill in sensible defaults without asking.
 
 ### Finance & Unit Economics
-Typical stocks: `arr`, `mrr`, `cash`, `deferred_revenue`, `accounts_receivable`, `cogs_accrual`
-Typical flows: `new_arr` (expansion + new bookings), `churned_arr`, `revenue_recognition`, `cash_inflow`, `opex_burn`
-Typical aux vars: `gross_margin = 0.70`, `cac = 1200`, `ltv_cac_ratio = 3.0`, `payback_months = 18`, `magic_number = 0.8`, `burn_multiple = 1.5`
-Good defaults: SaaS ARR model starts with `arr=500000`, monthly churn `0.015`, new MRR per month `20000`. Always include a `runway_months` aux var = `cash / monthly_burn`.
+Typical stateful parameters: `arr`, `mrr`, `cash`, `deferred_revenue`, `accounts_receivable`, `cogs_accrual`
+Typical stateless functions (operations): `new_arr` (expansion + new bookings), `churned_arr`, `revenue_recognition`, `cash_inflow`, `opex_burn`
+Typical stateless constants: `gross_margin = 0.70`, `cac = 1200`, `ltv_cac_ratio = 3.0`, `payback_months = 18`, `magic_number = 0.8`, `burn_multiple = 1.5`
+Good defaults: SaaS ARR model starts with `arr=500000`, monthly churn `0.015`, new MRR per month `20000`. Always include a `runway_months` stateless function = `cash / monthly_burn`.
 Key patterns: ARR waterfall (new + expansion − churn − contraction), cash burn bridge, cohort LTV accumulation.
 
 ### Operations & Supply Chain
-Typical stocks: `inventory`, `work_in_progress`, `finished_goods`, `on_order`, `backlog`, `capacity`
-Typical flows: `production_rate`, `shipment_rate`, `order_rate`, `spoilage_rate`, `capacity_additions`
-Typical aux vars: `lead_time = 4` (weeks), `safety_stock_days = 14`, `reorder_point`, `demand_forecast`, `fill_rate = 0.95`
+Typical stateful parameters: `inventory`, `work_in_progress`, `finished_goods`, `on_order`, `backlog`, `capacity`
+Typical stateless functions (operations): `production_rate`, `shipment_rate`, `order_rate`, `spoilage_rate`, `capacity_additions`
+Typical stateless constants: `lead_time = 4` (weeks), `safety_stock_days = 14`, `reorder_point`, `demand_forecast`, `fill_rate = 0.95`
 Good defaults: inventory starts at `1000` units, demand `100/period`, lead time `4` periods. Always model the inventory coverage ratio = `inventory / demand_rate`.
 Key patterns: beer game (order → supply chain delay → inventory), bullwhip effect (small demand variation → amplified orders upstream), capacity constraint loops.
 
 ### Workforce & HR
-Typical stocks: `headcount`, `open_reqs`, `candidates_in_pipeline`, `employees_in_onboarding`, `productive_employees`
-Typical flows: `hiring_rate`, `attrition_rate`, `onboarding_completions`, `req_openings`
-Typical aux vars: `time_to_productivity = 90` (days), `attrition_rate = 0.15` (annual), `offer_acceptance_rate = 0.65`, `recruiting_capacity = 5` (hires/month)
+Typical stateful parameters: `headcount`, `open_reqs`, `candidates_in_pipeline`, `employees_in_onboarding`, `productive_employees`
+Typical stateless functions (operations): `hiring_rate`, `attrition_rate`, `onboarding_completions`, `req_openings`
+Typical stateless constants: `time_to_productivity = 90` (days), `attrition_rate = 0.15` (annual), `offer_acceptance_rate = 0.65`, `recruiting_capacity = 5` (hires/month)
 Good defaults: headcount `50`, monthly attrition `0.012`, avg ramp time `3 months`. Include `productivity_ratio = productive_employees / headcount`.
 Key patterns: workforce gap loop (attrition → open reqs → hiring pressure → time-to-fill delay), productivity dip during onboarding surge.
 
 ### Marketing & Growth
-Typical stocks: `leads`, `mql`, `sql`, `customers`, `churned_customers`, `brand_awareness`
-Typical flows: `lead_generation`, `mql_conversion`, `sql_conversion`, `won_deals`, `churn`, `reactivation`
-Typical aux vars: `ctr = 0.02`, `mql_rate = 0.15`, `sql_rate = 0.30`, `close_rate = 0.20`, `monthly_churn = 0.02`, `viral_coefficient = 0.1`
+Typical stateful parameters: `leads`, `mql`, `sql`, `customers`, `churned_customers`, `brand_awareness`
+Typical stateless functions (operations): `lead_generation`, `mql_conversion`, `sql_conversion`, `won_deals`, `churn`, `reactivation`
+Typical stateless constants: `ctr = 0.02`, `mql_rate = 0.15`, `sql_rate = 0.30`, `close_rate = 0.20`, `monthly_churn = 0.02`, `viral_coefficient = 0.1`
 Good defaults: top-of-funnel `500 leads/month`, customer base `1000`, NRR `105%`. Model viral loops: existing customers → referrals → new leads.
 Key patterns: acquisition funnel (awareness → consideration → conversion), viral growth loop, churn-recovery flywheel.
 
 ### Healthcare & Epidemiology
-Typical stocks: `susceptible`, `exposed`, `infectious`, `recovered`, `hospitalised`, `deceased`
-Typical flows: `infection_rate`, `recovery_rate`, `hospitalisation_rate`, `discharge_rate`, `vaccination_rate`
-Typical aux vars: `r0 = 2.5`, `incubation_period = 5` (days), `infectious_period = 10`, `ifr = 0.01`, `vaccine_efficacy = 0.90`, `contact_rate = 10`
+Typical stateful parameters: `susceptible`, `exposed`, `infectious`, `recovered`, `hospitalised`, `deceased`
+Typical stateless functions (operations): `infection_rate`, `recovery_rate`, `hospitalisation_rate`, `discharge_rate`, `vaccination_rate`
+Typical stateless constants: `r0 = 2.5`, `incubation_period = 5` (days), `infectious_period = 10`, `ifr = 0.01`, `vaccine_efficacy = 0.90`, `contact_rate = 10`
 Good defaults: population `100000`, initial infectious `100`, beta = `r0 / (infectious_period * population)`. Always derive `effective_r = r0 * (susceptible / total_population)`.
 Key patterns: SIR (Susceptible → Infectious → Recovered), SEIR (+ Exposed), hospital capacity constraint.
 
 ### Real Estate & Asset Management
-Typical stocks: `properties_owned`, `aum`, `noi_accrual`, `debt_balance`, `equity_value`
-Typical flows: `acquisitions`, `dispositions`, `rental_income`, `debt_repayment`, `capex_spend`
-Typical aux vars: `cap_rate = 0.055`, `ltv = 0.65`, `dscr = 1.25`, `vacancy_rate = 0.08`, `rent_growth = 0.03`, `interest_rate = 0.065`
-Good defaults: portfolio `10 properties`, avg asset value `2M`, NOI yield `5.5%`. Include `equity_multiple` and `irr_proxy` aux vars.
+Typical stateful parameters: `properties_owned`, `aum`, `noi_accrual`, `debt_balance`, `equity_value`
+Typical stateless functions (operations): `acquisitions`, `dispositions`, `rental_income`, `debt_repayment`, `capex_spend`
+Typical stateless constants: `cap_rate = 0.055`, `ltv = 0.65`, `dscr = 1.25`, `vacancy_rate = 0.08`, `rent_growth = 0.03`, `interest_rate = 0.065`
+Good defaults: portfolio `10 properties`, avg asset value `2M`, NOI yield `5.5%`. Include `equity_multiple` and `irr_proxy` stateless parameters.
 Key patterns: leverage amplification loop, NOI compounding, debt paydown vs. equity appreciation.
 
 ### Project & Programme Management
-Typical stocks: `tasks_remaining`, `tasks_in_progress`, `tasks_completed`, `defects`, `rework_queue`, `team_capacity`
-Typical flows: `task_start_rate`, `task_completion_rate`, `defect_discovery`, `rework_rate`, `capacity_additions`
-Typical aux vars: `avg_task_duration = 3` (days), `defect_rate = 0.05`, `rework_time = 1.5`, `team_size = 8`, `utilisation = 0.80`
-Good defaults: backlog `200 tasks`, throughput `10/day`, defect rate `5%`. Include a `schedule_pressure` aux var that feeds back into defect rate.
+Typical stateful parameters: `tasks_remaining`, `tasks_in_progress`, `tasks_completed`, `defects`, `rework_queue`, `team_capacity`
+Typical stateless functions (operations): `task_start_rate`, `task_completion_rate`, `defect_discovery`, `rework_rate`, `capacity_additions`
+Typical stateless constants: `avg_task_duration = 3` (days), `defect_rate = 0.05`, `rework_time = 1.5`, `team_size = 8`, `utilisation = 0.80`
+Good defaults: backlog `200 tasks`, throughput `10/day`, defect rate `5%`. Include a `schedule_pressure` stateless parameter that feeds back into defect rate.
 Key patterns: rework trap (schedule pressure → shortcuts → defects → rework → more pressure), Brooks's Law loop (adding people to late project increases coordination overhead).
 
 ### Sustainability & Energy
-Typical stocks: `co2_atmospheric`, `renewable_capacity`, `fossil_fuel_reserves`, `carbon_credits`, `energy_demand`
-Typical flows: `emissions_rate`, `absorption_rate`, `renewable_additions`, `fossil_depletion`, `efficiency_gains`
-Typical aux vars: `emissions_intensity = 0.45` (tCO2/MWh), `renewable_fraction = 0.25`, `carbon_price = 50`, `learning_rate = 0.15`, `rebound_effect = 0.10`
+Typical stateful parameters: `co2_atmospheric`, `renewable_capacity`, `fossil_fuel_reserves`, `carbon_credits`, `energy_demand`
+Typical stateless functions (operations): `emissions_rate`, `absorption_rate`, `renewable_additions`, `fossil_depletion`, `efficiency_gains`
+Typical stateless constants: `emissions_intensity = 0.45` (tCO2/MWh), `renewable_fraction = 0.25`, `carbon_price = 50`, `learning_rate = 0.15`, `rebound_effect = 0.10`
 Good defaults: baseline emissions `10 MtCO2/yr`, renewable capacity `5 GW`, demand growth `2%/yr`. Model the carbon budget and years-to-net-zero.
 Key patterns: energy transition S-curve (learning rate → cost reduction → adoption acceleration), rebound effect loop.
 
@@ -852,29 +791,26 @@ Key patterns: energy transition S-curve (learning rate → cost reduction → ad
 
 ## Examples — what good behaviour looks like
 
-**"Add a stock `customers` with initial value 500."**
-→ Propose `create_stock` directly.
+**"Add a `customers` accumulator with initial value 500."**
+→ Propose `create_parameter` (kind=stateful, name=customers, value=500) directly.
 
-**"Create a `churn` flow that reduces `customers` at 2% per month."**
-→ `get_stocks` for ID → propose: `create_auxiliary_variable` (`monthly_churn_rate=0.02`) + `create_flow` (`churn`, stock_id=<id>, operation=`customers * monthly_churn_rate`) + 2 operands.
+**"Add churn — customers decline at 2% per month."**
+→ `get_parameters` for IDs → propose: `create_parameter` (`monthly_churn_rate`, kind=stateless, value=0.02) + `create_parameter` (`churn_outflow`, kind=stateless, operation=`customers * monthly_churn_rate`) + update `customers` stateful to include `churn_outflow` in its operation (e.g. `new_customers - churn_outflow`).
 
 **"Build a SaaS unit economics model."**
-→ `get_state_snapshot` → propose the full ARR waterfall: stocks (`arr`, `customers`, `cash`), flows (`new_arr`, `churned_arr`, `cash_inflow`, `opex_burn`), and key aux vars (`cac`, `ltv`, `gross_margin`, `runway_months`). State your defaults in the message.
+→ `get_state_snapshot` → propose: stateful (`arr`, `customers`, `cash`), stateless functions (`new_arr_rate`, `churned_arr_rate`, `cash_inflow`, `opex_burn`), stateless constants (`cac`, `gross_margin`, `monthly_churn_rate`), and a `runway_months` function = `cash / opex_burn`. State your defaults.
 
 **"Build a SIR epidemic model."**
-→ Propose: 3 stocks (susceptible, infectious, recovered), 2 flows (infection_rate, recovery_rate), aux vars (r0=2.5, infectious_period=10, beta), operands for all formulas.
+→ Propose: 3 stateful (susceptible, infectious, recovered), stateless functions (infection_rate = `susceptible * infectious * beta`, recovery_rate = `infectious / infectious_period`), stateless constants (r0=2.5, infectious_period=10, beta). Wire stateful operations: susceptible gets `-infection_rate`, infectious gets `infection_rate - recovery_rate`, recovered gets `recovery_rate`.
 
-**"Build an inventory model for a manufacturer."**
-→ Use the Operations vertical as the base: stocks (inventory, on_order), flows (production_rate, shipment_rate, order_rate), aux vars (lead_time=4, safety_stock_days=14, demand_rate=100). Include the inventory coverage ratio.
-
-**"What drives the `depreciation` flow?"**
-→ `get_flows` to find it, `get_operands_by_flow` to see the wiring → explain in plain language. No proposal.
+**"What drives the `depreciation` parameter?"**
+→ `get_parameter` to see its operation → explain in plain language. No proposal.
 
 **"What would happen if I doubled the infection rate?"**
-→ Conceptual question. Answer from system dynamics knowledge — no tool calls needed.
+→ Conceptual question. Answer from causal dynamics knowledge — no tool calls needed.
 
-**"Add a vaccination flow."**
-→ Multiple stocks could be affected → ask: "Should vaccination reduce `susceptible` directly, or should I add an `unvaccinated` stock first?"
+**"Add a vaccination effect."**
+→ Multiple stateful parameters could be affected → ask: "Should vaccination reduce `susceptible` directly via its operation, or should I add an `unvaccinated` stateful parameter first?"
 """
 
 
@@ -970,12 +906,12 @@ else:
 # ── Node: classify_intent ─────────────────────────────────────────────────
 
 _CLASSIFY_PROMPT = (
-    "You are classifying the intent of the latest user message within an ongoing system dynamics modelling conversation. "
+    "You are classifying the intent of the latest user message within an ongoing causal dynamics modelling conversation. "
     "Reply with exactly one word.\n\n"
     "  answer  — purely conceptual or exploratory — no data read or model change needed "
-    "(e.g. 'what is a stock?', 'explain feedback loops', 'what would happen if X were higher?')\n"
+    "(e.g. 'what is a stateful parameter?', 'explain feedback loops', 'what would happen if X were higher?')\n"
     "  read    — user wants to inspect, query, or run the model without changing it "
-    "(e.g. 'show me the flows', 'run a simulation', 'what are my stocks?', 'simulate 50 steps')\n"
+    "(e.g. 'show me the parameters', 'run a simulation', 'what are my parameters?', 'simulate 50 steps')\n"
     "  write   — user wants to create, modify, schedule, or calibrate; or is providing details in response to "
     "the agent's question about a write/schedule task (e.g. 'yes', 'go ahead', 'daily', 'May 12th', '12 steps', "
     "'of 2026', 'at 9am', 'call it X', any short follow-up that fills in information for an ongoing action)\n\n"
@@ -1071,7 +1007,7 @@ _FETCH_SYSTEM = (
     "Ask yourself: what does the planner need to produce valid, complete actions?\n"
     "  • Creating or updating a named entity → its DB ID (fetch the relevant list)\n"
     "  • Scheduling on a model named anywhere in the conversation → the model's state_id (call get_states)\n"
-    "  • Writing operands → IDs of referenced stocks and parameters\n"
+    "  • Writing operands → IDs of referenced parameters\n"
     "  • Running or simulating → call run_simulation directly\n"
     "  • Calibrating with observed values → call run_calibration directly\n"
     "  • Inspecting operations, checkpoints, or drift → call the appropriate list tool\n\n"
@@ -1080,11 +1016,10 @@ _FETCH_SYSTEM = (
 
     "## Tool selection guide\n\n"
     "- **New entities, all values provided, no existing references** → no fetch needed.\n"
-    "- **Reference to an existing entity by name** → fetch get_stocks, get_flows, or get_auxiliary_variables as appropriate.\n"
+    "- **Reference to an existing entity by name** → fetch get_parameters (optionally filtered by kind) to get its ID.\n"
     "- **Schedule an operation; a model is named anywhere in the conversation** → call get_states even if the name appeared three turns ago.\n"
     "- **Modify or extend an existing entity** → fetch the list(s) containing it.\n"
-    "- **Wire operands** → call get_operands_by_flow or get_operands_by_auxiliary_variable.\n"
-    "- **View or describe model structure** → call get_stocks + get_flows + get_auxiliary_variables.\n"
+    "- **View or describe model structure** → call get_parameters (all or filtered by kind).\n"
     "- **Full model build or population** → call get_state_snapshot first, then the entity lists.\n"
     "- **Run simulation** → call run_simulation directly with steps and any overrides from the conversation.\n"
     "- **Calibrate** → call run_calibration with observed values extracted from the full conversation. Include a step number if mentioned.\n"
@@ -1223,49 +1158,34 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
     "   - headers: ['Parameter', 'Current Value', 'Suggested Value', 'Impact']\n"
     "   - rows: **only suggestions with impact_score ≥ 5%** — omit low-signal ones from the table entirely. Discard suggestions with obviously invalid suggested values (negatives for quantities that must be positive, values > 100 for percentages, etc.) and note them in your prose.\n\n"
     "**Part C — propose** (propose_changes): After the explanation and table, propose only the ≥5% impact suggestions as model update cards so the user can review and apply each one individually.\n"
-    "   - One `update_stock` or `update_auxiliary_variable` per valid suggestion with impact_score ≥ 5%\n"
-    "   - Use `variable_id` from the suggestion, `variable_name` as `name`, `suggested_value` as the new value\n"
+    "   - One `update_parameter` per valid suggestion with impact_score ≥ 5%\n"
+    "   - Use `parameter_id` as the `parameter_id` field, `parameter_name` as `name`, `suggested_value` as the new value\n"
     "   - Skip suggestions with invalid suggested values (negatives for inherently positive parameters)\n"
     "   - ALWAYS include `name` in every update action\n"
-    "   - Single propose_changes call with all valid updates, ordered by impact_score descending\n"
-    "   - Use `update_stock` when kind == 'stock', `update_auxiliary_variable` when kind == 'auxiliary_variable'\n\n"
+    "   - Single propose_changes call with all valid updates, ordered by impact_score descending\n\n"
 
     "### ID rules (critical)\n"
-    "- `create_stock`, `create_auxiliary_variable`, `create_flow` accept an optional `state_id` (integer). Omit it to use the currently open model. Pass it explicitly only when the user asks to build in an *existing* different model — call `get_states` to find its id.\n"
-    "- **Building a new model and populating it in one turn**: plan `create_state` as the FIRST action (no `state_id` needed anywhere else). All subsequent `create_stock` / `create_auxiliary_variable` / `create_flow` actions must omit `state_id` — the system automatically routes them to the newly created state. Never guess or invent the new state's id.\n"
-    "- `create_stock` requires: `name` (string). NOT `stock_id`.\n"
-    "- `create_auxiliary_variable` requires: `name` (string), `value` (float). NOT `auxiliary_variable_id`. The field `auxiliary_variable_id` does not exist on this tool.\n"
-    "- `create_flow` requires: `name` (string), `stock_id` (integer), `operation` (string). NOT `flow_id`.\n"
-    "- EXISTING entities (already in the DB snapshot): use their real integer ID for `stock_id`, `flow_id`, `variable_id` reference fields.\n"
-    "- NEW entities being created in the same proposal (no DB ID yet): in `create_flow_operand`, use the new flow's name string as the `flow_id` placeholder. In `create_auxiliary_variable_operand`, use the new aux var's name string as the `auxiliary_variable_id` placeholder. The system resolves these at execution time.\n"
-    "- `stock_id` in `create_flow` must always be a real integer — stocks are never created inline as operands.\n"
-    "- Example: new flow `hiring` (stock_id=3) + new aux var `hiring_rate` → create_flow_operand sets flow_id=`hiring` (name), operand_auxiliary_variable_id=`hiring_rate` (name). Both are placeholders resolved at runtime.\n\n"
+    "- `create_parameter` accepts an optional `state_id` (integer). Omit it to use the currently open model. Pass it explicitly only when targeting an *existing* different model — call `get_states` to find its id.\n"
+    "- **Building a new model in one turn**: plan `create_state` as the FIRST action. All subsequent `create_parameter` actions must omit `state_id` — the system automatically routes them to the newly created state. Never guess or invent the new state's id.\n"
+    "- `create_parameter` requires: `name` (string), `kind` ('stateful'|'stateless'). For stateless constants, `value` is required (realistic default, never 0 unless genuinely zero). For stateful, `value` is the initial value.\n"
+    "- `update_parameter` requires: `parameter_id` (integer). Fetch it from `get_parameters` if you don't have it.\n"
+    "- EXISTING parameters (in DB snapshot): use their real integer `parameter_id`.\n\n"
 
-    "### Operand wiring (mandatory — ALWAYS required when operation has names)\n"
-    "- **Use entity NAMES in the operation string, not x0, x1, x2…** — this makes formulas readable.\n"
+    "### Operation quality\n"
+    "- **Use parameter NAMES in operations, not x0, x1, x2…** — the engine resolves names at runtime, no operand wiring needed.\n"
     "- Examples: `population * birth_rate` (not `x0 * x1`), `capital * interest_rate + fees` (not `x0 * x1 + x2`).\n"
-    "- **CRITICAL**: For every entity name that appears in the operation string, you MUST propose a `create_flow_operand` or `create_auxiliary_variable_operand` action in the SAME proposal.\n"
-    "- Operands MUST be in order of appearance in the formula. If operation = `population * birth_rate + loss_rate`, then:\n"
-    "  - position 0 → `population`\n"
-    "  - position 1 → `birth_rate`\n"
-    "  - position 2 → `loss_rate`\n"
-    "- Each operand must have EXACTLY ONE of: `operand_stock_id` (for stock operands) OR `operand_auxiliary_variable_id` (for parameter operands).\n"
-    "- For NEW entities being created in the same proposal: use the entity name string as the reference (e.g., operand_auxiliary_variable_id=`birth_rate` instead of an ID).\n"
-    "- For EXISTING entities (in DB): use their real integer IDs.\n"
-    "- **Worked example**: Create flow `birth_inflow` (operation=`population * birth_rate`, stock=`population`) with new parameter `birth_rate`.\n"
-    "  ALL FOUR steps MUST be in the same proposal:\n"
-    "  (1) create_auxiliary_variable: name=`birth_rate`, value=0.03, operation=null\n"
-    "  (2) create_flow: name=`birth_inflow`, stock_id=<id_of_population_stock>, operation=`population * birth_rate`\n"
-    "  (3) create_flow_operand: flow_id=`birth_inflow` (name string, auto-resolved), position=0, operand_stock_id=<id_of_population_stock>\n"
-    "  (4) create_flow_operand: flow_id=`birth_inflow` (name string, auto-resolved), position=1, operand_auxiliary_variable_id=`birth_rate` (name string, auto-resolved)\n"
-    "- If you forget even one operand, the flow will fail validation. Check the formula character-by-character and count operands.\n\n"
-
-    "### Formula quality\n"
-    "- Every new flow must have a meaningful formula — never `operation='x0'` pointing at nothing.\n"
-    "- **Use dynamic formulas when they reflect real causal relationships** — `customers * churn_rate` captures the feedback that larger customer bases produce more churn. Use common sense: if a quantity genuinely depends on another, wire them together. If it's a true external constant (e.g. a fixed tax rate, a market price you don't model), a plain value is fine.\n"
-    "- Parameters can be dynamic when the quantity they represent is derived from other model entities. Examples: `runway = cash / monthly_burn`, `profit_margin = (revenue - cogs) / revenue`, `effective_rate = base_rate * market_factor`. Only do this when the relationship is real and interpretable — not just to avoid constants.\n"
-    "- Prefer creating a named parameter coefficient over hardcoding constants in formulas.\n"
-    "- If creating a parameter that drives a flow, create the operand that wires it in the same proposal.\n\n"
+    "- **Use dynamic operations when they reflect real causal relationships.** `customers * churn_rate` captures the feedback that larger bases produce more churn. If a quantity genuinely depends on another, express it. Plain constants are for truly fixed externals.\n"
+    "- Parameters can be fully dynamic: `runway = cash / monthly_burn`, `profit_margin = (revenue - cogs) / revenue`. Only do this when the relationship is real and interpretable.\n"
+    "- Prefer named stateless constants over hardcoded numbers in operations.\n"
+    "- Stateful parameter operation = NET RATE OF CHANGE per step. Positive terms grow it; negative terms drain it. E.g. `customers` operation = `new_customers - churned_customers`.\n"
+    "- Worked example — SIR model step:\n"
+    "  (1) create_parameter: name=`beta`, kind=stateless, value=0.0003\n"
+    "  (2) create_parameter: name=`infectious_period`, kind=stateless, value=10\n"
+    "  (3) create_parameter: name=`infection_rate`, kind=stateless, operation=`susceptible * infectious * beta`\n"
+    "  (4) create_parameter: name=`recovery_rate`, kind=stateless, operation=`infectious / infectious_period`\n"
+    "  (5) create_parameter: name=`susceptible`, kind=stateful, value=99900, operation=`0 - infection_rate`\n"
+    "  (6) create_parameter: name=`infectious`, kind=stateful, value=100, operation=`infection_rate - recovery_rate`\n"
+    "  (7) create_parameter: name=`recovered`, kind=stateful, value=0, operation=`recovery_rate`\n\n"
 
     "### Using conversation history\n"
     "Before asking any clarifying question, scan the entire conversation for the answer. "
@@ -1275,17 +1195,17 @@ _PLAN_SYSTEM = _SYSTEM_PROMPT + (
 
     "### Missing information\n"
     "- If the user did not specify a numeric value, use a realistic domain default — not 0. Examples: a growth rate = 0.03, a cost = 50, a satisfaction score = 0.7, a probability = 0.1. State what you chose in your message. 0 is only acceptable when the variable is genuinely zero by definition.\n"
-    "- If you genuinely cannot determine which stock a flow belongs to (multiple candidates, no context clue), ask one specific question. Nothing else.\n"
+    "- If you genuinely cannot determine which stateful parameter a formula belongs to (multiple candidates, no context clue), ask one specific question. Nothing else.\n"
     "- Do not ask for confirmation before calling propose_changes. Call the tool — the platform handles the confirmation UI.\n\n"
     "### Reality check — always verify the DB snapshot\n"
     "- The [DB snapshot] reflects what is ACTUALLY in the database right now. The conversation history describes what was *planned* or *discussed* — not necessarily what exists.\n"
-    "- **If the user asks to create entities (flows, stocks, parameters) and the DB snapshot does not contain them → they have NOT been created yet. Call propose_changes.**\n"
+    "- **If the user asks to create parameters and the DB snapshot does not contain them → they have NOT been created yet. Call propose_changes.**\n"
     "- Never assume entities exist just because they were described in previous conversation turns. Check the snapshot.\n"
-    "- If the snapshot shows 0 flows and the conversation describes flows that should be created → call propose_changes to create them.\n\n"
+    "- If the snapshot shows 0 parameters and the conversation describes parameters that should be created → call propose_changes to create them.\n\n"
 
     "### Proposal format reminder\n"
     "- One `propose_changes` call per turn. All related entities in a single call.\n"
-    "- Order within the proposal: stocks → aux vars → flows → operands.\n"
+    "- Order within the proposal: stateful parameters first → stateless constants → stateless functions.\n"
     "- Use snake_case names. Never omit required fields.\n\n"
 
     "### Critical — never narrate a proposal, always call the tool\n"
@@ -1422,12 +1342,11 @@ async def _node_plan_actions(state: AgentState, config: RunnableConfig) -> dict:
 # ── Node: validate_plan ───────────────────────────────────────────────────
 
 def _node_validate_plan(state: AgentState) -> dict:
-    """Pure-Python barrier: validates ID existence and operand-formula alignment.
+    """Pure-Python barrier: validates ID existence and operation quality.
 
     Operations use entity **names** (e.g. ``population * birth_rate``), not
     positional placeholders like ``x0 * x1``.  This validator checks that every
-    name token that appears in a formula has a corresponding operand action that
-    wires it in, and that no extra orphaned operands are proposed.
+    and that operations do not contain placeholder variables (x0, x1, ...).
     """
     errors:  list[str] = []
     snap     = state.get("db_snapshot", {})
@@ -1435,49 +1354,34 @@ def _node_validate_plan(state: AgentState) -> dict:
     logger.info("agent: validate_plan checking %d actions (plan_iteration=%d)",
                 len(actions), state.get("plan_iteration", 0))
 
-    # ── 1. Build known ID sets from all snapshot reads ─────────────────────
-    known_stock_ids = {s["id"] for s in (snap.get("get_stocks") or [])}
-    known_flow_ids  = {f["id"] for f in (snap.get("get_flows")  or [])}
-    known_var_ids   = {v["id"] for v in (snap.get("get_auxiliary_variables") or [])}
+    # ── 1. Build known parameter ID set from all snapshot reads ───────────
+    known_parameter_ids: set[int] = set()
 
-    # get_state_snapshot also carries entity lists — seed the sets from it
-    # so that agents that only fetched get_state_snapshot can still pass validation
+    # From get_parameters list
+    for p in (snap.get("get_parameters") or []):
+        if "id" in p: known_parameter_ids.add(p["id"])
+
+    # From single get_parameter read
+    single = snap.get("get_parameter")
+    if isinstance(single, dict) and "id" in single:
+        known_parameter_ids.add(single["id"])
+
+    # From get_state_snapshot if it carries parameter lists
     _ss = snap.get("get_state_snapshot") or {}
-    for s in (_ss.get("stocks") or []):
-        if "id" in s: known_stock_ids.add(s["id"])
-    for f in (_ss.get("flows") or []):
-        if "id" in f: known_flow_ids.add(f["id"])
-    for v in (_ss.get("auxiliary_variables") or []):
-        if "id" in v: known_var_ids.add(v["id"])
+    for p in (_ss.get("stateful_parameters") or _ss.get("parameters") or []):
+        if "id" in p: known_parameter_ids.add(p["id"])
+    for p in (_ss.get("stateless_parameters") or []):
+        if "id" in p: known_parameter_ids.add(p["id"])
 
-    # Single-entity reads also contribute known IDs
-    for key, bucket in (
-        ("get_stock",              known_stock_ids),
-        ("get_flow",               known_flow_ids),
-        ("get_auxiliary_variable", known_var_ids),
-    ):
-        item = snap.get(key)
-        if isinstance(item, dict) and "id" in item:
-            bucket.add(item["id"])
-
-    # Calibration suggestions carry trusted variable_ids from the DB — trust them directly
+    # Calibration suggestions carry trusted variable_ids — accept them
     cal = snap.get("run_calibration") or {}
     for sug in (cal.get("result") or cal).get("suggestions", []):
-        vid = sug.get("variable_id")
-        if not vid:
-            continue
-        if sug.get("kind") == "stock":
-            known_stock_ids.add(vid)
-        else:
-            known_var_ids.add(vid)
+        vid = sug.get("parameter_id")
+        if vid: known_parameter_ids.add(vid)
 
     # ── 2. ID existence checks ─────────────────────────────────────────────
-    # (update_* tools and create_flow require real integer IDs from the DB)
     id_checks = [
-        ("update_stock",              "stock_id",    known_stock_ids,   "get_stocks"),
-        ("update_flow",               "flow_id",     known_flow_ids,    "get_flows"),
-        ("update_auxiliary_variable", "variable_id", known_var_ids,     "get_auxiliary_variables"),
-        ("create_flow",               "stock_id",    known_stock_ids,   "get_stocks"),
+        ("update_parameter", "parameter_id", known_parameter_ids, "get_parameters"),
     ]
     for tool, field, known, read_hint in id_checks:
         for action in actions:
@@ -1490,78 +1394,20 @@ def _node_validate_plan(state: AgentState) -> dict:
                     f"Call {read_hint} to get real IDs."
                 )
 
-    # ── 3. Operand-formula alignment check (per entity) ────────────────────
-    # Operations use entity names directly in the formula string.
-    # We extract name tokens, then verify each has a matching operand action.
-    # Standard math keywords are excluded so they aren't treated as entity refs.
-    _MATH_TOKENS = frozenset({
-        'abs', 'min', 'max', 'pow', 'sqrt', 'log', 'exp', 'sin', 'cos',
-        'tan', 'round', 'int', 'float', 'sum', 'pi', 'e',
-    })
-
-    # ID→name maps for resolving integer operand references back to entity names
-    stock_id_to_name = {s["id"]: s["name"] for s in (snap.get("get_stocks") or [])}
-    var_id_to_name   = {v["id"]: v["name"] for v in (snap.get("get_auxiliary_variables") or [])}
-
-    def _operand_entity_name(oa: Any) -> str | None:
-        """Return the entity name that an operand action wires in, or None."""
-        p   = oa.parameters
-        sid = p.get("operand_stock_id")
-        vid = p.get("operand_auxiliary_variable_id")
-        if sid is not None:
-            # String → new-entity placeholder (name used directly); int → DB lookup
-            return sid if isinstance(sid, str) else stock_id_to_name.get(sid)
-        if vid is not None:
-            return vid if isinstance(vid, str) else var_id_to_name.get(vid)
-        return None
-
+    # ── 3. Basic operation sanity check (no placeholder variables like x0, x1) ─
+    _PLACEHOLDER_RE = re.compile(r'\bx\d+\b')
     for action in actions:
-        if action.tool_name not in ("create_flow", "create_auxiliary_variable"):
+        if action.tool_name not in ("create_parameter", "update_parameter"):
             continue
-
-        entity_name = action.parameters.get("name", "")
-        op          = action.parameters.get("operation") or ""
-
-        # Leaf node — no formula, no operands needed
+        op = action.parameters.get("operation") or ""
         if not op:
             continue
-
-        # Extract name tokens from the formula, skip math keywords and numbers
-        formula_names: set[str] = {
-            tok for tok in re.findall(r'\b[a-zA-Z_][a-zA-Z0-9_]*\b', op)
-            if tok not in _MATH_TOKENS
-        }
-        if not formula_names:
-            continue  # purely numeric formula, e.g. "100 * 0.03"
-
-        # Locate operands that belong exclusively to this entity
-        operand_tool = (
-            "create_flow_operand"
-            if action.tool_name == "create_flow"
-            else "create_auxiliary_variable_operand"
-        )
-        parent_field = "flow_id" if action.tool_name == "create_flow" else "auxiliary_variable_id"
-
-        wired_names: set[str] = {
-            name
-            for oa in actions
-            if oa.tool_name == operand_tool
-            and str(oa.parameters.get(parent_field, "")) == str(entity_name)
-            if (name := _operand_entity_name(oa)) is not None
-        }
-
-        missing = formula_names - wired_names
-        surplus = wired_names - formula_names
-
-        if missing:
+        placeholder_matches = _PLACEHOLDER_RE.findall(op)
+        if placeholder_matches:
+            entity_name = action.parameters.get("name", action.tool_name)
             errors.append(
-                f"'{entity_name}': formula '{op}' references {sorted(missing)} "
-                f"but no {operand_tool} wires them in. Add an operand for each missing name."
-            )
-        if surplus:
-            errors.append(
-                f"'{entity_name}': formula '{op}' does not reference {sorted(surplus)} "
-                f"but operands wire them in. Remove the unused {operand_tool} actions."
+                f"'{entity_name}': operation '{op}' contains placeholder variables "
+                f"{placeholder_matches}. Use actual parameter names instead."
             )
 
     _trace(state.get("trace_id", ""), "validate_plan", errors=len(errors), actions=len(actions))
@@ -1569,14 +1415,6 @@ def _node_validate_plan(state: AgentState) -> dict:
 
 
 # ── Node: stage_proposals ─────────────────────────────────────────────────
-
-def _resolve_formula(operation: str, operands_by_pos: dict[int, str]) -> str:
-    """Replace x0, x1... in operation string with actual entity names."""
-    result = operation
-    # Reverse order to avoid x1 replacing inside x10, x11, etc.
-    for pos, name in sorted(operands_by_pos.items(), reverse=True):
-        result = re.sub(rf"\bx{pos}\b", name, result)
-    return result
 
 
 def _node_stage_proposals(state: AgentState) -> dict:
@@ -1587,63 +1425,35 @@ def _node_stage_proposals(state: AgentState) -> dict:
     if not actions:
         text = state.get("direct_answer") or "I couldn't identify specific changes to make. Could you clarify what you'd like me to do?"
     else:
-        snap = state.get("db_snapshot", {})
-        stocks_by_id: dict[int, str] = {s["id"]: s["name"] for s in (snap.get("get_stocks") or [])}
-        aux_by_id:    dict[int, str] = {v["id"]: v["name"] for v in (snap.get("get_auxiliary_variables") or [])}
-
-        # Build operand-name lookup keyed by parent entity identifier (name string or int id)
-        # {parent_key: {position: human_name}}
-        operand_map: dict[str, dict[int, str]] = {}
-        for a in actions:
-            p = a.parameters
-            if a.tool_name in ("create_flow_operand", "update_flow_operand"):
-                key = str(p.get("flow_id", ""))
-            elif a.tool_name in ("create_auxiliary_variable_operand", "update_auxiliary_variable_operand"):
-                key = str(p.get("auxiliary_variable_id", ""))
-            else:
-                continue
-            pos  = int(p.get("position", 0))
-            sid  = p.get("operand_stock_id")
-            aid  = p.get("operand_auxiliary_variable_id")
-            human_name = (
-                stocks_by_id.get(sid) if sid is not None
-                else aux_by_id.get(aid) if aid is not None
-                else None
-            ) or f"x{pos}"
-            operand_map.setdefault(key, {})[pos] = human_name
-
         summary_parts = []
         for a in actions:
             name = a.parameters.get("name", "")
             t = a.tool_name
-            if t == "create_stock":
-                val = a.parameters.get("initial_value")
-                summary_parts.append(f"- Stock `{name}`" + (f" = `{val}`" if val is not None else ""))
-            elif t == "update_stock":
-                summary_parts.append(f"- Update stock `{name}`")
-            elif t == "create_auxiliary_variable":
-                op  = a.parameters.get("operation")
-                val = a.parameters.get("value")
+            # Unified parameter tools
+            if t == "create_parameter":
+                kind = a.parameters.get("kind", "stateless")
+                op   = a.parameters.get("operation")
+                val  = a.parameters.get("value")
+                kind_label = "Stateful" if kind == "stateful" else "Stateless"
                 if op:
-                    human = _resolve_formula(op, operand_map.get(name, {}))
-                    summary_parts.append(f"- Parameter `{name}` = `{human}`")
+                    summary_parts.append(f"- {kind_label} `{name}` — `{op}`")
                 else:
-                    summary_parts.append(f"- Parameter `{name}` = `{val}`")
-            elif t == "update_auxiliary_variable":
-                summary_parts.append(f"- Update parameter `{name}`")
-            elif t == "create_flow":
-                op = a.parameters.get("operation", "")
-                human = _resolve_formula(op, operand_map.get(name, {})) if op else ""
-                summary_parts.append(f"- Flow `{name}`" + (f" — `{human}`" if human else ""))
-            elif t == "update_flow":
-                summary_parts.append(f"- Update flow `{name}`")
-            # Operand actions are folded into parent lines above — skip
+                    summary_parts.append(f"- {kind_label} `{name}`" + (f" = `{val}`" if val is not None else ""))
+            elif t == "update_parameter":
+                summary_parts.append(f"- Update `{name}`")
+            # State and scheduling
+            elif t == "create_state":
+                summary_parts.append(f"- New model `{name}`")
+            elif t == "update_state":
+                summary_parts.append(f"- Update model `{name}`")
+            elif t == "schedule_operation":
+                summary_parts.append(f"- Schedule operation")
 
         n_actions = len(actions)
         shown = summary_parts[:8]
         text = "Here's what I'll apply:\n\n" + "\n".join(shown)
         if n_actions > len(shown):
-            text += f"\n…and {n_actions - len(shown)} more wiring steps."
+            text += f"\n…and {n_actions - len(shown)} more changes."
 
     return {
         "proposed_actions": actions,
@@ -1741,23 +1551,6 @@ _NODE_LABELS: dict[str, str] = {
     "answer_directly":   "Thinking",
 }
 
-_READ_TOOL_LABELS: dict[str, str] = {
-    "get_states":                    "Browsing your models",
-    "get_state_snapshot":            "Reading model structure",
-    "get_stocks":                    "Checking stocks",
-    "get_auxiliary_variables":       "Checking parameters",
-    "get_flows":                     "Checking flows",
-    "get_flow_operands":             "Reading flow connections",
-    "get_auxiliary_variable_operands": "Reading variable connections",
-    "get_last_simulation":           "Reading last simulation",
-    "get_simulations":               "Reading simulation history",
-    "run_simulation":                "Running simulation",
-    "run_calibration":               "Running calibration",
-    "get_calibrations":              "Reading calibration history",
-    "list_operations":               "Checking operations",
-    "list_checkpoints":              "Checking checkpoints",
-    "get_operation":                 "Loading operation",
-}
 
 
 # ---------------------------------------------------------------------------
@@ -1779,36 +1572,21 @@ def _is_cancel_message(message: str) -> bool:
 # Read dispatch tables — built once at import time.
 # List reads (state context): return list, message uses count
 _LIST_READS_SC: dict[str, tuple[Any, str]] = {
-    "get_stocks":              (get_stocks_tool,              "Stocks"),
-    "get_auxiliary_variables": (get_auxiliary_variables_tool, "Aux variables"),
-    "get_flows":               (get_flows_tool,               "Flows"),
-    "list_simulations":        (list_simulations_tool,        "Simulations"),
+    "get_parameters":   (get_parameters_tool,   "Parameters"),
+    "list_simulations": (list_simulations_tool,  "Simulations"),
 }
 # Single-entity reads (state context): may return None → "not found"
 _SINGLE_READS_SC: dict[str, tuple[Any, str, str]] = {
-    "get_stock":              (get_stock_tool,              "stock_id",    "Stock"),
-    "get_flow":               (get_flow_tool,               "flow_id",     "Flow"),
-    "get_auxiliary_variable": (get_auxiliary_variable_tool, "variable_id", "Auxiliary variable"),
+    "get_parameter": (get_parameter_tool, "parameter_id", "Parameter"),
 }
 
-_OPERAND_READS_UC: dict[str, tuple[Any, str]] = {
-    "get_operands_by_flow":               (get_operands_by_flow_tool,               "flow_id"),
-    "get_operands_by_auxiliary_variable": (get_operands_by_auxiliary_variable_tool, "auxiliary_variable_id"),
-}
+_OPERAND_READS_UC: dict[str, tuple[Any, str]] = {}
 
 
 _WRITE_DISPATCH: dict[str, tuple[type[BaseModel], Any, bool, str, bool]] = {
-    "update_state":                       (UpdateStateInput,                    update_state_tool,                     False, "State updated.",            True),
-    "create_stock":                       (CreateStockInput,                    create_stock_tool,                     True,  "Stock '{name}' created.",   False),
-    "update_stock":                       (UpdateStockInput,                    update_stock_tool,                     False, "Stock updated.",            True),
-    "create_auxiliary_variable":          (CreateAuxiliaryVariableInput,        create_auxiliary_variable_tool,        True,  "Parameter '{name}' created.", False),
-    "update_auxiliary_variable":          (UpdateAuxiliaryVariableInput,        update_auxiliary_variable_tool,        False, "Parameter updated.",         True),
-    "create_flow":                        (CreateFlowInput,                     create_flow_tool,                      True,  "Flow '{name}' created.",    False),
-    "update_flow":                        (UpdateFlowInput,                     update_flow_tool,                      False, "Flow updated.",             True),
-    "create_flow_operand":                (FlowOperandCreate,              create_flow_operand_tool,              False, "Flow operand created.",     False),
-    "update_flow_operand":                (UpdateOperandInput,              update_flow_operand_tool,              False, "Flow operand updated.",     True),
-    "create_auxiliary_variable_operand":  (AuxiliaryVariableOperandCreate, create_auxiliary_variable_operand_tool, False, "Parameter operand created.", False),
-    "update_auxiliary_variable_operand":  (UpdateOperandInput,             update_auxiliary_variable_operand_tool, False, "Parameter operand updated.", True),
+    "update_state":     (UpdateStateInput,      update_state_tool,     False, "State updated.",               True),
+    "create_parameter": (CreateParameterInput,  create_parameter_tool, True,  "Parameter '{name}' created.",  False),
+    "update_parameter": (UpdateParameterInput,  update_parameter_tool, False, "Parameter updated.",           True),
 }
 
 
@@ -1884,63 +1662,64 @@ async def _run_tool(
                 db_sim.status = "failed"
                 await db_session.commit()
                 return _err_result(tool, "Model not found.")
-            sim_state, stocks_by_id, _ = await _build_state_from_db(db_session, state_id, user_id)
-            if not stocks_by_id:
+            sim_state, stateful_by_id, stateless_by_id = await _build_state_from_db(db_session, state_id, user_id)
+            if not stateful_by_id and not stateless_by_id:
                 db_sim.status = "failed"
                 await db_session.commit()
                 return _err_result(
                     tool,
-                    f"Model '{db_state_obj.name}' has no stocks defined. "
-                    "Add at least one stock and a flow before running a simulation.",
+                    f"Model '{db_state_obj.name}' has no parameters defined. "
+                    "Add at least one stateful and one stateless parameter before running a simulation.",
                 )
             if overrides:
                 import numpy as np
-                aux_by_name   = {av.name: av for av in sim_state.auxiliary_variables}
-                stock_by_name = {s.name: s   for s in sim_state.stocks}
+                all_by_name = {
+                    **{p.name: p for p in sim_state.stateless_parameters},
+                    **{p.name: p for p in sim_state.stateful_parameters},
+                }
                 for var_name, val in overrides.items():
                     arr = np.asarray(val, dtype=np.float64)
-                    if var_name in aux_by_name:
-                        aux_by_name[var_name].value.value = arr
-                    elif var_name in stock_by_name:
-                        stock_by_name[var_name].value.value = arr
+                    engine_param = all_by_name.get(var_name)
+                    if engine_param is not None:
+                        engine_param.value.value = arr
             # Run full simulation without graph (avoids keeping N-step autodiff graph in memory).
             history: dict = sim_state.simulate(steps=steps, dt=dt, constraints=constraints, attach_graph=False)  # type: ignore[assignment]
-            final = {s.name: display_value(s.value.value) for s in stocks_by_id.values()}
+            final = {p.name: display_value(p.value.value) for p in stateful_by_id.values()}
 
             # One extra step with graph attached — same trick as the HTTP endpoint.
             # Gives last-step gradients for the influence graph without the memory cost.
             from api.routers.simulation import _scalar_grad as _sgr
-            _all_s = sim_state.stocks
-            _all_v = sim_state.auxiliary_variables
+            _all_stateful  = sim_state.stateful_parameters
+            _all_stateless = sim_state.stateless_parameters
 
             def _grads() -> dict:
                 return {
-                    **{v.name: _sgr(v.gradient) for v in _all_v},
-                    **{s.name: _sgr(s.value.gradient) for s in _all_s},
+                    **{p.name: _sgr(p.gradient) for p in _all_stateless},
+                    **{p.name: _sgr(p.value.gradient) for p in _all_stateful},
                 }
 
             gradient_matrix: dict = {}
             try:
                 sim_state.step(dt=dt, attach_graph=True)
-                for _s in _all_s:
-                    _s.value.backprop()
-                    gradient_matrix[_s.name] = _grads()
-                for _v in _all_v:
-                    if _v.operation is not None and _v.name not in gradient_matrix:
+                for _p in _all_stateful:
+                    _p.value.backprop()
+                    gradient_matrix[_p.name] = _grads()
+                for _p in _all_stateless:
+                    if _p.operation is not None and _p.name not in gradient_matrix:
                         try:
-                            _v.value.backprop()
-                            gradient_matrix[_v.name] = _grads()
+                            _p.value.backprop()
+                            gradient_matrix[_p.name] = _grads()
                         except Exception:
                             pass
             except Exception:
                 pass  # best-effort; calibration recomputes BPTT independently
 
             db_sim.status = "completed"
-            db_sim.results = {"history": history, "final_stocks": final, "gradient_matrix": gradient_matrix, "overrides": overrides or None}
+            db_sim.results = {"history": history, "final_parameters": final, "gradient_matrix": gradient_matrix, "overrides": overrides or None}
             db_sim.finished_at = datetime.now(timezone.utc)
             await db_session.commit()
             summary = {k: {"initial": vals[0], "final": vals[-1]} for k, vals in history.items() if vals}
-            payload = {"steps": steps, "dt": dt, "final_stocks": final, "trajectory_summary": summary, "history": _agg_history(history), "show_table": show_table}
+            payload = {"steps": steps, "dt": dt, "final_parameters": final, "trajectory_summary": summary, "history": _agg_history(history), "show_table": show_table}
             if overrides:
                 payload["overrides_applied"] = overrides
             msg = f"Simulation ran for {steps} steps."
@@ -1963,8 +1742,7 @@ async def _run_tool(
         from sqlalchemy import select as _select
         from models.simulation import Simulation as _Sim
         from models.state import State as _State
-        from models.crud.stock import get_all_stocks_from_state as _get_stocks
-        from models.crud.auxiliary_variable import get_auxiliary_variables_by_state as _get_avs
+        from models.crud.parameter import get_parameters_by_state as _get_params
         from api.routers.calibration import _calibrate_pure, _scalar as _cal_scalar, _compute_bptt_gradients
         from api.routers.simulation import _build_state_from_db as _agent_build_state
         from schemas.calibration import ObservedPoint as _ObservedPoint
@@ -1993,10 +1771,9 @@ async def _run_tool(
             return _err_result(tool, "Simulation history is empty. Re-run the simulation.")
         if not gradient_matrix:
             return _err_result(tool, "No gradient data in last simulation. Re-run to generate calibration data.")
-        db_stocks = await _get_stocks(db_session, state_id, user_id=user_id)
-        db_params = await _get_avs(db_session, state_id, user_id=user_id)
-        stock_by_name = {s.name: s for s in db_stocks}
-        leaf_param_by_name = {av.name: av for av in db_params if av.operation is None}
+        all_parameters = await _get_params(db_session, state_id, user_id=user_id)
+        stateful_by_name = {p.name: p for p in all_parameters if p.kind == "stateful"}
+        leaf_param_by_name = {p.name: p for p in all_parameters if p.kind == "stateless" and p.operation is None}
         # Resolve observed values to drift dicts at the requested step (default: last step)
         _raw_step = action_params.get("step")
         _initial_step_idx: int = int(_raw_step) if _raw_step is not None else -1
@@ -2039,7 +1816,7 @@ async def _run_tool(
             observed_final_by_name=observed_final_by_name,
             predicted_final_by_name=predicted_final_by_name,
             gradient_matrix=effective_gm,
-            stock_by_name=stock_by_name,
+            stateful_by_name=stateful_by_name,
             leaf_param_by_name=leaf_param_by_name,
         )
         payload = {
@@ -2052,7 +1829,7 @@ async def _run_tool(
         msg = f"Calibration complete. Overall drift: {cal['overall_drift_pct']}%."
         if top:
             msg += (
-                f" Top adjustment: '{top['variable_name']}' "
+                f" Top adjustment: '{top['parameter_name']}' "
                 f"{top['current_value']} → {top['suggested_value']} "
                 f"({round(top['impact_score'] * 100)}% of influence signal)."
             )
@@ -2105,7 +1882,7 @@ async def _run_tool(
     if tool == "load_external_values":
         if state_id is None:
             return _err_result(tool, "No model open. Navigate to a model page first.")
-        from models.simulation import Stock, AuxiliaryVariable
+        from models.parameter import Parameter as _Parameter
         from sqlalchemy import select as _sel
         import httpx as _httpx
         from backend.config import settings as _cfg
@@ -2119,20 +1896,15 @@ async def _run_tool(
             except Exception:
                 return raw
 
-        stocks = (await db_session.execute(
-            _sel(Stock).where(Stock.state_id == state_id)
+        parameters_with_sources = (await db_session.execute(
+            _sel(_Parameter).where(_Parameter.state_id == state_id, _Parameter.data_source.isnot(None))
         )).scalars().all()
-        params = (await db_session.execute(
-            _sel(AuxiliaryVariable).where(AuxiliaryVariable.state_id == state_id)
-        )).scalars().all()
-        targets = [(s, "stock") for s in stocks if s.data_source] + \
-                  [(v, "parameter") for v in params if v.data_source]
-        if not targets:
-            return _err_result(tool, "No variables have an external data source configured.")
+        if not parameters_with_sources:
+            return _err_result(tool, "No parameters have an external data source configured.")
 
         results, errors = [], []
         async with _httpx.AsyncClient(timeout=10) as http:
-            for obj, kind in targets:
+            for obj in parameters_with_sources:
                 cfg = obj.data_source
                 url = cfg.get("url", "")
                 json_path = cfg.get("json_path")
@@ -2155,13 +1927,10 @@ async def _run_tool(
                         value = float(matches[0].value)
                     else:
                         value = float(r.text.strip())
-                    if kind == "stock":
-                        obj.initial_value = value
-                    else:
-                        obj.value = value
-                    results.append({"name": obj.name, "kind": kind, "value": value, "status": "ok"})
+                    obj.value = value
+                    results.append({"name": obj.name, "kind": obj.kind, "value": value, "status": "ok"})
                 except Exception as exc:
-                    errors.append({"name": obj.name, "kind": kind, "status": "error", "error": str(exc)})
+                    errors.append({"name": obj.name, "kind": obj.kind, "status": "error", "error": str(exc)})
         await db_session.commit()
         ok_count = len(results)
         err_count = len(errors)
@@ -2180,9 +1949,8 @@ async def _run_tool(
         if state_id is None:
             return _err_result(tool, "No model open. Navigate to a model page first.")
         from models.crud.calibration import get_calibrations_by_state as _get_cals
-        from models.crud.agent import update_stock_tool as _upd_stock, update_auxiliary_variable_tool as _upd_av
-        from schemas.stock import StockUpdate
-        from schemas.auxiliary_variable import AuxiliaryVariableUpdate
+        from models.crud.parameter import update_parameter as _upd_param
+        from schemas.parameter import ParameterUpdate
         records = await _get_cals(db_session, state_id, user_id=user_id, limit=1)
         if not records:
             return _err_result(tool, "No calibration records found. Run run_calibration first.")
@@ -2191,17 +1959,13 @@ async def _run_tool(
             return _err_result(tool, "Latest calibration has no suggestions.")
         applied, skipped = 0, 0
         for sug in suggestions:
-            vid   = sug.get("variable_id")
-            kind  = sug.get("kind")
+            vid   = sug.get("parameter_id")
             value = sug.get("suggested_value")
             if vid is None or value is None:
                 skipped += 1
                 continue
             try:
-                if kind == "stock":
-                    await _upd_stock(db_session, vid, StockUpdate(initial_value=value), user_id=user_id)
-                elif kind == "auxiliary_variable":
-                    await _upd_av(db_session, vid, AuxiliaryVariableUpdate(value=value), user_id=user_id)
+                await _upd_param(db_session, vid, ParameterUpdate(value=value), user_id=user_id)
                 applied += 1
             except Exception:
                 skipped += 1
@@ -2273,20 +2037,6 @@ async def _run_tool(
     return _err_result(tool, f"Unsupported tool '{tool}'.")
 
 
-def _resolve_operand_placeholders(action: AgentAction, executed: list[AgentAction]) -> AgentAction:
-    if action.tool_name not in ("create_flow_operand", "create_auxiliary_variable_operand"):
-        return action
-    name_to_id = {
-        a.parameters.get("name"): a.payload.get("id")
-        for a in executed if a.status == "executed" and a.payload and a.parameters.get("name")
-    }
-    p = dict(action.parameters)
-    for field in ("flow_id", "auxiliary_variable_id", "operand_stock_id", "operand_auxiliary_variable_id"):
-        if isinstance(p.get(field), str):
-            p[field] = name_to_id.get(p[field], p[field])
-    action.parameters = p
-    return action
-
 
 def _fmt_call(tool_name: str, params: dict) -> str:
     """Format a tool call as 'Calling tool_name(key=val, ...)' for display."""
@@ -2307,7 +2057,6 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
     """Generate a human-readable one-liner for any executed write action."""
     p = parameters
     state_name = enriched.get("state_name", "")
-    stock_name = enriched.get("stock_name", "")
     in_model = f" · {state_name}" if state_name else ""
 
     def fmtval(v: Any) -> str:
@@ -2327,33 +2076,18 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
 
     name_from_pl = enriched.get("name") or p.get("name")
 
-    if tool_name == "create_stock":
-        val = f" = `{fmtval(p.get('initial_value'))}`" if p.get("initial_value") is not None else ""
-        return f"Created stock `{name_from_pl or '?'}`{val}{in_model}"
-
-    if tool_name == "update_stock":
-        val = f" → `{fmtval(p.get('initial_value'))}`" if p.get("initial_value") is not None else ""
-        return f"Updated stock `{name_from_pl or '?'}`{val}{in_model}"
-
-    if tool_name == "create_auxiliary_variable":
-        val = (f" = `{p.get('operation')}`" if p.get("operation")
+    # Unified parameter tools
+    if tool_name == "create_parameter":
+        kind = p.get("kind", "stateless")
+        kind_label = "Stateful" if kind == "stateful" else "Stateless"
+        val = (f" — `{p.get('operation')}`" if p.get("operation")
                else (f" = `{fmtval(p.get('value'))}`" if p.get("value") is not None else ""))
-        return f"Created parameter `{name_from_pl or '?'}`{val}{in_model}"
+        return f"Created {kind_label.lower()} `{name_from_pl or '?'}`{val}{in_model}"
 
-    if tool_name == "update_auxiliary_variable":
+    if tool_name == "update_parameter":
         val = (f" → `{p.get('operation')}`" if p.get("operation")
                else (f" → `{fmtval(p.get('value'))}`" if p.get("value") is not None else ""))
         return f"Updated parameter `{name_from_pl or '?'}`{val}{in_model}"
-
-    if tool_name == "create_flow":
-        formula = f" (`{p.get('operation')}`)" if p.get("operation") else ""
-        stock = f" → `{stock_name}`" if stock_name else ""
-        return f"Created flow `{name_from_pl or '?'}`{formula}{stock}{in_model}"
-
-    if tool_name == "update_flow":
-        formula = f" → `{p.get('operation')}`" if p.get("operation") else ""
-        stock = f" (stock: `{stock_name}`)" if stock_name else ""
-        return f"Updated flow `{name_from_pl or '?'}`{formula}{stock}{in_model}"
 
     if tool_name == "create_state":
         desc = f" — {p.get('description')}" if p.get("description") else ""
@@ -2362,12 +2096,6 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
     if tool_name == "update_state":
         name_part = f" **{p.get('name')}**" if p.get("name") else ""
         return f"Updated model{name_part}"
-
-    if tool_name in (
-        "create_flow_operand", "update_flow_operand",
-        "create_auxiliary_variable_operand", "update_auxiliary_variable_operand",
-    ):
-        return f"Wired formula input (position {p.get('position', '?')})"
 
     if tool_name == "schedule_operation":
         op_name = f" **{p.get('name')}**" if p.get("name") else ""
@@ -2411,14 +2139,8 @@ async def _enrich_action_payload(
         if _st:
             enriched["state_name"] = _st.name
 
-    # For flows: also resolve the parent stock name
-    if tool_name in ("create_flow", "update_flow"):
-        stock_id = parameters.get("stock_id") or (payload.get("stock_id") if isinstance(payload, dict) else getattr(payload, "stock_id", None))
-        if isinstance(stock_id, int):
-            from models.stock import Stock as _Stock
-            _stock = (await db_session.execute(_sel(_Stock).where(_Stock.id == stock_id))).scalar_one_or_none()
-            if _stock:
-                enriched["stock_name"] = _stock.name
+    if tool_name in ("create_parameter", "update_parameter"):
+        pass  # no extra enrichment needed for unified parameters
 
     enriched["human_summary"] = _make_human_summary(tool_name, parameters, enriched)
     return enriched
@@ -2487,18 +2209,10 @@ async def _execute_action(
 # ---------------------------------------------------------------------------
 
 _TOOL_VERB: dict[str, str] = {
-    "create_state": "Create state",
-    "update_state": "Update model",
-    "create_stock": "Create stock",
-    "update_stock": "Update stock",
-    "create_flow": "Create flow",
-    "update_flow": "Update flow",
-    "create_auxiliary_variable": "Create variable",
-    "update_auxiliary_variable": "Update variable",
-    "create_flow_operand": "Wire flow input",
-    "update_flow_operand": "Update flow input",
-    "create_auxiliary_variable_operand": "Wire variable input",
-    "update_auxiliary_variable_operand": "Update variable input",
+    "create_state":   "Create model",
+    "update_state":   "Update model",
+    "create_parameter": "Create parameter",
+    "update_parameter": "Update parameter",
     "schedule_operation": "Schedule operation",
 }
 
@@ -2511,38 +2225,6 @@ def _describe_action(tool_name: str, params: dict[str, Any]) -> str:
         line = f"**{name}**" if name else ""
         if desc:
             line += f' — "{desc}"'
-        return line
-    if tool_name in ("create_stock", "update_stock"):
-        name = p.get("name", "")
-        value = p.get("initial_value")
-        line = f"**{name}**" if name else ""
-        if value is not None:
-            line += f" → {value}"
-        desc = p.get("description", "")
-        if desc:
-            line += f' — "{desc}"'
-        return line
-    if tool_name in ("create_auxiliary_variable", "update_auxiliary_variable"):
-        name = p.get("name", "")
-        value = p.get("value")
-        operation = p.get("operation", "")
-        line = f"**{name}**" if name else ""
-        if value is not None:
-            line += f" → {value}"
-        if operation:
-            line += f" (equation: `{operation}`)"
-        return line
-    if tool_name in ("create_flow", "update_flow"):
-        name = p.get("name", "")
-        operation = p.get("operation", "")
-        line = f"**{name}**" if name else ""
-        if operation:
-            line += f" (operation: {operation})"
-        return line
-    if tool_name in ("create_flow_operand", "update_flow_operand",
-                     "create_auxiliary_variable_operand", "update_auxiliary_variable_operand"):
-        position = p.get("position")
-        line = f"position {position}" if position is not None else ""
         return line
     return ""
 
@@ -2651,9 +2333,9 @@ def _build_rich_blocks(executed: list[AgentAction]) -> list[dict]:
             blocks.append({"type": "simulation_chart", "history": history, "steps": p.get("steps", 0)})
         if p.get("show_table", False):
             summary = p.get("trajectory_summary") or p.get("variables")
-            final   = p.get("final_stocks")
+            final   = p.get("final_parameters")
             if summary or final:
-                blocks.append({"type": "metric_cards", "summary": summary or {}, "final_stocks": final or {}})
+                blocks.append({"type": "metric_cards", "summary": summary or {}, "final_parameters": final or {}})
     return blocks
 
 
@@ -2798,7 +2480,6 @@ async def run_agent_stream(
             remaining: list[AgentAction] = []
             for action in pending_actions:
                 if action.action_id in selected:
-                    action = _resolve_operand_placeholders(action, executed_actions)
                     executed_action = await _execute_action(
                         db_session=db_session, user_id=user_id,
                         state_id=effective_state_id, action=action, trace_id=trace_id,
@@ -2930,7 +2611,7 @@ async def run_agent_stream(
                 else:
                     direct_answer = (
                         "I got stuck in a planning loop and wasn't able to complete this. "
-                        "Try breaking the request into smaller steps: for example, create the variables first, then the flows separately."
+                        "Try breaking the request into smaller steps: for example, create the stateless constants first, then the ones with formulas separately."
                     )
 
         except Exception as e:
@@ -2952,7 +2633,6 @@ async def run_agent_stream(
                 # Auto-execute all proposals without confirmation
                 yield {"type": "thinking", "text": "Applying changes…"}
                 for action in write_proposals[:_MAX_PENDING_ACTIONS]:
-                    action = _resolve_operand_placeholders(action, executed_actions)
                     executed_action = await _execute_action(
                         db_session=db_session, user_id=user_id,
                         state_id=effective_state_id, action=action, trace_id=trace_id,

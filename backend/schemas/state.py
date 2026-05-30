@@ -47,7 +47,7 @@ class DataSourceConfig(BaseModel):
 
 class ExternalLoadRequest(BaseModel):
     name: str
-    kind: Literal["stock", "parameter"]
+    kind: str
     value: Optional[float]
     status: Literal["ok", "error"]
     error: Optional[str] = None

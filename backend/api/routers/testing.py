@@ -11,25 +11,22 @@ from services.blueprints.blueprints import BlueprintMapper
 from backend.config import settings
 from backend.database import get_db
 from backend.engine import (
-    AuxiliaryVariable as engine_auxiliary_variable,
-    Flow as engine_flow,
+    Stateless as engine_stateless_parameter,
     State as engine_state,
-    Stock as engine_stock,
+    Stateful as engine_stateful_parameter,
     display_value,
 )
 from backend.embeddings import Serrana, TrainingResult
 from models.user import User
-from schemas.auxiliary_variable import AuxiliaryVariableRead
-from schemas.flow import FlowRead
+from schemas.parameter import ParameterRead
 from schemas.simulation import SimulationExecutionResponse
-from schemas.stock import StockRead
 from schemas.testing import (
     ScillionTrainRequest,
     ScillionTrainResponse,
     ScillionPredictRequest,
     ScillionPredictResponse,
 )
-from services.state_builder import build_state_from_db as _build_state_from_db_service, _wrap_named_operation
+from services.state_builder import build_state_from_db as _build_state_from_db_service, _wrap_named_operation, _parse_operation_referenced_names
 
 logger = logging.getLogger(__name__)
 
@@ -47,82 +44,75 @@ async def _build_state_from_db(db_session, state_id, user_id):
 
 
 def _build_state_from_blueprint(blueprint, dimensionality: int = 10):
-    stocks_by_name: dict[str, engine_stock] = {
-        s.name: engine_stock(name=s.name, value=s.initial_value, flows=[])
-        for s in blueprint.stocks
-    }
+    """Build engine State from a Blueprint — mirrors state_builder.py but works on Blueprint objects."""
+    known_parameter_names = {parameter.name for parameter in blueprint.parameters}
 
-    vars_by_name: dict[str, engine_auxiliary_variable] = {}
-    av_by_name = {a.name: a for a in blueprint.auxiliary_variables}
-    pending = set(av_by_name.keys())
+    stateful_bp_parameters = [p for p in blueprint.parameters if p.kind.value == "stateful"]
+    stateless_bp_parameters = [p for p in blueprint.parameters if p.kind.value == "stateless"]
+
+    # Build stateful engine objects first (no operation yet)
+    stateful_by_name: dict[str, engine_stateful_parameter] = {}
+    for bp_parameter in stateful_bp_parameters:
+        engine_parameter = engine_stateful_parameter(name=bp_parameter.name, value=bp_parameter.value)
+        stateful_by_name[bp_parameter.name] = engine_parameter
+
+    # Build stateless engine objects in topological order
+    # Uses the same word-boundary operation parsing as state_builder.py
+    stateless_by_name: dict[str, engine_stateless_parameter] = {}
+    stateless_bp_by_name = {p.name: p for p in stateless_bp_parameters}
+    pending = set(stateless_bp_by_name.keys())
 
     while pending:
-        built = False
+        progress_made = False
         for name in list(pending):
-            av = av_by_name[name]
-            if av.operation is None:
-                vars_by_name[name] = engine_auxiliary_variable(
-                    name=av.name, operands=[av.value], operation=None
+            bp_parameter = stateless_bp_by_name[name]
+
+            if bp_parameter.operation is None:
+                engine_value = bp_parameter.value if not isinstance(bp_parameter.value, list) else (bp_parameter.value[0] if bp_parameter.value else 0)
+                stateless_by_name[name] = engine_stateless_parameter(
+                    name=bp_parameter.name, operands=[engine_value], operation=None
                 )
                 pending.remove(name)
-                built = True
+                progress_made = True
                 continue
 
-            sorted_ops = sorted(av.operands, key=lambda o: o.position)
-            operand_objs, deps_ok = [], True
-            for op in sorted_ops:
-                if op.stock_name:
-                    s = stocks_by_name.get(op.stock_name)
-                    if s is None:
-                        raise ValueError(f"Aux '{name}' references unknown stock '{op.stock_name}'")
-                    operand_objs.append(s)
-                else:
-                    dep = vars_by_name.get(op.aux_name)
-                    if dep is None:
-                        deps_ok = False
-                        break
-                    operand_objs.append(dep)
+            referenced_names = _parse_operation_referenced_names(bp_parameter.operation, known_parameter_names - {name})
+            all_engine_by_name = {**stateful_by_name, **stateless_by_name}
 
-            if not deps_ok:
-                continue
+            if any(ref not in all_engine_by_name for ref in referenced_names):
+                continue  # not all dependencies built yet
 
-            vars_by_name[name] = engine_auxiliary_variable(
-                name=av.name,
-                operands=operand_objs,
-                operation=_wrap_named_operation(av.operation, operand_objs),
+            resolved_operands = [all_engine_by_name[ref] for ref in referenced_names]
+            stateless_by_name[name] = engine_stateless_parameter(
+                name=bp_parameter.name,
+                operands=resolved_operands,
+                operation=_wrap_named_operation(bp_parameter.operation, resolved_operands) if resolved_operands else None,
             )
             pending.remove(name)
-            built = True
+            progress_made = True
 
-        if not built:
-            raise ValueError(f"Circular dependency or missing operands: {pending}")
+        if not progress_made:
+            raise ValueError(f"Circular dependency or missing operands in blueprint: {pending}")
 
-    for flow in blueprint.flows:
-        sorted_ops = sorted(flow.operands, key=lambda o: o.position)
-        operand_objs = []
-        for op in sorted_ops:
-            operand_objs.append(
-                stocks_by_name[op.stock_name] if op.stock_name else vars_by_name[op.aux_name]
-            )
-        eng_flow = engine_flow(
-            name=flow.name,
-            operation=_wrap_named_operation(flow.operation, operand_objs),
-            operands=operand_objs,
-        )
-        stocks_by_name[flow.stock_name].flows.append(eng_flow)
+    # Set operations on stateful parameters
+    all_by_name = {**stateful_by_name, **stateless_by_name}
+    for bp_parameter in stateful_bp_parameters:
+        if bp_parameter.operation:
+            referenced_names = _parse_operation_referenced_names(bp_parameter.operation, set(all_by_name.keys()) - {bp_parameter.name})
+            resolved_operands = [all_by_name[ref] for ref in referenced_names if ref in all_by_name]
+            engine_parameter = stateful_by_name[bp_parameter.name]
+            engine_parameter.operation = _wrap_named_operation(bp_parameter.operation, resolved_operands)
+            engine_parameter.operands = resolved_operands
 
-    deviations: dict[str, float] = {s.name: s.deviation for s in blueprint.stocks}
-    deviations.update(
-        {a.name: a.deviation for a in blueprint.auxiliary_variables if a.operation is None}
-    )
+    deviations: dict = {p.name: p.deviation for p in blueprint.parameters if p.deviation is not None}
 
     sim_state = engine_state(
-        stocks=list(stocks_by_name.values()),
-        auxiliary_variables=list(vars_by_name.values()),
+        stateful_parameters=list(stateful_by_name.values()),
+        stateless_parameters=list(stateless_by_name.values()),
         dimensionality=dimensionality,
         deviations=deviations,
     )
-    return sim_state, stocks_by_name, vars_by_name
+    return sim_state, stateful_by_name, stateless_by_name
 
 
 @router.get(
@@ -142,7 +132,7 @@ async def demo_simulate(
         raise HTTPException(status_code=404, detail=f"Blueprint '{blueprint_id}' not found")
 
     try:
-        sim_state, stocks_by_name, _ = _build_state_from_blueprint(bp, dimensionality)
+        sim_state, stateful_by_name, _ = _build_state_from_blueprint(bp, dimensionality)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -154,7 +144,7 @@ async def demo_simulate(
 
     return SimulationExecutionResponse(
         state_id=0,
-        stocks={n: display_value(s.value.value) for n, s in stocks_by_name.items()},
+        parameters={name: display_value(stateful.value.value) for name, stateful in stateful_by_name.items()},
         history=history,
         gradients={},
         gradient_matrix={},
@@ -162,9 +152,7 @@ async def demo_simulate(
 
 
 class BlueprintStructureResponse(BaseModel):
-    stocks: list[StockRead]
-    parameters: list[AuxiliaryVariableRead]
-    flows: list[FlowRead]
+    parameters: list[ParameterRead]
 
 
 @router.get(
@@ -178,33 +166,23 @@ async def demo_blueprint(blueprint_id: str):
     if bp is None:
         raise HTTPException(status_code=404, detail=f"Blueprint '{blueprint_id}' not found")
 
-    stock_id_map = {s.name: i + 1 for i, s in enumerate(bp.stocks)}
-
-    stocks = [
-        StockRead(
-            id=stock_id_map[s.name], state_id=0, name=s.name,
-            initial_value=s.initial_value, deviation=s.deviation,
-            description=s.description, created_at=None,
-        )
-        for s in bp.stocks
-    ]
+    from datetime import datetime
     parameters = [
-        AuxiliaryVariableRead(
-            id=1000 + i, state_id=0, name=a.name,
-            value=a.value, deviation=a.deviation,
-            operation=a.operation, description=a.description, created_at=None,
+        ParameterRead(
+            id=index + 1,
+            state_id=0,
+            name=bp_parameter.name,
+            description=bp_parameter.description,
+            kind=bp_parameter.kind,
+            value=bp_parameter.value,
+            deviation=bp_parameter.deviation,
+            operation=bp_parameter.operation,
+            data_source=None,
+            created_at=datetime.utcnow(),
         )
-        for i, a in enumerate(bp.auxiliary_variables)
+        for index, bp_parameter in enumerate(bp.parameters)
     ]
-    flows = [
-        FlowRead(
-            id=i + 1, state_id=0, name=f.name,
-            operation=f.operation, description=f.description, created_at=None,
-            stock_ids=[stock_id_map[f.stock_name]],
-        )
-        for i, f in enumerate(bp.flows)
-    ]
-    return BlueprintStructureResponse(stocks=stocks, parameters=parameters, flows=flows)
+    return BlueprintStructureResponse(parameters=parameters)
 
 
 def _guard(user: User) -> None:

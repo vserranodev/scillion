@@ -1,19 +1,18 @@
 # Scillion
 
-System dynamics modeling platform. Build causal models, run simulations, optimize parameters, and explore your system with a conversational AI agent — all from a web interface.
+Causal dynamics modeling platform. Build parameter models, run simulations, optimize values, and explore your system with a conversational AI agent — all from a web interface.
 
 ## Brief summary
 
-Scillion combines **automatic differentiation (autograd)** with **system dynamics** concepts. It lets you build computational graphs, compute gradients via backpropagation, and model dynamic systems with stocks, flows and auxiliary variables — exposed through a full-stack web application with an AI chat agent, interactive simulation tools, and a neural-network playground.
+Scillion combines **automatic differentiation (autograd)** with **causal dynamics** concepts. It lets you build computational graphs, compute gradients via backpropagation, and model dynamic systems with stateful and stateless parameters — exposed through a full-stack web application with an AI chat agent, interactive simulation tools, and a neural-network playground.
 
 ### Core modeling concepts
 
 - **`Element`** — Computational-graph node with autograd support (scalar/vector/matrix values via NumPy). Thanks @karpathy for the inspiration. Supports arithmetic operations (`+`, `-`, `*`, `/`, `**`) with automatic gradient computation via backpropagation.
-  `Element` is the pure mathematical layer; you generally don't interact with it directly. The intended API is the higher-level business classes — `AuxiliaryVariable`, `Stock`, `Flow`, and `State` — which keep the model declaration readable from a domain perspective.
-- **`AuxiliaryVariable`** — Auxiliary variable in system dynamics. Wraps an operation over operands and updates dynamically.
-- **`Stock`** — Stock in system dynamics. Represents an accumulated quantity that changes through flows.
-- **`Flow`** — Flow in system dynamics. Represents a rate of change with a formula using entity names (e.g., `population * birth_rate`). Operands are automatically resolved from formula names.
-- **`State`** — System state, made up of a set of stocks.
+  `Element` is the pure mathematical layer; you generally don't interact with it directly. The intended API is the higher-level classes — `Stateful`, `Stateless`, and `State` — which keep the model declaration readable from a domain perspective.
+- **`Stateless`** — A parameter that recomputes each step. If it has an `operation`, it evaluates the expression over its operands; if not, it holds a constant value.
+- **`Stateful`** — A parameter that integrates over time: `value += operation(operands) * dt`. If `operation` is null the value stays constant (static accumulator). Operands are resolved at runtime by parsing the operation string.
+- **`State`** — Simulation orchestrator. Groups all stateful and stateless parameters, runs the step loop, and owns the optimize/simulate methods.
 
 ## Platform overview
 
@@ -30,9 +29,9 @@ Scillion combines **automatic differentiation (autograd)** with **system dynamic
 
 - **Simulate** — run the model forward in time and visualize trajectories for every variable, including multi-dimensional/scenario runs.
 - **Operations** — cross-model command centre for scheduling, monitoring, and comparing simulation runs across all models. Runs are queued and executed asynchronously by a background worker; the canvas updates live as each run progresses. Built-in compare view overlays up to 5 model trajectories on a shared chart with colour-coded stat cards, automatically finding variables common to all selected models and handling partial data gracefully while some runs are still pending.
-- **Optimize** — gradient-descent over model parameters to maximize or minimize any target stock.
+- **Optimize** — gradient-descent over constant parameters to maximize or minimize any target stateful parameter.
 - **Sensitivity analysis** — automatic differentiation computes `∂target/∂param` for every input; displayed as a bar chart of highest-leverage levers.
-- **Simulation influence graph** — interactive force-directed causal graph coloured by influence direction and weighted by Pearson correlation. Exportable as standalone HTML.
+- **Simulation influence graph** — interactive force-directed causal graph showing how parameters influence each other, coloured by influence direction and weighted by Pearson correlation. Exportable as standalone HTML.
 - **Blueprints** — pre-built model templates (finance, operations, growth, …) that can be loaded with one click and simulated immediately; showcased on the public landing page with live results.
 - **External data sources** — wire any stock or parameter to an HTTP endpoint; Scillion fetches the latest value before each run and seeds the model automatically. Bearer token and API-key-in-query-param auth supported; secrets are AES-128 encrypted at rest.
 - **Playground (ScillionNet)** — train a neural network (Serrana architecture, optional EDMD mode) on simulation data for instant inference and what-if exploration.
@@ -76,9 +75,7 @@ scillion/
 │   │   └── routers/
 │   │       ├── user.py                 # custom auth endpoints + users routes
 │   │       ├── state.py                # model CRUD + external value loading
-│   │       ├── stock.py
-│   │       ├── auxiliary_variable.py
-│   │       ├── flow.py
+│   │       ├── parameter.py            # parameter CRUD (stateful + stateless)
 │   │       ├── simulation.py           # run simulation + optimization
 │   │       ├── agent.py                # SSE chat endpoint
 │   │       ├── playground.py           # ScillionNet train + infer
@@ -98,23 +95,19 @@ scillion/
 │   ├── models/
 │   │   ├── user.py
 │   │   ├── state.py
-│   │   ├── stock.py
-│   │   ├── auxiliary_variable.py
-│   │   ├── flow.py
+│   │   ├── parameter.py                # unified Parameter model (stateful | stateless)
 │   │   ├── simulation.py
 │   │   ├── agent.py                    # AgentMemory (chat history + blocks)
 │   │   └── crud/                       # async CRUD db layer
-│   │       ├── user.py / state.py / stock.py
-│   │       ├── auxiliary_variable.py / flow.py / simulation.py
+│   │       ├── user.py / state.py / parameter.py / simulation.py
 │   │       ├── agent.py
 │   │       └── operations_parsing/
 │   │           └── operations.py       # safe AST operation parsing/building
 │   ├── schemas/
-│   │   ├── user.py / state.py / stock.py
-│   │   ├── auxiliary_variable.py / flow.py / simulation.py
+│   │   ├── user.py / state.py / parameter.py / simulation.py
 │   │   └── agent.py                    # ChatMessage + SSE payloads
 │   ├── tests/
-│   │   └── test.py
+│   │   └── test_production.py          # end-to-end integration tests
 │   ├── utils/
 │   │   └── utils.py
 │   ├── alembic/
@@ -131,8 +124,6 @@ scillion/
 │   │   │       └── [stateId]/
 │   │   │           ├── page.tsx        # model detail + AI chat widget
 │   │   │           ├── playground/     # ScillionNet UI
-│   │   │           ├── stocks/[stockId]/
-│   │   │           ├── flows/[flowId]/
 │   │   │           └── parameters/[parameterId]/
 │   │   └── lib/
 │   │       ├── api/                    # hey-api generated SDK and TS types
@@ -165,9 +156,11 @@ Routing between phases is handled by `_route_fetch`: if the agent signals `needs
 
 | Tool | What it does |
 |---|---|
-| `get_stocks` / `get_auxiliary_variables` / `get_flows` | Read all model entities |
-| `get_stock` / `get_auxiliary_variable` / `get_flow` | Read a single entity |
-| `create_stock` / `create_auxiliary_variable` / `create_flow` | Create model entities |
+| `get_parameters` | Read all parameters for a model (optionally filtered by `kind`) |
+| `get_parameter` | Read a single parameter |
+| `create_parameter` | Create a stateful or stateless parameter |
+| `update_parameter` | Update a parameter's value, operation, or deviation |
+| `delete_parameter` | Delete a parameter |
 | `run_simulation` | Run a simulation and return history + gradients |
 | `render` | Emit a rich visual block (`chart`, `metric_cards`, or `table`) inline in the chat |
 
@@ -194,7 +187,7 @@ The playground (`backend/api/routers/playground.py`, `backend/backend/embeddings
 
 ### Architecture
 
-**Serrana** is the core architecture: a lightweight MLP trained on `(parameters, step) → stock_values` mappings extracted from simulation runs. An optional **EDMD** (Extended Dynamic Mode Decomposition) mode applies a linear dynamical-systems prior before the neural layers, improving sample efficiency on regular dynamics.
+**Serrana** is the core architecture: a lightweight MLP trained on `(parameters, step) → stateful_values` mappings extracted from simulation runs. An optional **EDMD** (Extended Dynamic Mode Decomposition) mode applies a linear dynamical-systems prior before the neural layers, improving sample efficiency on regular dynamics.
 
 ### Workflow
 
@@ -211,11 +204,9 @@ After every simulation run, Scillion renders a **force-directed causal graph** o
 
 ### What is shown
 
-Every stock, flow, and computed parameter is a node. An edge A → B means A appears in B's formula — either B is a flow whose equation references A, or B is a derived parameter whose operation includes A. Edges are coloured by measured influence direction (blue = positive, red = negative, grey = neutral) and weighted by Pearson correlation between the two variables' time-series.
+Every parameter (stateful and stateless) is a node. An edge A → B means A appears in B's operation string. Edges are coloured by measured influence direction (blue = positive, red = negative, grey = neutral) and weighted by Pearson correlation between the two variables' time-series.
 
-The graph covers two categories of causal relationships:
-- **Flow-formula edges**: inputs referenced in a flow's equation → stocks that flow affects
-- **Derived-parameter edges**: inputs referenced in a computed parameter's formula → that parameter
+The graph covers all causal relationships derived from operation parsing: if parameter B's operation references parameter A by name, an edge A → B is drawn.
 
 ### Interactive features
 
@@ -238,36 +229,27 @@ The exported HTML is self-contained. It embeds the current SVG (including zoom t
 
 ---
 
-## Named Formulas (Entity-Based Operations)
+## Named Operations (Entity-Based Expressions)
 
-Scillion uses **entity names** in formulas instead of positional placeholders.
+Scillion uses **parameter names** in operation strings instead of positional placeholders.
 
-**Old format (deprecated)**: `x0 * x1 - x2`
-**New format**: `population * birth_rate - deaths`
+**Example**: `population * birth_rate - deaths`
 
-### Why named formulas?
+### Why named operations?
 
-- **Readable**: Formulas are self-documenting. Anyone can understand `revenue = customers * price` without looking up operand positions.
-- **Maintainable**: Renaming entities automatically updates formula meaning.
-- **Type-safe**: Formula names must match actual entity names in the model.
+- **Readable**: Operations are self-documenting. Anyone can understand `revenue = customers * price` without looking up operand positions.
+- **No join tables**: Operands are not stored in the DB. They are derived at runtime by parsing the operation string and resolving names against the model's parameter list.
+- **Type-safe**: Operation names must match actual parameter names in the same model — validated at creation and update time.
 
-### How operands work
+### How operands are resolved
 
-When you create a flow or auxiliary variable with a formula like `customers * churn_rate`, the system:
+When a parameter has an operation like `customers * churn_rate`, the engine:
 
-1. **Parses the formula** and extracts entity names: `["customers", "churn_rate"]`
-2. **Resolves names to entities**: Looks up the corresponding stock or auxiliary variable IDs in the database
-3. **Stores operands** with their positions for efficient evaluation during simulation
+1. **Parses the operation string** at runtime and extracts parameter names: `["customers", "churn_rate"]`
+2. **Resolves names to engine objects** from the in-memory parameter map built by `state_builder.py`
+3. **Evaluates the expression** using the resolved operand values each simulation step
 
-Example:
-```
-Flow: "churn"
-Formula: "customers * churn_rate"
-Entities: Stock("customers"), AuxiliaryVariable("churn_rate")
-→ Creates 2 operands: position 0 → customers ID, position 1 → churn_rate ID
-```
-
-During simulation, the engine automatically matches operand names to values and evaluates the formula.
+No operand rows are stored in the database. The full dependency graph is reconstructable from the operation strings alone.
 
 ---
 
@@ -319,79 +301,58 @@ Important implementation details:
 - `Element` also supports `abs(x)` via `__abs__` and `x.log()` with a small numerical floor to avoid unstable `log(0)` paths.
 - Comparison dunder operators (`>`, `<`, `>=`, `<=`, `==`, `!=`) currently return differentiable-compatible `Element` outputs containing 0/1 values for business-rule gating.
 
-#### `AuxiliaryVariable` (auxiliary variable)
+#### `Stateless` (recomputed parameter)
 
-`AuxiliaryVariable` supports two runtime modes in the business model:
+`Stateless` supports two runtime modes:
 
-- **leaf variable**: fixed value, no operation (`operation=None`)
-- **formula variable**: computed from ordered operands + operation
+- **constant**: fixed value, no operation (`operation=None`)
+- **computed**: evaluates an expression over its operands each step
 
 Examples:
 
 - `acquisition = marketing_spend * conversion_rate`
 - `gross_margin = price - variable_cost`
 
-It does not accumulate by itself. It evaluates current output as an `Element`,
-so its gradient *(the derivative, the influence of an input to an output)* can be traced automatically.
+It does not accumulate over time. It evaluates its current value as an `Element` each step, so its gradient can be traced automatically.
 
-#### `Flow` (rate of change)
+#### `Stateful` (integrated parameter)
 
-`Flow` extends `AuxiliaryVariable` and represents a rate that affects a stock (`Stock`).
+`Stateful` accumulates over time using its operation as the net rate of change.
 
-Example:
+Its `integrate(dt)` method updates the value using:
 
-- customer acquisition flow (inflow)
-- customer churn flow (outflow)
+- `new value = current value + operation(operands) * dt`
 
-A flow answers: "how much should this stock change per time step?"
-
-Flow formulas use **entity names** (stocks and auxiliary variables) directly. Operands are automatically resolved from the formula text.
+The operation string references other parameter names directly. Sign is encoded in the operation expression — a positive term adds to the value, a negative term subtracts.
 
 Concrete example:
 
-- `acquisition = +marketing * conversion_rate`
-- `churn = -customers * churn_rate`
+- `customers` (stateful, operation: `acquisition - churn`)
+- `acquisition` (stateless, operation: `marketing * conversion_rate`)
+- `churn` (stateless, operation: `customers * churn_rate`)
+- If `customers = 100`, `acquisition = 8`, `churn = 3`, `dt = 1`
+- next `customers = 100 + (8 - 3) * 1 = 105`
 
-Both formulas reference actual entity names (`customers`, `conversion_rate`, etc.), and the system automatically wires them as operands. Sign defines whether they add to or subtract from the target stock.
-
-#### `Stock` (stock / accumulated quantity)
-
-In system dynamics, `Stock` is an accumulated quantity that changes through flows.
-
-Examples:
-
-- `Customers`
-- `Cash`
-
-Its `integrate(dt)` method updates the stock using:
-
-- new value = current value + sum(flow * dt)
-
-Concrete example:
-
-- If `Customers = 100`, `acquisition = +8`, `churn = -3`, and `dt = 1`
-- next `Customers = 100 + (8 - 3) * 1 = 105`
-
-Stocks are where you usually read final KPIs and start backprop through `stock.value.backprop()`.
+Stateful parameters are where you read final KPIs and start backprop through `stateful.value.backprop()`.
 
 #### `State` (simulation orchestrator)
 
 `State` groups:
 
-- all stocks
-- all active auxiliary variables/flows
+- all stateful parameters
+- all stateless parameters
 
 In each `step(dt)`:
 
-1. update variables and flows
-2. integrate stocks with those updated flows
+1. recompute all stateless parameters in dependency order
+2. integrate all stateful parameters using their net-rate operations
 
 This is the execution engine for each simulation tick.
 
 How gradients are used in practice:
 
 1. Run simulation for N steps with `state.step()`.
-2. Pick a target stock (for example `cash`).
+2. Pick a target stateful parameter (for example `cash`).
 3. Call `cash.value.backprop()`.
 4. Read gradients *(the derivative, the influence of an input to an output)* on inputs such as
    `marketing_spend.gradient`, `price.gradient`, `churn_rate.gradient`.
@@ -405,64 +366,45 @@ The goal here is to explain it in plain words first, then connect each step to t
 
 #### Phase A: Model definition
 
-1. Define base inputs as `AuxiliaryVariable` values (for example marketing spend, churn rate, price, fixed costs).
+1. Define constant inputs as stateless parameters with no operation (for example marketing spend, churn rate, price, fixed costs).
 
-   - This means creating `AuxiliaryVariable(name, operands, operation=None)` for fixed inputs.
-   - If `operation=None`, the variable behaves like an input parameter container.
+   - *Concept:* Stateless constants are inputs, like Marketing Spend, Churn Rate, or Price.
+   - *In code:* `Stateless(name, value)` with no operation. They act as simple inputs you can manually tweak (or let the engine tune via optimization).
+2. Define computed parameters as stateless parameters with an operation (for example `acquisition = marketing_spend * conversion_rate`).
 
-   * *Concept:* AuxiliaryVariables are inputs, like Marketing Spend, Churn Rate, or Price.
-   * *In code:* You create them as `AuxiliaryVariable(name, value)`. If they just hold a number, they act as simple inputs that you can manually tweak (or let the engine tweak later).
-2. Defining system stocks with `Stock` (for example `customers`, `cash`) and their initial values.
+   - *Concept:* Computed stateless parameters are intermediate quantities that update every step.
+   - *In code:* `Stateless(name, value, operation=callable, operands=[...])`. The operation string references other parameter names; operands are resolved at runtime.
+3. Define accumulating quantities as stateful parameters (for example `customers`, `cash`) with their initial values and net-rate operations.
 
-   - In code, `Stock.__init__` stores both `initial_value` and `value`.
-   - *Concept:* Stocks are things that accumulate over time. Think of your Bank Account (`Cash`) or your User Base (`Customers`).
-   - *In code:* The declaration is made with a starting value (e.g., `Stock("Cash", 20000, flows=[])`)
-3. Defining business dynamics as `Flow` objects.
+   - *Concept:* Stateful parameters are things that accumulate over time — your Bank Account (`cash`) or User Base (`customers`).
+   - *In code:* `Stateful(name, value, operation=callable, operands=[...])`. The operation is the net rate; positive terms add, negative terms subtract.
+4. Build a `State` with:
 
-   - A `Flow` is just an `AuxiliaryVariable` with "rate of change" meaning.
-   - Each flow has a **formula using entity names** (for example `marketing_spend * conversion_rate`).
-
-   * *Concept:* Flows are the equations that move a stocks value.
-   * *In code:* A `Flow` formula uses the actual names of stocks and auxiliary variables. For example, `acquisition = marketing_spend * conversion_rate`. The system automatically resolves these names to entity IDs and creates operands. Positive flows fill the "stock bucket"; negative flows drain it.
-4. Attach each flow to the stock it updates.
-
-   - Positive formulas increase the stock.
-   - Negative formulas decrease the stock.
-5. Build a `State` with:
-
-   - all stocks (`Stocks`)
-   - all active update units (`AuxiliaryVariables` and `Flows`)
+   - all stateful parameters
+   - all stateless parameters
 
 #### Phase B: One simulation step (`state.step()`)
 
 Every call to `step(dt)` executes two ordered stages:
 
-1. **Update stage**: each variable/flow runs `update()`
+1. **Recompute stage**: each stateless parameter with an operation runs `update()`
 
-   - Function used: `AuxiliaryVariable.update(...)`
-   - What it does, step by step:
-     1. Reads each operand.
-        - If operand is already an `Element`, it uses it directly.
-        - If operand is another object with `.value`, it uses that `.value`.
-     2. Calls the variable formula (`self.operation(*values)`).
+   - What it does:
+     1. Reads each operand (resolved from the operation string at build time).
+     2. Calls the operation callable with those values.
      3. Stores result as an `Element`.
    - Practical meaning:
-     * The engine looks at every `AuxiliaryVariable` and `Flow` and calculates their current value based on the latest data.
+     * The engine recalculates every computed stateless parameter using the latest data.
      * *Example:* It calculates exactly how many users you will acquire *this specific month* based on the current marketing spend.
-2. **Integration stage**: each stock runs `integrate(dt)`
+2. **Integration stage**: each stateful parameter runs `integrate(dt)`
 
-   - Function used: `Stock.integrate(dt)`
    - What it does:
-
-     1. Computes net flow: `sum(flow.value * dt for flow in self.flows)`
-     2. Updates stock value: `self.value = self.value + net_flow`
+     1. Evaluates the net-rate operation: `rate = operation(operands)`
+     2. Updates value: `self.value = self.value + rate * dt`
    - Practical meaning:
-
-     - the stock accumulates inflows/outflows for this time step.
-
-     * The engine looks at the `Stocks` and applies their corresponding flows.
-     * *The math:* **$new\_value = current\_value + \sum(flows \times dt)$**
-     * *Example:* The `Cash` stock adds the new Revenue and subtracts the new Cost
+     * The engine applies the net rate to each stateful parameter for this time step.
+     * *The math:* **$new\_value = current\_value + rate \times dt$**
+     * *Example:* The `cash` stateful parameter adds the new Revenue and subtracts the new Cost
 
 Important technical points:
 
@@ -478,16 +420,15 @@ The state runs:
 
 After this loop, each stock contains the final simulated state for the configured horizon.
 
-**History tracking**: The simulation records a complete history of all entities (stocks, flows, auxiliary variables) at each timestep, including:
-- Stock values over time
-- Flow values (rates of change) over time
-- Auxiliary variable values over time
+**History tracking**: The simulation records a complete history of all parameters at each timestep, including:
+- Stateful parameter values over time (accumulated quantities)
+- Stateless parameter values over time (computed rates and constants)
 
 This history enables trajectory visualization and analysis of how the system evolved.
 
 #### Phase D: Choosing a target to optimize and running backpropagation to optimize that target
 
-1. Select the output you care about (typically a stock value), for example:
+1. Select the output you care about (a stateful parameter value), for example:
    - `target = cash.value`
 2. Run:
    - `target.backprop()`
@@ -536,13 +477,13 @@ Other interpretation:
 
 #### Phase E: Read and interpret derivatives/gradients/influences of each input to the output
 
-After backprop, read gradients on controllable inputs.
+After backprop, read gradients on constant stateless parameters.
 These gradients *(the derivative, the influence of an input to an output)* quantify local sensitivity for the chosen target.
 Examples:
 
 - `dCash/dMarketing`
 - `dCash/dPrice`
-- `dCash/dChurn`
+- `dCash/dChurnRate`
 
 How to use them in practice:
 
@@ -677,13 +618,13 @@ This supports decisions like:
 
 Current signature in `backend/backend/engine.py`:
 
-- `optimize(self, steps, target_stock, parameters, mode, learning_rate=0.01, epochs=20)`
+- `optimize(self, steps, target_parameter, tunable_parameters, mode, learning_rate=0.01, epochs=20)`
 
 What each argument means:
 
 - `steps`: how many simulation steps are run inside each epoch
-- `target_stock`: target stock object used as optimization goal
-- `parameters`: list of parameter objects exposing `.value` and `.gradient` (for example auxiliary variables wrapping marketing/price)
+- `target_parameter`: target stateful parameter used as optimization goal
+- `tunable_parameters`: list of constant parameters (stateless with no operation, or stateful with no operation) exposing `.value` and `.gradient`
 - `mode`: optimization direction (`"maximize"` or any other string)
 - `learning_rate`: update size
 - `epochs`: number of optimization iterations
@@ -694,12 +635,12 @@ What happens internally, exactly:
    - `+1.0` if `mode == "maximize"`
    - `-1.0` otherwise
 2. For each epoch:
-   - it resets every stock with `stock.reset()`
+   - it resets every stateful parameter with `stateful.reset()`
    - it runs the simulation horizon with `self.simulate(steps=steps)`
-   - it runs `target_stock.value.backprop()`
-   - it updates each parameter:
-     - `parameter.value += direction * learning_rate * parameter.gradient`
-   - it prints the current target value
+   - it runs `target_parameter.value.backprop()`
+   - it updates each tunable parameter using Adam:
+     - `parameter.value += direction * adam_step(parameter.gradient)`
+   - it records the current target value in epoch history
 
 Important implementation note:
 
@@ -729,8 +670,8 @@ The model layer defines database truth and relationships.
 
 ### 1.1 Naming and relationship rules
 
-- **Table names**: plural lowercase (`states`, `stocks`, `flows`, `auxiliary_variables`, `simulations`, `optimizations`).
-- **Relationship names**: semantic and explicit (`state.stocks`, `stock.flows`, etc.).
+- **Table names**: plural lowercase (`states`, `parameters`, `simulations`, `optimizations`).
+- **Relationship names**: semantic and explicit (`state.parameters`, `simulation.optimizations`, etc.).
 - **Use `back_populates`** on both sides. Avoid implicit magic.
 
 ### 1.2 Association models vs simple join tables
@@ -738,7 +679,7 @@ The model layer defines database truth and relationships.
 - Use a simple join table only when the relationship has no own data.
 - Use an association model when the relationship has fields (for example `position` in operands).
 
-In Scillion, `FlowOperand` and `AuxiliaryVariableOperand` are association models because order matters.
+In Scillion, `OptimizationParameter` is an association model because it links an optimization run to its tunable parameters with additional metadata.
 
 ---
 

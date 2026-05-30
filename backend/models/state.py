@@ -21,9 +21,7 @@ class State(Base):
     last_opened_at = Column(DateTime(timezone=True), nullable=True)
 
     user = relationship("User", back_populates="states")
-    auxiliary_variables = relationship("AuxiliaryVariable", back_populates="state", cascade="all, delete-orphan")
-    flows = relationship("Flow", back_populates="state", cascade="all, delete-orphan")
-    stocks = relationship("Stock", back_populates="state", cascade="all, delete-orphan")
+    parameters  = relationship("Parameter", back_populates="state", cascade="all, delete-orphan")
     simulations = relationship("Simulation", back_populates="state", cascade="all, delete-orphan")
     optimizations     = relationship("Optimization", back_populates="state", cascade="all, delete-orphan")
     predictive_models = relationship("PredictiveModel", back_populates="state", cascade="all, delete-orphan")

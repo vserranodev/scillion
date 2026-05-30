@@ -17,14 +17,10 @@ import type { CodeHeaderProps } from "@assistant-ui/react-markdown";
 import {
   agentChat,
   agentChatStream,
-  getStocks,
-  getAuxiliaryVariables,
-  getFlows,
+  getParameters,
   getAgentChat,
   type AgentAction,
-  type StockRead,
-  type AuxiliaryVariableRead,
-  type FlowRead,
+  type ParameterRead,
   type StateRead,
   type ChatRead,
 } from "@/lib/api";
@@ -34,9 +30,7 @@ import { NoticeToast } from "./notice-toast";
 import { CommandList } from "./command-list";
 import { ChatManager } from "./chat-manager";
 import { EditStateModal } from "./edit-state-modal";
-import { EditStockModal } from "./edit-stock-modal";
 import { EditVariableModal } from "./edit-parameter-modal";
-import { EditFlowModal } from "./edit-flow-modal";
 
 type ChatRole = "user" | "assistant";
 
@@ -57,99 +51,42 @@ type ActionLocalStatus = "pending" | "accepted" | "rejected";
 const ENTITY_LABELS: Record<string, string> = {
   create_state: "Model",
   update_state: "Model",
-  create_stock: "Stock",
-  update_stock: "Stock",
-  create_auxiliary_variable: "Parameter",
-  update_auxiliary_variable: "Parameter",
-  create_auxiliary_variable_operand: "Param operand",
-  update_auxiliary_variable_operand: "Param operand",
-  create_flow: "Flow",
-  update_flow: "Flow",
-  create_flow_operand: "Flow operand",
-  update_flow_operand: "Flow operand",
+  create_parameter: "Parameter",
+  update_parameter: "Parameter",
   schedule_operation: "Operation",
 };
 
-const EDITABLE_TOOLS = new Set(["create_stock","update_stock","create_auxiliary_variable","update_auxiliary_variable","create_flow","update_flow"]);
+const EDITABLE_TOOLS = new Set(["create_parameter", "update_parameter"]);
 
 function getActionParams(
   action: AgentAction,
-  stocks: Array<{id: number; name: string}>,
-  auxVars: Array<{id: number; name: string}>,
-  flows: Array<{id: number; name: string}>,
-  allPendingActions?: AgentAction[],
+  parameters: Array<{id: number; name: string}>,
+  _allPendingActions?: AgentAction[],
 ): Array<{label: string; value: string; code?: boolean}> {
   const p = action.parameters ?? {};
   const result: Array<{label: string; value: string; code?: boolean}> = [];
   const t = action.tool_name;
-  if ((t === "create_stock" || t === "update_stock")) {
-    if (p.initial_value != null) result.push({ label: "value", value: String(p.initial_value) });
-    if (p.description) result.push({ label: "description", value: String(p.description) });
-  } else if (t === "create_auxiliary_variable" || t === "update_auxiliary_variable") {
-    if (p.value != null) result.push({ label: "value", value: String(p.value) });
-    if (p.operation) result.push({ label: "formula", value: String(p.operation), code: true });
-    if (p.description) result.push({ label: "description", value: String(p.description) });
-  } else if (t === "create_flow" || t === "update_flow") {
-    if (p.stock_ids && Array.isArray(p.stock_ids) && p.stock_ids.length > 0) {
-      const names = p.stock_ids.map(sid => stocks.find((s) => s.id === sid)?.name ?? `#${sid}`).join(", ");
-      result.push({ label: "stocks", value: names });
-    }
-    if (p.operation && allPendingActions) {
-      // Try to resolve operand names from pending flow operand actions
-      const flowId = p.flow_id || action.action_id;
-      const relatedOperands = allPendingActions.filter(
-        (a) => a.tool_name === "create_flow_operand" &&
-        (a.parameters?.flow_id === flowId || a.parameters?.flow_id === p.name)
-      );
 
-      if (relatedOperands.length > 0) {
-        let resolved = String(p.operation);
-        relatedOperands.forEach((op) => {
-          const pos = op.parameters?.position;
-          let entityName = "";
-          if (op.parameters?.operand_stock_id) {
-            const s = stocks.find((s) => s.id === (op.parameters?.operand_stock_id as number));
-            entityName = s?.name ?? `stock#${op.parameters.operand_stock_id}`;
-          } else if (op.parameters?.operand_auxiliary_variable_id) {
-            const a = auxVars.find((a) => a.id === (op.parameters?.operand_auxiliary_variable_id as number));
-            entityName = a?.name ?? `aux#${op.parameters.operand_auxiliary_variable_id}`;
-          }
-          if (pos != null && entityName) {
-            resolved = resolved.replace(new RegExp(`\\bx${pos}\\b`, 'g'), entityName);
-          }
-        });
-        result.push({ label: "formula", value: resolved, code: true });
-      } else {
-        result.push({ label: "formula", value: String(p.operation), code: true });
-      }
-    }
-    if (p.description) result.push({ label: "description", value: String(p.description) });
-  } else if (t === "create_flow_operand" || t === "update_flow_operand") {
-    if (p.flow_id) {
-      const f = typeof p.flow_id === "string" ? p.flow_id : flows.find((f) => f.id === p.flow_id)?.name ?? `#${p.flow_id}`;
-      result.push({ label: "flow", value: f });
-    }
-    result.push({ label: "pos", value: `x${p.position ?? 0}` });
-    if (p.operand_stock_id) { const s = stocks.find((s) => s.id === p.operand_stock_id); result.push({ label: "→", value: s?.name ?? `stock #${p.operand_stock_id}` }); }
-    if (p.operand_auxiliary_variable_id) { const a = auxVars.find((a) => a.id === p.operand_auxiliary_variable_id); result.push({ label: "→", value: a?.name ?? `aux #${p.operand_auxiliary_variable_id}` }); }
-  } else if (t === "create_auxiliary_variable_operand" || t === "update_auxiliary_variable_operand") {
-    if (p.auxiliary_variable_id) {
-      const a = typeof p.auxiliary_variable_id === "string" ? p.auxiliary_variable_id : auxVars.find((a) => a.id === p.auxiliary_variable_id)?.name ?? `#${p.auxiliary_variable_id}`;
-      result.push({ label: "var", value: a });
-    }
-    result.push({ label: "pos", value: `x${p.position ?? 0}` });
-    if (p.operand_stock_id) { const s = stocks.find((s) => s.id === p.operand_stock_id); result.push({ label: "→", value: s?.name ?? `stock #${p.operand_stock_id}` }); }
-    if (p.operand_auxiliary_variable_id) { const a = auxVars.find((a) => a.id === p.operand_auxiliary_variable_id); result.push({ label: "→", value: a?.name ?? `aux #${p.operand_auxiliary_variable_id}` }); }
+  if (p.kind) result.push({ label: "kind", value: String(p.kind) });
+  const displayValue = p.value;
+  if (displayValue != null) result.push({ label: "value", value: String(displayValue) });
+  if (p.operation) result.push({ label: "operation", value: String(p.operation), code: true });
+  if (p.description) result.push({ label: "description", value: String(p.description) });
+
+  // Show target parameter
+  if (p.parameter_id) {
+    const param = parameters.find(p2 => p2.id === p.parameter_id);
+    if (param) result.push({ label: "parameter", value: param.name });
   }
+
+  void t; // tool_name used for ENTITY_LABELS lookup, not needed here
   return result;
 }
 
 function ActionCard({
   action,
   localStatus,
-  stocks,
-  auxVars,
-  flows,
+  parameters,
   onAccept,
   onReject,
   onEdit,
@@ -157,9 +94,7 @@ function ActionCard({
 }: {
   action: AgentAction;
   localStatus: "pending" | "accepted" | "rejected";
-  stocks: Array<{id: number; name: string}>;
-  auxVars: Array<{id: number; name: string}>;
-  flows: Array<{id: number; name: string}>;
+  parameters: Array<{id: number; name: string}>;
   onAccept: () => void;
   onReject: () => void;
   onEdit: () => void;
@@ -168,7 +103,7 @@ function ActionCard({
   const isCreate = action.tool_name.startsWith("create_");
   const entityLabel = ENTITY_LABELS[action.tool_name] ?? action.tool_name.replace(/_/g, " ");
   const name = typeof action.parameters?.name === "string" ? action.parameters.name : null;
-  const params = getActionParams(action, stocks, auxVars, flows, allPendingActions);
+  const params = getActionParams(action, parameters, allPendingActions);
   const canEdit = EDITABLE_TOOLS.has(action.tool_name);
 
   const isRejected = localStatus === "rejected";
@@ -366,7 +301,7 @@ function UserFriendlyChatError(rawError: unknown): string {
   if (lower.includes("unique") || lower.includes("duplicate") || lower.includes("already exists")) {
     return "Something with that name already exists. Please choose a different name.";
   }
-  if (lower.includes("stock_id") || lower.includes("operand") || lower.includes("operation")) {
+  if (lower.includes("operand") || lower.includes("operation")) {
     return "The model structure is incomplete — a formula is missing a required input. Please review and try again.";
   }
   if (lower.includes("recursion") || lower.includes("graph")) {
@@ -392,16 +327,16 @@ function agentChatApi(body: {
   return agentChat({ body: { ...body, state_id: body.state_id as number }, headers: getAuthHeaders() });
 }
 
-// ── Entity colour tokens injected by the LLM (§stock: §flow: §param:) ────────
+// ── Entity colour tokens injected by the LLM (§stateful: §stateless: §param:) ─
 const ENTITY_COLOURS: Record<string, string> = {
-  stock: "rgba(var(--accent-rgb),0.95)",
-  flow:  "rgba(var(--c-pos-rgb),0.95)",
-  param: "rgba(96,165,250,0.95)",
+  stateful:  "rgba(var(--c-amber-rgb),0.95)",
+  stateless: "rgba(96,165,250,0.95)",
+  param:     "rgba(96,165,250,0.95)",
 };
 
 function EntityCode({ children, node: _node, ...rest }: React.ComponentPropsWithoutRef<"code"> & { node?: unknown }) {
   const raw = typeof children === "string" ? children : "";
-  const match = raw.match(/^§(stock|flow|param):(.+)$/);
+  const match = raw.match(/^§(stateful|stateless|param):(.+)$/);
   if (match) {
     const textColor = ENTITY_COLOURS[match[1]];
     const borderColor = textColor.replace(",0.95)", ",0.30)");
@@ -513,7 +448,7 @@ const QUICK_ACTIONS: QuickAction[] = [
     ),
     label: "Explain my model",
     description: "Get a plain-language summary of your structure",
-    prompt: "Explain my current model: what each stock represents, how the flows connect them, and what the key parameters drive. Keep it concise and accessible.",
+    prompt: "Explain my current model: what each stateful parameter accumulates, what stateless functions compute, and how they connect. Keep it concise and accessible.",
     immediate: true,
   },
   {
@@ -530,31 +465,14 @@ const QUICK_ACTIONS: QuickAction[] = [
     immediate: true,
   },
   {
-    id: "stock",
+    id: "parameter",
     icon: (
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
-        <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/>
-        <line x1="12" y1="12" x2="12" y2="17"/>
-        <line x1="9" y1="14.5" x2="15" y2="14.5"/>
+        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
       </svg>
     ),
-    label: "Add stock",
-    description: "New accumulator variable",
-    cmd: "create_stock",
-  },
-  {
-    id: "flow",
-    icon: <span style={{ fontSize: 15, lineHeight: 1 }}>⇄</span>,
-    label: "Add flow",
-    description: "New rate of change",
-    cmd: "create_flow",
-  },
-  {
-    id: "param",
-    icon: <span style={{ fontSize: 15, lineHeight: 1, fontStyle: "italic" }}>ƒ</span>,
     label: "Add parameter",
-    description: "Constant or formula",
+    description: "Stateful or stateless",
     cmd: "create_parameter",
   },
 ];
@@ -1021,9 +939,7 @@ function AssistantMessageInner() {
 function ProposalPanel({
   pendingActions,
   actionStatuses,
-  stocks,
-  auxVars,
-  flows,
+  parameters,
   busy,
   onAcceptAll,
   onToggleAccept,
@@ -1034,9 +950,7 @@ function ProposalPanel({
 }: {
   pendingActions: AgentAction[];
   actionStatuses: Record<string, ActionLocalStatus>;
-  stocks: Array<{ id: number; name: string }>;
-  auxVars: Array<{ id: number; name: string }>;
-  flows: Array<{ id: number; name: string }>;
+  parameters: Array<{ id: number; name: string }>;
   busy: boolean;
   onAcceptAll: () => void;
   onToggleAccept: (id: string) => void;
@@ -1051,7 +965,7 @@ function ProposalPanel({
     const t = setTimeout(() => setRevealed(true), 1400);
     return () => clearTimeout(t);
   }, []);
-  const visibleActions = pendingActions.filter(a => !a.tool_name.endsWith("_operand"));
+  const visibleActions = pendingActions;
   const acceptedCount = pendingActions.filter(a => actionStatuses[a.action_id] === "accepted").length;
   const allAccepted = visibleActions.every(a => actionStatuses[a.action_id] === "accepted");
   const hasNonRejected = pendingActions.some(a => actionStatuses[a.action_id] !== "rejected");
@@ -1148,9 +1062,7 @@ function ProposalPanel({
                   <ActionCard
                     action={action}
                     localStatus={actionStatuses[action.action_id] ?? "pending"}
-                    stocks={stocks}
-                    auxVars={auxVars}
-                    flows={flows}
+                    parameters={parameters}
                     allPendingActions={pendingActions}
                     onAccept={() => onToggleAccept(action.action_id)}
                     onReject={() => onReject(action.action_id)}
@@ -1545,19 +1457,13 @@ export function AIChatWidget(props: AIChatWidgetProps) {
       setShowChatManagerPanel(props.showChatManager);
     }
   }, [props.showChatManager]);
-  const [stocks, setStocks] = useState<StockRead[]>([]);
-  const [auxVars, setAuxVars] = useState<AuxiliaryVariableRead[]>([]);
-  const [flows, setFlows] = useState<FlowRead[]>([]);
+  const [parameters, setParameters] = useState<ParameterRead[]>([]);
 
   // Modal states for slash commands
   const [creatingState, setCreatingState] = useState(false);
-  const [creatingStock, setCreatingStock] = useState(false);
-  const [creatingVar, setCreatingVar] = useState(false);
-  const [creatingFlow, setCreatingFlow] = useState(false);
+  const [creatingParameter, setCreatingParameter] = useState(false);
   const [editingState, setEditingState] = useState<StateRead | null>(null);
-  const [editingStock, setEditingStock] = useState<StockRead | null>(null);
-  const [editingVar, setEditingVar] = useState<AuxiliaryVariableRead | null>(null);
-  const [editingFlow, setEditingFlow] = useState<FlowRead | null>(null);
+  const [editingParameter, setEditingParameter] = useState<ParameterRead | null>(null);
   const [parsedContext, setParsedContext] = useState<any>(null);
   const parsingContext = false;
 
@@ -1621,14 +1527,8 @@ export function AIChatWidget(props: AIChatWidgetProps) {
 
   async function loadEntityData() {
     try {
-      const [stocksRes, varsRes, flowsRes] = await Promise.all([
-        getStocks({ query: { state_id: props.stateId as number } }),
-        getAuxiliaryVariables({ query: { state_id: props.stateId as number } }),
-        getFlows({ query: { state_id: props.stateId as number } }),
-      ]);
-      if (stocksRes.data) setStocks(stocksRes.data as StockRead[]);
-      if (varsRes.data) setAuxVars(varsRes.data as AuxiliaryVariableRead[]);
-      if (flowsRes.data) setFlows(flowsRes.data as FlowRead[]);
+      const paramsRes = await getParameters({ query: { state_id: props.stateId as number } });
+      if (paramsRes.data) setParameters(paramsRes.data);
     } catch (err) {
       console.error("Failed to load entity data:", err);
     }
@@ -1823,63 +1723,19 @@ export function AIChatWidget(props: AIChatWidgetProps) {
     loadEntityData();
 
     switch (action.tool_name) {
-      case "create_stock":
-        setParsedContext({
-          suggestedName: p.name,
-          suggestedValue: p.initial_value != null ? String(p.initial_value) : undefined,
-          suggestedDescription: p.description,
-        });
-        setCreatingStock(true);
-        break;
-      case "update_stock": {
-        const base = stocks.find((s) => s.id === (p.stock_id as number));
-        if (base) setEditingStock({ ...base, name: (p.name as string) ?? base.name, initial_value: (p.initial_value as number) ?? base.initial_value, description: (p.description as string | null) ?? base.description });
-        break;
-      }
-      case "create_auxiliary_variable": {
-        const auxOperandActions = pendingActions.filter((a) => a.tool_name === "create_auxiliary_variable_operand");
-        const auxSuggestedOperands = auxOperandActions.map((a) => {
-          const ap = a.parameters ?? {};
-          if (ap.operand_stock_id) { const s = stocks.find((s) => s.id === ap.operand_stock_id); return s ? { kind: "stock" as const, id: s.id, name: s.name } : null; }
-          if (ap.operand_auxiliary_variable_id) { const v = auxVars.find((v) => v.id === ap.operand_auxiliary_variable_id); return v ? { kind: "aux" as const, id: v.id, name: v.name } : null; }
-          return null;
-        }).filter(Boolean) as Array<{ kind: "stock" | "aux"; id: number; name: string }>;
+      case "create_parameter":
         setParsedContext({
           suggestedName: p.name,
           suggestedValue: p.value != null ? String(p.value) : undefined,
-          suggestedOperation: p.operation,
-          suggestedOperands: auxSuggestedOperands.length > 0 ? auxSuggestedOperands : undefined,
+          suggestedOperation: p.operation as string | null,
           suggestedDescription: p.description,
         });
-        setCreatingVar(true);
+        setCreatingParameter(true);
         break;
-      }
-      case "update_auxiliary_variable": {
-        const base = auxVars.find((v) => v.id === (p.variable_id as number));
-        if (base) setEditingVar({ ...base, name: (p.name as string) ?? base.name, value: (p.value as number) ?? base.value, operation: (p.operation as string | null) ?? base.operation, description: (p.description as string | null) ?? base.description });
-        break;
-      }
-      case "create_flow": {
-        const flowOperandActions = pendingActions.filter((a) => a.tool_name === "create_flow_operand");
-        const flowSuggestedOperands = flowOperandActions.map((a) => {
-          const ap = a.parameters ?? {};
-          if (ap.operand_stock_id) { const s = stocks.find((s) => s.id === ap.operand_stock_id); return s ? { kind: "stock" as const, id: s.id, name: s.name } : null; }
-          if (ap.operand_auxiliary_variable_id) { const v = auxVars.find((v) => v.id === ap.operand_auxiliary_variable_id); return v ? { kind: "aux" as const, id: v.id, name: v.name } : null; }
-          return null;
-        }).filter(Boolean) as Array<{ kind: "stock" | "aux"; id: number; name: string }>;
-        setParsedContext({
-          suggestedName: p.name,
-          suggestedOperation: p.operation,
-          suggestedStockIds: p.stock_ids,
-          suggestedOperands: flowSuggestedOperands.length > 0 ? flowSuggestedOperands : undefined,
-          suggestedDescription: p.description,
-        });
-        setCreatingFlow(true);
-        break;
-      }
-      case "update_flow": {
-        const base = flows.find((f) => f.id === (p.flow_id as number));
-        if (base) setEditingFlow({ ...base, name: (p.name as string) ?? base.name, operation: (p.operation as string) ?? base.operation, stock_ids: (p.stock_ids as number[]) ?? base.stock_ids, description: (p.description as string | null) ?? base.description });
+      case "update_parameter": {
+        const paramId = p.parameter_id as number;
+        const base = parameters.find((param) => param.id === paramId);
+        if (base) setEditingParameter({ ...base, name: (p.name as string) ?? base.name, operation: (p.operation as string | null) ?? base.operation, description: (p.description as string | null) ?? base.description });
         break;
       }
     }
@@ -1899,9 +1755,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
 
   function handleQuickAction(action: QuickAction) {
     if (action.cmd && !action.immediate) {
-      if (action.cmd === "create_stock") { setCreatingStock(true); return; }
-      if (action.cmd === "create_flow") { setCreatingFlow(true); return; }
-      if (action.cmd === "create_parameter") { setCreatingVar(true); return; }
+      if (action.cmd === "create_parameter") { setCreatingParameter(true); return; }
       return;
     }
     if (action.prompt && action.immediate) {
@@ -2202,9 +2056,7 @@ return (
                   <ProposalPanel
                     pendingActions={pendingActions}
                     actionStatuses={actionStatuses}
-                    stocks={stocks}
-                    auxVars={auxVars}
-                    flows={flows}
+                    parameters={parameters}
                     busy={busy}
                     onAcceptAll={() => {
                       const all: Record<string, ActionLocalStatus> = {};
@@ -2242,41 +2094,17 @@ return (
                     onSaved={() => { setEditingState(null); setNotice("✓ Model updated"); loadEntityData(); props.onDataChanged?.(); }}
                     suggestedName={parsedContext?.suggestedName} suggestedDescription={parsedContext?.suggestedDescription} />
                 )}
-                {creatingStock && props.stateId !== null && (
-                  <EditStockModal mode="create" stateId={props.stateId}
-                    onClose={() => { setCreatingStock(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                    onSaved={() => { setCreatingStock(false); editingFromActionId ? onEditActionSaved("✓ Stock created") : (setParsedContext(null), setNotice("✓ Stock created"), void loadEntityData(), props.onDataChanged?.()); }}
-                    suggestedName={parsedContext?.suggestedName} suggestedValue={parsedContext?.suggestedValue} suggestedDescription={parsedContext?.suggestedDescription} />
-                )}
-                {creatingVar && props.stateId !== null && (
-                  <EditVariableModal mode="create" stateId={props.stateId} stocks={stocks} auxVars={auxVars}
-                    onClose={() => { setCreatingVar(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                    onSaved={() => { setCreatingVar(false); editingFromActionId ? onEditActionSaved("✓ Parameter created") : (setParsedContext(null), setNotice("✓ Parameter created"), void loadEntityData(), props.onDataChanged?.()); }}
+                {creatingParameter && props.stateId !== null && (
+                  <EditVariableModal mode="create" stateId={props.stateId} stateful_parameters={parameters.filter(p => p.kind === "stateful")} stateless_parameters={parameters.filter(p => p.kind === "stateless")}
+                    onClose={() => { setCreatingParameter(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                    onSaved={() => { setCreatingParameter(false); editingFromActionId ? onEditActionSaved("✓ Parameter created") : (setParsedContext(null), setNotice("✓ Parameter created"), void loadEntityData(), props.onDataChanged?.()); }}
                     suggestedOperation={parsedContext?.suggestedOperation} suggestedName={parsedContext?.suggestedName} suggestedValue={parsedContext?.suggestedValue} suggestedOperands={parsedContext?.suggestedOperands} suggestedDescription={parsedContext?.suggestedDescription} />
                 )}
-                {creatingFlow && props.stateId !== null && (
-                  <EditFlowModal mode="create" stateId={props.stateId} stocks={stocks} auxVars={auxVars}
-                    onClose={() => { setCreatingFlow(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                    onSaved={() => { setCreatingFlow(false); editingFromActionId ? onEditActionSaved("✓ Flow created") : (setParsedContext(null), setNotice("✓ Flow created"), void loadEntityData(), props.onDataChanged?.()); }}
-                    suggestedName={parsedContext?.suggestedName} suggestedOperation={parsedContext?.suggestedOperation} suggestedStockIds={parsedContext?.suggestedStockIds} suggestedOperands={parsedContext?.suggestedOperands} suggestedDescription={parsedContext?.suggestedDescription} />
-                )}
-                {editingStock && (
-                  <EditStockModal mode="edit" stock={editingStock}
-                    onClose={() => { setEditingStock(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                    onSaved={() => { setEditingStock(null); editingFromActionId ? onEditActionSaved("✓ Stock updated") : (setParsedContext(null), setNotice("✓ Stock updated"), void loadEntityData(), props.onDataChanged?.()); }}
-                    suggestedName={parsedContext?.suggestedName} suggestedValue={parsedContext?.suggestedValue} />
-                )}
-                {editingVar && (
-                  <EditVariableModal mode="edit" variable={editingVar} stocks={stocks} auxVars={auxVars}
-                    onClose={() => { setEditingVar(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                    onSaved={() => { setEditingVar(null); editingFromActionId ? onEditActionSaved("✓ Parameter updated") : (setParsedContext(null), setNotice("✓ Parameter updated"), void loadEntityData(), props.onDataChanged?.()); }}
+                {editingParameter && (
+                  <EditVariableModal mode="edit" variable={editingParameter} stateful_parameters={parameters.filter(p => p.kind === "stateful")} stateless_parameters={parameters.filter(p => p.kind === "stateless")}
+                    onClose={() => { setEditingParameter(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                    onSaved={() => { setEditingParameter(null); editingFromActionId ? onEditActionSaved("✓ Parameter updated") : (setParsedContext(null), setNotice("✓ Parameter updated"), void loadEntityData(), props.onDataChanged?.()); }}
                     suggestedOperation={parsedContext?.suggestedOperation} suggestedName={parsedContext?.suggestedName} suggestedOperands={parsedContext?.suggestedOperands} />
-                )}
-                {editingFlow && (
-                  <EditFlowModal mode="edit" flow={editingFlow} stocks={stocks} auxVars={auxVars}
-                    onClose={() => { setEditingFlow(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
-                    onSaved={() => { setEditingFlow(null); editingFromActionId ? onEditActionSaved("✓ Flow updated") : (setParsedContext(null), setNotice("✓ Flow updated"), void loadEntityData(), props.onDataChanged?.()); }}
-                    suggestedName={parsedContext?.suggestedName} suggestedOperation={parsedContext?.suggestedOperation} suggestedStockIds={parsedContext?.suggestedStockIds} suggestedOperands={parsedContext?.suggestedOperands} />
                 )}
 
                 {/* Input composer */}

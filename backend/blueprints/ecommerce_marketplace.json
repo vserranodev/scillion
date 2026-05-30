@@ -3,362 +3,235 @@
   "name": "E-Commerce Marketplace Engine",
   "description": "Three-loop marketplace model: buyer acquisition & retention, seller supply dynamics, and platform revenue & reinvestment. Feedback between supply quality and buyer satisfaction drives long-term growth.",
   "category": "finance",
-  "stocks": [
+  "parameters": [
     {
       "name": "active_buyers",
-      "initial_value": 5000,
-      "description": "Monthly active buyers on platform"
+      "kind": "stateful",
+      "value": 5000,
+      "description": "Monthly active buyers on platform",
+      "operation": "new_buyer_acquisition + buyer_churn"
     },
     {
       "name": "active_sellers",
-      "initial_value": 800,
-      "description": "Sellers listing products"
+      "kind": "stateful",
+      "value": 800,
+      "description": "Sellers listing products",
+      "operation": "seller_onboarding + seller_churn"
     },
     {
       "name": "product_catalog_size",
-      "initial_value": 40000,
-      "description": "Total live SKUs"
+      "kind": "stateful",
+      "value": 40000,
+      "description": "Total live SKUs",
+      "operation": "catalog_expansion + catalog_decay"
     },
     {
       "name": "platform_cash_reserve",
-      "initial_value": 200000,
-      "description": "Available operating capital"
+      "kind": "stateful",
+      "value": 200000,
+      "description": "Available operating capital",
+      "operation": "platform_revenue + marketing_spend_outflow"
     },
     {
       "name": "brand_reputation",
-      "initial_value": 0.6,
-      "description": "Normalised 0–1 trust score"
+      "kind": "stateful",
+      "value": 0.6,
+      "description": "Normalised 0\u20131 trust score",
+      "operation": "reputation_erosion + reputation_recovery"
     },
     {
       "name": "buyer_satisfaction",
-      "initial_value": 0.7,
-      "description": "Normalised 0–1 satisfaction index"
+      "kind": "stateful",
+      "value": 0.7,
+      "description": "Normalised 0\u20131 satisfaction index"
     },
     {
       "name": "seller_satisfaction",
-      "initial_value": 0.65,
-      "description": "Normalised 0–1 seller NPS proxy"
+      "kind": "stateful",
+      "value": 0.65,
+      "description": "Normalised 0\u20131 seller NPS proxy"
     },
     {
       "name": "logistics_capacity",
-      "initial_value": 3000,
-      "description": "Max orders fulfillable per month"
+      "kind": "stateful",
+      "value": 3000,
+      "description": "Max orders fulfillable per month",
+      "operation": "logistics_investment"
     },
     {
       "name": "cumulative_marketing_spend",
-      "initial_value": 1,
+      "kind": "stateful",
+      "value": 1,
       "description": "Total spent on buyer acquisition"
     },
     {
       "name": "open_dispute_backlog",
-      "initial_value": 50,
-      "description": "Unresolved buyer-seller disputes"
-    }
-  ],
-  "auxiliary_variables": [
+      "kind": "stateful",
+      "value": 50,
+      "description": "Unresolved buyer-seller disputes",
+      "operation": "new_disputes + dispute_resolution"
+    },
     {
       "name": "platform_take_rate",
+      "kind": "stateless",
       "value": 0.12,
       "description": "Commission % on each transaction"
     },
     {
       "name": "avg_order_value",
+      "kind": "stateless",
       "value": 45,
       "description": "USD per transaction"
     },
     {
       "name": "buyer_conversion_rate",
+      "kind": "stateless",
       "value": 0.03,
       "description": "Visitors converting to purchase"
     },
     {
       "name": "monthly_site_traffic",
+      "kind": "stateless",
       "value": 80000,
       "description": "Unique visitors per month"
     },
     {
       "name": "buyer_cac",
+      "kind": "stateless",
       "value": 12,
       "description": "Cost to acquire one buyer"
     },
     {
       "name": "seller_monthly_churn",
+      "kind": "stateless",
       "value": 0.02,
       "description": "Fraction of sellers leaving per month"
     },
     {
       "name": "buyer_monthly_churn",
+      "kind": "stateless",
       "value": 0.04,
       "description": "Fraction of buyers going inactive"
     },
     {
       "name": "dispute_rate",
+      "kind": "stateless",
       "value": 0.008,
       "description": "Disputes per order"
     },
     {
       "name": "dispute_resolution_rate",
+      "kind": "stateless",
       "value": 30,
       "description": "Disputes resolved per month"
     },
     {
       "name": "logistics_invest_fraction",
+      "kind": "stateless",
       "value": 0.15,
       "description": "Fraction of revenue reinvested in logistics"
     },
     {
       "name": "catalog_growth_rate",
+      "kind": "stateless",
       "value": 25,
       "description": "New SKUs per active seller per month"
     },
     {
       "name": "catalog_decay_rate",
+      "kind": "stateless",
       "value": 0.01,
       "description": "Fraction of SKUs delisted monthly"
     },
     {
       "name": "reputation_recovery_rate",
+      "kind": "stateless",
       "value": 0.05,
       "description": "Natural reputation improvement per month"
     },
     {
       "name": "marketing_reinvest_fraction",
+      "kind": "stateless",
       "value": 0.2,
       "description": "Fraction of revenue back to marketing"
-    }
-  ],
-  "flows": [
+    },
     {
       "name": "new_buyer_acquisition",
-      "stock_name": "active_buyers",
-      "operation": "monthly_site_traffic * buyer_conversion_rate",
+      "kind": "stateless",
       "description": "Buyers acquired via paid marketing",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_site_traffic"
-        },
-        {
-          "position": 1,
-          "aux_name": "buyer_conversion_rate"
-        }
-      ]
+      "operation": "monthly_site_traffic * buyer_conversion_rate"
     },
     {
       "name": "buyer_churn",
-      "stock_name": "active_buyers",
-      "operation": "0 - active_buyers * buyer_monthly_churn",
+      "kind": "stateless",
       "description": "Buyers going inactive monthly",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "active_buyers"
-        },
-        {
-          "position": 1,
-          "aux_name": "buyer_monthly_churn"
-        }
-      ]
+      "operation": "0 - active_buyers * buyer_monthly_churn"
     },
     {
       "name": "seller_onboarding",
-      "stock_name": "active_sellers",
-      "operation": "brand_reputation * catalog_growth_rate",
+      "kind": "stateless",
       "description": "Sellers joining driven by platform reputation",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "brand_reputation"
-        },
-        {
-          "position": 1,
-          "aux_name": "catalog_growth_rate"
-        }
-      ]
+      "operation": "brand_reputation * catalog_growth_rate"
     },
     {
       "name": "seller_churn",
-      "stock_name": "active_sellers",
-      "operation": "0 - active_sellers * seller_monthly_churn",
+      "kind": "stateless",
       "description": "Sellers leaving due to low satisfaction or economics",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "active_sellers"
-        },
-        {
-          "position": 1,
-          "aux_name": "seller_monthly_churn"
-        }
-      ]
+      "operation": "0 - active_sellers * seller_monthly_churn"
     },
     {
       "name": "catalog_expansion",
-      "stock_name": "product_catalog_size",
-      "operation": "active_sellers * catalog_growth_rate",
+      "kind": "stateless",
       "description": "New SKUs added by active sellers",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "active_sellers"
-        },
-        {
-          "position": 1,
-          "aux_name": "catalog_growth_rate"
-        }
-      ]
+      "operation": "active_sellers * catalog_growth_rate"
     },
     {
       "name": "catalog_decay",
-      "stock_name": "product_catalog_size",
-      "operation": "0 - product_catalog_size * catalog_decay_rate",
+      "kind": "stateless",
       "description": "SKUs removed or expired",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "product_catalog_size"
-        },
-        {
-          "position": 1,
-          "aux_name": "catalog_decay_rate"
-        }
-      ]
+      "operation": "0 - product_catalog_size * catalog_decay_rate"
     },
     {
       "name": "platform_revenue",
-      "stock_name": "platform_cash_reserve",
-      "operation": "active_buyers * buyer_conversion_rate * avg_order_value * platform_take_rate",
-      "description": "GMV take-rate revenue: buyers × conversion × AOV × take_rate",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "active_buyers"
-        },
-        {
-          "position": 1,
-          "aux_name": "buyer_conversion_rate"
-        },
-        {
-          "position": 2,
-          "aux_name": "avg_order_value"
-        },
-        {
-          "position": 3,
-          "aux_name": "platform_take_rate"
-        }
-      ]
+      "kind": "stateless",
+      "description": "GMV take-rate revenue: buyers \u00d7 conversion \u00d7 AOV \u00d7 take_rate",
+      "operation": "active_buyers * buyer_conversion_rate * avg_order_value * platform_take_rate"
     },
     {
       "name": "marketing_spend_outflow",
-      "stock_name": "platform_cash_reserve",
-      "operation": "0 - active_buyers * buyer_conversion_rate * avg_order_value * marketing_reinvest_fraction",
+      "kind": "stateless",
       "description": "Cash spent on buyer acquisition (reinvest fraction of revenue)",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "active_buyers"
-        },
-        {
-          "position": 1,
-          "aux_name": "buyer_conversion_rate"
-        },
-        {
-          "position": 2,
-          "aux_name": "avg_order_value"
-        },
-        {
-          "position": 3,
-          "aux_name": "marketing_reinvest_fraction"
-        }
-      ]
+      "operation": "0 - active_buyers * buyer_conversion_rate * avg_order_value * marketing_reinvest_fraction"
     },
     {
       "name": "logistics_investment",
-      "stock_name": "logistics_capacity",
-      "operation": "active_buyers * buyer_conversion_rate * avg_order_value * logistics_invest_fraction",
+      "kind": "stateless",
       "description": "Capacity added via reinvestment from revenue",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "active_buyers"
-        },
-        {
-          "position": 1,
-          "aux_name": "buyer_conversion_rate"
-        },
-        {
-          "position": 2,
-          "aux_name": "avg_order_value"
-        },
-        {
-          "position": 3,
-          "aux_name": "logistics_invest_fraction"
-        }
-      ]
+      "operation": "active_buyers * buyer_conversion_rate * avg_order_value * logistics_invest_fraction"
     },
     {
       "name": "new_disputes",
-      "stock_name": "open_dispute_backlog",
-      "operation": "active_buyers * buyer_conversion_rate * dispute_rate",
+      "kind": "stateless",
       "description": "Disputes generated from orders",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "active_buyers"
-        },
-        {
-          "position": 1,
-          "aux_name": "buyer_conversion_rate"
-        },
-        {
-          "position": 2,
-          "aux_name": "dispute_rate"
-        }
-      ]
+      "operation": "active_buyers * buyer_conversion_rate * dispute_rate"
     },
     {
       "name": "dispute_resolution",
-      "stock_name": "open_dispute_backlog",
-      "operation": "dispute_resolution_rate",
+      "kind": "stateless",
       "description": "Disputes closed by support team",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "dispute_resolution_rate"
-        }
-      ]
+      "operation": "dispute_resolution_rate"
     },
     {
       "name": "reputation_erosion",
-      "stock_name": "brand_reputation",
-      "operation": "0 - open_dispute_backlog * dispute_rate",
+      "kind": "stateless",
       "description": "Reputation damage from open disputes",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "open_dispute_backlog"
-        },
-        {
-          "position": 1,
-          "aux_name": "dispute_rate"
-        }
-      ]
+      "operation": "0 - open_dispute_backlog * dispute_rate"
     },
     {
       "name": "reputation_recovery",
-      "stock_name": "brand_reputation",
-      "operation": "buyer_satisfaction * reputation_recovery_rate",
+      "kind": "stateless",
       "description": "Natural reputation recovery driven by satisfaction",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "buyer_satisfaction"
-        },
-        {
-          "position": 1,
-          "aux_name": "reputation_recovery_rate"
-        }
-      ]
+      "operation": "buyer_satisfaction * reputation_recovery_rate"
     }
   ]
 }

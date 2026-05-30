@@ -1,13 +1,11 @@
 from datetime import datetime, timezone
 import asyncio
-import re
 import logging
 import numpy as np
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 logger = logging.getLogger(__name__)
 
@@ -19,14 +17,13 @@ from services.agent.agent import (
 )
 from backend.database import get_db
 from backend.engine import (
-    AuxiliaryVariable as engine_auxiliary_variable,
+    Stateless as engine_stateless_parameter,
     Element as engine_element,
-    Stock as engine_stock,
+    Stateful as engine_stateful_parameter,
     display_value,
 )
 
 from services.state_builder import build_state_from_db as _build_state_from_db_service
-from models.auxiliary_variable import AuxiliaryVariable as auxiliary_variable_model
 from models.crud.simulation import (
     create_optimization,
     create_optimization_parameter,
@@ -39,9 +36,9 @@ from models.crud.simulation import (
     get_optimizations_by_state,
     update_simulation as crud_update_simulation,
 )
-from models.flow import Flow as flow_model
 from models.state import State as state_model
 from models.user import User
+from models.crud.parameter import get_parameter
 
 from schemas.simulation import (
     BulkSimulationRequest,
@@ -59,7 +56,7 @@ from schemas.simulation import (
     SimulationUpdate,
     ValueConstraints,
 )
-from models.simulation import BulkSimulation as bulk_simulation_model, Simulation as simulation_model, Optimization as optimization_model
+from models.simulation import BulkSimulation as bulk_simulation_model, Simulation as simulation_model
 
 router = APIRouter(prefix="/simulation", tags=["simulation"])
 
@@ -81,33 +78,30 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg) from exc
 
 
-def _get_simulation_target_stock(
-    simulation_stocks_by_id: dict[int, engine_stock],
-    target_stock_id: int | None,
+def _get_simulation_target_parameter(
+    stateful_engine_by_id: dict[int, engine_stateful_parameter],
+    target_parameter_id: int | None,
 ):
-    if target_stock_id is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="target_stock_id is required")
-
-    target_stock = simulation_stocks_by_id.get(target_stock_id)
-    if not target_stock:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target stock not found in the state")
-    return target_stock
+    if target_parameter_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="target_parameter_id is required")
+    target_parameter = stateful_engine_by_id.get(target_parameter_id)
+    if not target_parameter:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target parameter not found in the state")
+    return target_parameter
 
 
 def _get_simulation_parameters(
-    simulation_variables_by_id: dict[int, engine_auxiliary_variable],
+    stateful_engine_by_id: dict[int, engine_stateful_parameter],
+    stateless_engine_by_id: dict[int, engine_stateless_parameter],
     parameter_ids: list[int],
 ):
-    parameter_variables = []
+    tunable_parameters = []
     for parameter_id in parameter_ids:
-        simulation_variable = simulation_variables_by_id.get(parameter_id)
-        
-        if not simulation_variable:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Auxiliary variable {parameter_id} not found in this state")
-        
-        parameter_variables.append(simulation_variable)
-    
-    return parameter_variables
+        tunable_parameter = stateful_engine_by_id.get(parameter_id) or stateless_engine_by_id.get(parameter_id)
+        if not tunable_parameter:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Parameter {parameter_id} not found in this state")
+        tunable_parameters.append(tunable_parameter)
+    return tunable_parameters
 
 
 def _scalar_grad(gradient) -> float:
@@ -152,33 +146,29 @@ async def simulate_endpoint(
             logger.info(f"Simulation {db_simulation.id} scheduled at {request.time_config.start_time}")
             return SimulationExecutionResponse(
                 state_id=request.state_id,
-                stocks={}, history={}, gradients={}, gradient_matrix={},
+                history={}, gradients={}, gradient_matrix={},
                 scheduled_at=request.time_config.start_time.isoformat(),
             )
 
     try:
         logger.info("Building state from database...")
-        simulation_state, simulation_stocks_by_id, simulation_variables_by_id = (
+        simulation_state, stateful_engine_by_id, stateless_engine_by_id = (
             await _build_state_from_db(db_session, request.state_id, user_id=current_user.id)
         )
-        logger.info(f"State built successfully. Stocks: {len(simulation_stocks_by_id)}, Variables: {len(simulation_variables_by_id)}")
+        logger.info(f"State built successfully. Stateful: {len(stateful_engine_by_id)}, Stateless: {len(stateless_engine_by_id)}")
 
         # Apply one-shot overrides (not persisted to DB)
-        if request.stock_overrides:
-            for stock_id, override_value in request.stock_overrides.items():
-                stock = simulation_stocks_by_id.get(stock_id)
-                if stock:
-                    existing = np.asarray(stock.initial_value.value)
-                    new_val = np.ones_like(existing) * float(override_value) if existing.ndim > 0 and existing.size > 1 else float(override_value)
-                    stock.initial_value = engine_element(new_val, label=stock.name)
-                    stock.reset()
-        if request.param_overrides:
-            for param_id, override_value in request.param_overrides.items():
-                av = simulation_variables_by_id.get(param_id)
-                if av and av.operation is None:
-                    existing = np.asarray(av.value.value)
-                    new_val = np.ones_like(existing) * float(override_value) if existing.ndim > 0 and existing.size > 1 else float(override_value)
-                    av.value = engine_element(new_val, label=av.name)
+        if request.parameter_overrides:
+            for parameter_id, override_value in request.parameter_overrides.items():
+                engine_parameter = stateful_engine_by_id.get(parameter_id) or stateless_engine_by_id.get(parameter_id)
+                if engine_parameter:
+                    existing = np.asarray(engine_parameter.initial_value.value if isinstance(engine_parameter, engine_stateful_parameter) else engine_parameter.value.value)
+                    override_array = np.array(override_value, dtype=np.float64) if isinstance(override_value, list) else (np.ones_like(existing) * float(override_value) if existing.size > 1 else float(override_value))
+                    if isinstance(engine_parameter, engine_stateful_parameter):
+                        engine_parameter.initial_value = engine_element(override_array, label=engine_parameter.name)
+                        engine_parameter.reset()
+                    elif engine_parameter.operation is None:
+                        engine_parameter.value = engine_element(override_array, label=engine_parameter.name)
 
         logger.info(f"Running simulation for {request.steps} steps with dt={request.dt}")
         try:
@@ -191,43 +181,37 @@ async def simulate_endpoint(
         # without keeping the full N-step computational graph in memory.
         simulation_state.step(dt=request.dt, attach_graph=True)
         gradient_matrix: dict = {}
-        all_vars = list(simulation_variables_by_id.values())
-        all_stocks = list(simulation_stocks_by_id.values())
+        all_stateless = list(stateless_engine_by_id.values())
+        all_stateful = list(stateful_engine_by_id.values())
 
         def gradients() -> dict:
             return {
-                **{var.name: _scalar_grad(var.gradient) for var in all_vars},
-                **{s.name: _scalar_grad(s.value.gradient) for s in all_stocks},
+                **{stateless.name: _scalar_grad(stateless.gradient) for stateless in all_stateless},
+                **{stateful.name: _scalar_grad(stateful.gradient) for stateful in all_stateful},
             }
 
-        # Backprop from each stock target
-        for stock in all_stocks:
-            stock.value.backprop()
-            gradient_matrix[stock.name] = gradients()
-        # Backprop from each derived parameter target (captures param→param and stock→param edges)
-        for var in all_vars:
-            if var.operation is not None and var.name not in gradient_matrix:
+        for stateful in all_stateful:
+            stateful.value.backprop()  # backprop from final accumulated value, not initial_value
+            gradient_matrix[stateful.name] = gradients()
+        for stateless in all_stateless:
+            if stateless.operation is not None and stateless.name not in gradient_matrix:
                 try:
-                    var.value.backprop()
-                    gradient_matrix[var.name] = gradients()
+                    stateless.value.backprop()
+                    gradient_matrix[stateless.name] = gradients()
                 except Exception:
                     pass
 
         simulation_response = SimulationExecutionResponse(
             state_id=request.state_id,
-            stocks={
-                stock.name: display_value(stock.value.value)
-                for stock in simulation_stocks_by_id.values()
-            },
             parameters={
-                var.name: display_value(var.value.value)
-                for var in simulation_variables_by_id.values()
-                if "_operand_" not in var.name
+                parameter.name: display_value(parameter.value.value)
+                for parameter in list(stateful_engine_by_id.values()) + list(stateless_engine_by_id.values())
+                if "_coefficient_" not in parameter.name
             },
             history=history,
             gradients={
-                variable.name: display_value(variable.gradient)
-                for variable in simulation_variables_by_id.values()
+                stateless.name: display_value(stateless.gradient)
+                for stateless in stateless_engine_by_id.values()
             } if request.attach_graph else {},
             gradient_matrix=gradient_matrix,
             constraints=request.constraints,
@@ -237,13 +221,13 @@ async def simulate_endpoint(
         if request.with_agent:
             context = SimulationContext(
                 source="simulate",
-                stocks={
-                    stock.name: display_value(stock.value.value)
-                    for stock in simulation_stocks_by_id.values()
-                    if isinstance(display_value(stock.value.value), float)
+                parameters={
+                    stateful.name: display_value(stateful.value.value)
+                    for stateful in stateful_engine_by_id.values()
+                    if isinstance(display_value(stateful.value.value), float)
                 },
                 optimization_history={},
-                stock_value=0.0,
+                target_value=0.0,
             )
             simulation_response.agent_suggestion = analyze_simulation_context(context).model_dump()
 
@@ -302,7 +286,7 @@ async def simulate_bulk_endpoint(
             name: str = str(state_obj.name) if state_obj.name else f"State {state_id}"
             state_constraints = (request.constraints or {}).get(state_id)
             try:
-                simulation_state, stocks_by_id, _ = await _build_state_from_db(
+                simulation_state, stateful_by_id, stateless_by_id = await _build_state_from_db(
                     session, state_id, user_id=current_user.id
                 )
                 history = simulation_state.simulate(
@@ -312,7 +296,7 @@ async def simulate_bulk_endpoint(
                 )
                 result = SimulationExecutionResponse(
                     state_id=state_id,
-                    stocks={s.name: display_value(s.value.value) for s in stocks_by_id.values()},
+                    parameters={p.name: display_value(p.value.value) for p in list(stateful_by_id.values()) + list(stateless_by_id.values()) if "_coefficient_" not in p.name},
                     history=history,
                     gradients={},
                     gradient_matrix={},
@@ -412,7 +396,7 @@ async def optimize_endpoint(
 ):
     schema = OptimizationCreate(
         state_id=request.state_id,
-        target_stock_id=request.target_stock_id,
+        target_parameter_id=request.target_parameter_id,
         steps=request.steps,
         dt=request.dt,
         mode=request.mode,
@@ -426,46 +410,55 @@ async def optimize_endpoint(
     )
 
     try:
-        simulation_state, simulation_stocks_by_id, simulation_variables_by_id = (
+        simulation_state, stateful_engine_by_id, stateless_engine_by_id = (
             await _build_state_from_db(db_session, request.state_id, user_id=current_user.id)
         )
 
-        target_stock = _get_simulation_target_stock(
-            simulation_stocks_by_id,
-            request.target_stock_id,
+        target_parameter = _get_simulation_target_parameter(
+            stateful_engine_by_id,
+            request.target_parameter_id,
         )
-        parameter_variables = _get_simulation_parameters(
-            simulation_variables_by_id,
-            request.parameter_variable_ids,
+        tunable_parameters = _get_simulation_parameters(
+            stateful_engine_by_id,
+            stateless_engine_by_id,
+            request.tunable_parameter_ids,
         )
 
-        for parameter_id in request.parameter_variable_ids:
+        for tunable_parameter_id in request.tunable_parameter_ids:
+            db_parameter = await get_parameter(db_session, tunable_parameter_id, current_user.id)
+            if db_parameter and db_parameter.operation:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Parameter '{db_parameter.name}' has an operation and cannot be optimized. Only constant parameters (no operation) are tunable.",
+                )
+
+        for tunable_parameter_id in request.tunable_parameter_ids:
             await create_optimization_parameter(
                 db_session=db_session,
                 optimization_id=db_optimization.id,
-                optimization_parameter_id=parameter_id,
+                optimization_parameter_id=tunable_parameter_id,
                 user_id=current_user.id,
             )
 
         epoch_history = simulation_state.optimize(
             steps=request.steps,
             dt=request.dt,
-            target_stock=target_stock,
-            parameters=parameter_variables,
+            target_parameter=target_parameter,
+            tunable_parameters=tunable_parameters,
             mode=request.mode,
             learning_rate=request.learning_rate,
             epochs=request.epochs,
         )
 
         optimized_parameters = {
-            variable.name: display_value(variable.value.value)
-            for variable in parameter_variables
+            tunable_parameter.name: display_value(tunable_parameter.value.value)
+            for tunable_parameter in tunable_parameters
         }
         optimization_response = OptimizationExecutionResponse(
             state_id=request.state_id,
-            target_stock_id=request.target_stock_id,
-            target_stock_name=target_stock.name,
-            target_value=display_value(target_stock.value.value),
+            target_parameter_id=request.target_parameter_id,
+            target_parameter_name=target_parameter.name,
+            target_value=display_value(target_parameter.value.value),
             optimized_parameters=optimized_parameters,
             epoch_history=epoch_history,
         )
@@ -473,10 +466,10 @@ async def optimize_endpoint(
         if request.with_agent:
             context = SimulationContext(
                 source="optimize",
-                stocks={
-                    stock.name: display_value(stock.value.value)
-                    for stock in simulation_stocks_by_id.values()
-                    if isinstance(display_value(stock.value.value), float)
+                parameters={
+                    stateful.name: display_value(stateful.value.value)
+                    for stateful in stateful_engine_by_id.values()
+                    if isinstance(display_value(stateful.value.value), float)
                 },
                 optimization_history={
                     key: [float(item) for item in values]
@@ -484,7 +477,7 @@ async def optimize_endpoint(
                     if isinstance(values, list)
                     and all(isinstance(item, (int, float)) for item in values)
                 },
-                stock_value=float(display_value(target_stock.value.value)),
+                target_value=float(display_value(target_parameter.value.value)),
             )
             optimization_response.agent_suggestion = analyze_simulation_context(context).model_dump()
 

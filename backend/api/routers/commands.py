@@ -1,17 +1,15 @@
 from fastapi import APIRouter
 from schemas.state import StateCreate, StateUpdate
-from schemas.stock import StockCreate, StockUpdate
-from schemas.auxiliary_variable import AuxiliaryVariableCreate, AuxiliaryVariableUpdate
-from schemas.flow import FlowCreate, FlowUpdate
+from schemas.parameter import ParameterCreate, ParameterUpdate
 
 
 router = APIRouter(prefix="/commands", tags=["commands"])
+
 
 def extract_fields(model):
     schema = model.model_json_schema()
     properties = schema.get("properties", {})
     required = set(schema.get("required", []))
-    
     fields = []
     for name, info in properties.items():
         fields.append({
@@ -24,26 +22,22 @@ def extract_fields(model):
         })
     return fields
 
-COMMANDS = {
 
+COMMANDS = {
     # ACTIONS
     "simulate": (None, "Simulate", "Run the model forward in time and analyse the results"),
 
     # CREATE
-    "create_state": (StateCreate, "Create Model", "Create a new system dynamics model"),
-    "create_stock": (StockCreate, "Create Stock", "Add a stock (level) to your model"),
-    "create_parameter": (AuxiliaryVariableCreate, "Create Parameter", "Add a parameter (operands added as part of creation)"),
-    "create_flow": (FlowCreate, "Create Flow", "Add a flow between stocks (operands added as part of creation)"),
+    "create_state":     (StateCreate,     "Create Model",     "Create a new causal dynamics model"),
+    "create_parameter": (ParameterCreate, "Create Parameter", "Add a stateful or stateless parameter to your model"),
 
     # UPDATE
-    "update_state": (StateUpdate, "Update Model", "Modify model properties"),
-    "update_stock": (StockUpdate, "Update Stock", "Modify stock properties"),
-    "update_parameter": (AuxiliaryVariableUpdate, "Update Parameter", "Modify parameter properties"),
-    "update_flow": (FlowUpdate, "Update Flow", "Modify flow properties"),
+    "update_state":     (StateUpdate,     "Update Model",     "Modify model properties"),
+    "update_parameter": (ParameterUpdate, "Update Parameter", "Modify parameter properties"),
 
     # DELETE
-    "delete_state": (None, "Delete Model", "Remove a model"),
-    "delete_stock": (None, "Delete Stock", "Remove a stock"),
+    "delete_state":     (None, "Delete Model",     "Remove a model"),
+    "delete_parameter": (None, "Delete Parameter", "Remove a parameter"),
 }
 
 

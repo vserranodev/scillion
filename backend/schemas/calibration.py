@@ -12,7 +12,7 @@ class ObservedPoint(BaseModel):
 
 class CalibrationRequest(BaseModel):
     simulation_id: int
-    # key = stock or auxiliary variable name
+    # key = parameter name
     # value = the observed measurement and the simulation step it corresponds to.
     # step=None means "compare against the last simulated step".
     observed: dict[str, ObservedPoint]
@@ -34,15 +34,15 @@ class ComponentDrift(BaseModel):
 
 class VariableDrift(BaseModel):
     name: str
-    kind: Literal["stock", "auxiliary_variable"]
+    kind: str
     rms_drift_pct: float  # single number for sorting and colour-coding
     components: list[ComponentDrift]
 
 
 class AdjustmentSuggestion(BaseModel):
-    variable_name: str
-    variable_id: int
-    kind: Literal["stock", "auxiliary_variable"]
+    parameter_name: str
+    parameter_id: int
+    kind: str
     current_value: float
     suggested_value: float
     impact_score: float  # normalised [0, 1]
@@ -75,8 +75,8 @@ class CalibrationResponse(BaseModel):
 
 
 class VariableUpdate(BaseModel):
-    variable_id: int
-    kind: Literal["stock", "auxiliary_variable"]
+    parameter_id: int
+    kind: str
     new_value: float
 
 

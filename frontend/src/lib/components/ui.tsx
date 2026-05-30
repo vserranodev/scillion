@@ -25,11 +25,11 @@ function getReadIds(): Set<number> {
    TYPES
    ═══════════════════════════════════════════════════ */
 
-export type Operand = { kind: "stock" | "aux"; id: number; name: string };
+export type Operand = { kind: "stateful" | "stateless"; id: number; name: string };
 
-/** Extract identifier names from a formula string. Supports names with spaces. */
-export function extractOperandNamesFromFormula(formula: string): string[] {
-  const matches = formula.match(/[a-zA-Z_][a-zA-Z0-9_ ]*/g);
+/** Extract identifier names from an operation string. Supports names with spaces. */
+export function extractOperandNamesFromOperation(operation: string): string[] {
+  const matches = operation.match(/[a-zA-Z_][a-zA-Z0-9_ ]*/g);
   const result = matches ? [...new Set(matches)].map(m => m.trim()).filter(m => m.length > 0) : [];
   return result;
 }
@@ -652,7 +652,7 @@ export function ConfirmModal({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-6">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center pt-[72px] px-6 pb-6">
       <div className="absolute inset-0 bg-black/60" onClick={onCancel} />
       <div
         className="relative w-full max-w-sm rounded-2xl p-6 flex flex-col gap-5 animate-fadeIn"

@@ -127,12 +127,12 @@ export function TrainModelCard({ stateId, onTrained }: TrainModelButtonProps) {
       {/* Modal */}
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center pt-[72px] px-4 pb-4"
           style={{ background: "rgba(0,0,0,0.72)", backdropFilter: "blur(6px)" }}
           onClick={closeModal}
         >
           <div
-            className="relative w-full max-w-md rounded-2xl flex flex-col gap-5 p-6 overflow-hidden"
+            className="relative w-full max-w-md rounded-2xl flex flex-col gap-5 p-6 overflow-hidden max-h-[calc(100vh-120px)]"
             style={{
               background: "var(--bg-raised)",
               border: "1px solid rgba(var(--c-teal-rgb),0.18)",

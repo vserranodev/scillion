@@ -6,20 +6,19 @@ export type Blueprint = {
   name: string;
   description: string;
   category: string;
-  stocks: Array<{ key: string; name: string; initial_value: number; description: string }>;
-  auxiliary_variables: Array<{ key: string; name: string; value?: number; operation?: string; description: string; operands?: any[] }>;
-  flows: Array<{ key: string; name: string; operation: string; description: string; operands?: any[] }>;
+  stateful_parameters: Array<{ key: string; name: string; value: number; description: string }>;
+  stateless_parameters: Array<{ key: string; name: string; value?: number; operation?: string; description: string }>;
 };
 
 export const blueprintExplanations = {
   saas_growth: {
     description: "Complete SaaS business model showing customer acquisition, churn, team growth, and the feedback loops between product quality and support capacity. Demonstrates how team size affects product quality and customer satisfaction.",
-    stocks: {
+    stateful_parameters: {
       cash_reserves: "Company cash position ($). Determines runway and hiring capacity.",
       paying_customers: "Active paying subscribers. The core revenue driver.",
       engineering_team: "Number of engineers. Team size directly impacts product quality.",
     },
-    parameters: {
+    stateless_parameters: {
       base_salary: "Monthly salary per engineer ($). Determines payroll expense.",
       base_revenue_per_customer: "Base monthly subscription price per customer ($). $100/month baseline.",
       product_quality_factor: "Product quality improves with team size (non-linear scaling). Uses square root relationship.",
@@ -33,8 +32,6 @@ export const blueprintExplanations = {
       monthly_revenue: "Total monthly recurring revenue ($). Key metric for profitability.",
       monthly_payroll: "Total monthly payroll expense ($). Largest cost item.",
       profit_margin: "Monthly profit (revenue minus payroll). Determines hiring capacity.",
-    },
-    flows: {
       monthly_revenue_flow: "Revenue from subscriptions (adds to cash). 200 customers × $100 = $20k/month baseline.",
       payroll_expense: "Payroll costs (subtracts from cash). 2 engineers × $5k = $10k/month.",
       new_customer_acquisition: "New customers acquired each month. Compounds growth.",
@@ -46,15 +43,15 @@ export const blueprintExplanations = {
 
   supply_chain: {
     description: "Manufacturing and inventory model balancing service levels with holding costs. Shows how demand variability, production lead times, and safety stock policies affect total costs.",
-    stocks: {
+    stateful_parameters: {
       raw_materials: "Available raw materials inventory (units). Enough for 3-4 production cycles.",
       finished_goods: "Completed products ready to ship (units). 10 days of inventory at baseline demand.",
       backorder_stock: "Customer orders that cannot be fulfilled immediately (units). Starts at zero.",
     },
-    parameters: {
+    stateless_parameters: {
       base_demand: "Baseline customer demand per period (units). Sets the scale for the entire model.",
       demand_variability: "Demand fluctuation factor (0.2 = ±20% variability). Tests supply chain resilience.",
-      actual_demand: "Real customer demand with variability (units). Variable flow based on base demand.",
+      actual_demand: "Real customer demand with variability (units). Computed from base demand.",
       production_capacity: "Maximum units that can be produced per period. 50% above baseline.",
       production_lead_time: "Number of periods for production cycle. 2-week manufacturing delay.",
       safety_stock_factor: "Target safety stock to buffer against demand shocks (units). Classic formula: demand * lead_time * 1.5.",
@@ -64,8 +61,6 @@ export const blueprintExplanations = {
       demand_shortage: "Units of unmet demand (units). Drives the cost analysis.",
       optimal_replenishment: "Target production quantity based on demand and safety stock (units). Balance demand + buffer.",
       total_inventory_cost: "Total cost of holding inventory and stockouts per period ($). The tradeoff metric.",
-    },
-    flows: {
       production_start: "Units starting production this period (reduces raw materials). Constrained by capacity.",
       production_to_finished: "Units completing production and moving to finished goods. Depends on capacity.",
       goods_shipment: "Units shipped to customers (reduces finished goods). Fulfills demand.",
@@ -77,7 +72,7 @@ export const blueprintExplanations = {
 
   business_operations: {
     description: "Product startup model: Manufacturing, inventory, marketing, and customer acquisition. Models feedback loops where better product quality drives higher reputation, increasing sales and repeat purchases.",
-    stocks: {
+    stateful_parameters: {
       cash_reserves: "$300k startup capital. Enough for 6-8 months runway before profitability.",
       inventory: "5000 units of finished product in stock. Balance between demand and holding costs.",
       customers: "500 total customers acquired. Base for repeat purchases and word-of-mouth.",
@@ -86,7 +81,7 @@ export const blueprintExplanations = {
       product_reputation: "75 reputation score (0-100). Drives repeat purchase rate and referrals.",
       orders_in_production: "2000 units currently being manufactured. Reflects lead time pipeline.",
     },
-    parameters: {
+    stateless_parameters: {
       unit_selling_price: "Retail price per unit ($). $50 per unit wholesale/distribution.",
       unit_manufacturing_cost: "Cost to produce one unit ($). Materials + labor = $20/unit.",
       gross_profit_per_unit: "Selling price minus manufacturing cost ($). $50 - $20 = $30/unit.",
@@ -104,15 +99,13 @@ export const blueprintExplanations = {
       production_cost_per_unit: "Full cost including team salary allocation. $20 + team overhead.",
       monthly_fixed_costs: "Overhead: office, equipment, insurance, distribution ($15k/month).",
       min_cash_buffer: "$50k minimum cash to maintain operations and production capacity.",
-    },
-    flows: {
       manufacturing_output: "Units completed and added to inventory each month. Limited by team capacity.",
       sales_revenue: "Monthly revenue from unit sales. Units sold × Selling price.",
       repeat_customers: "Existing customers making repeat purchases. Driven by reputation and price.",
       new_customer_acquisition: "New customers acquired through marketing. Driven by marketing spend and reputation.",
       inventory_outflow: "Units sold and shipped to customers each month.",
-      inventory_holding_cost_flow: "Monthly storage costs reduce cash. Inventory level × $2/unit.",
-      marketing_spend_flow: "Monthly marketing budget spent on ads and promotions ($20k/month).",
+      inventory_holding_cost_rate: "Monthly storage costs reduce cash. Inventory level × $2/unit.",
+      marketing_spend_rate: "Monthly marketing budget spent on ads and promotions ($20k/month).",
       manufacturing_costs: "Total production cost for units made. Units produced × $20/unit.",
       payroll_expense: "Team salaries and benefits. 11 employees × $4k/month avg = $44k/month.",
       fixed_overhead: "Office, equipment, utilities, distribution ($15k/month).",
@@ -129,12 +122,12 @@ export const blueprints: Record<BlueprintId, Blueprint> = {
     name: "SaaS business model",
     description: "Complete SaaS business model showing customer acquisition, churn, team growth, and the feedback loops between product quality and support capacity.",
     category: "business",
-    stocks: [
-      { key: "cash_reserves", name: "Cash Reserves", initial_value: 100000, description: "Company cash position ($)" },
-      { key: "paying_customers", name: "Paying Customers", initial_value: 10, description: "Active paying subscribers" },
-      { key: "engineering_team", name: "Engineering Team", initial_value: 2, description: "Number of engineers" },
+    stateful_parameters: [
+      { key: "cash_reserves", name: "Cash Reserves", value: 100000, description: "Company cash position ($)" },
+      { key: "paying_customers", name: "Paying Customers", value: 10, description: "Active paying subscribers" },
+      { key: "engineering_team", name: "Engineering Team", value: 2, description: "Number of engineers" },
     ],
-    auxiliary_variables: [
+    stateless_parameters: [
       { key: "base_salary", name: "Base Salary Per Engineer", value: 5000, description: "Monthly salary per engineer ($)" },
       { key: "base_revenue_per_customer", name: "Base Revenue Per Customer", value: 100, description: "Base monthly subscription price per customer ($)" },
       { key: "product_quality_factor", name: "Product Quality Factor", operation: "(Engineering Team / 3) ^ 0.5", description: "Product quality improves with team size" },
@@ -148,9 +141,7 @@ export const blueprints: Record<BlueprintId, Blueprint> = {
       { key: "monthly_revenue", name: "Monthly Revenue", operation: "Paying Customers * Revenue Per Customer", description: "Total monthly recurring revenue ($)" },
       { key: "monthly_payroll", name: "Monthly Payroll", operation: "Engineering Team * Base Salary Per Engineer", description: "Total monthly payroll expense ($)" },
       { key: "profit_margin", name: "Profit Margin", operation: "Monthly Revenue - Monthly Payroll", description: "Monthly profit (revenue minus payroll)" },
-    ],
-    flows: [
-      { key: "monthly_revenue_flow", name: "Monthly Revenue", operation: "Paying Customers * Revenue Per Customer", description: "Revenue from subscriptions (adds to cash)" },
+      { key: "monthly_revenue_rate", name: "Monthly Revenue Rate", operation: "Paying Customers * Revenue Per Customer", description: "Revenue from subscriptions (adds to cash)" },
       { key: "payroll_expense", name: "Payroll Expense", operation: "Engineering Team * Base Salary Per Engineer", description: "Payroll costs (subtracts from cash)" },
       { key: "new_customer_acquisition", name: "New Customer Acquisition", operation: "Paying Customers * Acquisition Rate", description: "New customers acquired each month" },
       { key: "customer_churn", name: "Customer Churn", operation: "Paying Customers * Churn Rate", description: "Customers cancelling subscription" },
@@ -162,12 +153,12 @@ export const blueprints: Record<BlueprintId, Blueprint> = {
     name: "Supply chain optimization",
     description: "Manufacturing and inventory model balancing service levels with holding costs.",
     category: "operations",
-    stocks: [
-      { key: "raw_materials", name: "Raw Materials", initial_value: 5000, description: "Available raw materials inventory (units)" },
-      { key: "finished_goods", name: "Finished Goods Inventory", initial_value: 10000, description: "Completed products ready to ship (units)" },
-      { key: "backorder_stock", name: "Backordered Demand", initial_value: 0, description: "Customer orders that cannot be fulfilled immediately (units)" },
+    stateful_parameters: [
+      { key: "raw_materials", name: "Raw Materials", value: 5000, description: "Available raw materials inventory (units)" },
+      { key: "finished_goods", name: "Finished Goods Inventory", value: 10000, description: "Completed products ready to ship (units)" },
+      { key: "backorder_stock", name: "Backordered Demand", value: 0, description: "Customer orders that cannot be fulfilled immediately (units)" },
     ],
-    auxiliary_variables: [
+    stateless_parameters: [
       { key: "base_demand", name: "Base Demand", value: 1000, description: "Baseline customer demand per period (units)" },
       { key: "demand_variability", name: "Demand Variability", value: 0.2, description: "Demand fluctuation factor (0.2 = ±20% variability)" },
       { key: "actual_demand", name: "Actual Customer Demand", operation: "Base Demand * (1 + Demand Variability)", description: "Real customer demand with variability (units)" },
@@ -180,8 +171,6 @@ export const blueprints: Record<BlueprintId, Blueprint> = {
       { key: "demand_shortage", name: "Demand Shortage", operation: "Actual Customer Demand * 0.05", description: "Units of unmet demand (units)" },
       { key: "optimal_replenishment", name: "Optimal Replenishment", operation: "Actual Customer Demand + Safety Stock Factor", description: "Target production quantity based on demand and safety stock (units)" },
       { key: "total_inventory_cost", name: "Total Inventory Cost", operation: "(Finished Goods Inventory * Holding Cost Per Unit) + (Demand Shortage * Stockout Penalty Cost)", description: "Total cost of holding inventory and stockouts per period ($)" },
-    ],
-    flows: [
       { key: "production_start", name: "Production Start", operation: "Base Production Capacity", description: "Units starting production this period (reduces raw materials)" },
       { key: "production_to_finished", name: "Goods Completed", operation: "Base Production Capacity", description: "Units completing production and moving to finished goods" },
       { key: "goods_shipment", name: "Goods Shipment", operation: "Demand Fulfilled", description: "Units shipped to customers (reduces finished goods)" },
@@ -194,16 +183,16 @@ export const blueprints: Record<BlueprintId, Blueprint> = {
     name: "Product startup model",
     description: "Product startup: Manufacturing, inventory, marketing, and customer acquisition.",
     category: "business",
-    stocks: [
-      { key: "cash_reserves", name: "Cash Reserves", initial_value: 300000, description: "Available startup capital ($)" },
-      { key: "inventory", name: "Inventory", initial_value: 5000, description: "Finished units in stock (units)" },
-      { key: "customers", name: "Total Customers", initial_value: 500, description: "Cumulative customers acquired" },
-      { key: "production_team", name: "Production Team", initial_value: 8, description: "Manufacturing/operations staff" },
-      { key: "marketing_team", name: "Marketing Team", initial_value: 3, description: "Marketing and customer acquisition staff" },
-      { key: "product_reputation", name: "Product Reputation", initial_value: 75, description: "Reputation score (0-100, affects repeat purchases)" },
-      { key: "orders_in_production", name: "Orders in Production", initial_value: 2000, description: "Units currently being manufactured (units)" },
+    stateful_parameters: [
+      { key: "cash_reserves", name: "Cash Reserves", value: 300000, description: "Available startup capital ($)" },
+      { key: "inventory", name: "Inventory", value: 5000, description: "Finished units in stock (units)" },
+      { key: "customers", name: "Total Customers", value: 500, description: "Cumulative customers acquired" },
+      { key: "production_team", name: "Production Team", value: 8, description: "Manufacturing/operations staff" },
+      { key: "marketing_team", name: "Marketing Team", value: 3, description: "Marketing and customer acquisition staff" },
+      { key: "product_reputation", name: "Product Reputation", value: 75, description: "Reputation score (0-100, affects repeat purchases)" },
+      { key: "orders_in_production", name: "Orders in Production", value: 2000, description: "Units currently being manufactured (units)" },
     ],
-    auxiliary_variables: [
+    stateless_parameters: [
       { key: "unit_selling_price", name: "Unit Selling Price", value: 50, description: "Retail price per unit ($)" },
       { key: "unit_manufacturing_cost", name: "Unit Manufacturing Cost", value: 20, description: "Cost to produce one unit ($)" },
       { key: "gross_profit_per_unit", name: "Gross Profit per Unit", value: 30, description: "Selling price minus manufacturing cost ($)" },
@@ -220,17 +209,15 @@ export const blueprints: Record<BlueprintId, Blueprint> = {
       { key: "monthly_payroll", name: "Monthly Payroll", value: 44000, description: "Team salaries and benefits ($)" },
       { key: "monthly_fixed_overhead", name: "Monthly Fixed Overhead", value: 15000, description: "Office, equipment, utilities, distribution ($)" },
       { key: "min_cash_buffer", name: "Min Cash Buffer", value: 50000, description: "Minimum cash to maintain operations ($)" },
-    ],
-    flows: [
       { key: "manufacturing_output", name: "Manufacturing Output", operation: "Manufacturing Capacity * 0.95", description: "Units completed and added to inventory each month (units)" },
       { key: "sales_revenue", name: "Sales Revenue", operation: "Customers * Repeat Purchase Rate * Unit Selling Price", description: "Monthly revenue from unit sales ($)" },
       { key: "new_customer_acquisition", name: "New Customer Acquisition", operation: "Monthly Marketing Spend / Customer Acquisition Cost", description: "New customers acquired through marketing (units)" },
       { key: "repeat_purchases", name: "Repeat Purchases", operation: "Customers * Repeat Purchase Rate", description: "Existing customers making repeat purchases (units)" },
       { key: "inventory_outflow", name: "Inventory Outflow", operation: "Repeat Purchases + New Customer Acquisition", description: "Units sold and shipped to customers (units)" },
-      { key: "inventory_holding_cost_flow", name: "Inventory Holding Cost", operation: "Inventory * Inventory Holding Cost", description: "Monthly storage and insurance costs ($)" },
-      { key: "manufacturing_cost_flow", name: "Manufacturing Costs", operation: "Manufacturing Output * Unit Manufacturing Cost", description: "Cost of goods manufactured ($)" },
-      { key: "payroll_flow", name: "Payroll Expense", operation: "Monthly Payroll", description: "Team salaries and benefits ($)" },
-      { key: "overhead_flow", name: "Fixed Overhead", operation: "Monthly Fixed Overhead", description: "Office, equipment, distribution costs ($)" },
+      { key: "inventory_holding_cost_rate", name: "Inventory Holding Cost Rate", operation: "Inventory * Inventory Holding Cost", description: "Monthly storage and insurance costs ($)" },
+      { key: "manufacturing_cost_rate", name: "Manufacturing Costs", operation: "Manufacturing Output * Unit Manufacturing Cost", description: "Cost of goods manufactured ($)" },
+      { key: "payroll_rate", name: "Payroll Expense", operation: "Monthly Payroll", description: "Team salaries and benefits ($)" },
+      { key: "overhead_rate", name: "Fixed Overhead", operation: "Monthly Fixed Overhead", description: "Office, equipment, distribution costs ($)" },
       { key: "reputation_improvement", name: "Reputation Improvement", operation: "Repeat Purchases * 0.01", description: "Positive feedback from repeat customers improves reputation (points/month)" },
     ],
   },

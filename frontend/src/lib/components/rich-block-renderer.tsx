@@ -59,7 +59,7 @@ export type SimulationChartBlock = {
 export type MetricCardsBlock = {
   type: "metric_cards";
   summary: Record<string, { initial: number; final: number; min?: number; max?: number }>;
-  final_stocks: Record<string, number>;
+  final_parameters: Record<string, number>;
 };
 
 export type CustomChartBlock = {

@@ -1,7 +1,7 @@
 {
   "id": "drone_sku_stress_test",
-  "name": "Drone BOM · 35-SKU Supply Chain Stress Test",
-  "description": "Per-SKU supply chain risk model for a drone-as-a-service NDT fleet. 35 dimensions — one per BOM SKU — each running the same inventory/ordering logic with its own lead time, unit cost, drone consumption rate, and repair consumption rate. All fleet and production parameters are scalar (shared across SKUs). Key output: stockout_risk_ratio per SKU — ratio > 1.0 means stockout is unavoidable before the next order arrives. Run with monthly_failure_rate=0.08 to find which SKU crosses the threshold first and in which month. Companion model to drone_bom_supply_chain (5 team-size scenarios); that model answers the hiring question, this one answers the procurement question. All per-SKU arrays are placeholder values — recalibrate with real Odoo lead times, consumption logs, and HubSpot repair ticket data after the Voliro meeting.",
+  "name": "Drone BOM \u00b7 35-SKU Supply Chain Stress Test",
+  "description": "Per-SKU supply chain risk model for a drone-as-a-service NDT fleet. 35 dimensions \u2014 one per BOM SKU \u2014 each running the same inventory/ordering logic with its own lead time, unit cost, drone consumption rate, and repair consumption rate. All fleet and production parameters are scalar (shared across SKUs). Key output: stockout_risk_ratio per SKU \u2014 ratio > 1.0 means stockout is unavoidable before the next order arrives. Run with monthly_failure_rate=0.08 to find which SKU crosses the threshold first and in which month. Companion model to drone_bom_supply_chain (5 team-size scenarios); that model answers the hiring question, this one answers the procurement question. All per-SKU arrays are placeholder values \u2014 recalibrate with real Odoo lead times, consumption logs, and HubSpot repair ticket data after the Voliro meeting.",
   "category": "operations",
   "restricted": true,
   "dimensionality": 35,
@@ -43,10 +43,19 @@
     "waterproofing_kit"
   ],
   "deviation": false,
-  "stocks": [
+  "constraints": {
+    "sku_inventory": {
+      "min": 0
+    },
+    "sku_order_pipeline": {
+      "min": 0
+    }
+  },
+  "parameters": [
     {
       "name": "sku_inventory",
-      "initial_values": [
+      "kind": "stateful",
+      "value": [
         20.2,
         19.5,
         74.6,
@@ -83,12 +92,14 @@
         20.2,
         20.6
       ],
+      "description": "On-hand units per SKU. Initialised at 3 months of combined production + repair demand. Fast-moving SKUs (propellers, motors) start with high absolute counts; expensive long-lead SKUs (ultrasonic_transducer_array, companion_computer) start with lower absolute counts but the same 3-month coverage. Recalibrate initial_values with actual Odoo warehouse snapshot.",
       "deviation": 0.1,
-      "description": "On-hand units per SKU. Initialised at 3 months of combined production + repair demand. Fast-moving SKUs (propellers, motors) start with high absolute counts; expensive long-lead SKUs (ultrasonic_transducer_array, companion_computer) start with lower absolute counts but the same 3-month coverage. Recalibrate initial_values with actual Odoo warehouse snapshot."
+      "operation": "sku_arrival + production_consumption + repair_consumption"
     },
     {
       "name": "sku_order_pipeline",
-      "initial_values": [
+      "kind": "stateful",
+      "value": [
         4.7,
         3.0,
         17.4,
@@ -125,14 +136,14 @@
         4.7,
         3.2
       ],
+      "description": "Units ordered and in transit per SKU. Initialised at steady-state pipeline: monthly_consumption \u00d7 (lead_time_days / 30). Long-lead SKUs carry proportionally larger pipelines and lock more capital in transit.",
       "deviation": 0.1,
-      "description": "Units ordered and in transit per SKU. Initialised at steady-state pipeline: monthly_consumption × (lead_time_days / 30). Long-lead SKUs carry proportionally larger pipelines and lock more capital in transit."
-    }
-  ],
-  "auxiliary_variables": [
+      "operation": "sku_reorder + pipeline_drain"
+    },
     {
       "name": "sku_lead_time_days",
-      "values": [
+      "kind": "stateless",
+      "value": [
         21,
         14,
         21,
@@ -169,11 +180,12 @@
         21,
         14
       ],
-      "description": "Supplier lead time per SKU in days. Range: 7 days (fasteners, local) to 105 days (ultrasonic_transducer_array, companion_computer — Asia-sourced specialist parts). This is the primary driver of stockout_risk_ratio divergence across SKUs. Recalibrate with actual PO lead time history from Odoo."
+      "description": "Supplier lead time per SKU in days. Range: 7 days (fasteners, local) to 105 days (ultrasonic_transducer_array, companion_computer \u2014 Asia-sourced specialist parts). This is the primary driver of stockout_risk_ratio divergence across SKUs. Recalibrate with actual PO lead time history from Odoo."
     },
     {
       "name": "sku_unit_cost",
-      "values": [
+      "kind": "stateless",
+      "value": [
         800,
         200,
         350,
@@ -214,7 +226,8 @@
     },
     {
       "name": "sku_qty_per_drone",
-      "values": [
+      "kind": "stateless",
+      "value": [
         1,
         1,
         4,
@@ -251,11 +264,12 @@
         1,
         1
       ],
-      "description": "Units of this SKU consumed per drone assembled. High for multi-unit parts: arm_assembly=4, motor_mount=4, bldc_motor=4, esc_module=4, motor_cable_harness=4, vibration_dampeners=4. Drives production consumption flow — high-qty SKUs deplete faster under production rate increases."
+      "description": "Units of this SKU consumed per drone assembled. High for multi-unit parts: arm_assembly=4, motor_mount=4, bldc_motor=4, esc_module=4, motor_cable_harness=4, vibration_dampeners=4. Drives production consumption flow \u2014 high-qty SKUs deplete faster under production rate increases."
     },
     {
       "name": "sku_repair_consumption",
-      "values": [
+      "kind": "stateless",
+      "value": [
         0.3,
         0.2,
         0.35,
@@ -296,285 +310,137 @@
     },
     {
       "name": "monthly_production_rate",
+      "kind": "stateless",
       "value": 6.0,
       "description": "Drones assembled per month across Zurich and US facilities. Default 6 = current baseline (5 Zurich + 1 US). Increase to model production scale-up impact on per-SKU consumption."
     },
     {
       "name": "fleet_size",
+      "kind": "stateless",
       "value": 50,
-      "description": "Operational fleet size. Drives repair demand: repair_events/month = fleet_size × monthly_failure_rate. Increase as the fleet grows to see how repair consumption scales against fixed inventory."
+      "description": "Operational fleet size. Drives repair demand: repair_events/month = fleet_size \u00d7 monthly_failure_rate. Increase as the fleet grows to see how repair consumption scales against fixed inventory."
     },
     {
       "name": "monthly_failure_rate",
+      "kind": "stateless",
       "value": 0.05,
-      "description": "Fraction of fleet failing per month. Default 0.05 = 5%/month. Raise to 0.08–0.15 for stress test — this is the key lever for the CFO chokepoint analysis. With 100+ flight hours/month per drone and MTBF 500–1000h, the calibrated rate is 0.10–0.15. Recalibrate with Voliro flight log data."
+      "description": "Fraction of fleet failing per month. Default 0.05 = 5%/month. Raise to 0.08\u20130.15 for stress test \u2014 this is the key lever for the CFO chokepoint analysis. With 100+ flight hours/month per drone and MTBF 500\u20131000h, the calibrated rate is 0.10\u20130.15. Recalibrate with Voliro flight log data."
     },
     {
       "name": "safety_stock_days",
+      "kind": "stateless",
       "value": 45,
-      "description": "Target safety stock buffer in days of consumption. 45 days = 1.5 months. Reorder target = monthly_consumption × (effective_lead_time + safety_stock_days/30). Long-lead SKUs automatically carry larger absolute safety stock."
+      "description": "Target safety stock buffer in days of consumption. 45 days = 1.5 months. Reorder target = monthly_consumption \u00d7 (effective_lead_time + safety_stock_days/30). Long-lead SKUs automatically carry larger absolute safety stock."
     },
     {
       "name": "replenishment_aggressiveness",
+      "kind": "stateless",
       "value": 0.4,
       "description": "Fraction of inventory gap closed per month. At 0.40, a 10-unit shortfall triggers a 4-unit order this month. Low = sluggish but avoids bullwhip; high = responsive but risks overshoot."
     },
     {
       "name": "supplier_delay_days",
+      "kind": "stateless",
       "value": 0,
       "description": "Additional delay applied uniformly to all SKUs (days). Default 0 = normal operations. Set to 42 to simulate a 6-week geopolitical supply disruption (e.g. China export restriction on motors and flight controllers). Propagates into effective_lead_time for every SKU simultaneously."
     },
     {
       "name": "secondary_supplier_fraction",
+      "kind": "stateless",
       "value": 0.0,
-      "description": "Fraction of procurement through a faster secondary supplier [0–1]. Applied uniformly across all SKUs. Set selectively via overrides on individual SKU simulations to model targeted dual-sourcing decisions."
+      "description": "Fraction of procurement through a faster secondary supplier [0\u20131]. Applied uniformly across all SKUs. Set selectively via overrides on individual SKU simulations to model targeted dual-sourcing decisions."
     },
     {
       "name": "dual_source_lead_time_days",
+      "kind": "stateless",
       "value": 14,
       "description": "Lead time of secondary supplier in days. Default 14 = 2-week local stockist or air-freight. Used only when secondary_supplier_fraction > 0."
     },
     {
       "name": "monthly_consumption",
-      "operation": "monthly_production_rate * sku_qty_per_drone + fleet_size * monthly_failure_rate * sku_repair_consumption",
-      "description": "Total monthly demand per SKU: production consumption + repair consumption. Production: monthly_production_rate × sku_qty_per_drone (e.g. bldc_motor: 6×4=24/month). Repair: fleet_size × failure_rate × sku_repair_consumption (e.g. propeller_set: 50×0.05×0.80=2/month). The sum is the real demand this SKU faces each month.",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_production_rate"
-        },
-        {
-          "position": 1,
-          "aux_name": "sku_qty_per_drone"
-        },
-        {
-          "position": 2,
-          "aux_name": "fleet_size"
-        },
-        {
-          "position": 3,
-          "aux_name": "monthly_failure_rate"
-        },
-        {
-          "position": 4,
-          "aux_name": "sku_repair_consumption"
-        }
-      ]
+      "kind": "stateless",
+      "value": 0,
+      "description": "Total monthly demand per SKU: production consumption + repair consumption. Production: monthly_production_rate \u00d7 sku_qty_per_drone (e.g. bldc_motor: 6\u00d74=24/month). Repair: fleet_size \u00d7 failure_rate \u00d7 sku_repair_consumption (e.g. propeller_set: 50\u00d70.05\u00d70.80=2/month). The sum is the real demand this SKU faces each month.",
+      "operation": "monthly_production_rate * sku_qty_per_drone + fleet_size * monthly_failure_rate * sku_repair_consumption"
     },
     {
       "name": "lead_time_with_delay",
-      "operation": "(sku_lead_time_days + supplier_delay_days) / 30",
-      "description": "Per-SKU lead time including disruption, converted to months. Default: sku_lead_time_days/30. Disruption scenario (delay=42): adds 1.4 months to every SKU simultaneously — pushing long-lead SKUs from 3.5 to 4.9 months.",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "sku_lead_time_days"
-        },
-        {
-          "position": 1,
-          "aux_name": "supplier_delay_days"
-        }
-      ]
+      "kind": "stateless",
+      "value": 0,
+      "description": "Per-SKU lead time including disruption, converted to months. Default: sku_lead_time_days/30. Disruption scenario (delay=42): adds 1.4 months to every SKU simultaneously \u2014 pushing long-lead SKUs from 3.5 to 4.9 months.",
+      "operation": "(sku_lead_time_days + supplier_delay_days) / 30"
     },
     {
       "name": "effective_lead_time",
-      "operation": "lead_time_with_delay * (1 - secondary_supplier_fraction) + (dual_source_lead_time_days / 30) * secondary_supplier_fraction",
-      "description": "Blended lead time in months per SKU. Interpolates between lead_time_with_delay and dual_source_lead_time_days/30 by secondary_supplier_fraction. The single metric that drives stockout risk — compare before/after dual-sourcing to quantify resilience gain per SKU.",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "lead_time_with_delay"
-        },
-        {
-          "position": 1,
-          "aux_name": "secondary_supplier_fraction"
-        },
-        {
-          "position": 2,
-          "aux_name": "dual_source_lead_time_days"
-        }
-      ]
+      "kind": "stateless",
+      "value": 0,
+      "description": "Blended lead time in months per SKU. Interpolates between lead_time_with_delay and dual_source_lead_time_days/30 by secondary_supplier_fraction. The single metric that drives stockout risk \u2014 compare before/after dual-sourcing to quantify resilience gain per SKU.",
+      "operation": "lead_time_with_delay * (1 - secondary_supplier_fraction) + (dual_source_lead_time_days / 30) * secondary_supplier_fraction"
     },
     {
       "name": "reorder_target",
-      "operation": "monthly_consumption * (effective_lead_time + safety_stock_days / 30)",
-      "description": "Target inventory position (on-hand + in-transit) per SKU. Scales with both consumption rate and lead time — a high-consumption long-lead SKU (bldc_motor: 25/month × 3.5 months) carries a much larger target than a low-consumption short-lead SKU (led_indicator_kit: 6/month × 0.47 months).",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_consumption"
-        },
-        {
-          "position": 1,
-          "aux_name": "effective_lead_time"
-        },
-        {
-          "position": 2,
-          "aux_name": "safety_stock_days"
-        }
-      ]
+      "kind": "stateless",
+      "value": 0,
+      "description": "Target inventory position (on-hand + in-transit) per SKU. Scales with both consumption rate and lead time \u2014 a high-consumption long-lead SKU (bldc_motor: 25/month \u00d7 3.5 months) carries a much larger target than a low-consumption short-lead SKU (led_indicator_kit: 6/month \u00d7 0.47 months).",
+      "operation": "monthly_consumption * (effective_lead_time + safety_stock_days / 30)"
     },
     {
       "name": "coverage_months",
-      "operation": "sku_inventory / monthly_consumption",
-      "description": "Months of inventory coverage remaining per SKU. Critical threshold: coverage_months < effective_lead_time means stockout is unavoidable before the next order arrives. Watch this metric when failure_rate is raised — repair demand erodes coverage without immediately triggering reorders.",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "sku_inventory"
-        },
-        {
-          "position": 1,
-          "aux_name": "monthly_consumption"
-        }
-      ]
+      "kind": "stateless",
+      "value": 0,
+      "description": "Months of inventory coverage remaining per SKU. Critical threshold: coverage_months < effective_lead_time means stockout is unavoidable before the next order arrives. Watch this metric when failure_rate is raised \u2014 repair demand erodes coverage without immediately triggering reorders.",
+      "operation": "sku_inventory / monthly_consumption"
     },
     {
       "name": "stockout_risk_ratio",
-      "operation": "effective_lead_time / (coverage_months + 0.01)",
-      "description": "The primary output metric. Ratio > 1.0 = stockout unavoidable before next order arrives. Ratio > 0.8 = warning zone. Sort all 35 dimensions by this metric at each timestep to find the operational chokepoint. With failure_rate=0.08, the ultrasonic_transducer_array and companion_computer cross 1.0 first due to their 105-day lead time — they are structurally the most fragile SKUs in the BOM.",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "effective_lead_time"
-        },
-        {
-          "position": 1,
-          "aux_name": "coverage_months"
-        }
-      ]
+      "kind": "stateless",
+      "value": 0,
+      "description": "The primary output metric. Ratio > 1.0 = stockout unavoidable before next order arrives. Ratio > 0.8 = warning zone. Sort all 35 dimensions by this metric at each timestep to find the operational chokepoint. With failure_rate=0.08, the ultrasonic_transducer_array and companion_computer cross 1.0 first due to their 105-day lead time \u2014 they are structurally the most fragile SKUs in the BOM.",
+      "operation": "effective_lead_time / (coverage_months + 0.01)"
     },
     {
       "name": "capital_at_risk",
-      "operation": "sku_inventory * sku_unit_cost",
+      "kind": "stateless",
+      "value": 0,
       "description": "Working capital locked in on-hand inventory per SKU. CFO view: even low-risk SKUs (fasteners) tie up capital. High-value long-lead SKUs (ultrasonic_transducer_array, ndt_signal_processor) dominate total capital_at_risk. Compare against stockout_risk_ratio to find SKUs that are both expensive and high-risk.",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "sku_inventory"
-        },
-        {
-          "position": 1,
-          "aux_name": "sku_unit_cost"
-        }
-      ]
+      "operation": "sku_inventory * sku_unit_cost"
     },
     {
       "name": "pipeline_capital",
-      "operation": "sku_order_pipeline * sku_unit_cost",
-      "description": "Capital committed in transit per SKU. Long-lead expensive SKUs dominate: companion_computer pipeline at 105 days = 2.3 months × consumption × $750/unit. Spikes 60–105 days after a failure-rate shock forces emergency orders.",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "sku_order_pipeline"
-        },
-        {
-          "position": 1,
-          "aux_name": "sku_unit_cost"
-        }
-      ]
-    }
-  ],
-  "flows": [
+      "kind": "stateless",
+      "value": 0,
+      "description": "Capital committed in transit per SKU. Long-lead expensive SKUs dominate: companion_computer pipeline at 105 days = 2.3 months \u00d7 consumption \u00d7 $750/unit. Spikes 60\u2013105 days after a failure-rate shock forces emergency orders.",
+      "operation": "sku_order_pipeline * sku_unit_cost"
+    },
     {
       "name": "sku_arrival",
-      "stock_name": "sku_inventory",
-      "operation": "sku_order_pipeline / effective_lead_time",
+      "kind": "stateless",
       "description": "Units arriving from suppliers per month per SKU. Rate = sku_order_pipeline / effective_lead_time. Long-lead SKUs (105 days) clear only 29% of pipeline per month; short-lead SKUs (7 days) clear 100%+ per month. The structural asymmetry that makes long-lead SKUs disproportionately fragile.",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "sku_order_pipeline"
-        },
-        {
-          "position": 1,
-          "aux_name": "effective_lead_time"
-        }
-      ]
+      "operation": "sku_order_pipeline / effective_lead_time"
     },
     {
       "name": "production_consumption",
-      "stock_name": "sku_inventory",
-      "operation": "0 - monthly_production_rate * sku_qty_per_drone",
-      "description": "Units consumed by drone assembly per month per SKU. Rate = monthly_production_rate × sku_qty_per_drone. Multi-unit SKUs (bldc_motor: 4/drone × 6 drones/month = 24/month) deplete 4× faster than single-unit SKUs at the same production rate.",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "monthly_production_rate"
-        },
-        {
-          "position": 1,
-          "aux_name": "sku_qty_per_drone"
-        }
-      ]
+      "kind": "stateless",
+      "description": "Units consumed by drone assembly per month per SKU. Rate = monthly_production_rate \u00d7 sku_qty_per_drone. Multi-unit SKUs (bldc_motor: 4/drone \u00d7 6 drones/month = 24/month) deplete 4\u00d7 faster than single-unit SKUs at the same production rate.",
+      "operation": "0 - monthly_production_rate * sku_qty_per_drone"
     },
     {
       "name": "repair_consumption",
-      "stock_name": "sku_inventory",
-      "operation": "0 - fleet_size * monthly_failure_rate * sku_repair_consumption",
-      "description": "Units consumed by field repairs per month per SKU. Rate = fleet_size × failure_rate × sku_repair_consumption. At baseline: 50 × 0.05 = 2.5 repair events/month. Propeller_set: 2.5 × 0.80 = 2/month additional demand. This hidden demand persists even when production is halted — the mechanism that makes failure-rate spikes so dangerous for inventory.",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "fleet_size"
-        },
-        {
-          "position": 1,
-          "aux_name": "monthly_failure_rate"
-        },
-        {
-          "position": 2,
-          "aux_name": "sku_repair_consumption"
-        }
-      ]
+      "kind": "stateless",
+      "description": "Units consumed by field repairs per month per SKU. Rate = fleet_size \u00d7 failure_rate \u00d7 sku_repair_consumption. At baseline: 50 \u00d7 0.05 = 2.5 repair events/month. Propeller_set: 2.5 \u00d7 0.80 = 2/month additional demand. This hidden demand persists even when production is halted \u2014 the mechanism that makes failure-rate spikes so dangerous for inventory.",
+      "operation": "0 - fleet_size * monthly_failure_rate * sku_repair_consumption"
     },
     {
       "name": "sku_reorder",
-      "stock_name": "sku_order_pipeline",
-      "operation": "replenishment_aggressiveness * (reorder_target - sku_inventory - sku_order_pipeline)",
-      "description": "New purchase orders placed per month per SKU. Gap = reorder_target − on_hand − in_transit. At replenishment_aggressiveness=0.40, closes 40% of the gap each month. Negative when overstocked. After a failure-rate spike the gap opens quickly and triggers large orders — which arrive 1.5–3.5 months later depending on SKU lead time.",
-      "operands": [
-        {
-          "position": 0,
-          "aux_name": "replenishment_aggressiveness"
-        },
-        {
-          "position": 1,
-          "aux_name": "reorder_target"
-        },
-        {
-          "position": 2,
-          "stock_name": "sku_inventory"
-        },
-        {
-          "position": 3,
-          "stock_name": "sku_order_pipeline"
-        }
-      ]
+      "kind": "stateless",
+      "description": "New purchase orders placed per month per SKU. Gap = reorder_target \u2212 on_hand \u2212 in_transit. At replenishment_aggressiveness=0.40, closes 40% of the gap each month. Negative when overstocked. After a failure-rate spike the gap opens quickly and triggers large orders \u2014 which arrive 1.5\u20133.5 months later depending on SKU lead time.",
+      "operation": "replenishment_aggressiveness * (reorder_target - sku_inventory - sku_order_pipeline)"
     },
     {
       "name": "pipeline_drain",
-      "stock_name": "sku_order_pipeline",
-      "operation": "0 - sku_order_pipeline / effective_lead_time",
-      "description": "Pipeline clearing as orders arrive. Mirrors sku_arrival. Long-lead SKUs drain slowly — at 105-day lead time, only 29% of pipeline clears per month, trapping capital for 3.5 months before any inventory relief.",
-      "operands": [
-        {
-          "position": 0,
-          "stock_name": "sku_order_pipeline"
-        },
-        {
-          "position": 1,
-          "aux_name": "effective_lead_time"
-        }
-      ]
+      "kind": "stateless",
+      "description": "Pipeline clearing as orders arrive. Mirrors sku_arrival. Long-lead SKUs drain slowly \u2014 at 105-day lead time, only 29% of pipeline clears per month, trapping capital for 3.5 months before any inventory relief.",
+      "operation": "0 - sku_order_pipeline / effective_lead_time"
     }
-  ],
-  "constraints": {
-    "sku_inventory": {
-      "min": 0
-    },
-    "sku_order_pipeline": {
-      "min": 0
-    }
-  }
+  ]
 }

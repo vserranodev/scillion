@@ -20,7 +20,7 @@ const FEATURES = [
   {
     icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/></svg>,
     title: "Causal Dynamics Engine",
-    desc: "Build causal dynamics models with stocks, flows, and parameters. Wire feedback loops and time delays the way real systems actually work.",
+    desc: "Build causal dynamics models with stateful and stateless parameters. Wire feedback loops and time delays the way real systems actually work.",
   },
   {
     icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>,

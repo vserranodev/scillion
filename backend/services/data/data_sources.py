@@ -6,9 +6,8 @@ from jsonpath_ng import parse as jsonpath_parse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from models.auxiliary_variable import AuxiliaryVariable
+from models.parameter import Parameter
 from models.crud.state import get_state
-from models.stock import Stock
 from schemas.state import DataSourceTestRequest, DataSourceTestResult, ExternalLoadRequest
 from services.cryptography.crypto import decrypt_token
 
@@ -92,21 +91,12 @@ async def fetch_data_sources(obj, kind: str, cfg: dict, flat_dimensionality: int
         else:
             value = float(response.text.strip())
         if dimension_index is not None:
-            if kind == "stock":
-                existing: list[float] = list(obj.initial_values) if obj.initial_values else [float(obj.initial_value)] * flat_dimensionality  # type: ignore[assignment]
-                if 0 <= dimension_index < len(existing):
-                    existing[dimension_index] = value
-                    obj.initial_values = existing
-            else:
-                existing_values: list[float] = list(obj.values) if obj.values else [float(obj.value)] * flat_dimensionality  # type: ignore[assignment]
-                if 0 <= dimension_index < len(existing_values):
-                    existing_values[dimension_index] = value
-                    obj.values = existing_values
+            existing_value = obj.value if isinstance(obj.value, list) else [float(obj.value)] * flat_dimensionality
+            if 0 <= dimension_index < len(existing_value):
+                existing_value[dimension_index] = value
+                obj.value = existing_value
         else:
-            if kind == "stock":
-                obj.initial_value = value
-            else:
-                obj.value = value
+            obj.value = value
         return ExternalLoadRequest(name=obj.name, kind=kind, value=value, status="ok", dimension_index=dimension_index)
     except Exception as exc:
         return ExternalLoadRequest(name=obj.name, kind=kind, value=None, status="error", error=str(exc), dimension_index=dimension_index)
@@ -117,23 +107,23 @@ async def load_data_sources(db_session: AsyncSession, state_id: int, user_id: in
     if not state:
         return None
 
-    stocks = (await db_session.execute(select(Stock).where(Stock.state_id == state_id))).scalars().all()
-    params = (await db_session.execute(select(AuxiliaryVariable).where(AuxiliaryVariable.state_id == state_id))).scalars().all()
+    parameters = (
+        await db_session.execute(
+            select(Parameter).where(
+                Parameter.state_id == state_id,
+                Parameter.data_source.isnot(None),
+            )
+        )
+    ).scalars().all()
 
     raw_dimensionality = state.dimensionality or 1
     flat_dimensionality = math.prod(raw_dimensionality) if isinstance(raw_dimensionality, list) else raw_dimensionality
 
     targets: list[tuple] = []
-    for stock_obj in stocks:
-        if stock_obj.data_source:
-            configs = stock_obj.data_source if isinstance(stock_obj.data_source, list) else [stock_obj.data_source]
-            for cfg in configs:
-                targets.append((stock_obj, "stock", cfg))
-    for param_obj in params:
-        if param_obj.data_source:
-            configs = param_obj.data_source if isinstance(param_obj.data_source, list) else [param_obj.data_source]
-            for cfg in configs:
-                targets.append((param_obj, "parameter", cfg))
+    for parameter in parameters:
+        configs = parameter.data_source if isinstance(parameter.data_source, list) else [parameter.data_source]
+        for cfg in configs:
+            targets.append((parameter, parameter.kind, cfg))
 
     results = await asyncio.gather(*[fetch_data_sources(obj, kind, cfg, flat_dimensionality) for obj, kind, cfg in targets])
     await db_session.commit()

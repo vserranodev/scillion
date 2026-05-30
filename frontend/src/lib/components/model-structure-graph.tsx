@@ -7,14 +7,14 @@ import {
 } from "d3-force";
 import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from "d3-zoom";
 import { select } from "d3-selection";
-import type { StockRead, AuxiliaryVariableRead, FlowRead } from "@/lib/api";
+import type { ParameterRead } from "@/lib/api";
 
-function extractVarNames(formula: string, known: Set<string>): string[] {
-  const tokens = formula.match(/[a-zA-Z_][a-zA-Z0-9_]*/g) ?? [];
+function extractVarNames(operation: string, known: Set<string>): string[] {
+  const tokens = operation.match(/[a-zA-Z_][a-zA-Z0-9_]*/g) ?? [];
   return [...new Set(tokens.filter(t => known.has(t)))];
 }
 
-type NodeKind = "stock" | "param" | "derived";
+type NodeKind = "stateful" | "stateless" | "derived";
 
 interface GNode extends SimulationNodeDatum {
   id: string;
@@ -22,7 +22,7 @@ interface GNode extends SimulationNodeDatum {
   kind: NodeKind;
   entityId: number;
   value: number;
-  formula?: string;
+  operation?: string;
 }
 
 interface GLink extends SimulationLinkDatum<GNode> {
@@ -30,14 +30,14 @@ interface GLink extends SimulationLinkDatum<GNode> {
 }
 
 const KIND_COLOR: Record<NodeKind, string> = {
-  stock:   "rgba(234,179,8,0.85)",
-  param:   "rgba(96,165,250,0.9)",
-  derived: "rgba(167,139,250,0.9)",
+  stateful: "rgba(234,179,8,0.85)",
+  stateless: "rgba(96,165,250,0.9)",
+  derived:  "rgba(167,139,250,0.9)",
 };
 const KIND_BG: Record<NodeKind, string> = {
-  stock:   "rgba(234,179,8,0.08)",
-  param:   "rgba(96,165,250,0.08)",
-  derived: "rgba(167,139,250,0.08)",
+  stateful: "rgba(234,179,8,0.08)",
+  stateless: "rgba(96,165,250,0.08)",
+  derived:  "rgba(167,139,250,0.08)",
 };
 
 const NODE_W = 120;
@@ -45,18 +45,17 @@ const NODE_H = 36;
 const NODE_PAD = 80;
 
 interface Props {
-  stocks: StockRead[];
-  parameters: AuxiliaryVariableRead[];
-  flows: FlowRead[];
+  stateful_parameters: ParameterRead[];
+  stateless_parameters: ParameterRead[];
   overrides: Record<number, number>;
-  onOverride: (kind: "stock" | "param", id: number, value: number | null) => void;
+  onOverride: (kind: "stateful" | "stateless", id: number, value: number | null) => void;
   readOnly?: boolean;
 }
 
 interface EditState { nodeId: string; value: string; originalValue: number; x: number; y: number }
 interface InfoState { nodeId: string; x: number; y: number }
 
-export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOverride, readOnly }: Props) {
+export function ModelStructureGraph({ stateful_parameters, stateless_parameters, overrides, onOverride, readOnly }: Props) {
   const svgRef    = useRef<SVGSVGElement>(null);
   const gRef      = useRef<SVGGElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -70,16 +69,16 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
 
   // ── nodes ─────────────────────────────────────────────────────────────────
   const gnodes = useMemo<GNode[]>(() => [
-    ...stocks.map(s => ({
-      id: `s-${s.id}`, name: s.name, kind: "stock" as NodeKind,
-      entityId: s.id, value: s.initial_value ?? 0,
+    ...stateful_parameters.map(s => ({
+      id: `s-${s.id}`, name: s.name, kind: "stateful" as NodeKind,
+      entityId: s.id, value: Array.isArray(s.value) ? Number(s.value[0] ?? 0) : Number(s.value ?? 0),
     })),
-    ...parameters.map(p => ({
+    ...stateless_parameters.map(p => ({
       id: `p-${p.id}`, name: p.name,
-      kind: (p.operation === null ? "param" : "derived") as NodeKind,
-      entityId: p.id, value: p.value ?? 0, formula: p.operation ?? undefined,
+      kind: (p.operation === null ? "stateless" : "derived") as NodeKind,
+      entityId: p.id, value: Array.isArray(p.value) ? Number(p.value[0] ?? 0) : Number(p.value ?? 0), operation: p.operation ?? undefined,
     })),
-  ], [stocks, parameters]);
+  ], [stateful_parameters, stateless_parameters]);
 
   // ── links ─────────────────────────────────────────────────────────────────
   const glinks = useMemo<GLink[]>(() => {
@@ -96,19 +95,18 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
       seen.add(k);
       links.push({ id: k, source: s, target: t });
     }
-    for (const flow of flows) {
-      if (!flow.operation) continue;
-      const inputs = extractVarNames(flow.operation, known);
-      const targets = stocks.filter(s => flow.stock_ids?.includes(s.id)).map(s => s.name);
-      for (const inp of inputs) for (const tgt of targets) addEdge(inp, tgt);
-    }
-    for (const param of parameters) {
+    for (const param of stateless_parameters) {
       if (!param.operation) continue;
       const inputs = extractVarNames(param.operation, known);
       for (const inp of inputs) addEdge(inp, param.name);
     }
+    for (const stateful of stateful_parameters) {
+      if (!stateful.operation) continue;
+      const inputs = extractVarNames(stateful.operation, known);
+      for (const inp of inputs) addEdge(inp, stateful.name);
+    }
     return links;
-  }, [gnodes, stocks, parameters, flows]);
+  }, [gnodes, stateful_parameters, stateless_parameters]);
 
   // ── force layout (centred at 0,0 — zoom handles viewport) ─────────────────
   const layoutNodes = useMemo<GNode[]>(() => {
@@ -166,7 +164,7 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
     if (!node) { setEdit(null); return; }
     const parsed = parseFloat(edit.value);
     if (!isNaN(parsed) && parsed !== edit.originalValue) {
-      onOverride(node.kind === "stock" ? "stock" : "param", node.entityId, parsed);
+      onOverride(node.kind === "stateful" ? "stateful" : "stateless", node.entityId, parsed);
     }
     setEdit(null);
   }
@@ -246,7 +244,7 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
             const ny = node.y - NODE_H / 2;
             const color = KIND_COLOR[node.kind];
             const bg    = KIND_BG[node.kind];
-            const isEditable  = node.kind === "stock" || node.kind === "param";
+            const isEditable  = node.kind === "stateful" || node.kind === "stateless";
             const isDerived   = node.kind === "derived";
             const isOverridden = overrides[node.entityId] !== undefined;
             const displayVal  = isOverridden ? overrides[node.entityId] : node.value;
@@ -302,7 +300,7 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
                     fontSize={7.5} fill="rgba(var(--fg-rgb),0.38)"
                     style={{ fontFamily: "monospace" }}
                   >
-                    {(node.formula ?? "").length > 14 ? (node.formula ?? "").slice(0, 13) + "…" : node.formula}
+                    {(node.operation ?? "").length > 14 ? (node.operation ?? "").slice(0, 13) + "…" : node.operation}
                   </text>
                 ) : (
                   <text x={nx + 22} y={node.y + 8}
@@ -314,7 +312,7 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
                 )}
                 {/* override reset badge */}
                 {isOverridden && (
-                  <g onClick={e => { e.stopPropagation(); onOverride(node.kind === "stock" ? "stock" : "param", node.entityId, null); }}>
+                  <g onClick={e => { e.stopPropagation(); onOverride(node.kind === "stateful" ? "stateful" : "stateless", node.entityId, null); }}>
                     <circle cx={nx + NODE_W - 7} cy={ny + 7} r={6.5}
                       fill="rgba(234,179,8,0.15)" stroke="rgba(234,179,8,0.45)" strokeWidth="1" />
                     <text x={nx + NODE_W - 7} y={ny + 11} textAnchor="middle" fontSize={8} fill="rgba(234,179,8,0.9)">×</text>
@@ -346,7 +344,7 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
             }}
           >
             <span className="text-[9px] font-bold uppercase tracking-wide flex-shrink-0" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
-              {node.kind === "stock" ? "init" : "val"}
+              val
             </span>
             <input
               ref={editInputRef}
@@ -377,11 +375,11 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
         const popW = 220;
         const left = Math.min(info.x + 8, containerW - popW - 8);
         const top  = info.y + 8;
-        const kindMeta = node.kind === "stock"
-          ? { label: "stock",     bg: "rgba(234,179,8,0.12)",    color: "rgba(234,179,8,0.9)" }
-          : node.kind === "param"
-          ? { label: "parameter", bg: "rgba(96,165,250,0.12)",   color: "rgba(96,165,250,0.9)" }
-          : { label: "formula",   bg: "rgba(167,139,250,0.12)",  color: "rgba(167,139,250,0.9)" };
+        const kindMeta = node.kind === "stateful"
+          ? { label: "stateful",        bg: "rgba(234,179,8,0.12)",    color: "rgba(234,179,8,0.9)" }
+          : node.kind === "stateless"
+          ? { label: "stateless const", bg: "rgba(96,165,250,0.12)",   color: "rgba(96,165,250,0.9)" }
+          : { label: "stateless fn",    bg: "rgba(167,139,250,0.12)",  color: "rgba(167,139,250,0.9)" };
         return (
           <div
             key={node.id}
@@ -436,7 +434,7 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
             <div className="px-3 py-2.5 flex flex-col gap-1.5">
               {node.kind === "derived" ? (
                 <code className="text-[10px] font-mono leading-relaxed break-all" style={{ color: kindMeta.color }}>
-                  {node.formula ?? "—"}
+                  {node.operation ?? "—"}
                 </code>
               ) : (
                 <div className="flex flex-col gap-1">
@@ -491,16 +489,16 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
             <div className="px-4 py-3 flex flex-col gap-4">
               {/* what is it */}
               <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
-                A live diagram of your model&apos;s current definition. Every stock, parameter, and formula dependency is rendered as a node — the graph updates as you add or remove elements.
+                A live diagram of your model&apos;s current definition. Every parameter and formula dependency is rendered as a node — the graph updates as you add or remove elements.
               </p>
 
               {/* node types */}
               <div className="flex flex-col gap-1.5">
                 <p className="text-[9px] font-bold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Node types</p>
                 {([
-                  { color: "rgba(234,179,8,0.85)",  label: "Stock",               desc: "An accumulator that evolves over time — the core state variable of your model." },
-                  { color: "rgba(96,165,250,0.9)",   label: "Constant parameter",  desc: "A fixed scalar that feeds directly into flows or formula expressions." },
-                  { color: "rgba(167,139,250,0.9)",  label: "Formula parameter",   desc: "A derived value computed from other variables via an algebraic expression." },
+                  { color: "rgba(234,179,8,0.85)",  label: "Stateful",             desc: "An accumulator that evolves over time — retains its value across steps and integrates its operation." },
+                  { color: "rgba(96,165,250,0.9)",   label: "Stateless constant",  desc: "A fixed value that feeds directly into other operations. Doesn't change between steps." },
+                  { color: "rgba(167,139,250,0.9)",  label: "Stateless function",  desc: "A value computed each step from other parameters via an algebraic operation." },
                 ] as const).map(({ color, label, desc }) => (
                   <div key={label} className="flex items-start gap-2 py-1.5 px-2 rounded-lg" style={{ background: "rgba(var(--fg-rgb),0.03)" }}>
                     <span className="w-2 h-2 rounded-full mt-0.5 flex-shrink-0" style={{ background: color }} />
@@ -514,7 +512,7 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
                   <span className="text-[12px] flex-shrink-0 leading-none mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>→</span>
                   <div>
                     <p className="text-[10px] font-semibold" style={{ color: "rgba(var(--fg-rgb),0.8)" }}>Arrow (dependency)</p>
-                    <p className="text-[9.5px] leading-snug mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>A → B means A appears in B&apos;s formula or flow expression. Arrows show structural causation, not simulation influence.</p>
+                    <p className="text-[9.5px] leading-snug mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>A → B means A appears in B&apos;s formula. Arrows show structural causation, not simulation influence.</p>
                   </div>
                 </div>
               </div>
@@ -576,11 +574,11 @@ export function ModelStructureGraph({ stocks, parameters, flows, overrides, onOv
 
       {/* legend */}
       <div className="flex items-center flex-wrap gap-3 px-1">
-        {(["stock", "param", "derived"] as NodeKind[]).map(k => (
+        {(["stateful", "stateless", "derived"] as NodeKind[]).map(k => (
           <div key={k} className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: KIND_COLOR[k] }} />
             <span className="text-[8px] font-medium capitalize" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
-              {k === "param" ? "constant" : k === "derived" ? "formula" : "stock"}
+              {k === "stateless" ? "stateless const" : k === "derived" ? "stateless fn" : "stateful"}
             </span>
           </div>
         ))}

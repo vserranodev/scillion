@@ -12,12 +12,12 @@ import {
 } from "d3-force";
 import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from "d3-zoom";
 import { select } from "d3-selection";
-import type { StockRead, AuxiliaryVariableRead, FlowRead } from "@/lib/api";
+import type { ParameterRead } from "@/lib/api";
 import { flattenHistory } from "@/lib/utils";
 
 /* ── types ────────────────────────────────────────────────────────────────── */
 
-type NodeKind = "stock" | "param" | "derived";
+type NodeKind = "stateful" | "stateless" | "derived";
 
 interface GNode extends SimulationNodeDatum {
   id: string;
@@ -35,8 +35,8 @@ interface RawLink extends SimulationLinkDatum<GNode> {
 
 /* ── helpers ──────────────────────────────────────────────────────────────── */
 
-function extractVarNames(formula: string, known: Set<string>): string[] {
-  const tokens = formula.match(/[a-zA-Z_][a-zA-Z0-9_]*/g) ?? [];
+function extractVarNames(operation: string, known: Set<string>): string[] {
+  const tokens = operation.match(/[a-zA-Z_][a-zA-Z0-9_]*/g) ?? [];
   return [...new Set(tokens.filter((t) => known.has(t)))];
 }
 
@@ -80,7 +80,7 @@ const NODE_H = 32;
 const NODE_PAD = 80; // collision radius — keeps nodes well apart
 
 const kindStyle = (kind: NodeKind) =>
-  kind === "stock"
+  kind === "stateful"
     ? { bg: "rgba(var(--c-amber-rgb),0.14)", border: "rgba(var(--c-amber-rgb),0.85)", text: "rgba(var(--c-amber-rgb),1)" }
     : { bg: "rgba(var(--c-blue-rgb),0.14)", border: "rgba(var(--c-blue-rgb),0.85)", text: "rgba(var(--c-blue-rgb),1)" };
 
@@ -94,16 +94,14 @@ const arrowId = (dir: RawLink["direction"]) =>
 
 export function ModelInfluenceGraph({
   history: rawHistory,
-  stocks,
+  stateful_parameters,
   parameters,
-  flows,
   gradientMatrix,
   title,
 }: {
   history: Record<string, number[] | number[][]>;
-  stocks: StockRead[];
-  parameters: AuxiliaryVariableRead[];
-  flows: FlowRead[];
+  stateful_parameters: ParameterRead[];
+  parameters: ParameterRead[];
   gradientMatrix?: Record<string, Record<string, number>>;
   title?: string;
 }) {
@@ -219,7 +217,7 @@ export function ModelInfluenceGraph({
         const lbl = node.name.length > 14 ? node.name.slice(0, 12) + "…" : node.name;
         const nw = Math.max(NODE_W, lbl.length * 7 + 24);
         const x = node.x + ox - nw / 2, y = node.y + oy - NODE_H / 2;
-        const c = node.kind === "stock" ? colAmber : colBlue;
+        const c = node.kind === "stateful" ? colAmber : colBlue;
         const r = 6;
 
         ctx.beginPath();
@@ -407,15 +405,15 @@ export function ModelInfluenceGraph({
   function v(name){return getComputedStyle(document.documentElement).getPropertyValue(name).trim();}
   function makeLabel(nodeId,x,y){
     var node=nodeById.get(nodeId);if(!node)return;
-    var isStock=node.kind==='stock';
-    var nodeRgb=isStock?v('--c-amber-rgb'):v('--c-blue-rgb');
+    var isStateful=node.kind==='stateful';
+    var nodeRgb=isStateful?v('--c-amber-rgb'):v('--c-blue-rgb');
     var bg='rgba('+nodeRgb+',0.14)',border='rgba('+nodeRgb+',0.85)';
     var fgRgb=v('--fg-rgb'),posRgb=v('--c-pos-rgb'),negRgb=v('--c-neg-rgb');
     var rels=LINKS.filter(function(l){return l.source===nodeId||l.target===nodeId;})
       .map(function(l){
         var isOutgoing=l.source===nodeId;
         var oid=isOutgoing?l.target:l.source,other=nodeById.get(oid);if(!other)return '';
-        var oRgb=other.kind==='stock'?v('--c-amber-rgb'):v('--c-blue-rgb');
+        var oRgb=other.kind==='stateful'?v('--c-amber-rgb'):v('--c-blue-rgb');
         var inf=l.influence,col=inf>0?'rgba('+posRgb+',1)':inf<0?'rgba('+negRgb+',1)':'rgba(160,160,180,0.7)';
         var val=inf!==0?(inf>0?'+':'−')+Math.abs(inf).toFixed(1)+'%':'—';
         var corr=l.correlation>0?Math.round(l.correlation*100)+'%':'—';
@@ -440,7 +438,7 @@ export function ModelInfluenceGraph({
     div.style.cssText='position:absolute;z-index:30;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,0.4);left:'+x+'px;top:'+y+'px;min-width:160px;min-height:60px;overflow:auto;background:var(--bg-overlay);border:1.5px solid '+border;
     div.innerHTML='<div style="display:flex;align-items:center;gap:8px;padding:10px 12px 8px;border-bottom:1px solid rgba('+fgRgb+',0.07)">'
       +'<span style="font-size:11px;font-weight:700;color:rgba('+fgRgb+',0.92)">'+node.name+'</span>'
-      +'<span style="margin-left:4px;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:2px 6px;border-radius:4px;flex-shrink:0;background:'+bg+';color:'+border+'">'+( isStock?'Stock':'Param')+'</span>'
+      +'<span style="margin-left:4px;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;padding:2px 6px;border-radius:4px;flex-shrink:0;background:'+bg+';color:'+border+'">'+( isStateful?'Stateful':'Stateless')+'</span>'
       +'<button style="margin-left:auto;flex-shrink:0;width:20px;height:20px;display:flex;align-items:center;justify-content:center;border-radius:4px;font-size:13px;font-weight:700;background:transparent;border:none;cursor:pointer;color:rgba('+fgRgb+',0.4)">\xd7</button>'
       +'</div>'+relBlock;
     container.appendChild(div);
@@ -523,8 +521,8 @@ export function ModelInfluenceGraph({
     <div class="info">
       <div class="info-title">How to read this graph</div>
       <div class="info-grid">
-        <span class="info-label">Node colour</span><span class="info-desc">Amber = stock (accumulates over time, e.g. AUM, headcount). Blue = parameter (drives flows, e.g. interest rate, churn rate).</span>
-        <span class="info-label">Arrow direction</span><span class="info-desc">A → B means A appears directly in B's formula. Follow arrows to trace how value propagates from parameters into flows and stocks.</span>
+        <span class="info-label">Node colour</span><span class="info-desc">Amber = stateful (accumulates over time, e.g. AUM, headcount). Blue = stateless (recomputes each step, e.g. interest rate, churn rate).</span>
+        <span class="info-label">Arrow direction</span><span class="info-desc">A → B means A appears directly in B's operation. Follow arrows to trace how value propagates through the model.</span>
         <span class="info-label">Arrow colour</span><span class="info-desc">Green = positive influence (A grows → B grows). Red = negative (A grows → B falls). Determined from the OLS slope across the full simulation run.</span>
         <span class="info-label">Arrow thickness</span><span class="info-desc">Proportional to |Pearson r|. Thick = strong linear co-variation. Thin = weak or indirect relationship.</span>
         <span class="info-label">% in labels</span><span class="info-desc">Share of total incoming influence on the target from this source — normalised across all inputs. Tells you which driver matters most.</span>
@@ -554,19 +552,19 @@ export function ModelInfluenceGraph({
 
   /* nodes */
   const gnodes = useMemo<GNode[]>(() => [
-    ...stocks.map(s => ({ id: `s-${s.id}`, name: s.name, kind: "stock" as NodeKind })),
+    ...stateful_parameters.map(stateful_parameter => ({ id: `s-${stateful_parameter.id}`, name: stateful_parameter.name, kind: "stateful" as NodeKind })),
     ...parameters.map(p => ({
       id: `p-${p.id}`,
       name: p.name,
-      kind: (p.operation === null ? "param" : "derived") as NodeKind,
+      kind: (p.operation === null ? "stateless" : "derived") as NodeKind,
     })),
-  ], [stocks, parameters]);
+  ], [stateful_parameters, parameters]);
 
   /* links */
   const glinks = useMemo<RawLink[]>(() => {
-    const known = new Set([...stocks.map(s => s.name), ...parameters.map(p => p.name)]);
+    const known = new Set([...stateful_parameters.map(s => s.name), ...parameters.map(p => p.name)]);
     const nameToId = new Map<string, string>([
-      ...stocks.map(s => [s.name, `s-${s.id}`] as [string, string]),
+      ...stateful_parameters.map(s => [s.name, `s-${s.id}`] as [string, string]),
       ...parameters.map(p => [p.name, `p-${p.id}`] as [string, string]),
     ]);
     const linkMap = new Map<string, RawLink>();
@@ -585,16 +583,8 @@ export function ModelInfluenceGraph({
       linkMap.set(key, { source: srcId, target: tgtId, direction, correlation: Math.abs(corr), influence });
     }
 
-    // Edges from flow equations: each input → each stock the flow connects to
-    for (const flow of flows) {
-      if (!flow.operation) continue;
-      const inputs = extractVarNames(flow.operation, known);
-      const targets = stocks.filter(s => flow.stock_ids?.includes(s.id)).map(s => s.name);
-      for (const inp of inputs) for (const tgt of targets) addEdge(inp, tgt);
-    }
-
-    // Edges from derived parameter formulas: each input → derived param
-    for (const param of parameters) {
+    // Edges from all parameter formulas
+    for (const param of [...parameters, ...stateful_parameters]) {
       if (!param.operation) continue;
       const inputs = extractVarNames(param.operation, known);
       for (const inp of inputs) addEdge(inp, param.name);
@@ -608,7 +598,7 @@ export function ModelInfluenceGraph({
       const total = targetTotals.get(l.target as string) ?? 0;
       return { ...l, influence: total > 0 ? (l.influence / total) * 100 : 0 };
     });
-  }, [stocks, parameters, flows, h, gradientMatrix]);
+  }, [stateful_parameters, parameters, h, gradientMatrix]);
 
   /* force layout — run synchronously to convergence */
   const layoutNodes = useMemo<GNode[]>(() => {
@@ -656,10 +646,10 @@ export function ModelInfluenceGraph({
     return () => { svg.on(".zoom", null); };
   }, [layoutNodes]);
 
-  if (stocks.length === 0 || parameters.length === 0) {
+  if (stateful_parameters.length === 0 || parameters.length === 0) {
     return (
       <div className="flex items-center justify-center py-10 text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
-        Add parameters and stocks to see the influence graph.
+        Add stateful and stateless parameters to see the influence graph.
       </div>
     );
   }
@@ -798,7 +788,7 @@ export function ModelInfluenceGraph({
               <div className="rounded-xl p-3 mb-4" style={{ background: "rgba(var(--accent-rgb),0.04)", border: "1px solid rgba(var(--accent-rgb),0.12)" }}>
                 <p className="text-[9px] font-bold uppercase tracking-widest mb-2" style={{ color: "var(--accent)" }}>How influence is measured</p>
                 <p className="text-[11px] leading-relaxed mb-2" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                  The simulation engine is fully <strong style={{ color: "var(--fg)" }}>differentiable</strong>. Every formula — flows, computed parameters, stock updates — is evaluated as a node in a computational graph that tracks partial derivatives automatically, the same principle used in deep learning frameworks.
+                  The simulation engine is fully <strong style={{ color: "var(--fg)" }}>differentiable</strong>. Every formula — stateless computations, stateful integrations — is evaluated as a node in a computational graph that tracks partial derivatives automatically, the same principle used in deep learning frameworks.
                 </p>
                 <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
                   The engine performs a <strong style={{ color: "var(--fg)" }}>backward pass</strong> (reverse-mode autodiff) from each target variable back through the full formula graph. The result is the exact <strong style={{ color: "var(--fg)" }}>gradient</strong> — ∂(target)/∂(variable) — the rate at which a small change in any upstream variable propagates to the output. This is an analytic derivative, not a statistical estimate.
@@ -808,11 +798,11 @@ export function ModelInfluenceGraph({
               {/* Visual legend */}
               <div className="flex flex-col gap-3.5">
                 {([
-                  ["Node colour", "Amber = stock (accumulates value over time, e.g. AUM, headcount). Blue = parameter (constant or derived — drives the flow equations, e.g. interest rate, churn rate)."],
-                  ["Arrow direction", "A → B means A appears directly in B's formula — either in a flow equation that updates a stock, or in a derived parameter's calculation. Follow the arrows to trace how a variable propagates through the model."],
+                  ["Node colour", "Amber = stateful (accumulates value over time, e.g. AUM, headcount). Blue = stateless (constant or derived — drives the integration formulas, e.g. interest rate, churn rate)."],
+                  ["Arrow direction", "A → B means A appears directly in B's formula. Follow the arrows to trace how a variable propagates through the model."],
                   ["Arrow colour", "Green = positive gradient: increasing A increases B. Red = negative: increasing A decreases B. The sign comes from ∂B/∂A — the analytic derivative from the backward pass. Use this to distinguish drivers from drags."],
                   ["Arrow thickness", "Proportional to |Pearson r| — how tightly the two variables co-vary over the full simulation horizon. Thick = strong linear co-movement. Thin = weak or indirect. High r with low gradient means co-movement through a shared upstream cause, not a direct link."],
-                  ["% in detail labels", "Share of the target's total incoming influence from this specific source — normalised across all inputs. 100% means sole driver. Use this to rank which parameters matter most for a given stock."],
+                  ["% in detail labels", "Share of the target's total incoming influence from this specific source — normalised across all inputs. 100% means sole driver. Use this to rank which parameters matter most for a given stateful parameter."],
                   ["0% influence", "Structurally connected (A is in B's formula) but the gradient was zero during this run — common when a threshold, conditional, or gate was never triggered at this operating point."],
                   ["Interact", "Click any node to pin a detail card showing all connections with their gradient share and Pearson r. Drag to reposition, resize from any edge. Ctrl+scroll or pinch to zoom. ⊙ resets the view."],
                 ] as [string, string][]).map(([label, desc]) => (
@@ -864,7 +854,7 @@ export function ModelInfluenceGraph({
           const node = nodeById.get(nodeId);
           if (!node) return null;
           const s = kindStyle(node.kind);
-          const kindLabel = node.kind === "stock" ? "Stock" : "Param";
+          const kindLabel = node.kind === "stateful" ? "Stateful" : "Stateless";
           const relations = [
             ...glinks.filter(l => (l.source as string) === nodeId).map(l => {
               const other = nodeById.get(l.target as string);
@@ -1006,8 +996,8 @@ export function ModelInfluenceGraph({
 
       {/* legend */}
       <div className="flex items-center flex-wrap gap-3 px-1">
-        <Dot color="rgba(var(--c-amber-rgb),0.8)" label="stock" square />
-        <Dot color="rgba(var(--c-blue-rgb),0.8)" label="parameter" square />
+        <Dot color="rgba(var(--c-amber-rgb),0.8)" label="stateful" square />
+        <Dot color="rgba(var(--c-blue-rgb),0.8)" label="stateless" square />
         <ArrowDot color="rgba(52,211,153,0.75)" label="positive" />
         <ArrowDot color="rgba(248,113,113,0.75)" label="negative" />
         <span className="text-[8px]" style={{ color: "rgba(var(--fg-rgb),0.25)" }}>

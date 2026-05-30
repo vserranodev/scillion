@@ -9,17 +9,17 @@ export type ClientOptions = {
  */
 export type AdjustmentSuggestion = {
     /**
-     * Variable Name
+     * Parameter Name
      */
-    variable_name: string;
+    parameter_name: string;
     /**
-     * Variable Id
+     * Parameter Id
      */
-    variable_id: number;
+    parameter_id: number;
     /**
      * Kind
      */
-    kind: 'stock' | 'auxiliary_variable';
+    kind: string;
     /**
      * Current Value
      */
@@ -193,183 +193,13 @@ export type ApplyCalibrationResponse = {
 };
 
 /**
- * AuxiliaryVariableCreate
- */
-export type AuxiliaryVariableCreate = {
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Value
-     */
-    value?: number;
-    /**
-     * Values
-     */
-    values?: Array<number> | null;
-    /**
-     * Deviation
-     */
-    deviation?: number;
-    /**
-     * Operation
-     */
-    operation?: string | null;
-    /**
-     * Description
-     */
-    description?: string | null;
-    /**
-     * State Id
-     */
-    state_id: number;
-};
-
-/**
- * AuxiliaryVariableOperandCreate
- */
-export type AuxiliaryVariableOperandCreate = {
-    /**
-     * Position
-     */
-    position: number;
-    /**
-     * Operand Stock Id
-     */
-    operand_stock_id?: number | string | null;
-    /**
-     * Operand Auxiliary Variable Id
-     */
-    operand_auxiliary_variable_id?: number | string | null;
-    /**
-     * Auxiliary Variable Id
-     */
-    auxiliary_variable_id: number;
-};
-
-/**
- * AuxiliaryVariableOperandRead
- */
-export type AuxiliaryVariableOperandRead = {
-    /**
-     * Id
-     */
-    id: number;
-    /**
-     * Auxiliary Variable Id
-     */
-    auxiliary_variable_id: number;
-    /**
-     * Operand Auxiliary Variable Id
-     */
-    operand_auxiliary_variable_id: number | null;
-    /**
-     * Operand Stock Id
-     */
-    operand_stock_id: number | null;
-    /**
-     * Position
-     */
-    position: number;
-};
-
-/**
- * AuxiliaryVariableRead
- */
-export type AuxiliaryVariableRead = {
-    /**
-     * Id
-     */
-    id: number;
-    /**
-     * State Id
-     */
-    state_id: number;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Description
-     */
-    description: string | null;
-    /**
-     * Value
-     */
-    value: number;
-    /**
-     * Values
-     */
-    values?: Array<number> | null;
-    /**
-     * Deviation
-     */
-    deviation?: number;
-    /**
-     * Operation
-     */
-    operation: string | null;
-    /**
-     * Created At
-     */
-    created_at?: string | null;
-    /**
-     * Data Source
-     */
-    data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
-};
-
-/**
- * AuxiliaryVariableUpdate
- */
-export type AuxiliaryVariableUpdate = {
-    /**
-     * Name
-     */
-    name?: string | null;
-    /**
-     * Description
-     */
-    description?: string | null;
-    /**
-     * Value
-     */
-    value?: number | null;
-    /**
-     * Values
-     */
-    values?: Array<number> | null;
-    /**
-     * Deviation
-     */
-    deviation?: number | null;
-    /**
-     * Operation
-     */
-    operation?: string | null;
-    /**
-     * Data Source
-     */
-    data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
-};
-
-/**
  * BlueprintStructureResponse
  */
 export type BlueprintStructureResponse = {
     /**
-     * Stocks
-     */
-    stocks: Array<StockRead>;
-    /**
      * Parameters
      */
-    parameters: Array<AuxiliaryVariableRead>;
-    /**
-     * Flows
-     */
-    flows: Array<FlowRead>;
+    parameters: Array<ParameterRead>;
 };
 
 /**
@@ -395,17 +225,9 @@ export type BlueprintSummary = {
      */
     category: string;
     /**
-     * Stock Count
+     * Parameter Count
      */
-    stock_count: number;
-    /**
-     * Aux Variable Count
-     */
-    aux_variable_count: number;
-    /**
-     * Flow Count
-     */
-    flow_count: number;
+    parameter_count: number;
     /**
      * Restricted
      */
@@ -431,7 +253,7 @@ export type BulkSimulationRequest = {
     /**
      * Constraints
      *
-     * Per-state constraints keyed by state_id: {state_id: {'variable_name': {'min': 0, 'max': 1000}}}
+     * Per-state constraints keyed by state_id: {state_id: {'parameter_name': {'min': 0, 'max': 1000}}}
      */
     constraints?: {
         [key: string]: {
@@ -864,7 +686,7 @@ export type ExternalLoadRequest = {
     /**
      * Kind
      */
-    kind: 'stock' | 'parameter';
+    kind: string;
     /**
      * Value
      */
@@ -881,136 +703,6 @@ export type ExternalLoadRequest = {
      * Dimension Index
      */
     dimension_index?: number | null;
-};
-
-/**
- * FlowCreate
- */
-export type FlowCreate = {
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Operation
-     */
-    operation: string;
-    /**
-     * Description
-     */
-    description?: string | null;
-    /**
-     * State Id
-     */
-    state_id: number;
-    /**
-     * Stock Ids
-     */
-    stock_ids: Array<number>;
-};
-
-/**
- * FlowOperandCreate
- */
-export type FlowOperandCreate = {
-    /**
-     * Position
-     */
-    position: number;
-    /**
-     * Operand Stock Id
-     */
-    operand_stock_id?: number | string | null;
-    /**
-     * Operand Auxiliary Variable Id
-     */
-    operand_auxiliary_variable_id?: number | string | null;
-    /**
-     * Flow Id
-     */
-    flow_id: number | string;
-};
-
-/**
- * FlowOperandRead
- */
-export type FlowOperandRead = {
-    /**
-     * Id
-     */
-    id: number;
-    /**
-     * Flow Id
-     */
-    flow_id: number;
-    /**
-     * Operand Auxiliary Variable Id
-     */
-    operand_auxiliary_variable_id: number | null;
-    /**
-     * Operand Stock Id
-     */
-    operand_stock_id: number | null;
-    /**
-     * Position
-     */
-    position: number;
-};
-
-/**
- * FlowRead
- */
-export type FlowRead = {
-    /**
-     * Id
-     */
-    id: number;
-    /**
-     * State Id
-     */
-    state_id: number;
-    /**
-     * Stock Ids
-     */
-    stock_ids?: Array<number>;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Description
-     */
-    description: string | null;
-    /**
-     * Operation
-     */
-    operation: string;
-    /**
-     * Created At
-     */
-    created_at?: string | null;
-};
-
-/**
- * FlowUpdate
- */
-export type FlowUpdate = {
-    /**
-     * Stock Ids
-     */
-    stock_ids?: Array<number> | null;
-    /**
-     * Name
-     */
-    name?: string | null;
-    /**
-     * Description
-     */
-    description?: string | null;
-    /**
-     * Operation
-     */
-    operation?: string | null;
 };
 
 /**
@@ -1080,26 +772,6 @@ export type ObservedPoint = {
 };
 
 /**
- * OperandUpdate
- *
- * Shared update schema for flow and auxiliary variable operands.
- */
-export type OperandUpdate = {
-    /**
-     * Operand Stock Id
-     */
-    operand_stock_id?: number | null;
-    /**
-     * Operand Auxiliary Variable Id
-     */
-    operand_auxiliary_variable_id?: number | null;
-    /**
-     * Position
-     */
-    position?: number | null;
-};
-
-/**
  * OptimizationExecutionRequest
  */
 export type OptimizationExecutionRequest = {
@@ -1108,13 +780,13 @@ export type OptimizationExecutionRequest = {
      */
     state_id: number;
     /**
-     * Target Stock Id
+     * Target Parameter Id
      */
-    target_stock_id: number;
+    target_parameter_id: number;
     /**
-     * Parameter Variable Ids
+     * Tunable Parameter Ids
      */
-    parameter_variable_ids: Array<number>;
+    tunable_parameter_ids: Array<number>;
     /**
      * Steps
      */
@@ -1150,13 +822,13 @@ export type OptimizationExecutionResponse = {
      */
     state_id: number;
     /**
-     * Target Stock Id
+     * Target Parameter Id
      */
-    target_stock_id: number;
+    target_parameter_id: number;
     /**
-     * Target Stock Name
+     * Target Parameter Name
      */
-    target_stock_name: string;
+    target_parameter_name: string;
     /**
      * Target Value
      */
@@ -1194,9 +866,9 @@ export type OptimizationRead = {
      */
     state_id: number;
     /**
-     * Target Stock Id
+     * Target Parameter Id
      */
-    target_stock_id: number;
+    target_parameter_id: number;
     /**
      * Simulation Id
      */
@@ -1239,6 +911,119 @@ export type OptimizationRead = {
      * Finished At
      */
     finished_at?: string | null;
+};
+
+/**
+ * ParameterCreate
+ */
+export type ParameterCreate = {
+    /**
+     * State Id
+     */
+    state_id?: number | null;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description?: string | null;
+    kind: ParameterKind;
+    /**
+     * Value
+     */
+    value?: number | Array<unknown>;
+    /**
+     * Deviation
+     */
+    deviation?: number | Array<unknown> | null;
+    /**
+     * Operation
+     */
+    operation?: string | null;
+    /**
+     * Data Source
+     */
+    data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
+};
+
+/**
+ * ParameterKind
+ */
+export type ParameterKind = 'stateful' | 'stateless';
+
+/**
+ * ParameterRead
+ */
+export type ParameterRead = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * State Id
+     */
+    state_id: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    kind: ParameterKind;
+    /**
+     * Value
+     */
+    value: number | Array<unknown>;
+    /**
+     * Deviation
+     */
+    deviation: number | Array<unknown> | null;
+    /**
+     * Operation
+     */
+    operation: string | null;
+    /**
+     * Data Source
+     */
+    data_source: DataSourceConfig | Array<DataSourceConfig> | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * ParameterUpdate
+ */
+export type ParameterUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    /**
+     * Value
+     */
+    value?: number | Array<unknown> | null;
+    /**
+     * Deviation
+     */
+    deviation?: number | Array<unknown> | null;
+    /**
+     * Operation
+     */
+    operation?: string | null;
+    /**
+     * Data Source
+     */
+    data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
 };
 
 /**
@@ -1306,10 +1091,10 @@ export type PatternsRequest = {
     /**
      * Roles
      *
-     * Per-column role assigned by user after analysis. 'stock' → DB stock created + flow from SINDy equation; 'parameter' → DB aux_var created (fixed input, no flow). Time column is auto-detected and excluded before SINDy.
+     * Per-column role assigned by user after analysis. 'stateful' → parameter with kind=stateful created + rate parameter from SINDy equation; 'stateless' → parameter with kind=stateless created (fixed input, no integration). Time column is auto-detected and excluded before SINDy.
      */
     roles?: {
-        [key: string]: 'stock' | 'parameter';
+        [key: string]: 'stateful' | 'stateless';
     } | null;
 };
 
@@ -1340,9 +1125,9 @@ export type PatternsResponse = {
      */
     below_threshold?: boolean;
     /**
-     * Created Flows
+     * Created Parameters
      */
-    created_flows?: Array<string>;
+    created_parameters?: Array<string>;
     /**
      * State Id
      */
@@ -1644,26 +1429,18 @@ export type SimulationExecutionRequest = {
     /**
      * Constraints
      *
-     * Per-variable bounds applied during simulation: {'variable_name': {'min': 0, 'max': 1000}}
+     * Per-variable bounds applied during simulation: {'parameter_name': {'min': 0, 'max': 1000}}
      */
     constraints?: {
         [key: string]: ValueConstraints;
     } | null;
     /**
-     * Stock Overrides
+     * Parameter Overrides
      *
-     * Temporary initial_value overrides keyed by stock DB id. Not persisted.
+     * Temporary value overrides keyed by parameter DB id. Scalar or N-dim list. Not persisted.
      */
-    stock_overrides?: {
-        [key: string]: number;
-    } | null;
-    /**
-     * Param Overrides
-     *
-     * Temporary value overrides keyed by auxiliary_variable DB id. Not persisted.
-     */
-    param_overrides?: {
-        [key: string]: number;
+    parameter_overrides?: {
+        [key: string]: number | Array<number> | Array<Array<number>>;
     } | null;
 };
 
@@ -1675,12 +1452,6 @@ export type SimulationExecutionResponse = {
      * State Id
      */
     state_id: number;
-    /**
-     * Stocks
-     */
-    stocks: {
-        [key: string]: number | Array<number> | Array<Array<number>>;
-    };
     /**
      * Parameters
      */
@@ -1956,108 +1727,6 @@ export type StateUpdate = {
 };
 
 /**
- * StockCreate
- */
-export type StockCreate = {
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Initial Value
-     */
-    initial_value?: number;
-    /**
-     * Initial Values
-     */
-    initial_values?: Array<number> | null;
-    /**
-     * Deviation
-     */
-    deviation?: number;
-    /**
-     * Description
-     */
-    description?: string | null;
-    /**
-     * State Id
-     */
-    state_id: number;
-};
-
-/**
- * StockRead
- */
-export type StockRead = {
-    /**
-     * Id
-     */
-    id: number;
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Created At
-     */
-    created_at: string | null;
-    /**
-     * Description
-     */
-    description: string | null;
-    /**
-     * Initial Value
-     */
-    initial_value: number;
-    /**
-     * Initial Values
-     */
-    initial_values?: Array<number> | null;
-    /**
-     * Deviation
-     */
-    deviation?: number;
-    /**
-     * State Id
-     */
-    state_id: number;
-    /**
-     * Data Source
-     */
-    data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
-};
-
-/**
- * StockUpdate
- */
-export type StockUpdate = {
-    /**
-     * Name
-     */
-    name?: string | null;
-    /**
-     * Description
-     */
-    description?: string | null;
-    /**
-     * Initial Value
-     */
-    initial_value?: number | null;
-    /**
-     * Initial Values
-     */
-    initial_values?: Array<number> | null;
-    /**
-     * Deviation
-     */
-    deviation?: number | null;
-    /**
-     * Data Source
-     */
-    data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
-};
-
-/**
  * TimeConfig
  */
 export type TimeConfig = {
@@ -2248,9 +1917,9 @@ export type ValueConstraints = {
     /**
      * Variable Type
      *
-     * Whether the target is a stock or a parameter. Omit to apply to whichever matches by name.
+     * Whether the target is a stateful or stateless parameter. Omit to apply to whichever matches by name.
      */
-    variable_type?: 'stock' | 'parameter' | null;
+    variable_type?: 'stateful' | 'stateless' | null;
     /**
      * Min
      *
@@ -2276,7 +1945,7 @@ export type VariableDrift = {
     /**
      * Kind
      */
-    kind: 'stock' | 'auxiliary_variable';
+    kind: string;
     /**
      * Rms Drift Pct
      */
@@ -2292,13 +1961,13 @@ export type VariableDrift = {
  */
 export type VariableUpdate = {
     /**
-     * Variable Id
+     * Parameter Id
      */
-    variable_id: number;
+    parameter_id: number;
     /**
      * Kind
      */
-    kind: 'stock' | 'auxiliary_variable';
+    kind: string;
     /**
      * New Value
      */
@@ -3122,7 +2791,7 @@ export type TestDataSourceResponses = {
 
 export type TestDataSourceResponse = TestDataSourceResponses[keyof TestDataSourceResponses];
 
-export type GetStocksData = {
+export type GetParametersData = {
     body?: never;
     path?: never;
     query: {
@@ -3130,742 +2799,148 @@ export type GetStocksData = {
          * State Id
          */
         state_id: number;
+        /**
+         * Kind
+         */
+        kind?: ParameterKind | null;
     };
-    url: '/api/v1/stocks';
+    url: '/api/v1/parameters';
 };
 
-export type GetStocksErrors = {
+export type GetParametersErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type GetStocksError = GetStocksErrors[keyof GetStocksErrors];
+export type GetParametersError = GetParametersErrors[keyof GetParametersErrors];
 
-export type GetStocksResponses = {
+export type GetParametersResponses = {
     /**
-     * Response Get Stocks
+     * Response Get Parameters
      *
      * Successful Response
      */
-    200: Array<StockRead>;
+    200: Array<ParameterRead>;
 };
 
-export type GetStocksResponse = GetStocksResponses[keyof GetStocksResponses];
+export type GetParametersResponse = GetParametersResponses[keyof GetParametersResponses];
 
-export type CreateStockData = {
-    body: StockCreate;
+export type CreateParameterData = {
+    body: ParameterCreate;
     path?: never;
     query?: never;
-    url: '/api/v1/stocks';
+    url: '/api/v1/parameters';
 };
 
-export type CreateStockErrors = {
+export type CreateParameterErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type CreateStockError = CreateStockErrors[keyof CreateStockErrors];
+export type CreateParameterError = CreateParameterErrors[keyof CreateParameterErrors];
 
-export type CreateStockResponses = {
+export type CreateParameterResponses = {
     /**
      * Successful Response
      */
-    201: StockRead;
+    201: ParameterRead;
 };
 
-export type CreateStockResponse = CreateStockResponses[keyof CreateStockResponses];
+export type CreateParameterResponse = CreateParameterResponses[keyof CreateParameterResponses];
 
-export type DeleteStockData = {
+export type DeleteParameterData = {
     body?: never;
     path: {
         /**
-         * Stock Id
+         * Parameter Id
          */
-        stock_id: number;
+        parameter_id: number;
     };
     query?: never;
-    url: '/api/v1/stocks/{stock_id}';
+    url: '/api/v1/parameters/{parameter_id}';
 };
 
-export type DeleteStockErrors = {
+export type DeleteParameterErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type DeleteStockError = DeleteStockErrors[keyof DeleteStockErrors];
+export type DeleteParameterError = DeleteParameterErrors[keyof DeleteParameterErrors];
 
-export type DeleteStockResponses = {
+export type DeleteParameterResponses = {
     /**
      * Successful Response
      */
     204: void;
 };
 
-export type DeleteStockResponse = DeleteStockResponses[keyof DeleteStockResponses];
+export type DeleteParameterResponse = DeleteParameterResponses[keyof DeleteParameterResponses];
 
-export type GetStockData = {
+export type GetParameterData = {
     body?: never;
     path: {
         /**
-         * Stock Id
+         * Parameter Id
          */
-        stock_id: number;
+        parameter_id: number;
     };
     query?: never;
-    url: '/api/v1/stocks/{stock_id}';
+    url: '/api/v1/parameters/{parameter_id}';
 };
 
-export type GetStockErrors = {
+export type GetParameterErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type GetStockError = GetStockErrors[keyof GetStockErrors];
+export type GetParameterError = GetParameterErrors[keyof GetParameterErrors];
 
-export type GetStockResponses = {
+export type GetParameterResponses = {
     /**
      * Successful Response
      */
-    200: StockRead;
+    200: ParameterRead;
 };
 
-export type GetStockResponse = GetStockResponses[keyof GetStockResponses];
+export type GetParameterResponse = GetParameterResponses[keyof GetParameterResponses];
 
-export type UpdateStockData = {
-    body: StockUpdate;
+export type UpdateParameterData = {
+    body: ParameterUpdate;
     path: {
         /**
-         * Stock Id
+         * Parameter Id
          */
-        stock_id: number;
+        parameter_id: number;
     };
     query?: never;
-    url: '/api/v1/stocks/{stock_id}';
+    url: '/api/v1/parameters/{parameter_id}';
 };
 
-export type UpdateStockErrors = {
+export type UpdateParameterErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type UpdateStockError = UpdateStockErrors[keyof UpdateStockErrors];
+export type UpdateParameterError = UpdateParameterErrors[keyof UpdateParameterErrors];
 
-export type UpdateStockResponses = {
+export type UpdateParameterResponses = {
     /**
      * Successful Response
      */
-    200: StockRead;
+    200: ParameterRead;
 };
 
-export type UpdateStockResponse = UpdateStockResponses[keyof UpdateStockResponses];
-
-export type GetAuxiliaryVariablesData = {
-    body?: never;
-    path?: never;
-    query: {
-        /**
-         * State Id
-         */
-        state_id: number;
-    };
-    url: '/api/v1/auxiliary-variables';
-};
-
-export type GetAuxiliaryVariablesErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetAuxiliaryVariablesError = GetAuxiliaryVariablesErrors[keyof GetAuxiliaryVariablesErrors];
-
-export type GetAuxiliaryVariablesResponses = {
-    /**
-     * Response Get Auxiliary Variables
-     *
-     * Successful Response
-     */
-    200: Array<AuxiliaryVariableRead>;
-};
-
-export type GetAuxiliaryVariablesResponse = GetAuxiliaryVariablesResponses[keyof GetAuxiliaryVariablesResponses];
-
-export type CreateAuxiliaryVariableData = {
-    body: AuxiliaryVariableCreate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/auxiliary-variables';
-};
-
-export type CreateAuxiliaryVariableErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateAuxiliaryVariableError = CreateAuxiliaryVariableErrors[keyof CreateAuxiliaryVariableErrors];
-
-export type CreateAuxiliaryVariableResponses = {
-    /**
-     * Successful Response
-     */
-    201: AuxiliaryVariableRead;
-};
-
-export type CreateAuxiliaryVariableResponse = CreateAuxiliaryVariableResponses[keyof CreateAuxiliaryVariableResponses];
-
-export type GetAuxiliaryVariableOperandsData = {
-    body?: never;
-    path: {
-        /**
-         * Auxiliary Variable Id
-         */
-        auxiliary_variable_id: number;
-    };
-    query?: never;
-    url: '/api/v1/auxiliary-variables/{auxiliary_variable_id}/operands';
-};
-
-export type GetAuxiliaryVariableOperandsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetAuxiliaryVariableOperandsError = GetAuxiliaryVariableOperandsErrors[keyof GetAuxiliaryVariableOperandsErrors];
-
-export type GetAuxiliaryVariableOperandsResponses = {
-    /**
-     * Response Get Auxiliary Variable Operands
-     *
-     * Successful Response
-     */
-    200: Array<AuxiliaryVariableOperandRead>;
-};
-
-export type GetAuxiliaryVariableOperandsResponse = GetAuxiliaryVariableOperandsResponses[keyof GetAuxiliaryVariableOperandsResponses];
-
-export type CreateAuxiliaryVariableOperandData = {
-    body: AuxiliaryVariableOperandCreate;
-    path: {
-        /**
-         * Auxiliary Variable Id
-         */
-        auxiliary_variable_id: number;
-    };
-    query?: never;
-    url: '/api/v1/auxiliary-variables/{auxiliary_variable_id}/operands';
-};
-
-export type CreateAuxiliaryVariableOperandErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateAuxiliaryVariableOperandError = CreateAuxiliaryVariableOperandErrors[keyof CreateAuxiliaryVariableOperandErrors];
-
-export type CreateAuxiliaryVariableOperandResponses = {
-    /**
-     * Successful Response
-     */
-    201: AuxiliaryVariableOperandRead;
-};
-
-export type CreateAuxiliaryVariableOperandResponse = CreateAuxiliaryVariableOperandResponses[keyof CreateAuxiliaryVariableOperandResponses];
-
-export type DeleteAuxiliaryVariableData = {
-    body?: never;
-    path: {
-        /**
-         * Variable Id
-         */
-        variable_id: number;
-    };
-    query?: never;
-    url: '/api/v1/auxiliary-variables/{variable_id}';
-};
-
-export type DeleteAuxiliaryVariableErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DeleteAuxiliaryVariableError = DeleteAuxiliaryVariableErrors[keyof DeleteAuxiliaryVariableErrors];
-
-export type DeleteAuxiliaryVariableResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type DeleteAuxiliaryVariableResponse = DeleteAuxiliaryVariableResponses[keyof DeleteAuxiliaryVariableResponses];
-
-export type GetAuxiliaryVariableData = {
-    body?: never;
-    path: {
-        /**
-         * Variable Id
-         */
-        variable_id: number;
-    };
-    query?: never;
-    url: '/api/v1/auxiliary-variables/{variable_id}';
-};
-
-export type GetAuxiliaryVariableErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetAuxiliaryVariableError = GetAuxiliaryVariableErrors[keyof GetAuxiliaryVariableErrors];
-
-export type GetAuxiliaryVariableResponses = {
-    /**
-     * Successful Response
-     */
-    200: AuxiliaryVariableRead;
-};
-
-export type GetAuxiliaryVariableResponse = GetAuxiliaryVariableResponses[keyof GetAuxiliaryVariableResponses];
-
-export type UpdateAuxiliaryVariableData = {
-    body: AuxiliaryVariableUpdate;
-    path: {
-        /**
-         * Variable Id
-         */
-        variable_id: number;
-    };
-    query?: never;
-    url: '/api/v1/auxiliary-variables/{variable_id}';
-};
-
-export type UpdateAuxiliaryVariableErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type UpdateAuxiliaryVariableError = UpdateAuxiliaryVariableErrors[keyof UpdateAuxiliaryVariableErrors];
-
-export type UpdateAuxiliaryVariableResponses = {
-    /**
-     * Successful Response
-     */
-    200: AuxiliaryVariableRead;
-};
-
-export type UpdateAuxiliaryVariableResponse = UpdateAuxiliaryVariableResponses[keyof UpdateAuxiliaryVariableResponses];
-
-export type DeleteAuxiliaryVariableOperandData = {
-    body?: never;
-    path: {
-        /**
-         * Operand Id
-         */
-        operand_id: number;
-    };
-    query?: never;
-    url: '/api/v1/auxiliary-variables/operands/{operand_id}';
-};
-
-export type DeleteAuxiliaryVariableOperandErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DeleteAuxiliaryVariableOperandError = DeleteAuxiliaryVariableOperandErrors[keyof DeleteAuxiliaryVariableOperandErrors];
-
-export type DeleteAuxiliaryVariableOperandResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type DeleteAuxiliaryVariableOperandResponse = DeleteAuxiliaryVariableOperandResponses[keyof DeleteAuxiliaryVariableOperandResponses];
-
-export type GetAuxiliaryVariableOperandData = {
-    body?: never;
-    path: {
-        /**
-         * Operand Id
-         */
-        operand_id: number;
-    };
-    query?: never;
-    url: '/api/v1/auxiliary-variables/operands/{operand_id}';
-};
-
-export type GetAuxiliaryVariableOperandErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetAuxiliaryVariableOperandError = GetAuxiliaryVariableOperandErrors[keyof GetAuxiliaryVariableOperandErrors];
-
-export type GetAuxiliaryVariableOperandResponses = {
-    /**
-     * Successful Response
-     */
-    200: AuxiliaryVariableOperandRead;
-};
-
-export type GetAuxiliaryVariableOperandResponse = GetAuxiliaryVariableOperandResponses[keyof GetAuxiliaryVariableOperandResponses];
-
-export type UpdateAuxiliaryVariableOperandData = {
-    body: OperandUpdate;
-    path: {
-        /**
-         * Operand Id
-         */
-        operand_id: number;
-    };
-    query?: never;
-    url: '/api/v1/auxiliary-variables/operands/{operand_id}';
-};
-
-export type UpdateAuxiliaryVariableOperandErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type UpdateAuxiliaryVariableOperandError = UpdateAuxiliaryVariableOperandErrors[keyof UpdateAuxiliaryVariableOperandErrors];
-
-export type UpdateAuxiliaryVariableOperandResponses = {
-    /**
-     * Successful Response
-     */
-    200: AuxiliaryVariableOperandRead;
-};
-
-export type UpdateAuxiliaryVariableOperandResponse = UpdateAuxiliaryVariableOperandResponses[keyof UpdateAuxiliaryVariableOperandResponses];
-
-export type GetFlowsData = {
-    body?: never;
-    path?: never;
-    query: {
-        /**
-         * State Id
-         */
-        state_id: number;
-    };
-    url: '/api/v1/flows';
-};
-
-export type GetFlowsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetFlowsError = GetFlowsErrors[keyof GetFlowsErrors];
-
-export type GetFlowsResponses = {
-    /**
-     * Response Get Flows
-     *
-     * Successful Response
-     */
-    200: Array<FlowRead>;
-};
-
-export type GetFlowsResponse = GetFlowsResponses[keyof GetFlowsResponses];
-
-export type CreateFlowData = {
-    body: FlowCreate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/flows';
-};
-
-export type CreateFlowErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateFlowError = CreateFlowErrors[keyof CreateFlowErrors];
-
-export type CreateFlowResponses = {
-    /**
-     * Successful Response
-     */
-    201: FlowRead;
-};
-
-export type CreateFlowResponse = CreateFlowResponses[keyof CreateFlowResponses];
-
-export type GetFlowOperandsData = {
-    body?: never;
-    path: {
-        /**
-         * Flow Id
-         */
-        flow_id: number;
-    };
-    query?: never;
-    url: '/api/v1/flows/{flow_id}/operands';
-};
-
-export type GetFlowOperandsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetFlowOperandsError = GetFlowOperandsErrors[keyof GetFlowOperandsErrors];
-
-export type GetFlowOperandsResponses = {
-    /**
-     * Response Get Flow Operands
-     *
-     * Successful Response
-     */
-    200: Array<FlowOperandRead>;
-};
-
-export type GetFlowOperandsResponse = GetFlowOperandsResponses[keyof GetFlowOperandsResponses];
-
-export type CreateFlowOperandData = {
-    body: FlowOperandCreate;
-    path: {
-        /**
-         * Flow Id
-         */
-        flow_id: number;
-    };
-    query?: never;
-    url: '/api/v1/flows/{flow_id}/operands';
-};
-
-export type CreateFlowOperandErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateFlowOperandError = CreateFlowOperandErrors[keyof CreateFlowOperandErrors];
-
-export type CreateFlowOperandResponses = {
-    /**
-     * Successful Response
-     */
-    201: FlowOperandRead;
-};
-
-export type CreateFlowOperandResponse = CreateFlowOperandResponses[keyof CreateFlowOperandResponses];
-
-export type DeleteFlowData = {
-    body?: never;
-    path: {
-        /**
-         * Flow Id
-         */
-        flow_id: number;
-    };
-    query?: never;
-    url: '/api/v1/flows/{flow_id}';
-};
-
-export type DeleteFlowErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DeleteFlowError = DeleteFlowErrors[keyof DeleteFlowErrors];
-
-export type DeleteFlowResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type DeleteFlowResponse = DeleteFlowResponses[keyof DeleteFlowResponses];
-
-export type GetFlowData = {
-    body?: never;
-    path: {
-        /**
-         * Flow Id
-         */
-        flow_id: number;
-    };
-    query?: never;
-    url: '/api/v1/flows/{flow_id}';
-};
-
-export type GetFlowErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetFlowError = GetFlowErrors[keyof GetFlowErrors];
-
-export type GetFlowResponses = {
-    /**
-     * Successful Response
-     */
-    200: FlowRead;
-};
-
-export type GetFlowResponse = GetFlowResponses[keyof GetFlowResponses];
-
-export type UpdateFlowData = {
-    body: FlowUpdate;
-    path: {
-        /**
-         * Flow Id
-         */
-        flow_id: number;
-    };
-    query?: never;
-    url: '/api/v1/flows/{flow_id}';
-};
-
-export type UpdateFlowErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type UpdateFlowError = UpdateFlowErrors[keyof UpdateFlowErrors];
-
-export type UpdateFlowResponses = {
-    /**
-     * Successful Response
-     */
-    200: FlowRead;
-};
-
-export type UpdateFlowResponse = UpdateFlowResponses[keyof UpdateFlowResponses];
-
-export type DeleteFlowOperandData = {
-    body?: never;
-    path: {
-        /**
-         * Operand Id
-         */
-        operand_id: number;
-    };
-    query?: never;
-    url: '/api/v1/flows/operands/{operand_id}';
-};
-
-export type DeleteFlowOperandErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DeleteFlowOperandError = DeleteFlowOperandErrors[keyof DeleteFlowOperandErrors];
-
-export type DeleteFlowOperandResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type DeleteFlowOperandResponse = DeleteFlowOperandResponses[keyof DeleteFlowOperandResponses];
-
-export type GetFlowOperandData = {
-    body?: never;
-    path: {
-        /**
-         * Operand Id
-         */
-        operand_id: number;
-    };
-    query?: never;
-    url: '/api/v1/flows/operands/{operand_id}';
-};
-
-export type GetFlowOperandErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetFlowOperandError = GetFlowOperandErrors[keyof GetFlowOperandErrors];
-
-export type GetFlowOperandResponses = {
-    /**
-     * Successful Response
-     */
-    200: FlowOperandRead;
-};
-
-export type GetFlowOperandResponse = GetFlowOperandResponses[keyof GetFlowOperandResponses];
-
-export type UpdateFlowOperandData = {
-    body: OperandUpdate;
-    path: {
-        /**
-         * Operand Id
-         */
-        operand_id: number;
-    };
-    query?: never;
-    url: '/api/v1/flows/operands/{operand_id}';
-};
-
-export type UpdateFlowOperandErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type UpdateFlowOperandError = UpdateFlowOperandErrors[keyof UpdateFlowOperandErrors];
-
-export type UpdateFlowOperandResponses = {
-    /**
-     * Successful Response
-     */
-    200: FlowOperandRead;
-};
-
-export type UpdateFlowOperandResponse = UpdateFlowOperandResponses[keyof UpdateFlowOperandResponses];
+export type UpdateParameterResponse = UpdateParameterResponses[keyof UpdateParameterResponses];
 
 export type SimulateStateData = {
     body: SimulationExecutionRequest;

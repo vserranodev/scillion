@@ -59,11 +59,11 @@ async def _run_simulation_async(simulation_id: int) -> dict:
 
 _ANOMALY_THRESHOLD = 0.50  # 50% change in one step triggers a notification
 
-def _detect_anomalies(curr_stocks: dict, prev_stocks: dict) -> list[dict]:
+def _detect_anomalies(curr_parameters: dict, prev_parameters: dict) -> list[dict]:
     """Return list of anomalous variables (>30% single-step change)."""
     anomalies = []
-    for name, curr in curr_stocks.items():
-        prev = prev_stocks.get(name)
+    for name, curr in curr_parameters.items():
+        prev = prev_parameters.get(name)
         if prev is None:
             continue
         # Handle scalar floats; skip vectors
@@ -125,22 +125,22 @@ async def _run_simulation_step(simulation_id: int) -> dict:
 
         current_results = sim.results or {}
         current_step = current_results.get("current_step", 0)
-        prev_stocks: dict = current_results.get("stocks", {})
+        prev_parameters: dict = current_results.get("parameters", {})
         is_operation = sim.time_config is not None
 
         sim.status = "running"
         await db.commit()
 
         try:
-            simulation_state, stocks_by_id, variables_by_id = await build_state_from_db(
+            simulation_state, stateful_by_id, stateless_by_id = await build_state_from_db(
                 db, sim.state_id, user_id
             )
 
-            # For subsequent steps: resume from where the previous step ended.
-            if is_operation and current_step > 0 and prev_stocks:
-                for stock in stocks_by_id.values():
-                    if stock.name in prev_stocks:
-                        stock.value.value = np.asarray(prev_stocks[stock.name], dtype=np.float64)
+            # For subsequent steps: resume stateful parameters from where the previous step ended.
+            if is_operation and current_step > 0 and prev_parameters:
+                for stateful_parameter in stateful_by_id.values():
+                    if stateful_parameter.name in prev_parameters:
+                        stateful_parameter.value.value = np.asarray(prev_parameters[stateful_parameter.name], dtype=np.float64)
 
             steps_to_run = 1 if is_operation else sim.steps
             history_batch = simulation_state.simulate(
@@ -158,19 +158,14 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                     accumulated_history[var_name] = list(accumulated_history[var_name]) + vals[1:]
 
             new_step = current_step + steps_to_run
-            curr_stocks = {
-                s.name: display_value(s.value.value)
-                for s in stocks_by_id.values()
+            curr_parameters = {
+                **{p.name: display_value(p.value.value) for p in stateful_by_id.values()},
+                **{p.name: display_value(p.value.value) for p in stateless_by_id.values() if "_coefficient_" not in p.name},
             }
 
             results = {
                 "current_step": new_step,
-                "stocks": curr_stocks,
-                "parameters": {
-                    v.name: display_value(v.value.value)
-                    for v in variables_by_id.values()
-                    if "_operand_" not in v.name
-                },
+                "parameters": curr_parameters,
                 "history": accumulated_history,
                 "gradients": {},
                 "gradient_matrix": {},
@@ -192,16 +187,16 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                 sim.finished_at = datetime.now(timezone.utc)
                 await db.commit()
 
-                # Completion notification — summarise top stocks
+                # Completion notification — summarise top parameters
                 if is_operation:
-                    top = sorted(curr_stocks.items(), key=lambda kv: abs(kv[1]) if isinstance(kv[1], (int, float)) else 0, reverse=True)[:3]
+                    top = sorted(curr_parameters.items(), key=lambda kv: abs(kv[1]) if isinstance(kv[1], (int, float)) else 0, reverse=True)[:3]
                     top_str = ", ".join(f"{k} = {v:,.2f}" if isinstance(v, float) else f"{k} = {v}" for k, v in top)
                     label = sim.name or f"operation #{simulation_id}"
                     await _write_notification(
                         db, sim.state_id,
                         event="operation_completed",
                         message=f"{label} completed at step {new_step}. {top_str}.",
-                        data={"operation_id": simulation_id, "step": new_step, "stocks": {k: v for k, v in top}},
+                        data={"operation_id": simulation_id, "step": new_step, "parameters": {k: v for k, v in top}},
                     )
 
                 return {"simulation_id": simulation_id, "step": new_step, "status": "completed"}
@@ -217,8 +212,8 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                 )
 
             # Anomaly detection on each operation step (skip first step — no baseline yet)
-            if is_operation and current_step > 0 and prev_stocks:
-                anomalies = _detect_anomalies(curr_stocks, prev_stocks)
+            if is_operation and current_step > 0 and prev_parameters:
+                anomalies = _detect_anomalies(curr_parameters, prev_parameters)
                 if anomalies:
                     top_a = anomalies[0]
                     direction = "↑" if top_a["change_pct"] > 0 else "↓"

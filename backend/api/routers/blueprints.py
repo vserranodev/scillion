@@ -24,9 +24,7 @@ async def list_blueprints(current_user: User = Depends(current_active_user)) -> 
             name=bp.name,
             description=bp.description,
             category=bp.category,
-            stock_count=len(bp.stocks),
-            aux_variable_count=len(bp.auxiliary_variables),
-            flow_count=len(bp.flows),
+            parameter_count=len(bp.parameters),
             restricted=bp.restricted,
         )
         for bp in BlueprintMapper.load_all_blueprints()

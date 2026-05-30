@@ -2,10 +2,8 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
+from models.parameter import Parameter
 from models.state import State
-from models.stock import Stock
-from models.auxiliary_variable import AuxiliaryVariable
-from models.flow import Flow
 
 
 async def assert_entity_name_unique(
@@ -21,13 +19,12 @@ async def assert_entity_name_unique(
     model_class: type | None = None,
     # Exclude an existing row when renaming
     exclude_id: int | None = None,
-    # Human-readable label for the error message
     entity_label: str = "entity",
 ) -> None:
     """Raise HTTP 409 if `name` is already taken within the given scope.
 
-    Default model-scoped (state_id, no model_class): checks Stock, AuxiliaryVariable,
-    and Flow together — names are unique across all variable types inside one model.
+    Default model-scoped (state_id, no model_class): checks Parameter — names are
+    unique across all parameter kinds inside one state.
 
     Single-entity scoped (state_id + model_class): checks only that table, for entity
     types with their own namespace (Simulation, PredictiveModel, etc.).
@@ -35,7 +32,7 @@ async def assert_entity_name_unique(
     User-scoped (user_id): checks State names across the user's models.
     """
     if state_id is not None:
-        models_to_check = (model_class,) if model_class is not None else (Stock, AuxiliaryVariable, Flow)
+        models_to_check = (model_class,) if model_class is not None else (Parameter,)
         scope_col = "state_id"
         scope_val = state_id
     elif user_id is not None:
@@ -58,6 +55,6 @@ async def assert_entity_name_unique(
                 detail=(
                     f"A model named '{name}' already exists."
                     if model is State
-                    else f"Name '{name}' is already used in this model."
+                    else f"A {entity_label} named '{name}' already exists in this state."
                 ),
             )

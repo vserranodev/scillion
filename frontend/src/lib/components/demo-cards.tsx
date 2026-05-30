@@ -31,9 +31,9 @@ function DemoCard({
   const [tab, setTab] = useState<Tab>("structure");
 
   const history = result.history as Record<string, number[]>;
-  const stockNames = Object.keys(result.stocks ?? {});
+  const parameter_names = Object.keys(result.parameters ?? {});
 
-  const candidates = stockNames
+  const candidates = parameter_names
     .filter(n => Array.isArray(history[n]) && history[n].length > 1)
     .map(n => ({ n, p: pctChange(history[n]), peak: Math.max(...history[n].map(Math.abs)) }))
     .sort((a, b) => Math.abs(b.p) - Math.abs(a.p))
@@ -100,7 +100,7 @@ function DemoCard({
         <>
           <div className="p-4 grid grid-cols-3 gap-2">
             {ranked.map(({ n, p }) => {
-              const val = (result.stocks as Record<string, number>)[n];
+              const val = (result.parameters as Record<string, number>)[n];
               const pos = p >= 0;
               const significant = Math.abs(p) > 0.05;
               return (
@@ -144,9 +144,8 @@ function DemoCard({
           {structure ? (
             <ModelInfluenceGraph
               history={result.history as Record<string, number[]>}
-              stocks={structure.stocks}
-              parameters={structure.parameters}
-              flows={structure.flows}
+              stateful_parameters={structure.parameters.filter(p => p.kind === "stateful")}
+              parameters={structure.parameters.filter(p => p.kind === "stateless")}
             />
           ) : (
             <div className="flex items-center justify-center h-full text-[12px]"
@@ -162,9 +161,8 @@ function DemoCard({
         <div className="p-4" style={{ height: 480 }}>
           {structure ? (
             <ModelStructureGraph
-              stocks={structure.stocks}
-              parameters={structure.parameters}
-              flows={structure.flows}
+              stateful_parameters={structure.parameters.filter(p => p.kind === "stateful")}
+              stateless_parameters={structure.parameters.filter(p => p.kind === "stateless")}
               overrides={{}}
               onOverride={() => {}}
               readOnly

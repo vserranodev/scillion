@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { StateRead } from "@/lib/api";
-import { createState, updateState, getStocks, getAuxiliaryVariables, updateStock, updateAuxiliaryVariable } from "@/lib/api";
+import { createState, updateState, getParameters, updateParameter } from "@/lib/api";
 import { GoldBtn, Input, InfoButton } from "./ui";
 
 type Axis = { size: string; name: string; labels: string[] };
@@ -94,16 +94,11 @@ export function EditStateModal(props: Props) {
   async function handleResetDeviations() {
     if (!isEdit) return;
     setResetting(true);
-    const [stocksRes, auxRes] = await Promise.all([
-      getStocks({ query: { state_id: props.state.id } }),
-      getAuxiliaryVariables({ query: { state_id: props.state.id } }),
-    ]);
-    const stocks = stocksRes.data ?? [];
-    const auxVars = (auxRes.data ?? []).filter((v) => v.operation === null);
+    const paramsRes = await getParameters({ query: { state_id: props.state.id } });
+    const allParams = paramsRes.data ?? [];
     await Promise.all([
       updateState({ path: { state_id: props.state.id }, body: { dimension_deviations: null } }),
-      ...stocks.map((s) => updateStock({ path: { stock_id: s.id }, body: { deviation: 0.25 } })),
-      ...auxVars.map((v) => updateAuxiliaryVariable({ path: { variable_id: v.id }, body: { deviation: 0.25 } })),
+      ...allParams.map((p) => updateParameter({ path: { parameter_id: p.id }, body: { deviation: 0.25 } })),
     ]);
     setDimensionDeviations([]);
     setResetting(false);
@@ -159,11 +154,11 @@ export function EditStateModal(props: Props) {
   const inputStyle = { background: "rgba(var(--fg-rgb),0.018)", border: "1px solid rgba(var(--fg-rgb),0.10)", color: "rgba(var(--fg-rgb),1)" };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-6 dv-overlay-in" onClick={onClose}>
+    <div className="fixed inset-0 z-[70] flex items-center justify-center pt-[72px] px-6 pb-6 dv-overlay-in" onClick={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
         className="relative w-full max-w-lg rounded-2xl flex flex-col dv-scale-in"
-        style={{ background: "var(--bg-raised)", border: "1px solid var(--border-default)", maxHeight: "90vh" }}
+        style={{ background: "var(--bg-raised)", border: "1px solid var(--border-default)", maxHeight: "calc(100vh - 120px)" }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Fixed header */}

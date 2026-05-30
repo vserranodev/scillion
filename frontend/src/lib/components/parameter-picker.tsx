@@ -1,19 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import type { AuxiliaryVariableRead } from "@/lib/api";
+import type { ParameterRead } from "@/lib/api";
 
-/** Multi-select picker for auxiliary variables (used in optimization params) */
-export function AuxVarPicker({
+/** Multi-select picker for tunable parameters (stateful and stateless) used in optimization. */
+export function ParameterPicker({
   label,
   selectedIds,
   onChange,
-  auxVars,
+  parameters,
 }: {
   label: string;
   selectedIds: number[];
   onChange: (ids: number[]) => void;
-  auxVars: AuxiliaryVariableRead[];
+  parameters: ParameterRead[];
 }) {
   const [selected, setSelected] = useState("");
 
@@ -30,6 +30,9 @@ export function AuxVarPicker({
     onChange(selectedIds.filter((i) => i !== id));
   }
 
+  const statefulColor  = "rgba(245,158,11,0.95)";
+  const statelessColor = "rgba(96,165,250,0.95)";
+
   return (
     <div>
       <label
@@ -42,18 +45,19 @@ export function AuxVarPicker({
       {selectedIds.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-2">
           {selectedIds.map((id) => {
-            const av = auxVars.find((a) => a.id === id);
+            const parameter = parameters.find((p) => p.id === id);
+            const color = parameter?.kind === "stateful" ? statefulColor : statelessColor;
             return (
               <span
                 key={id}
                 className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-mono"
                 style={{
                   background: "var(--bg-surface)",
-                  border: "1px solid var(--border-subtle)",
-                  color: "var(--fg)",
+                  border: `1px solid ${color.replace("0.95)", "0.25)")}`,
+                  color,
                 }}
               >
-                <span>{av?.name ?? `aux ${id}`}</span>
+                <span>{parameter?.name ?? `parameter ${id}`}</span>
                 <button
                   type="button"
                   onClick={() => handleRemove(id)}
@@ -90,13 +94,11 @@ export function AuxVarPicker({
           onBlur={(e) => (e.currentTarget.style.borderColor = "var(--border-subtle)")}
         >
           <option value="">Select parameter…</option>
-          {auxVars
-            .filter((a) => !selectedIds.includes(a.id))
-            .map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
+          {parameters.filter((p) => !selectedIds.includes(p.id)).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.kind === "stateful" ? "▲ " : "ƒ "}{p.name}
+            </option>
+          ))}
         </select>
         <button
           type="button"

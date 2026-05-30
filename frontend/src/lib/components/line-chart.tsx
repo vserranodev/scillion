@@ -124,7 +124,7 @@ const PLOTLY_CONFIG = {
 /**
  * Reusable line chart for time series data.
  *
- * - Simulation: pass each stock/variable as a Series (x = step, y = value)
+ * - Simulation: pass each parameter as a Series (x = step, y = value)
  * - Optimization: pass target value per epoch as a single Series (x = epoch, y = value)
  */
 export function LineChart({

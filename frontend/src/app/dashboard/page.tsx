@@ -323,7 +323,7 @@ export default function DashboardPage() {
                   <div className="p-3 grid grid-cols-3 gap-1.5">
                     <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
                       <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.88)" }}>Model structure</p>
-                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>Stocks, parameters, and flows. Wire them to describe how your system works.</p>
+                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>Stateful and stateless parameters. Wire them to describe how your system works.</p>
                     </div>
                     <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
                       <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.88)" }}>Patterns from data</p>
@@ -539,7 +539,7 @@ export default function DashboardPage() {
       <ConfirmModal
         open={deletingStateId !== null}
         title="Delete this model?"
-        description="All stocks, parameters, flows and simulations will be permanently removed."
+        description="All parameters and simulations will be permanently removed."
         confirmLabel="Delete"
         onConfirm={() => deletingStateId !== null && handleDeleteState(deletingStateId)}
         onCancel={() => setDeletingStateId(null)}

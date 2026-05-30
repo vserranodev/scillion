@@ -168,7 +168,7 @@ function renderNotificationBody(
   const textColor = isUnread ? "var(--fg)" : "var(--fg-secondary)";
   const step = nd?.step as number | undefined;
   const total = nd?.total_steps as number | undefined;
-  const stocks = nd?.stocks as Record<string, number | string> | undefined;
+  const parameter_values = nd?.parameters as Record<string, number | string> | undefined;
   const anomalies = nd?.anomalies as Array<{
     variable: string; prev_value: number; value: number; change_pct: number;
   }> | undefined;
@@ -191,7 +191,7 @@ function renderNotificationBody(
   }
 
   if (event === "operation_completed") {
-    const stockEntries = stocks ? Object.entries(stocks).slice(0, 3) : [];
+    const stockEntries = parameter_values ? Object.entries(parameter_values).slice(0, 3) : [];
     return (
       <div className="mb-1.5">
         <p className="text-[11px] font-semibold mb-1.5" style={{ color: textColor }}>

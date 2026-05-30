@@ -7,18 +7,16 @@ import {
   getState,
   getSimulation,
   getSimulations,
-  getStocks,
-  getAuxiliaryVariables,
+  getParameters,
   calibrateFromSimulation,
   applyCalibration,
   type StateRead,
   type SimulationRead,
-  type StockRead,
-  type AuxiliaryVariableRead,
+  type ParameterRead,
   type CalibrationResponse,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession, formatNumber } from "@/lib/utils";
-import { Shell, NoticeToast, InfoButton, AIChatWidget, UserSettingsWidget, CalibrationAnalyzeAnimation, CalibrationHistoryPanel } from "@/lib/components";
+import { Shell, NoticeToast, InfoButton, AIChatWidget, CalibrationAnalyzeAnimation, CalibrationHistoryPanel } from "@/lib/components";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -294,8 +292,7 @@ export default function CalibrationPage() {
 
   const [state, setState] = useState<StateRead | null>(null);
   const [simulations, setSimulations] = useState<SimulationRead[]>([]);
-  const [stocks, setStocks] = useState<StockRead[]>([]);
-  const [auxVars, setAuxVars] = useState<AuxiliaryVariableRead[]>([]);
+  const [parameters, setParameters] = useState<ParameterRead[]>([]);
   const [selectedSimId, setSelectedSimId] = useState<number | null>(null);
   const [simHistory, setSimHistory] = useState<Record<string, number[]> | null>(null);
   const [observedEntries, setObservedEntries] = useState<ObservedEntry[]>([]);
@@ -325,21 +322,19 @@ export default function CalibrationPage() {
 
   const load = useCallback(async () => {
     if (!getAccessToken()) { await handleAuthError(); return; }
-    const [sRes, simRes, stocksRes, avsRes] = await Promise.all([
+    const [sRes, simRes, pRes] = await Promise.all([
       getState({ path: { state_id: stateIdNum } }),
       getSimulations({ query: { state_id: stateIdNum } }),
-      getStocks({ query: { state_id: stateIdNum } }),
-      getAuxiliaryVariables({ query: { state_id: stateIdNum } }),
+      getParameters({ query: { state_id: stateIdNum } }),
     ]);
-    if ([sRes, simRes, stocksRes, avsRes].some((r) => r.response?.status === 401 || r.response?.status === 403)) {
+    if ([sRes, simRes, pRes].some((r) => r.response?.status === 401 || r.response?.status === 403)) {
       await handleAuthError(); return;
     }
     setState(sRes.data ?? null);
-    const completed = (simRes.data ?? []).filter((s) => s.status === "completed");
+    const completed = (simRes.data ?? []).filter((s: SimulationRead) => s.status === "completed");
     setSimulations(completed);
     if (completed.length > 0) setSelectedSimId(completed[0].id);
-    setStocks(stocksRes.data ?? []);
-    setAuxVars(avsRes.data ?? []);
+    setParameters(pRes.data ?? []);
   }, [stateIdNum, handleAuthError]);
 
   useEffect(() => { load(); }, [load]);
@@ -362,10 +357,9 @@ export default function CalibrationPage() {
     });
   }, [selectedSimId, simulations]);
 
-  // All observable variable names (stocks + aux vars)
+  // All observable variable names
   const allVarOptions = [
-    ...stocks.map((s) => ({ name: s.name, kind: "stock" as const })),
-    ...auxVars.map((av) => ({ name: av.name, kind: "auxiliary_variable" as const })),
+    ...parameters.map((p) => ({ name: p.name, kind: p.kind })),
   ];
 
   const addEntry = () => {
@@ -409,7 +403,7 @@ export default function CalibrationPage() {
         res.data.suggestions
           .filter((s) => Math.round(s.impact_score * 100) >= 10)
           .slice(0, 3)
-          .map((s) => s.variable_id)
+          .map((s) => s.parameter_id)
       ));
     } catch {
       setToast({ message: "Analysis failed — check your input and try again.", tone: "error" });
@@ -422,15 +416,15 @@ export default function CalibrationPage() {
     if (!result) return;
     const visibleIds = new Set(
       (result.suggestions.filter(s => Math.round(s.impact_score * 100) >= minInfluence))
-        .filter(s => selected.has(s.variable_id))
-        .map(s => s.variable_id)
+        .filter(s => selected.has(s.parameter_id))
+        .map(s => s.parameter_id)
     );
     if (visibleIds.size === 0) return;
     setApplying(true);
     try {
       const updates = result.suggestions
-        .filter((s) => visibleIds.has(s.variable_id))
-        .map((s) => ({ variable_id: s.variable_id, kind: s.kind, new_value: s.suggested_value }));
+        .filter((s) => visibleIds.has(s.parameter_id))
+        .map((s) => ({ parameter_id: s.parameter_id, kind: s.kind, new_value: s.suggested_value }));
       const res = await applyCalibration({
         path: { state_id: stateIdNum },
         body: { updates },
@@ -467,7 +461,7 @@ export default function CalibrationPage() {
       const lastRow = lines[lines.length - 1].split(",").map(v => v.trim());
       const lastStepUI = String((parseInt(lastRow[0], 10) || 0) + 1); // 0-indexed → 1-indexed UI
 
-      const availableNames = new Set([...stocks.map(s => s.name), ...auxVars.map(av => av.name)]);
+      const availableNames = new Set(parameters.map(p => p.name));
 
       const vectorCols: Record<string, number[]> = {};
       const scalarCols: Record<string, number> = {};
@@ -497,7 +491,7 @@ export default function CalibrationPage() {
     };
     reader.readAsText(file);
     e.target.value = "";
-  }, [stocks, auxVars]);
+  }, [parameters]);
 
   const onHistoryDragStart = (e: React.MouseEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button")) return;
@@ -537,7 +531,7 @@ export default function CalibrationPage() {
   const ringPct = result ? Math.min(result.overall_drift_pct / 30, 1) : 0;
   const filteredSuggestions = result?.suggestions.filter(s => Math.round(s.impact_score * 100) >= minInfluence) ?? [];
   const shownSignalPct = Math.round(filteredSuggestions.reduce((sum, s) => sum + s.impact_score, 0) * 100);
-  const visibleSelectedIds = new Set(filteredSuggestions.filter(s => selected.has(s.variable_id)).map(s => s.variable_id));
+  const visibleSelectedIds = new Set(filteredSuggestions.filter(s => selected.has(s.parameter_id)).map(s => s.parameter_id));
 
 
   return (
@@ -574,11 +568,11 @@ export default function CalibrationPage() {
                     {([
                       {
                         title: "What is this?",
-                        body: "Calibration compares a past simulation against values you actually observed in reality and works out which upstream parameters to adjust to close the gap. The structure of your model — stocks, flows, equations — stays completely untouched. Only the values fed into it change.",
+                        body: "Calibration compares a past simulation against values you actually observed in reality and works out which upstream parameters to adjust to close the gap. The causal structure of your model stays completely untouched — only the values fed into it change.",
                       },
                       {
                         title: "How it works",
-                        body: "Every simulation quietly builds an influence map: for each parameter, it records how much a small change in that parameter would move each stock. When you run calibration, the engine measures the gap between predicted and observed, then solves a single equation across all parameters at once — finding the combination of proportional adjustments that minimises the total gap. Parameters are compared fairly: a 10% change to a small value (0.38) and a 10% change to a large one (7,000,000) are treated as equally costly. For large drift (above 20%), the engine takes a conservative step to avoid overshooting — apply the suggestions, re-simulate, then re-calibrate. Each round closes the gap further.",
+                        body: "Every simulation quietly builds an influence map: for each parameter, it records how much a small change in that parameter would move each stateful parameter. When you run calibration, the engine measures the gap between predicted and observed, then solves a single equation across all parameters at once — finding the combination of proportional adjustments that minimises the total gap. Parameters are compared fairly: a 10% change to a small value (0.38) and a 10% change to a large one (7,000,000) are treated as equally costly. For large drift (above 20%), the engine takes a conservative step to avoid overshooting — apply the suggestions, re-simulate, then re-calibrate. Each round closes the gap further.",
                         example: "observed: revenue = 148.5 at step 12\nobserved: churn_rate = 0.043 (last step)",
                       },
                       {
@@ -587,7 +581,7 @@ export default function CalibrationPage() {
                       },
                       {
                         title: "Applying changes",
-                        body: "Parameter suggestions update the constant value used in equations. Stock suggestions update the initial value — the starting point for the next simulation. Useful for stocks you actively control (budget, headcount) but won't fix a wrong flow rate or a missing equation.",
+                        body: "Stateless parameter suggestions update the constant value used in operations. Stateful parameter suggestions update the initial value — the starting point for the next simulation. Useful for parameters you actively control (budget, headcount) but won't fix a wrong operation or a missing relationship.",
                       },
                     ] as { title: string; body: string; example?: string }[]).map(({ title, body, example }) => (
                       <details key={title} className="group rounded-lg overflow-hidden" style={{ border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
@@ -798,14 +792,9 @@ export default function CalibrationPage() {
                               }}
                             >
                               <option value="">Pick variable…</option>
-                              {stocks.length > 0 && (
-                                <optgroup label="Stocks">
-                                  {stocks.map((s) => <option key={`stock-${s.id}`} value={s.name} disabled={usedNames.has(s.name)}>{s.name}</option>)}
-                                </optgroup>
-                              )}
-                              {auxVars.length > 0 && (
+                              {parameters.length > 0 && (
                                 <optgroup label="Parameters">
-                                  {auxVars.map((av) => <option key={`av-${av.id}`} value={av.name} disabled={usedNames.has(av.name)}>{av.name}</option>)}
+                                  {parameters.map((p) => <option key={`p-${p.id}`} value={p.name} disabled={usedNames.has(p.name)}>{p.name}</option>)}
                                 </optgroup>
                               )}
                             </select>
@@ -1115,10 +1104,10 @@ export default function CalibrationPage() {
                             <div className="flex flex-col gap-1 min-w-0 flex-shrink-0" style={{ width: "110px" }}>
                               <span className="text-[11px] font-semibold truncate" style={{ color: "var(--fg)" }}>{vd.name}</span>
                               <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded self-start"
-                                style={vd.kind === "stock"
+                                style={vd.kind === "stateful"
                                   ? { background: "rgba(var(--c-amber-rgb),0.12)", color: "rgba(var(--c-amber-rgb),1)" }
                                   : { background: "rgba(var(--c-blue-rgb),0.12)", color: "rgba(var(--c-blue-rgb),1)" }}>
-                                {vd.kind === "stock" ? "stock" : "parameter"}
+                                {vd.kind === "stateful" ? "stateful" : "stateless"}
                               </span>
                             </div>
 
@@ -1202,7 +1191,7 @@ export default function CalibrationPage() {
                             },
                             {
                               title: "What gets changed when you apply",
-                              body: "Parameter suggestions update the constant value used in equations. Stock suggestions update the initial value — the starting point for the next simulation. Useful for stocks you actively control (budget, headcount) but won't fix a wrong flow rate or a missing relationship.",
+                              body: "Stateless parameter suggestions update the constant value used in equations. Stateful parameter suggestions update the initial value — the starting point for the next simulation. Useful for parameters you actively control (budget, headcount) but won't fix a wrong formula or a missing relationship.",
                             },
                             {
                               title: "Nothing applies automatically",
@@ -1225,7 +1214,7 @@ export default function CalibrationPage() {
                       </InfoButton>
                     </div>
                     <div className="flex items-center gap-2.5">
-                      <button onClick={() => setSelected(new Set(filteredSuggestions.map((s) => s.variable_id)))}
+                      <button onClick={() => setSelected(new Set(filteredSuggestions.map((s) => s.parameter_id)))}
                         className="text-[11px] font-medium" style={{ color: "rgba(var(--c-amber-rgb),0.7)" }}>
                         Select all
                       </button>
@@ -1274,7 +1263,7 @@ export default function CalibrationPage() {
                       const changePct = ((s.suggested_value - s.current_value) / (Math.abs(s.current_value) + 1e-8)) * 100;
                       const isUp = changePct > 0;
                       const isLargeAdj = Math.abs(changePct) > 50;
-                      const isChecked = selected.has(s.variable_id);
+                      const isChecked = selected.has(s.parameter_id);
                       const impactWidth = Math.round(s.impact_score * 100);
                       const [fmtCurrent, fmtSuggested] = fmtPair(s.current_value, s.suggested_value);
                       const impactColor = s.impact_label === "high"
@@ -1283,7 +1272,7 @@ export default function CalibrationPage() {
                         ? "rgba(var(--c-amber-rgb),0.55)"
                         : "rgba(var(--fg-rgb),0.3)";
                       return (
-                        <div key={s.variable_id} onClick={() => toggleSuggestion(s.variable_id)}
+                        <div key={s.parameter_id} onClick={() => toggleSuggestion(s.parameter_id)}
                           className="rounded-xl cursor-pointer transition-all overflow-hidden dv-slide-up"
                           style={{
                             background: isChecked ? "rgba(var(--c-amber-rgb),0.06)" : "var(--bg-base)",
@@ -1315,12 +1304,12 @@ export default function CalibrationPage() {
 
                               {/* Row 1: name + kind + adjustment */}
                               <div className="flex items-center gap-1.5 mb-2">
-                                <span className="text-[12px] font-semibold truncate" style={{ color: "var(--fg)" }}>{s.variable_name}</span>
+                                <span className="text-[12px] font-semibold truncate" style={{ color: "var(--fg)" }}>{s.parameter_name}</span>
                                 <span className="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wide flex-shrink-0"
-                                  style={s.kind === "stock"
+                                  style={s.kind === "stateful"
                                     ? { background: "rgba(var(--c-amber-rgb),0.12)", color: "rgba(var(--c-amber-rgb),1)" }
                                     : { background: "rgba(var(--c-blue-rgb),0.12)", color: "rgba(var(--c-blue-rgb),1)" }}>
-                                  {s.kind === "stock" ? "stock" : "parameter"}
+                                  {s.kind === "stateful" ? "stateful" : "stateless"}
                                 </span>
                                 <div className="ml-auto flex items-center gap-1.5 flex-shrink-0">
                                   {isLargeAdj && <LargeAdjWarning />}
@@ -1431,7 +1420,7 @@ export default function CalibrationPage() {
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="mx-auto mb-3" style={{ color: "var(--fg)", opacity: 0.22 }}>
                     <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
                   </svg>
-                  <p className="text-[12px]" style={{ color: "var(--fg)", opacity: 0.38 }}>No upstream variables to adjust. The variables you observed may be the model&apos;s root-level inputs — nothing upstream drives them. Update their values directly on the stock or parameter detail pages.</p>
+                  <p className="text-[12px]" style={{ color: "var(--fg)", opacity: 0.38 }}>No upstream variables to adjust. The variables you observed may be the model&apos;s root-level inputs — nothing upstream drives them. Update their values directly on the parameter detail pages.</p>
                 </div>
               )}
 

@@ -111,29 +111,19 @@ export default function UsagePage() {
           {expandedSections.introduction && (
             <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              Scillion is a causal dynamics engine designed to help you understand and predict how complex systems evolve over time. Whether you're managing a business, forecasting market behavior, or analyzing organizational dynamics, this tool provides a structured approach to capturing causal relationships and simulating their outcomes.
+              Scillion is a causal dynamics engine for modeling how systems evolve over time. You define parameters — either <strong>stateful</strong> (their value carries forward and changes each step) or <strong>stateless</strong> (their value is recomputed fresh each step) — wire them together with operations, and run simulations to see what happens.
             </p>
             <p>
-              The platform addresses a fundamental challenge: real-world systems are interconnected. Changes in one area ripple through others in ways that aren't always obvious. Traditional spreadsheets make it difficult to model these interdependencies. Scillion solves this by providing a visual, equation-based modeling framework where you define how different elements of your system interact, then watch how they evolve through time.
+              The core idea is simple: most things you care about in a business or system don't change in isolation. Revenue depends on customers, customers depend on acquisition and churn, churn depends on product quality. Scillion lets you make those dependencies explicit and simulate them forward.
             </p>
             <p>
-              At its core, Scillion follows a causal dynamics methodology — a proven approach used by researchers, strategists, and planners to understand complex problems in business, economics, public policy, and environmental science. You'll build models by defining stocks (things that accumulate), flows (what causes change), and parameters (the rules that govern behavior), then run simulations to see what happens.
+              Models are built from equations. Every relationship is visible and editable — there's no black box. The engine is differentiable, so after a simulation it can tell you which inputs had the most influence on a given outcome, computed in a single backward pass.
             </p>
-
             <p>
-              Every relationship in your model is explicit and visible — the rules are defined, equations are readable, and the behaviour of your system is always traceable.
+              This works best when you have domain knowledge but limited data. If you understand your system well enough to write down the rules, you can simulate it. You can also fit parameters to historical time-series, or use real data to validate model behaviour.
             </p>
-
             <p>
-              The engine is built on differentiable equations. Every relationship in your model is structured mathematically — sensitivity gradients are computed automatically, showing exactly how each assumption propagates through the system. Every model is <strong><i>autodifferentiable</i></strong>: the engine computes which inputs drive a given outcome in a single backward pass.
-            </p>
-
-            <p>
-              This is particularly useful when you have domain knowledge but limited historical data. You may not have years of transaction records for deep learning to work from, but you understand your business deeply — the sales cycle, the cost structure, the team dynamics. Scillion lets you encode that understanding as an explicit model, then simulate and stress-test different scenarios with confidence, because every assumption remains visible and editable.
-            </p>
-
-             <p>
-              You can also learn from historical time-series data, using it to estimate parameters or validate model behaviour. This hybrid approach lets you build from your understanding of the system and refine it with data — or start from the data and layer in domain knowledge from there.
+              It's not a forecasting tool in the traditional sense — it's a structured way to think through how your system works, make your assumptions explicit, and stress-test them.
             </p>
             </div>
           )}
@@ -169,44 +159,37 @@ export default function UsagePage() {
             <div className="space-y-6 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
 
             <div>
-              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Stocks</h3>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Stateful parameters</h3>
               <p>
-                Stocks are the core elements of your model.They represent quantities that accumulate or drain over time. Think of stocks as tanks or stores: they hold amounts that can increase or decrease over time. A stock has an initial value (where it starts) and changes based on the flows connected to it. Examples include cash in a bank account, number of customers, inventory levels, workforce size or even abstract quantities like team morale or market share. The key characteristic of a stock is that it persists. It doesn't reset each time step; it carries its value forward. This is why stocks form the backbone of any causal dynamics model.
+                Stateful parameters carry their value forward through time. Each step, their operation is evaluated and the result is added to the current value (× Δt). Think of them as quantities that accumulate or drain: cash in a bank account, number of customers, inventory levels, workforce size. The key characteristic is memory — the value doesn't reset, it evolves. Their operation defines the net rate of change each step: a positive result grows the value, a negative result drains it. Leave the operation empty if the value should stay fixed unless changed manually or by the optimizer.
               </p>
             </div>
 
             <div>
-              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Flows</h3>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Stateless parameters</h3>
               <p>
-                Flows are equations that cause stocks to change over time. Every flow connects to exactly one stock and either adds to it (inflow) or subtracts from it (outflow). Flows are where the dynamics of your system come to life—they define what actually happens each time step. A flow is calculated based on other elements in your model: stocks, parameters or even other flows. For example, "monthly revenue" might be a flow that equals the number of customers multiplied by average revenue per customer. Each time step, this equation is evaluated and the result is added to your cash reserves stock. Flows are the mechanism by which your system changes.
+                Stateless parameters are recomputed from scratch each step — they have no memory of their previous value. They can hold a fixed number (e.g. <code>churn_rate: 0.03</code>) or an expression that evaluates each step (e.g. <code>monthly_revenue: customers * revenue_per_customer</code>). Either way, their value at any step is purely a function of the current state — not of history. They're useful for breaking complex logic into named, readable pieces that both stateful and other stateless parameters can reference.
               </p>
             </div>
 
             <div>
-              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Parameters</h3>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Operations and operands</h3>
               <p>
-                Parameters are auxiliary operations or constant values that feed into your flows and other equations. They represent the "rules" and assumptions of your model. Unlike stocks, parameters don't accumulate, they're either fixed numbers (constants) or formulas that are recalculated each step, which means that parameters can be constituted of other parameters and/or stocks. Examples include profit margins, growth rates, cost per unit, conversion rates, or quality factors. Parameters make your model more readable and maintainable by breaking complex flows into smaller, understandable pieces. For instance, instead of writing a massive equation in a flow, you might create parameters for "revenue per customer" and "customer acquisition rate," then use those in your flows.
-              </p>
-            </div>
-
-            <div>
-              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Equations and operands</h3>
-              <p>
-                Every flow and formula-based parameter needs an equation that describes how to calculate its value. Equations reference other stocks, parameters, and flows by name. The "operands" of an equation are the specific elements it depends on. For example, the equation `customers * revenue per customer` has two operands: the "customers" stock and the "revenue per customer" parameter. When the equation is evaluated, it substitutes the current values of those operands and calculates the result. Equations are written in plain mathematical notation everyone can understand: multiplication (*), division (/), addition (+), subtraction (-)...etc. are all supported. The platform automatically handles the mathematics, so you focus on defining the relationships.
+                Any parameter that isn't a fixed constant needs an <strong>operation</strong> — an expression that describes how to compute its value or rate of change. Operations reference other parameters by their exact name. For example, the operation <code>customers * revenue_per_customer</code> references two parameters by name. When the operation is evaluated each step, it substitutes the current values of those parameters and returns the result. Operations are written in plain mathematical notation: multiplication (*), division (/), addition (+), subtraction (-), parentheses, and standard math functions. The platform handles all the mathematics; you focus on expressing the real-world relationships.
               </p>
             </div>
 
             <div>
               <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Simulation and time steps</h3>
               <p>
-                A simulation runs your model forward through time in discrete steps. Each step represents a period of time—typically one month, quarter, or year. During each step, scillion evaluates all flows using the current stock and parameter values, applies those flows to update the stocks, then moves to the next step. The number of steps you run determines how far into the future you forecast. The "time step" parameter (Δt) represents the duration of each step. If your parameters are defined for monthly behavior and you want to simulate 12 steps, you'll forecast one year ahead. Simulations let you see the full trajectory of your system and understand how it evolves under your current assumptions.
+                A simulation runs your model forward through time in discrete steps. Each step represents a period of time — typically one month, quarter, or year. During each step, all stateless parameters are recomputed from their operations, then all stateful parameters are updated by adding their operation's result multiplied by Δt. The number of steps you run determines how far into the future you forecast. If your parameters are defined for monthly behavior and you run 12 steps, you forecast one year ahead. Simulations let you see the full trajectory of every parameter and understand how the system evolves under your current assumptions.
               </p>
             </div>
 
             <div>
               <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Constraints and boundaries</h3>
               <p>
-                Constraints are optional minimum and maximum boundaries you can place on any stock or parameter to keep simulation values within realistic ranges. For example, you might constrain cash reserves to never go below zero, or an oscillator component to stay within [−1.5, 1.5]. Constraints are enforced at every simulation step: if a value would exceed its bounds it gets clipped to the limit, preventing compounding errors like exponential growth that defies physical reality.
+                Constraints are optional minimum and maximum boundaries you can place on any parameter to keep simulation values within realistic ranges. For example, you might constrain cash reserves to never go below zero, or an oscillator component to stay within [−1.5, 1.5]. Constraints are enforced at every simulation step: if a value would exceed its bounds it gets clipped to the limit, preventing compounding errors like exponential growth that defies physical reality.
               </p>
               <p style={{ marginTop: "0.75rem" }}>
                 You can set just a minimum, just a maximum, or both. In the playground's simulation panel, expand the <strong>Constraints</strong> section to adjust bounds before running. Once you're happy with a set of constraints, click <strong>Save to model</strong> — the bounds are stored on the model and will be pre-loaded every time you open the playground, so you never have to re-enter them. Blueprints can also ship with constraints baked in, which are applied automatically when the template is loaded.
@@ -245,16 +228,16 @@ export default function UsagePage() {
           {expandedSections.elements && (
           <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              In Scillion, everything you create, whether it's stocks, parameters or flows, is fundamentally an <strong>Element</strong>. This unified perspective is core to how the system operates mathematically. Each element is a computational unit that can be referenced, composed, and operated on within equations. Understanding this will help you think about your model more powerfully.
+              In Scillion, every parameter — stateful or stateless — is fundamentally an <strong>Element</strong> in a computational graph. This unified perspective is core to how the system operates mathematically. Each element is a differentiable node that can be referenced, composed, and operated on within other parameters' operations. Understanding this will help you think about your model more powerfully.
             </p>
             <p>
-              When you write an equation, you're composing elements together. A flow that references a stock and two parameters is combining three elements into a computation. A parameter that depends on another parameter is a composition of elements. This composability is what gives scillion its flexibility and power—you can build arbitrarily complex models by combining simple elements.
+              When you write an operation, you're composing elements together. A stateless parameter with an operation that references three others is combining three elements into a computation. A stateful parameter whose operation references another parameter extends that chain. This composability is what gives Scillion its flexibility — you can build arbitrarily complex causal models by combining simple, named parameters.
             </p>
             <p>
-              Behind the scenes, every element is treated as a differentiable variable in a computational graph. This means scillion can automatically compute how changes in one element propagate through your entire model. When you run an optimization or sensitivity analysis, the engine traces these dependencies to understand exactly how each element influences your outcomes. This is why scillion can do advanced analysis that traditional spreadsheets cannot.
+              Behind the scenes, every element is a differentiable variable. This means Scillion can automatically compute how changes in one parameter propagate through your entire model via backpropagation. When you run an optimization or sensitivity analysis, the engine traces these dependencies to understand exactly how each parameter influences your outcomes — something spreadsheets and static models cannot do.
             </p>
             <p>
-              The practical takeaway: as you build your model, think of it as a system of interconnected elements. Each Stock, Parameter, and Flow is a building block. The more intentional you are about what each element represents and how it relates to others, the clearer and more powerful your model becomes.
+              The practical takeaway: build your model as a system of named, interconnected parameters. Keep each parameter focused on one concept. Use descriptive names. The clearer each parameter's purpose, the easier it is to calibrate, optimize, and reason about your model over time.
             </p>
           </div>
           )}
@@ -297,23 +280,23 @@ export default function UsagePage() {
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 2: Define your stocks</h3>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 2: Define your stateful parameters</h3>
               <p className="mb-3">
-                Stocks are what you want to track and understand. Think carefully about what quantities change in your system. For a business model, you might track cash reserves, customer count, inventory, and team size. For a market model, you might track market share, brand awareness, and competitor activity. Each stock needs an initial value—the amount it starts with before the simulation runs. Choose realistic starting values based on your current state or historical data. You can have anywhere from one stock to dozens, depending on your system's complexity. Start simple with 2-3 key stocks, then expand as you understand the model better.
+                Stateful parameters are what you want to track over time. Think carefully about the quantities that accumulate or drain in your system. For a business model: cash reserves, customer count, inventory, team size. For a market model: market share, brand awareness, pipeline. Each stateful parameter needs an initial value — its starting amount before the simulation runs. Choose realistic values from current data or historical baselines. Start simple with 2–4 key stateful parameters, then expand as you understand the model better. Their operations come in Step 4.
               </p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 3: Create parameters</h3>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 3: Add stateless parameters</h3>
               <p className="mb-3">
-                Parameters capture the rules and assumptions that govern your system's behavior. They can be constants (fixed values) or formulas (calculated each step). Think about the key metrics and assumptions in your system: profit margins, growth rates, conversion rates, cost structures, and capacity constraints. For constant parameters, simply enter a value (e.g., "acquisition cost: 50" or "margin: 0.3"). For formula-based parameters, you'll define an equation that references stocks and other parameters. Parameters should be named descriptively so anyone reading your model understands what they represent and why they matter.
+                Stateless parameters are recomputed each step — they don't carry history. They can be a fixed number (e.g. <code>churn_rate: 0.03</code>) or an expression that evaluates from other parameters (e.g. <code>monthly_burn: team_size * salary_per_person + fixed_costs</code>). The distinction from stateful is purely temporal: stateless values don't accumulate. Name everything descriptively so anyone reading the model immediately understands what each parameter represents.
               </p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 4: Map flows (the dynamics)</h3>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 4: Wire the dynamics (stateful operations)</h3>
               <p className="mb-3">
-                Flows are where your model comes alive—they define what actually happens each step. A flow is an equation that affects one stock. You choose which stock it impacts, then define the equation. The equation should describe what's being added or removed in business terms. For example, a "revenue" flow adds to cash and might be defined as `customers * revenue per customer`. A "payroll" flow subtracts from cash and might be `team size * salary per person`. Each flow needs operands—references to the stocks and parameters it uses. When you create a flow, select its operands carefully to ensure the equation captures the real-world relationship you're modeling. Complex flows can reference multiple operands.
+                Now give each stateful parameter its operation — the expression that defines its net rate of change each step. This is where your model comes alive. For example, a <code>cash</code> stateful parameter might have operation <code>monthly_revenue - monthly_burn</code>. A <code>customers</code> parameter might have operation <code>new_customer_sales + viral_acquisition - customer_churn</code>. Reference any stateless parameter or other stateful parameter by name. Positive results grow the value; negative results drain it. Each step, the engine evaluates the operation and adds the result (× Δt) to the parameter's current value.
               </p>
             </div>
 
@@ -327,7 +310,7 @@ export default function UsagePage() {
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 6: Analyze and iterate</h3>
               <p>
-                The simulation results show starting values, ending values, total change, percentage change, and visual charts for each stock. Examine these results critically: Does the behavior match reality? Does growth occur at realistic rates? Do any values become unrealistic? If results don't match your expectations, investigate your equations. Common issues include missing costs, unrealistic growth rates, or feedback loops you didn't account for. Adjust your parameters, refine your flows, or add constraints. Run the simulation again. This iterative process of modeling, testing, and refining is how you build confidence in your model's accuracy and usefulness.
+                The simulation results show starting values, ending values, total change, percentage change, and visual charts for every parameter. Examine these critically: Does the behavior match reality? Does growth occur at realistic rates? Do any values become unrealistic? If results don't match your expectations, investigate your operations. Common issues include missing costs, unrealistic rates, or feedback loops you didn't account for. Adjust constants, refine stateless operations, or add constraints. Run the simulation again. This iterative process of modeling, testing, and refining is how you build confidence in your model's accuracy and usefulness.
               </p>
             </div>
 
@@ -490,7 +473,7 @@ export default function UsagePage() {
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Review calibrations</h3>
-              <p className="mb-3">The <strong style={{ color: "var(--fg)" }}>Calibrations</strong> panel lists the model variables — stocks and constant parameters — that the engine recommends adjusting, ranked by their share of the total correction.</p>
+              <p className="mb-3">The <strong style={{ color: "var(--fg)" }}>Calibrations</strong> panel lists the parameters — stateful initial values and stateless values — that the engine recommends adjusting, ranked by their share of the total correction.</p>
               <p className="mb-3">Each row shows: the variable's <strong style={{ color: "var(--fg)" }}>current value</strong>, the <strong style={{ color: "var(--fg)" }}>suggested value</strong>, the percentage change required, and an <strong style={{ color: "var(--fg)" }}>influence bar</strong>. The influence % is each variable's proportional share of the total causal correction — all candidates together sum to 100%, so a variable at 74% means it carries 74% of the total pull needed to close the gap. Impact labels (high, medium, low) are rank-based: the top variable is always high, the next two medium, the rest low.</p>
               <p className="mb-3">A yellow warning icon appears next to suggestions that require a very large change. This means the variable has limited leverage — closing the gap through it alone would require an unrealistic adjustment. Prioritise higher-influence variables instead; they produce the same effect with a much smaller change.</p>
               <p className="mb-3">Use the <strong style={{ color: "var(--fg)" }}>min. influence</strong> slider to focus on higher-signal suggestions. The counter shows how many are visible and what share of total influence they represent. If the slider filters everything out, a Reset filter button restores the view.</p>
@@ -502,8 +485,8 @@ export default function UsagePage() {
               <p className="mb-2">Applying a suggestion writes the new value to the model immediately:</p>
               <div className="space-y-1.5">
                 {([
-                  ["Parameter (constant)", "Updates the constant value used in equations everywhere that parameter appears."],
-                  ["Stock", "Updates the initial value — the starting point for the next simulation run. Useful for stocks you control directly (budget, headcount, inventory). It will not fix a wrong flow rate or a missing equation."],
+                  ["Stateless", "Updates the value used in operations everywhere that parameter appears."],
+                  ["Stateful", "Updates the initial value — the starting point for the next simulation run. Useful for parameters you control directly (budget, headcount, inventory). It will not fix a wrong operation or a missing relationship."],
                 ] as [string, string][]).map(([label, desc]) => (
                   <div key={label} className="flex gap-3">
                     <span className="font-semibold shrink-0" style={{ color: "var(--accent)", minWidth: 160 }}>{label}</span>
@@ -516,7 +499,7 @@ export default function UsagePage() {
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>When no suggestions appear</h3>
               <p className="mb-2">There are two distinct cases. If the filter slider is set above zero and all suggestions fall below the threshold, a <em>No suggestions above X% influence</em> message appears — drag the slider down or click Reset to see the full list again.</p>
-              <p>If no suggestions appear even at 0% filter, the variables you observed are the model's root-level inputs with nothing upstream driving them. Adjust their values directly on the stocks or parameters detail pages and re-simulate.</p>
+              <p>If no suggestions appear even at 0% filter, the variables you observed are the model's root-level inputs with nothing upstream driving them. Adjust their values directly on the parameter detail pages and re-simulate.</p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
@@ -557,7 +540,7 @@ export default function UsagePage() {
               <h3 className="font-semibold mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How it works</h3>
               <div className="flex items-start gap-0" style={{ flexWrap: "nowrap", overflowX: "auto" }}>
                 {[
-                  { step: "01", label: "Build", desc: "Define stocks, flows, and parameters to describe your system." },
+                  { step: "01", label: "Build", desc: "Define stateful and stateless parameters to describe your system." },
                   { step: "02", label: "Simulate", desc: "Run the engine to generate time-series trajectories for all variables." },
                   { step: "03", label: "Train", desc: "Select simulation runs as training data. The model fits in under a second." },
                   { step: "04", label: "Forecast", desc: "Set a starting point and project forward. Each step feeds the next." },
@@ -590,7 +573,7 @@ export default function UsagePage() {
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 2: Open the Playground</h3>
-              <p>Navigate to the <strong style={{ color: "var(--fg)" }}>Playground</strong> panel. The model selector lists all trained predictive models for this state. Select the model you just trained. The <strong style={{ color: "var(--fg)" }}>Starting point</strong> section pre-fills with your model's initial values — stocks and parameters are grouped separately for clarity.</p>
+              <p>Navigate to the <strong style={{ color: "var(--fg)" }}>Playground</strong> panel. The model selector lists all trained predictive models for this state. Select the model you just trained. The <strong style={{ color: "var(--fg)" }}>Starting point</strong> section pre-fills with your model's initial values — stateful and stateless parameters are shown for reference.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 3: Set your starting point</h3>
@@ -598,12 +581,12 @@ export default function UsagePage() {
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 4: Run a prediction</h3>
-              <p>Use the <strong style={{ color: "var(--fg)" }}>How many steps into the future?</strong> slider to set your forecast horizon, then click <em>Run prediction</em>. The model generates one predicted state per step autoregressively — each step's output becomes the next step's input. Results are split into <strong style={{ color: "var(--fg)" }}>Stocks</strong> and <strong style={{ color: "var(--fg)" }}>Parameters</strong> sections, each with an interactive chart (X = simulation step, Y = value). Hover over any chart to read the exact value at that step.</p>
+              <p>Use the <strong style={{ color: "var(--fg)" }}>How many steps into the future?</strong> slider to set your forecast horizon, then click <em>Run prediction</em>. The model generates one predicted state per step autoregressively — each step's output becomes the next step's input. Results are split into <strong style={{ color: "var(--fg)" }}>Stateful</strong> and <strong style={{ color: "var(--fg)" }}>Stateless</strong> sections, each with an interactive chart (X = simulation step, Y = value). Hover over any chart to read the exact value at that step.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Step 5: Compare models against the simulation</h3>
               <p className="mb-3">The <strong style={{ color: "var(--fg)" }}>Compare vs Simulation</strong> button runs a fresh simulation from the same starting point and overlays every trained model's predictions on top of the ground truth. The dashed white line is the simulation. Each colored line is a model. A <strong style={{ color: "rgba(var(--c-neg-rgb),0.8)" }}>diverged</strong> badge means that model was more than 50% off the simulation at some point for that variable — a quick signal of where to not trust it.</p>
-              <p>Use this view before committing to a prediction: if two models have similar Loss scores but one diverges on your key stocks, pick the other. As always,low loss does not guarantee accurate multi-step prediction.</p>
+              <p>Use this view before committing to a prediction: if two models have similar Loss scores but one diverges on your key stateful parameters, pick the other. As always, low loss does not guarantee accurate multi-step prediction.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Understanding the model's nature and limitations</h3>
@@ -634,7 +617,7 @@ export default function UsagePage() {
           <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
 
             <p>
-              The <strong style={{ color: "var(--fg)" }}>Model graph</strong> is a live diagram of your model's structure. It shows every stock, parameter, and formula dependency as a node, with arrows indicating which elements feed into which formulas. Unlike the post-simulation Influence Graph, the Model graph reflects your model's current definition — it updates as you add or remove elements.
+              The <strong style={{ color: "var(--fg)" }}>Model graph</strong> is a live diagram of your model's structure. It shows every parameter and their operation dependencies as nodes, with arrows indicating which parameters feed into which operations. Unlike the post-simulation Influence Graph, the Model graph reflects your model's current definition — it updates as you add or remove parameters.
             </p>
             <p>
               It appears in two places: a <strong style={{ color: "var(--fg)" }}>read-only view</strong> on the model main page (click the graph icon next to Playground), useful for reviewing structure at a glance; and an <strong style={{ color: "var(--fg)" }}>interactive view</strong> inside the Simulation Engine card (click the graph icon in its header), where you can override values before running a simulation.
@@ -644,9 +627,9 @@ export default function UsagePage() {
               <h3 className="font-semibold mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>Node types</h3>
               <div className="space-y-3">
                 {([
-                  ["Amber nodes", "Stocks — the accumulating quantities in your model. Their position reflects the value they hold over time."],
-                  ["Emerald nodes", "Flows — the rates of change. An arrow from a flow to a stock means that flow directly drives the stock."],
-                  ["Violet nodes", "Parameters — constants and computed rules. Arrows show which parameters feed into flows or other parameters."],
+                  ["Amber nodes", "Stateful parameters — the accumulating quantities in your model. Their position reflects the value they hold over time."],
+                  ["Emerald nodes", "Stateless parameters with an operation — their value is recomputed each step from other parameters."],
+                  ["Violet nodes", "Stateless parameters without an operation — fixed values that don't change unless manually updated or tuned."],
                   ["Arrow direction", "A → B means A is referenced inside B's formula. Follow the arrows to trace how any input propagates through the model."],
                 ] as [string, string][]).map(([label, desc]) => (
                   <div key={label} className="flex gap-3">
@@ -664,7 +647,7 @@ export default function UsagePage() {
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Setting scenario overrides</h3>
-              <p className="mb-3">Open the interactive graph from the Simulation Engine card and click any stock or parameter node. A small popup appears showing the element's current value and a number input — type your override, then press <strong style={{ color: "var(--fg)" }}>Enter</strong> or click <strong style={{ color: "var(--fg)" }}>Set</strong>. The node turns amber. A count badge on the graph button shows how many overrides are active, and a <strong style={{ color: "var(--fg)" }}>Reset N overrides</strong> button appears at the top of the graph modal.</p>
+              <p className="mb-3">Open the interactive graph from the Simulation Engine card and click any parameter node. A small popup appears showing the parameter's current value and a number input — type your override, then press <strong style={{ color: "var(--fg)" }}>Enter</strong> or click <strong style={{ color: "var(--fg)" }}>Set</strong>. The node turns amber. A count badge on the graph button shows how many overrides are active, and a <strong style={{ color: "var(--fg)" }}>Reset N overrides</strong> button appears at the top of the graph modal.</p>
               <p>Overrides are temporary — they apply only to the next simulation run and do not modify the saved model. This is the fastest way to stress-test assumptions: set an override, run, inspect results, clear, repeat.</p>
             </div>
 
@@ -686,7 +669,7 @@ export default function UsagePage() {
             <div style={{ background: "var(--accent-subtle)", border: "1px solid var(--accent-muted)", borderRadius: "8px", padding: "16px 20px" }}>
               <p style={{ margin: 0 }}>
                 <strong style={{ color: "var(--fg)" }}>Overrides never touch your saved model.</strong>{" "}
-                The initial values, parameter values, and formulas stored in the database are completely untouched by a scenario override run. If you decide a scenario value should become the new default, open the element's detail page and update it there manually.
+                The initial values, parameter values, and operations stored in the database are completely untouched by a scenario override run. If you decide a scenario value should become the new default, open the element's detail page and update it there manually.
               </p>
             </div>
 
@@ -713,13 +696,13 @@ export default function UsagePage() {
           <div className="space-y-8 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
 
             <p>
-              After running a simulation, Scillion builds an <strong style={{ color: "var(--fg)" }}>Influence Graph</strong> — a causal map of your model. Every stock, flow, and parameter appears as a node. Every arrow shows that one variable appears in another variable's formula, meaning it directly drives its behaviour. The graph is computed from real simulation data: edge direction comes from formula structure, edge colour from the measured influence direction, and edge thickness from the Pearson correlation between the two time-series.
+              After running a simulation, Scillion builds an <strong style={{ color: "var(--fg)" }}>Influence Graph</strong> — a causal map of your model. Every parameter appears as a node. Every arrow shows that one parameter appears in another's operation, meaning it directly drives its behaviour. The graph is computed from real simulation data: edge direction comes from operation structure, edge colour from the measured influence direction, and edge thickness from the Pearson correlation between the two time-series.
             </p>
 
             <div style={{ background: "rgba(var(--accent-rgb),0.04)", border: "1px solid rgba(var(--accent-rgb),0.12)", borderRadius: "10px", padding: "20px" }}>
               <h3 className="font-semibold mb-3" style={{ color: "var(--accent)", fontSize: "13px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How influence is measured</h3>
               <p className="mb-3">
-                Scillion's simulation engine is fully <strong style={{ color: "var(--fg)" }}>differentiable</strong>. Every formula you write — flows, computed parameters, stock updates — is evaluated as a node in a computational graph where every operation tracks its partial derivatives automatically. This is the same principle behind modern deep learning frameworks, applied directly to your causal dynamics model.
+                Scillion's simulation engine is fully <strong style={{ color: "var(--fg)" }}>differentiable</strong>. Every operation you write — stateless functions, stateful update rules — is evaluated as a node in a computational graph where every operation tracks its partial derivatives automatically. This is the same principle behind modern deep learning frameworks, applied directly to your causal dynamics model.
               </p>
               <p className="mb-3">
                 When the influence graph is built, the engine performs a <strong style={{ color: "var(--fg)" }}>backward pass</strong> (reverse-mode automatic differentiation) from each target variable back through the entire formula graph. The result for each upstream variable is its <strong style={{ color: "var(--fg)" }}>gradient</strong> — ∂(target) / ∂(variable) — the exact rate at which a small change in that variable propagates to the output at each simulation step. This is not a statistical estimate: it is an analytic derivative computed directly from your equations.
@@ -733,8 +716,8 @@ export default function UsagePage() {
               <h3 className="font-semibold mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How to read the graph</h3>
               <div className="space-y-3">
                 {([
-                  ["Node colour", "Emerald = stock · Amber = flow · Violet = parameter. Each type has a distinct colour so you can immediately see where the structural elements are."],
-                  ["Arrow direction", "An arrow from A → B means A appears in B's formula. Either A is referenced by a flow that fills a stock, or A is part of a computed parameter's equation."],
+                  ["Node colour", "Amber = stateful (carries history) · Emerald = stateless with operation (recomputed each step) · Violet = stateless without operation (fixed value). Each kind has a distinct colour so you can see the structure at a glance."],
+                  ["Arrow direction", "An arrow from A → B means A appears in B's operation. A is referenced by a stateless function, or directly in a stateful parameter's update rule."],
                   ["Arrow colour", "Blue = positive influence (as A grows, B tends to grow). Red = negative influence (as A grows, B tends to fall). Grey = neutral or no measurable effect."],
                   ["Arrow thickness", "Proportional to |r| — the absolute Pearson correlation between the two variables' time-series. Thick blue arrows are the strongest positive drivers."],
                   ["r (in labels)", "When you click a node, each connected variable shows an r value — the Pearson correlation coefficient. 100% = perfectly correlated, 0% = no linear relationship."],
@@ -749,7 +732,7 @@ export default function UsagePage() {
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Opening the graph</h3>
-              <p>Run a simulation and open the results modal. Switch to the <strong style={{ color: "var(--fg)" }}>Graph</strong> tab at the top of the modal. The graph renders automatically — nodes are positioned by a force-directed layout that clusters densely connected variables. If the graph is empty, make sure your model has at least one flow or computed parameter with referenced variables.</p>
+              <p>Run a simulation and open the results modal. Switch to the <strong style={{ color: "var(--fg)" }}>Graph</strong> tab at the top of the modal. The graph renders automatically — nodes are positioned by a force-directed layout that clusters densely connected parameters. If the graph is empty, make sure your model has at least one stateless function or stateful parameter with a defined operation that references other parameters.</p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
@@ -765,7 +748,7 @@ export default function UsagePage() {
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Filtering by variable type</h3>
-              <p>The <strong style={{ color: "var(--fg)" }}>Stocks / Flows / Parameters</strong> pill buttons at the top of the graph let you toggle whole categories of nodes on and off. This is useful when a model has many parameters and you want to focus only on the structural dynamics between stocks and flows, or when you want to trace exactly how a single parameter propagates through derived parameters and into flows.</p>
+              <p>The category toggle pills at the top of the graph let you show or hide stateful and stateless nodes. This is useful when a model has many parameters and you want to focus only on the structural dynamics between stateful parameters, or trace how a fixed value propagates through computed stateless parameters into stateful update rules.</p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
@@ -785,8 +768,8 @@ export default function UsagePage() {
 
             <div style={{ background: "var(--accent-subtle)", border: "1px solid var(--accent-muted)", borderRadius: "8px", padding: "16px 20px" }}>
               <p style={{ margin: 0 }}>
-                <strong style={{ color: "var(--fg)" }}>The graph shows both flow edges and formula edges.</strong>{" "}
-                This means you see not only how parameters reach stocks through flows, but also how computed parameters derive from other parameters — the full causal chain is visible. A parameter that is never connected to anything is a leaf (constant) and will appear isolated, which can be a useful signal that it is unused or that a formula reference is missing.
+                <strong style={{ color: "var(--fg)" }}>The graph shows both operation edges and composition edges.</strong>{" "}
+                This means you see the full causal chain: how stateless constants feed into stateless functions, how those functions feed into stateful update rules, and ultimately how stateful parameters evolve. A stateless constant that is never referenced appears isolated — a useful signal that it is unused or that an operation reference is missing.
               </p>
             </div>
 
@@ -855,7 +838,7 @@ export default function UsagePage() {
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Setting values per dimension</h3>
               <p className="mb-3">
-                Every stock and parameter has a <strong>Default</strong> value that applies to all dimensions unless you override it. Open any variable's detail page to set a specific value for each dimension — for example, different starting inventory levels per region or different growth rates per scenario.
+                Every parameter has a <strong>Default</strong> value that applies to all dimensions unless you override it. Open any parameter's detail page to set a specific value for each dimension — for example, different starting inventory levels per region or different growth rates per scenario.
               </p>
               <p>
                 You can also connect each dimension to a live data feed from an external API, so the value is automatically updated before every simulation run.
@@ -938,7 +921,7 @@ export default function UsagePage() {
           <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Start small and expand</h3>
-              <p>Build your model incrementally. Begin with 2-3 key stocks and the flows that directly affect them. Run simulations to validate this core behavior matches reality. Then gradually add complexity: new stocks, refined equations, feedback loops. This approach prevents you from getting lost in a complex model and builds understanding gradually.</p>
+              <p>Build your model incrementally. Begin with 2–3 key stateful parameters and the stateless operations that drive them. Run simulations to validate this core behavior matches reality. Then gradually add complexity: new parameters, refined operations, feedback loops. This approach prevents you from getting lost in a complex model and builds understanding gradually.</p>
             </div>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Validate against reality</h3>
@@ -946,7 +929,7 @@ export default function UsagePage() {
             </div>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Document your assumptions</h3>
-              <p>Write descriptions for stocks, flows, and parameters that explain not just what they are, but why you defined them that way. This helps you remember your reasoning months later and lets others understand your thinking. Include data sources: did you base an assumption on industry research, company data, or a rough estimate?</p>
+              <p>Write descriptions for every parameter that explain not just what it is, but why you defined it that way. This helps you remember your reasoning months later and lets others understand your thinking. Include data sources: did you base an assumption on industry research, company data, or a rough estimate?</p>
             </div>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Test sensitivity</h3>
@@ -994,11 +977,11 @@ export default function UsagePage() {
           <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Exponential growth that seems unrealistic</h3>
-              <p>If a stock grows 100x in just a few steps, your model is missing growth constraints. Real systems have limits: market saturation, capacity constraints, or feedback effects that slow growth. Add parameters that represent these limits, or use constraints to cap unrealistic values. For example, customer acquisition might slow as the market saturates, so make it depend on "available market" rather than just a fixed percentage.</p>
+              <p>If a stateful parameter grows 100× in just a few steps, your model is missing growth constraints. Real systems have limits: market saturation, capacity constraints, or feedback effects that slow growth. Add stateless parameters that represent these limits, or use constraints to cap unrealistic values. For example, customer acquisition might slow as the market saturates, so make it depend on "available_market" rather than just a fixed rate.</p>
             </div>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Values going negative or to zero unexpectedly</h3>
-              <p>This often means you have an outflow without a corresponding inflow. For example, if you're subtracting payroll from cash but have no revenue flow, cash will eventually turn negative. Check your flows: do outflows exceed inflows? Are you modeling something unrealistic? You might need to add a missing revenue source, or use a constraint to prevent negative values if that's your business rule.</p>
+              <p>This often means a stateful parameter's operation is always negative with nothing balancing it. For example, if you subtract payroll from cash but have no revenue term, cash will drain forever. Review your stateful operations: does the net rate realistically go positive? You might need to add a missing revenue term, or use a constraint to prevent negative values if that's your business rule.</p>
             </div>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Model doesn't match real data</h3>
@@ -1009,8 +992,8 @@ export default function UsagePage() {
               <p>Some systems have reinforcing cycles (like hiring leading to faster growth, which justifies more hiring) or balancing cycles (like growth creating pressure, which requires hiring, which grows costs). These can create oscillations or instability. This is often realistic—business systems do exhibit these behaviors. If it seems wrong, examine whether your time delays are realistic. Does hiring take effect instantly, or does it take months to be productive?</p>
             </div>
             <div>
-              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Can't find the right stocks or flows</h3>
-              <p>Step back and think about what you're trying to understand. What quantities matter most? What changes are you concerned about? Stocks should be things you can measure or estimate. Flows should be actions or processes that cause change. If you're having trouble, start with a simple question: "In month 1, what's different from month 0?" The differences you identify are likely your flows and stocks.</p>
+              <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Can't find the right parameters or operations</h3>
+              <p>Step back and think about what you're trying to understand. What quantities matter most? What changes are you concerned about? Stateful parameters are things you can measure over time — quantities that carry forward. Stateless parameters are the rates, rules, and intermediate values that drive how stateful ones change. If you're having trouble, start with a simple question: "In month 1, what's different from month 0?" The differences you identify are the operations you need to model.</p>
             </div>
           </div>
           )}
@@ -1046,15 +1029,15 @@ export default function UsagePage() {
           <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Time delays and delays</h3>
-              <p>Real systems often have delays: it takes time to hire and onboard new employees, customer acquisition efforts take weeks to show results, and inventory takes time to reach customers. If you're modeling a system where these delays matter, you might need to explicitly model them with additional stocks. For example, instead of immediately converting marketing spend to customers, you could have a "pipeline" stock that represents prospects not yet converted.</p>
+              <p>Real systems often have delays: it takes time to hire and onboard new employees, customer acquisition takes weeks to show results, inventory takes time to arrive. If these delays matter, model them explicitly with additional stateful parameters. For example, instead of immediately converting marketing spend to customers, add an <code>acquisition_pipeline</code> stateful parameter that fills with spend and drains into <code>customers</code> over time.</p>
             </div>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Nonlinear relationships</h3>
-              <p>Many real-world relationships aren't linear. For example, advertising effectiveness often decreases with increasing spend (diminishing returns). If your model should capture these effects, define parameters with formulas that represent nonlinear relationships. You can use multiplication, division, and other operations to create curves that better match reality.</p>
+              <p>Many real-world relationships aren't linear. For example, advertising effectiveness often decreases with increasing spend (diminishing returns). If your model should capture these effects, write operations that represent nonlinear relationships — multiplication, division, exponents, or combinations of these create curves that better match reality.</p>
             </div>
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Scenario analysis and structural overrides</h3>
-              <p className="mb-3">The fastest way to explore scenarios is the <strong style={{ color: "var(--fg)" }}>Model graph</strong> — open it from the graph icon in the Simulation Engine card header. Click any stock or parameter node to type a temporary override value. Overrides are highlighted in amber and a count badge appears on the graph icon. When you run the simulation, every overridden element starts from your custom value instead of the saved one — the model itself is never modified.</p>
+              <p className="mb-3">The fastest way to explore scenarios is the <strong style={{ color: "var(--fg)" }}>Model graph</strong> — open it from the graph icon in the Simulation Engine card header. Click any parameter node to type a temporary override value. Overrides are highlighted in amber and a count badge appears on the graph icon. When you run the simulation, every overridden parameter starts from your custom value instead of the saved one — the model itself is never modified.</p>
               <p>This makes it trivial to ask questions like "what happens to cash if we start with 10× the capital?" or "what if our acquisition rate was half?" without touching the model definition. Compare multiple runs side-by-side in the simulation history strip to see the divergence clearly. Clear overrides with the × button on each badge, or reset all at once.</p>
             </div>
             <div>
@@ -1067,7 +1050,7 @@ export default function UsagePage() {
                 CURRENTLY IN BETA
               </p>
               <p> 
-                Scillion can discover equations from your historical data using the SINDy (<i>Steve L. Brunton</i>) (Sparse Identification of Nonlinear Dynamics) algorithm. This is powerful when you have time-series data but are uncertain about the exact relationships in your model. Instead of manually writing all equations, you can provide historical data and let the algorithm identify candidate equations that explain the observed behavior. The discovered equations are transformed in the output layer to fit in as Stocks, Parameters and Flows in your model after analyzing the data, giving you a data-driven foundation that you can then refine with domain knowledge. This bridges the gap between data-driven and mechanistic modeling: you start with what the data shows, then adjust based on what you know should be true.
+                Scillion can discover equations from your historical data using the SINDy (<i>Steve L. Brunton</i>) (Sparse Identification of Nonlinear Dynamics) algorithm. This is powerful when you have time-series data but are uncertain about the exact relationships in your model. Instead of manually writing all equations, you can provide historical data and let the algorithm identify candidate equations that explain the observed behavior. The discovered equations are transformed in the output layer to fit in as stateful and stateless parameters in your model after analyzing the data, giving you a data-driven foundation that you can then refine with domain knowledge. This bridges the gap between data-driven and mechanistic modeling: you start with what the data shows, then adjust based on what you know should be true.
               </p>
             </div>
           </div>
@@ -1103,13 +1086,13 @@ export default function UsagePage() {
           {expandedSections.data_sources && (
           <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              Stocks and parameters can be connected to live external APIs so that the model is seeded with real-world values before each simulation run. When you navigate to a model workspace, Scillion silently fetches the latest value from each connected endpoint and writes it back into the variable — keeping your model grounded in reality without requiring manual updates.
+              Parameters can be connected to live external APIs so that the model is seeded with real-world values before each simulation run. When you navigate to a model workspace, Scillion silently fetches the latest value from each connected endpoint and writes it back into the variable — keeping your model grounded in reality without requiring manual updates.
             </p>
 
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Connecting a variable</h3>
               <p>
-                Open the detail page for any stock or parameter and click the chain-link icon in the header. A modal lets you configure the endpoint URL and, optionally, authentication credentials. Once saved, a teal badge appears below the variable's value showing the source domain. Clicking the badge reveals the full URL and JSON path configured for that source.
+                Open the detail page for any parameter and click the chain-link icon in the header. A modal lets you configure the endpoint URL and, optionally, authentication credentials. Once saved, a teal badge appears below the parameter's value showing the source domain. Clicking the badge reveals the full URL and JSON path configured for that source.
               </p>
             </div>
 
@@ -1144,7 +1127,7 @@ export default function UsagePage() {
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Connection indicators</h3>
               <p>
-                Variables with an active data source are marked throughout the UI: a chain-link icon appears next to the variable name in list views (stocks page, parameters page) and in model workspace cards. On detail pages, the teal source badge is the primary indicator — it shows the source domain and opens a popover with the full configuration when clicked.
+                Parameters with an active data source are marked throughout the UI: a chain-link icon appears next to the parameter name in list views and in the model workspace cards. On detail pages, the teal source badge is the primary indicator — it shows the source domain and opens a popover with the full configuration when clicked.
               </p>
             </div>
 
@@ -1187,7 +1170,7 @@ export default function UsagePage() {
           {expandedSections.assistant && (
           <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              Scillion includes an AI-powered chat assistant that can help you build and refine your models more efficiently. The AI widget is integrated into every model workspace and can help you understand causal dynamics, suggest stocks and flows, write equations, and debug your models.
+              Scillion includes an AI-powered chat assistant that can help you build and refine your models more efficiently. The AI widget is integrated into every model workspace and can help you understand causal dynamics, suggest parameters and their operations, write equations, and debug your models.
             </p>
 
             <div>
@@ -1196,11 +1179,11 @@ export default function UsagePage() {
                 The chat widget appears in the bottom-right corner of your model workspace. You can click it to open a conversation . The assistant understands your model context and can help with questions like:
               </p>
               <ul style={{ marginTop: "12px", paddingLeft: "20px", listStyleType: "disc" }}>
-                <li style={{ marginBottom: "8px" }}>"What stocks should I define for a subscription business model?"</li>
+                <li style={{ marginBottom: "8px" }}>"What stateful parameters should I define for a subscription business model?"</li>
                 <li style={{ marginBottom: "8px" }}>"How do I write an equation for customer acquisition that accounts for market saturation?"</li>
                 <li style={{ marginBottom: "8px" }}>"Why is my cash going negative? What's missing?"</li>
                 <li style={{ marginBottom: "8px" }}>"Can you suggest parameters for this supply chain operations model?"</li>
-                <li style={{ marginBottom: "8px" }}>"Create a stock called 'Cash reserves' with initial value 100000"</li>
+                <li style={{ marginBottom: "8px" }}>"Create a stateful parameter called 'cash_reserves' with initial value 100000"</li>
               </ul>
             </div>
 
@@ -1210,7 +1193,7 @@ export default function UsagePage() {
                 The AI assistant supports special commands prefixed with a forward slash:
               </p>
               <ul style={{ marginTop: "12px", paddingLeft: "20px", listStyleType: "disc" }}>
-                <li style={{ marginBottom: "8px" }}><strong>/create</strong> — Ask the AI to create new stocks, flows, or parameters based on your description. Example: "/create a stock called 'Customers' starting at 100"</li>
+                <li style={{ marginBottom: "8px" }}><strong>/create</strong> — Ask the AI to create new parameters based on your description. Example: "/create a stateful parameter called 'customers' starting at 100"</li>
                 <li style={{ marginBottom: "8px" }}><strong>/update</strong> — Ask the AI to modify an existing element. Example: "/update the acquisition cost to 75 and change the description to reflect Q3 pricing"</li>
               </ul>
             </div>
@@ -1231,7 +1214,7 @@ export default function UsagePage() {
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>When to use AI vs. manual creation</h3>
               <p>
-                Use AI for brainstorming and quick prototyping. When you're uncertain about what stocks and flows you need, the AI can help you think through the structure. For simple models (under 10 elements), you might find it faster to build manually. For complex models (20+ elements), the AI can help you work more efficiently and catch elements you might have missed.
+                Use AI for brainstorming and quick prototyping. When you're uncertain about what parameters and operations you need, the AI can help you think through the structure. For simple models (under 10 parameters), you might find it faster to build manually. For complex models (20+ parameters), the AI can help you work more efficiently and catch parameters you might have missed.
               </p>
               <p style={{ marginTop: "12px" }}>
                 Always validate AI-generated equations against your domain knowledge.

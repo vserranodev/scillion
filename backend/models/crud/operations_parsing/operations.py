@@ -3,7 +3,7 @@ import re
 import numpy as np
 
 """
-Utilities to parse and safely evaluate flow operation expressions.
+Utilities to parse and safely evaluate formula expressions.
 
 Why this module exists:
 - Formulas are stored as strings in DATABASE (for example: "x0 * x1 - 10").
@@ -13,7 +13,7 @@ Why this module exists:
 - AST means "Abstract Syntax Tree": Python converts expression text into a tree
   of nodes (operators, variables, constants). We can inspect this tree and only
   allow a small safe subset for our domain.
-- Flow in this module:
+- Steps in this module:
   1) parse expression text -> AST
   2) validate every AST node is allowed
   3) evaluate the validated AST against runtime values (x0, x1, x2, ...)
@@ -205,12 +205,12 @@ def build_operation(operation_expr: str, operand_names: list[str] = None):
     Example (named):
     - operation_expr = "population * birth_rate"
     - operation = build_operation(operation_expr)
-    - operation(population=stock_obj, birth_rate=param_obj) -> result
+    - operation(population=stateful_obj, birth_rate=stateless_obj) -> result
 
     Example (positional):
     - operation_expr = "population * birth_rate"
     - operation = build_operation(operation_expr)
-    - operation(stock_obj, param_obj) -> x0=stock_obj, x1=param_obj (legacy)
+    - operation(stateful_obj, stateless_obj) -> x0=stateful_obj, x1=stateless_obj
 
     The expression is parsed/validated once, then reused for each call.
     """
@@ -220,8 +220,7 @@ def build_operation(operation_expr: str, operand_names: list[str] = None):
     is_named_expression = hasattr(parsed_expression, 'operand_names')
 
     def operation(*args, **kwargs):
-        # Build local scope from both positional args (legacy x0, x1 format)
-        # NAMED kwargs (format with entity names)
+        # Build local scope from positional args (x0, x1, ...) and named kwargs
         local_scope = {}
 
         for i, value in enumerate(args):

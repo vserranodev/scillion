@@ -100,29 +100,32 @@ export function flattenHistory(
   return out;
 }
 
-/** Collapse a possibly-vector stock value to a scalar by averaging components. */
-export function scalarStockValue(v: number | number[]): number {
+/** Collapse a possibly-vector parameter value to a scalar by averaging components. */
+export function scalarParameterValue(v: number | number[]): number {
   if (!Array.isArray(v)) return v;
   const finite = v.filter((x) => isFinite(x) && !isNaN(x));
   return finite.length > 0 ? finite.reduce((a, b) => a + b, 0) / finite.length : 0;
 }
 
-/** Tokenizes a formula string for syntax highlighting.
+/** Tokenizes an operation string for syntax highlighting.
  *  Returns an array of {text, color?} — render each as a <span> inside a <code> element.
- *  Stocks → amber · aux-vars / parameters → blue · operators/numbers → no color (inherit). */
-export function tokenizeFormula(
-  formula: string,
-  stocks: Array<{ name: string }>,
-  auxVars: Array<{ name: string }>
+ *  Stateful → amber · Stateless → blue · operators/numbers → no color (inherit). */
+export function tokenizeOperation(
+  operation: string,
+  parameters: Array<{ name: string; kind?: string }>
 ): Array<{ text: string; color?: string }> {
-  const tokens = [
-    ...stocks.map(s => ({ name: s.name, color: "rgba(var(--c-amber-rgb),0.95)" })),
-    ...auxVars.map(v => ({ name: v.name, color: "rgba(var(--c-blue-rgb),0.95)" })),
-  ].sort((a, b) => b.name.length - a.name.length);
-  if (!tokens.length) return [{ text: formula }];
+  const tokens = parameters
+    .map(p => ({
+      name: p.name,
+      color: p.kind === "stateful"
+        ? "rgba(var(--c-amber-rgb),0.95)"
+        : "rgba(var(--c-blue-rgb),0.95)",
+    }))
+    .sort((a, b) => b.name.length - a.name.length);
+  if (!tokens.length) return [{ text: operation }];
   const colorMap: Record<string, string> = Object.fromEntries(tokens.map(t => [t.name, t.color]));
   const esc = tokens.map(t => t.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return formula.split(new RegExp(`(${esc.join("|")})`, "g")).map(part => ({
+  return operation.split(new RegExp(`(${esc.join("|")})`, "g")).map(part => ({
     text: part,
     color: colorMap[part],
   }));

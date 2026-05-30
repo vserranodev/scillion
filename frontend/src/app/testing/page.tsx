@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import {
   getCurrentUser,
   getStates,
-  getStocks,
-  getAuxiliaryVariables,
+  getParameters,
   simulateState,
   getPredictiveModels,
   trainPredictiveModel,
@@ -101,17 +100,13 @@ export default function TestingPage() {
       .catch(() => setAuthorized(false));
   }, []);
 
-  // Mirror simulation-engine-card default: min:0 for all stocks and aux vars
+  // Mirror simulation-engine-card default: min:0 for all parameters
   useEffect(() => {
     if (!stateId) { setDefaultConstraints({}); return; }
     const id = parseInt(stateId);
-    Promise.all([
-      getStocks({ query: { state_id: id } }),
-      getAuxiliaryVariables({ query: { state_id: id } }),
-    ]).then(([{ data: stocks }, { data: auxVars }]) => {
+    getParameters({ query: { state_id: id } }).then(({ data }) => {
       const c: Record<string, { min: number }> = {};
-      for (const s of (stocks as any[]) ?? []) c[s.name] = { min: 0 };
-      for (const a of (auxVars as any[]) ?? []) c[a.name] = { min: 0 };
+      for (const p of (data as any[]) ?? []) c[p.name] = { min: 0 };
       setDefaultConstraints(c);
     });
   }, [stateId]);
