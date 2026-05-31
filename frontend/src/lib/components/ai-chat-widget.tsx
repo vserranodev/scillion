@@ -1493,11 +1493,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const streamAbortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    if (props.showChatManager !== undefined) {
-      setShowChatManagerPanel(props.showChatManager);
-    }
-  }, [props.showChatManager]);
+  // showChatManager prop enables the chat history button but doesn't pre-open the panel
   const [parameters, setParameters] = useState<ParameterRead[]>([]);
 
   // Modal states for slash commands

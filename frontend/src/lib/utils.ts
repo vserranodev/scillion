@@ -62,8 +62,10 @@ export async function registerWithPassword(
   password: string,
   name: string,
   accessCode?: string,
+  isOrganization?: boolean,
+  organization?: string,
 ): Promise<void> {
-  const res = await registerUser({ body: { email, password, name: name || null, registration_password: accessCode || null } });
+  const res = await registerUser({ body: { email, password, name: name || null, registration_password: accessCode || null, account_type: isOrganization ?? true, organization: organization || null } });
   if (res.error) {
     if ((res.response as Response)?.status === 403) throw new Error("ACCESS_CODE_INVALID");
     throw new Error("Unable to register user");

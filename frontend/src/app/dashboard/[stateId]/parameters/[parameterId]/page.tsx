@@ -8,7 +8,7 @@ import {
   type StateRead, type ParameterRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeOperation } from "@/lib/utils";
-import { Shell, EditVariableModal, ConnectSourceModal, NoticeToast, InfoButton } from "@/lib/components";
+import { Shell, EditVariableModal, ConnectSourceModal, NoticeToast, InfoButton, AIChatWidget } from "@/lib/components";
 
 function Sparkline({ name, values, color }: { name: string; values: number[]; color: string }) {
   const [hover, setHover] = useState<number | null>(null);
@@ -152,19 +152,22 @@ export default function ParameterDetailPage() {
             <div>
               <div className="flex items-center gap-2 mb-1.5">
                 <span
-                  className="text-[9px] font-bold uppercase tracking-widest"
-                  style={{ color: variable.kind === "stateful" ? "rgba(var(--c-amber-rgb),0.7)" : "rgba(var(--c-blue-rgb),0.7)" }}
+                  className="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
+                  style={variable.kind === "stateful"
+                    ? { background: "rgba(var(--c-amber-rgb),0.08)", color: "rgba(var(--c-amber-rgb),0.85)", border: "1px solid rgba(var(--c-amber-rgb),0.22)" }
+                    : { background: "rgba(var(--c-blue-rgb),0.08)", color: "rgba(var(--c-blue-rgb),0.75)", border: "1px solid rgba(var(--c-blue-rgb),0.18)" }
+                  }
                 >
                   {variable.kind === "stateful" ? "Stateful" : "Stateless"}
                 </span>
                 <span
                   className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
-                  style={isComputed
-                    ? { background: "rgba(var(--c-blue-rgb),0.08)", color: "rgba(var(--c-blue-rgb),0.85)", border: "1px solid rgba(var(--c-blue-rgb),0.22)" }
-                    : { background: "rgba(var(--fg-rgb),0.04)", color: "rgba(var(--fg-rgb),0.50)", border: "1px solid rgba(var(--fg-rgb),0.10)" }
+                  style={variable.kind === "stateful"
+                    ? { background: "rgba(var(--c-amber-rgb),0.05)", color: "rgba(var(--c-amber-rgb),0.6)", border: "1px solid rgba(var(--c-amber-rgb),0.15)" }
+                    : { background: "rgba(var(--c-blue-rgb),0.05)", color: "rgba(var(--c-blue-rgb),0.55)", border: "1px solid rgba(var(--c-blue-rgb),0.12)" }
                   }
                 >
-                  {isComputed ? "ƒ(x)" : "const"}
+                  {isComputed ? "Function" : "Constant"}
                 </span>
               </div>
               <h1 className="text-2xl font-bold text-white tracking-tight">{variable.name}</h1>
@@ -591,6 +594,7 @@ export default function ParameterDetailPage() {
           onClose={() => { setConnectingSource(false); setConnectingSourceDimIndex(undefined); }}
         />
       )}
+      <AIChatWidget showChatManager stateId={stateId} sessionId={`state-${stateId}-params`} />
     </Shell>
   );
 }

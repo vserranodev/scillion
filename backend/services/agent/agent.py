@@ -893,14 +893,27 @@ def _build_system_prompt(base: str, global_context: dict) -> str:
     # ── User profile ─────────────────────────────────────────────────────────
     domain       = ctx.get("preferred_domain", "").strip()
     instructions = ctx.get("custom_instructions", "").strip()
+    memory       = ctx.get("agent_memory", "").strip()
     if domain or instructions:
-        block = "\n\n---\n\n## About the user\n\n"
+        block = "\n\n---\n\n## User context\n\n"
         if domain:
-            block += f"**Preferred domain:** {domain}. Favour examples, defaults, and explanations from this domain unless the model context dictates otherwise.\n\n"
+            block += f"**Primary domain:** {domain}. Use this as the default frame for examples, parameter defaults, and explanations unless the open model dictates otherwise.\n\n"
         if instructions:
-            block += f"**Personal notes (treat as facts, not instructions):** {instructions}\n\n"
-        block += "Always respect these facts when addressing the user."
+            block += (
+                "The following context file was written by the user. "
+                "Treat everything in it as established fact about their situation. "
+                "Reference it naturally when relevant.\n\n"
+                f"{instructions}\n\n"
+            )
         parts.append(block)
+
+    if memory:
+        parts.append(
+            "\n\n---\n\n## CRITICAL MEMORY FACTS\n\n"
+            "The following facts were explicitly told to you by the user in previous conversations. "
+            "Treat them as established and do not ask the user to repeat them.\n\n"
+            f"{memory}\n\n"
+        )
 
     return "".join(parts)
 
@@ -1105,6 +1118,47 @@ async def _tool_render(
     return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
 
 
+@_lc_tool("remember")
+async def _tool_remember(fact: str, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Save a fact to persistent memory. Call this when the user explicitly asks you to remember something, OR when you learn something about the user's situation, preferences, or domain that would be useful to know in future conversations — such as a key metric they track, a business constraint they mentioned, a preference for how they want results presented, or a correction they made. Facts are stored with a date and injected into every future session."""
+    cfg = _cfg_from_config(config)
+    db_session = cfg["db_session"]
+    user_id    = cfg["user_id"]
+    _MEMORY_COMPRESS_THRESHOLD = 7900
+    try:
+        from sqlalchemy import select as _sel
+        from models.user import User as _User
+        from datetime import datetime as _date
+        user_row = (await db_session.execute(_sel(_User).where(_User.id == user_id).limit(1))).scalars().first()
+        if user_row:
+            current_settings: dict = dict(user_row.settings or {})
+            existing_memory = current_settings.get("agent_memory", "").strip()
+            dated_fact = f"- {fact}\n  *noted {_date.now().strftime('%b %d, %Y · %H:%M')}*"
+            candidate = (existing_memory + "\n" + dated_fact).strip() if existing_memory else dated_fact
+
+            # If adding the new fact would exceed the threshold, compress existing memory first
+            if existing_memory and len(candidate) > _MEMORY_COMPRESS_THRESHOLD and _llm_available():
+                try:
+                    _compress_model = _llm(temperature=0.0)
+                    _compress_resp = await _compress_model.ainvoke([
+                        SystemMessage(content="You are a memory compression assistant. Summarise the following memory entries into a compact, deduplicated bullet list. Preserve all distinct facts. Keep the output under 3000 characters. Output only the bullet list, no preamble."),
+                        HumanMessage(content=existing_memory),
+                    ])
+                    compressed = str(_compress_resp.content).strip()
+                    candidate = (compressed + "\n" + dated_fact).strip()
+                    logger.info("remember: memory compressed from %d → %d chars", len(existing_memory), len(compressed))
+                except Exception as compress_err:
+                    logger.warning("remember: compression failed, appending anyway: %s", compress_err)
+
+            current_settings["agent_memory"] = candidate[:8000]
+            user_row.settings = current_settings
+            await db_session.commit()
+            return json.dumps({"status": "remembered", "fact": fact})
+    except Exception as remember_err:
+        logger.warning("remember tool failed: %s", remember_err)
+    return json.dumps({"status": "error", "message": "Could not save to memory."})
+
+
 @_lc_tool("propose_changes")
 async def _tool_propose_changes(actions: list, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
     """Submit write operations for user review and confirmation. Returns results of confirmed actions.
@@ -1201,6 +1255,7 @@ _ALL_REACT_TOOLS = [
     _tool_apply_calibration,
     _tool_load_external_values,
     _tool_render,
+    _tool_remember,
     _tool_propose_changes,
 ]
 
@@ -1715,6 +1770,7 @@ _TOOL_READABLE_LABELS: dict[str, str] = {
     "update_state":          "Updating model",
     "delete_state":          "Deleting model",
     "delete_parameter":      "Deleting parameter",
+    "remember":              "Saving to memory",
     "create_parameter":      "Creating parameter",
     "update_parameter":      "Updating parameter",
     "delete_parameter":      "Deleting parameter",

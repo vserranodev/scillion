@@ -1789,9 +1789,13 @@ export type UserCreate = {
      */
     name?: string | null;
     /**
-     * Company
+     * Organization
      */
-    company?: string | null;
+    organization?: string | null;
+    /**
+     * Account Type
+     */
+    account_type?: boolean;
     /**
      * Registration Password
      */
@@ -1827,9 +1831,13 @@ export type UserRead = {
      */
     name: string | null;
     /**
-     * Company
+     * Organization
      */
-    company: string | null;
+    organization: string | null;
+    /**
+     * Account Type
+     */
+    account_type: boolean;
     /**
      * Created At
      */
@@ -1852,6 +1860,10 @@ export type UserSettings = {
      * Agent Autonomy Level
      */
     agent_autonomy_level?: string;
+    /**
+     * Agent Memory
+     */
+    agent_memory?: string;
 };
 
 /**
@@ -1883,9 +1895,13 @@ export type UserUpdate = {
      */
     name?: string | null;
     /**
-     * Company
+     * Organization
      */
-    company?: string | null;
+    organization?: string | null;
+    /**
+     * Is Organization
+     */
+    is_organization?: boolean | null;
 };
 
 /**

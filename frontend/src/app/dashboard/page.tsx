@@ -571,7 +571,7 @@ export default function DashboardPage() {
       />
 
       <AIChatWidget showChatManager stateId={agentContext.stateId} sessionId={agentContext.sessionId} />
-      <UserSettingsWidget />
+      <UserSettingsWidget defaultOpen={!isLoading && states.length === 0} />
     </main>
   );
 }

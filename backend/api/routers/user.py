@@ -77,6 +77,7 @@ async def get_user_settings(
         custom_instructions=s.get("custom_instructions", ""),
         preferred_domain=s.get("preferred_domain", ""),
         agent_autonomy_level=s.get("agent_autonomy_level", "supervised"),
+        agent_memory=s.get("agent_memory", ""),
     )
 
 
@@ -91,10 +92,13 @@ async def update_user_settings(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
+    # Merge with existing settings to preserve agent_memory and other fields
+    existing = dict(current_user.settings or {})
+    existing.update(payload.model_dump())
     await db_session.execute(
         _sql_update(User)
         .where(User.id == current_user.id)
-        .values(settings=payload.model_dump())
+        .values(settings=existing)
     )
     await db_session.commit()
     return payload

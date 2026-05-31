@@ -7,7 +7,7 @@ import {
   type StateRead, type ParameterRead,
 } from "@/lib/api";
 import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeOperation } from "@/lib/utils";
-import { Shell, EditVariableModal, ConfirmModal, InfoButton } from "@/lib/components";
+import { Shell, EditVariableModal, ConfirmModal, InfoButton, AIChatWidget } from "@/lib/components";
 
 export default function ParametersPage() {
   const params = useParams();
@@ -83,10 +83,8 @@ export default function ParametersPage() {
   const scalarDeviation = (p: ParameterRead) => typeof p.deviation === "number" ? p.deviation : 0;
 
   const kindLabel = (p: ParameterRead) => {
-    if (p.kind === "stateful" && p.operation) return { text: "Stateful ƒ(x)", bg: "rgba(var(--c-amber-rgb),0.08)", color: "rgba(var(--c-amber-rgb),0.85)", border: "rgba(var(--c-amber-rgb),0.2)" };
-    if (p.kind === "stateful") return { text: "Stateful", bg: "rgba(var(--c-amber-rgb),0.06)", color: "rgba(var(--c-amber-rgb),0.7)", border: "rgba(var(--c-amber-rgb),0.15)" };
-    if (p.operation) return { text: "Stateless ƒ(x)", bg: "rgba(var(--c-blue-rgb),0.08)", color: "rgba(var(--c-blue-rgb),0.85)", border: "rgba(var(--c-blue-rgb),0.2)" };
-    return { text: "Stateless", bg: "rgba(var(--fg-rgb),0.04)", color: "rgba(var(--fg-rgb),0.50)", border: "rgba(var(--fg-rgb),0.10)" };
+    if (p.kind === "stateful") return { text: "Stateful", bg: "rgba(var(--c-amber-rgb),0.08)", color: "rgba(var(--c-amber-rgb),0.85)", border: "rgba(var(--c-amber-rgb),0.2)" };
+    return { text: "Stateless", bg: "rgba(var(--c-blue-rgb),0.06)", color: "rgba(var(--c-blue-rgb),0.75)", border: "rgba(var(--c-blue-rgb),0.15)" };
   };
 
   return (
@@ -277,6 +275,7 @@ export default function ParametersPage() {
         }}
         onCancel={() => setConfirmDeleteId(null)}
       />
+      <AIChatWidget showChatManager stateId={stateId} sessionId={`state-${stateId}-params`} />
     </Shell>
   );
 }

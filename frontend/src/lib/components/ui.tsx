@@ -585,7 +585,7 @@ export function InfoButton({ text, children, align = "left", panelWidth = "w-64"
       {open && panelPos && createPortal(
         isMobile
           ? (
-            <div style={{ position: "fixed", top: panelPos.top, left: 0, right: 0, display: "flex", justifyContent: "center", padding: "0 1rem", zIndex: 999, pointerEvents: "none" }}>
+            <div style={{ position: "fixed", top: panelPos.top, left: 0, right: 0, display: "flex", justifyContent: "center", padding: "0 1rem", zIndex: 99999, pointerEvents: "none" }}>
               <div style={{ pointerEvents: "auto", maxWidth: "360px", width: "100%", maxHeight: `calc(100vh - ${panelPos.top}px - 16px)`, overflowY: "auto" }}>
                 {panelContent}
               </div>
@@ -599,7 +599,7 @@ export function InfoButton({ text, children, align = "left", panelWidth = "w-64"
                 : align === "right"
                   ? { right: window.innerWidth - panelPos.left }
                   : { left: panelPos.left }),
-              zIndex: 999,
+              zIndex: 99999,
               width: "256px",
               maxHeight: `calc(100vh - ${panelPos.top}px - 16px)`,
               overflowY: "auto",

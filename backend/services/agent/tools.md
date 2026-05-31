@@ -89,6 +89,10 @@ render(format='metric_cards', title='Year-end forecast', cards=[
 ])
 ```
 
+### `remember`
+
+Saves a fact to persistent memory. Call this when the user explicitly asks you to remember something, **and also proactively** when you learn something worth keeping — a key metric they track, a business constraint they mentioned, a preference for how they want results, a correction they made, or any fact that would save them having to repeat themselves in a future conversation. Facts are stored with a date and injected into every future session. Use good judgment: save facts that are stable and reusable, not transient details specific to one turn. The maximum memory is 8000 characters. Use it wisely.
+
 ---
 
 ## Write tool: `propose_changes`

@@ -12,6 +12,8 @@ export default function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [accessCode, setAccessCode] = useState("");
+  const [isOrganization, setIsOrganization] = useState(true);
+  const [organization, setOrganization] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,7 +23,7 @@ export default function AuthPage() {
     setError(null);
     try {
       if (mode === "register") {
-        await registerWithPassword(email, password, name, accessCode);
+        await registerWithPassword(email, password, name, accessCode, isOrganization, organization);
       }
       await loginWithPassword(email, password);
       await new Promise(resolve => setTimeout(resolve, 1000));
@@ -117,7 +119,35 @@ export default function AuthPage() {
           {/* Form */}
           <form className="mt-7 space-y-5" onSubmit={handleSubmit}>
             {mode === "register" && (
-              <InputGroup label="Name" type="text" value={name} onChange={setName} placeholder="Maria Lopez" />
+              <>
+                {/* Account type */}
+                <div>
+                  <label className="mb-2 block text-[12px] font-semibold tracking-wide" style={{ color: "var(--fg)", opacity: 0.7 }}>
+                    Account type
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([{ value: true, label: "Organization", desc: "Team or company" }, { value: false, label: "Personal", desc: "Individual use" }] as const).map(({ value, label, desc }) => (
+                      <button
+                        key={label}
+                        type="button"
+                        onClick={() => setIsOrganization(value)}
+                        className="flex flex-col gap-0.5 rounded-xl px-3 py-2.5 text-left transition-all duration-200"
+                        style={{
+                          background: isOrganization === value ? "rgba(var(--accent-rgb),0.1)" : "var(--bg-surface)",
+                          border: `1px solid ${isOrganization === value ? "rgba(var(--accent-rgb),0.35)" : "var(--border-subtle)"}`,
+                        }}
+                      >
+                        <span className="text-[12px] font-semibold" style={{ color: isOrganization === value ? "var(--accent)" : "var(--fg)" }}>{label}</span>
+                        <span className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>{desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <InputGroup label="Name" type="text" value={name} onChange={setName} placeholder="Maria Lopez" />
+                {isOrganization && (
+                  <InputGroup label="Organization" type="text" value={organization} onChange={setOrganization} placeholder="Acme Corp" />
+                )}
+              </>
             )}
             <InputGroup label="Email" type="email" value={email} onChange={setEmail} placeholder="maria@acme.com" required />
             <InputGroup label="Password" type="password" value={password} onChange={setPassword} placeholder="••••••••" required />

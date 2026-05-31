@@ -5,15 +5,17 @@ from fastapi_users.schemas import BaseUser, BaseUserCreate, BaseUserUpdate
 
 class UserRead(BaseUser[int]):
     name: str | None
-    company: str | None
+    organization: str | None
+    account_type: bool           # True = organization, False = personal
     created_at: datetime
     email: EmailStr
-    
+
     model_config = ConfigDict(from_attributes=True)
 
 class UserCreate(BaseUserCreate):
     name: str | None = None
-    company: str | None = None
+    organization: str | None = None
+    account_type: bool = True    # True = organization, False = personal
     email: EmailStr
     registration_password: str | None = None
 
@@ -24,7 +26,8 @@ class UserCreate(BaseUserCreate):
 
 class UserUpdate(BaseUserUpdate):
     name: str | None = None
-    company: str | None = None
+    organization: str | None = None
+    is_organization: bool | None = None
     email: EmailStr | None = None
 
 
@@ -39,6 +42,7 @@ class LoginTokenResponse(BaseModel):
 
 
 class UserSettings(BaseModel):
-    custom_instructions: str = Field(default="", max_length=2000)
+    custom_instructions: str = Field(default="", max_length=8000)
     preferred_domain: str = Field(default="", max_length=100)
     agent_autonomy_level: str = Field(default="supervised")
+    agent_memory: str = Field(default="", max_length=8000)

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, Integer
+from sqlalchemy import Column, String, DateTime, Integer, Boolean
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
@@ -10,7 +10,8 @@ class User(SQLAlchemyBaseUserTable[int], Base):
 
     id = Column(Integer, primary_key=True)
     name = Column(String(255), nullable=True)
-    company = Column(String(255), nullable=True)
+    account_type = Column(Boolean, nullable=False, default=False)  
+    organization = Column(String(255), nullable=True)
     settings = Column(JSONB, nullable=True, server_default='{}')
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     mcp_token = Column(String(512), nullable=True)           # Fernet-encrypted plaintext

@@ -262,8 +262,7 @@ export default function StateDetailPage() {
               <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
               <CardHeader label="Stateful" icon={
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
-                  <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+                  <polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>
                 </svg>
               } count={stateful.length} tooltip="Stateful parameters accumulate over time — their value carries forward each step and grows by their operation result × dt. Leave the operation empty for a static accumulator." />
               <div className="flex-1 overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
@@ -314,7 +313,11 @@ export default function StateDetailPage() {
           <div className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/parameters`)}>
             <Card className="group relative flex flex-col border-white/[0.06] bg-white/[0.015] h-[380px] hover:border-blue-500/25 transition-all duration-300 overflow-hidden">
               <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-              <CardHeader label="Stateless" icon={<span style={{ fontStyle: "italic", fontSize: 13, lineHeight: 1 }}>ƒ</span>} count={stateless.length} tooltip="Stateless parameters either hold a fixed value (constant) or recompute completely each step from their operation (function). No memory between steps — the result replaces the value." />
+              <CardHeader label="Stateless" icon={
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                </svg>
+              } count={stateless.length} tooltip="Stateless parameters either hold a fixed value (constant) or recompute completely each step from their operation. No memory between steps — the result replaces the value." />
               <div className="flex-1 overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
                 {stateless.length === 0 && (
                   <div className="flex flex-col items-center justify-center h-full gap-1.5 py-8">
