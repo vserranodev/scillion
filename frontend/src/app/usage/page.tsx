@@ -26,6 +26,7 @@ export default function UsagePage() {
     advanced: false,
     data_sources: false,
     assistant: false,
+    actions: false,
   });
   const [toast, setToast] = useState<string | null>(null);
   const [toastAction, setToastAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
@@ -354,6 +355,13 @@ export default function UsagePage() {
               <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Scheduling a run</h3>
               <p>
                 Select any model and open the new operation form. You define the number of steps to simulate, the timestep unit (hourly, daily, weekly, monthly, quarterly, or yearly), the Δt — how many time units each step represents — and optionally a start time and a name. Operations are queued and executed asynchronously: you can schedule multiple runs across different models and they will each execute in turn without any manual intervention. As a run progresses, its card updates in real time. Completed runs become immediately available for calibration, comparison, or further analysis.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Actions</h3>
+              <p>
+                Each operation can have one or more <strong>Actions</strong> attached — outbound HTTP calls that execute automatically when conditions are met, or on demand when the agent judges the moment is right. An action can create a purchase order, update a CRM deal, post to a webhook, or call any REST endpoint. Actions appear as a count badge on each operation card in the circuit view, and are managed from the operation's detail page. See the <strong>Actions</strong> section below for the full workflow.
               </p>
             </div>
 
@@ -1183,6 +1191,7 @@ export default function UsagePage() {
                   ["Calibrate against real data", "Provide observed values for any variable and the agent runs the calibration engine, computes the drift between your model and reality, and identifies which parameters to adjust and by how much — ranked by influence."],
                   ["What-if exploration", "Ask what happens if a parameter changes and the agent runs a simulation with that override without touching the saved model. You get the answer without side effects."],
                   ["Schedule operations", "Ask it to set up a recurring simulation run and it schedules it for you — specifying the time, frequency, and simulation parameters."],
+                  ["Configure and propose actions", "Ask it to set up an outbound HTTP action — tell it the system you want to call and what data to send. The agent proposes the endpoint, method, body template with live parameter placeholders, and an optional trigger condition. A secure form opens for you to fill in credentials. It can also monitor the model and propose an existing action for execution when it judges conditions are right."],
                   ["Answer structural questions", "Ask why a variable behaves a certain way, what drives a given parameter, or how to model a specific real-world mechanism. The agent reads your model and answers from the actual structure, not from general knowledge."],
                 ] as [string, string][]).map(([title, desc]) => (
                   <div key={title} className="flex gap-3">
@@ -1221,31 +1230,100 @@ export default function UsagePage() {
         </section>
 
 
-        {/* Actions — under development */}
+        {/* Actions */}
         <section>
           <button
-            type="button"
-            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg"
-            style={{ background: "transparent", cursor: "default" }}
+            onClick={() => toggleSection('actions')}
+            className="w-full text-left flex items-center justify-between py-3 px-4 rounded-lg hover:bg-white/5 transition-colors"
+            style={{ background: expandedSections.actions ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
-            <div className="flex items-center gap-3">
-              <h2 className="text-2xl font-bold" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Actions</h2>
-              <span
-                className="text-[9px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full"
-                style={{ background: "rgba(var(--accent-rgb),0.1)", color: "rgba(var(--accent-rgb),0.6)", border: "1px solid rgba(var(--accent-rgb),0.2)" }}
-              >
-                Under development
-              </span>
-            </div>
+            <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>Actions</h2>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+              style={{ color: "rgba(var(--fg-rgb),0.68)", transform: expandedSections.actions ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.3s ease" }}>
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
           </button>
-          <div className="px-4 py-3 text-sm" style={{ color: "rgba(var(--fg-rgb),0.4)", lineHeight: "1.7" }}>
+          {expandedSections.actions && (
+          <div className="space-y-6 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              Actions closes the loop between simulation and real-world execution. When a scheduled operation detects an anomaly — a stockout risk crossing a threshold, a cash runway dropping below target — the agent can propose an action on an external system: create a purchase order, update a deal stage, send an escalation.
+              Actions close the loop between simulation and the real world. Each action is an outbound HTTP call — a webhook, an API request, anything with a REST endpoint — attached to a specific operation. When conditions in the model are met, the action is proposed for your approval. Once you approve, the call executes, the response is recorded, and a checkpoint notification confirms what happened.
             </p>
-            <p style={{ marginTop: "0.75rem" }}>
-              Actions are tied to Operations. They trigger in real-time operational context where the data is live and the stakes are real. Each action is a configurable HTTP request — no hardcoded integrations, any system with a REST API works. Before anything executes, you approve it: a clear popup showing exactly what will happen, why the agent proposed it, and the option to ask for more context before deciding.
+            <p>
+              No hardcoded integrations — any system with a REST API works. Notion, HubSpot, Odoo, Slack, your own backend — if it has an endpoint, you can call it. Credentials are never handled by the agent and are never stored in plain text.
             </p>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Creating an action</h3>
+              <p className="mb-2">Actions are created from two places:</p>
+              <ul className="list-disc list-inside space-y-1 ml-2 mb-3">
+                <li><strong>Operation detail page</strong> — click the Actions button next to the Live indicator in the header. A panel opens listing all configured actions. Click New action to open the configuration form.</li>
+                <li><strong>AI agent</strong> — tell the agent what you want to call and it proposes the endpoint, method, and body structure for your review. A form opens for you to fill in credentials before saving.</li>
+              </ul>
+              <p>
+                The configuration form mirrors the external data source form: URL, HTTP method, optional custom headers, and a JSON body template. Body values can include <code style={{ fontFamily: "monospace", fontSize: "0.85em" }}>{"{{parameter_name}}"}</code> placeholders — they are substituted with the live parameter values from the simulation at execution time.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Trigger conditions</h3>
+              <p className="mb-3">
+                An action can have an optional <strong>trigger condition</strong>: a parameter, a comparison operator, and a threshold value. After each simulation step, the engine checks all ready actions with trigger conditions. If the condition is met — for example, <code style={{ fontFamily: "monospace", fontSize: "0.85em" }}>cash &lt; 50000</code> — the action is automatically moved to <em>pending approval</em> and a checkpoint notification is written.
+              </p>
+              <p>
+                Trigger-less actions are proposed manually — by the agent when it judges the moment is right, or by you directly from the actions panel. The agent is often the better trigger: it can factor in trend direction, proximity to multiple thresholds, and broader context, rather than waiting for a single hard value to cross a line.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Action status lifecycle</h3>
+              <div className="space-y-2">
+                {([
+                  ["Ready", "Configured and active. Watching for its trigger condition on every simulation step, or waiting to be proposed manually."],
+                  ["Pending approval", "Trigger fired or agent proposed it. A checkpoint notification appears. You can review, ask the agent about it, and approve or reject."],
+                  ["Approved", "You approved. The HTTP call is queued for execution."],
+                  ["Executing", "The call is in flight."],
+                  ["Executed", "The call completed. Response status and body are stored. A checkpoint notification confirms the outcome."],
+                  ["Failed", "The call failed. A checkpoint notification shows the error. The action returns to a state where it can be re-proposed."],
+                  ["Rejected", "You rejected the proposal. The action stays configured and can be proposed again later."],
+                ] as [string, string][]).map(([label, desc]) => (
+                  <div key={label} className="flex gap-3">
+                    <span className="font-semibold flex-shrink-0" style={{ color: "var(--accent)", minWidth: 130 }}>{label}</span>
+                    <span>{desc}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>The approval modal</h3>
+              <p className="mb-3">
+                When an action reaches <em>pending approval</em>, a checkpoint card appears in the Checkpoints panel. From there you can:
+              </p>
+              <ul className="list-disc list-inside space-y-1 ml-2 mb-3">
+                <li><strong>Ask agent</strong> — opens the agent chat pre-filled with context about this action and why it was proposed, so you can interrogate it before deciding.</li>
+                <li><strong>View</strong> — opens the full approval modal showing the resolved body (placeholders replaced with live values), endpoint, trigger reason, and editable fields.</li>
+                <li><strong>Approve / Reject</strong> — inline, without opening the modal.</li>
+              </ul>
+              <p>
+                The approval modal lets you edit the endpoint URL, body, and trigger condition before approving — useful if the agent's proposal needs a small adjustment. The auth section (Bearer token or API key) is always empty: credentials are filled in by you, never proposed by the agent, and encrypted before storage.
+              </p>
+            </div>
+
+            <div>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Credentials and security</h3>
+              <p>
+                Bearer tokens and API keys are <strong>write-only</strong> once saved — they are encrypted with AES-256 (Fernet) at rest, stripped from all API responses, and decrypted only inside the execution task at the moment of the HTTP call. The agent never sees credentials and cannot propose them. You fill them in once in the approval modal; they persist encrypted and are used automatically on every future execution of that action.
+              </p>
+            </div>
+
+            <div style={{ background: "var(--accent-subtle)", border: "1px solid var(--accent-muted)", borderRadius: "8px", padding: "16px 20px" }}>
+              <p style={{ margin: 0 }}>
+                <strong style={{ color: "var(--fg)" }}>Nothing executes without your approval.</strong>{" "}
+                Actions move from <em>ready</em> → <em>pending approval</em> automatically or by agent proposal, but they only reach <em>executing</em> after you explicitly approve them. You always see exactly what will be sent and why before the call goes out.
+              </p>
+            </div>
           </div>
+          )}
         </section>
 
         {/* CTA */}

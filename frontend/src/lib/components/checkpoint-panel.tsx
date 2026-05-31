@@ -3,7 +3,8 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { getCheckpoints, type CheckpointItem } from "@/lib/api";
+import { getCheckpoints, getAction, approveAction, rejectAction, type CheckpointItem, type ActionRead } from "@/lib/api";
+import { ActionApprovalModal } from "./action-approval-modal";
 import { getAccessToken } from "@/lib/utils";
 import { AIChatWidget } from "./ai-chat-widget";
 
@@ -34,7 +35,22 @@ function statusColor(status: string): string {
 function notifEventColor(event: string): string {
   if (event === "anomaly") return "var(--status-failed)";
   if (event === "operation_completed") return "var(--status-completed)";
+  if (event === "action_proposed") return "rgba(251,146,60,0.9)";
+  if (event === "action_executed") return "var(--status-completed)";
+  if (event === "action_failed") return "var(--status-failed)";
   return "var(--status-notification)";
+}
+
+function notifEventLabel(event: string): string {
+  if (event === "anomaly") return "Anomaly";
+  if (event === "operation_completed") return "Completed";
+  if (event === "action_proposed") return "Action";
+  if (event === "action_executed") return "Executed";
+  if (event === "action_failed") return "Failed";
+  if (event === "action_approved") return "Approved";
+  if (event === "action_rejected") return "Rejected";
+  if (event === "action_created") return "Action";
+  return "Signal";
 }
 
 function fmtDate(iso: string): string {
@@ -238,6 +254,31 @@ function renderNotificationBody(
     );
   }
 
+  if (event === "action_executed") {
+    const responseStatus = nd?.response_status as number | undefined;
+    const ok = responseStatus && responseStatus < 400;
+    return (
+      <div className="mb-1.5">
+        <div className="flex items-center gap-2">
+          <span style={{ fontSize: 11, fontWeight: 600, color: ok ? "var(--status-completed)" : "var(--status-failed)" }}>
+            HTTP {responseStatus ?? "—"}
+          </span>
+          <span style={{ fontSize: 10, color: "rgba(var(--fg-rgb),0.45)" }}>{ok ? "Success" : "Error"}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (event === "action_failed") {
+    const error = nd?.error as string | undefined;
+    return (
+      <div className="mb-1.5">
+        <p style={{ fontSize: 11, fontWeight: 600, color: "var(--status-failed)", marginBottom: 2 }}>Execution failed</p>
+        {error && <p style={{ fontSize: 10, color: "rgba(var(--fg-rgb),0.45)", wordBreak: "break-word" }}>{error}</p>}
+      </div>
+    );
+  }
+
   // Fallback for unknown events or missing structured data
   const cleanMessage = message
     .replace(/\.\s+\w[\w_ ]*\s*=\s*[\d,. ]+(?:,\s*\w[\w_ ]*\s*=\s*[\d,. ]+)*\.?\s*$/, "")
@@ -246,6 +287,148 @@ function renderNotificationBody(
     <p className="text-[11px] font-medium leading-snug mb-1.5" style={{ color: textColor }}>
       {cleanMessage || message}
     </p>
+  );
+}
+
+function ActionProposedBody({
+  nd,
+  isUnread,
+  stateId,
+}: {
+  nd: Record<string, unknown> | null;
+  isUnread: boolean;
+  stateId: number;
+}) {
+  const actionId = nd?.action_id as number | undefined;
+  const actionName = nd?.action_name as string | undefined;
+  const triggerNote = nd?.trigger_note as string | undefined;
+  const [outcome, setOutcome] = useState<"approved" | "rejected" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [configAction, setConfigAction] = useState<ActionRead | null>(null);
+  const [loadingConfig, setLoadingConfig] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+
+  const textColor = isUnread ? "var(--fg)" : "var(--fg-secondary)";
+  const reviewPrompt = `An action${actionName ? ` "${actionName}"` : ""} has been proposed for approval${triggerNote ? ` — ${triggerNote}` : ""}. Can you explain what this action will do, whether I should approve it, and what the impact will be?`;
+
+  async function handleViewConfig() {
+    if (!actionId || loadingConfig) return;
+    setLoadingConfig(true);
+    try {
+      const token = getAccessToken();
+      const res = await getAction({
+        path: { action_id: actionId },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.data) setConfigAction(res.data);
+    } finally {
+      setLoadingConfig(false);
+    }
+  }
+
+  if (outcome) {
+    return (
+      <p className="text-[11px] font-medium leading-snug mb-1.5" style={{ color: outcome === "approved" ? "var(--status-completed)" : "var(--fg-tertiary)" }}>
+        {outcome === "approved" ? "Approved — executing" : "Rejected"}
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <div className="mb-1.5">
+        {triggerNote && (
+          <p className="text-[11px] font-medium leading-snug mb-2" style={{ color: textColor }}>
+            {triggerNote}
+          </p>
+        )}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {/* Review — opens agent chat with context */}
+          <button
+            type="button"
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setReviewOpen(true); }}
+            className="flex items-center gap-1 px-2 py-0.5 rounded-md transition-all"
+            style={{
+              color: "var(--status-notification)",
+              background: "color-mix(in srgb, var(--status-notification) 10%, transparent)",
+              border: "1px solid color-mix(in srgb, var(--status-notification) 25%, transparent)",
+              fontSize: 9, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase",
+            }}
+            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--status-notification) 20%, transparent)"; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--status-notification) 10%, transparent)"; }}
+          >
+            <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+            </svg>
+            Ask agent
+          </button>
+
+          {/* View full config — spaced right */}
+          <button
+            type="button"
+            disabled={loadingConfig}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleViewConfig(); }}
+            className="flex items-center gap-1 px-2 py-0.5 rounded-md transition-all"
+            style={{
+              color: "rgba(var(--fg-rgb),0.55)",
+              background: "rgba(var(--fg-rgb),0.05)",
+              border: "1px solid rgba(var(--fg-rgb),0.1)",
+              fontSize: 9, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase",
+              opacity: loadingConfig ? 0.5 : 1,
+              marginLeft: "auto",
+            }}
+            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "rgba(var(--fg-rgb),0.09)"; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "rgba(var(--fg-rgb),0.05)"; }}
+          >
+            <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+            </svg>
+            {loadingConfig ? "…" : "View"}
+          </button>
+
+          <button
+            type="button" disabled={busy}
+            onClick={async (e) => {
+              e.preventDefault(); e.stopPropagation();
+              if (!actionId || busy) return;
+              setBusy(true);
+              try { await approveAction({ path: { action_id: actionId } }); setOutcome("approved"); }
+              finally { setBusy(false); }
+            }}
+            className="text-[10px] px-2.5 py-1 rounded-lg transition-all"
+            style={{ background: "rgba(var(--c-pos-rgb),0.1)", color: "rgba(var(--c-pos-rgb),0.9)", border: "1px solid rgba(var(--c-pos-rgb),0.2)", opacity: busy ? 0.5 : 1 }}
+          >
+            {busy ? "…" : "Approve"}
+          </button>
+          <button
+            type="button" disabled={busy}
+            onClick={async (e) => {
+              e.preventDefault(); e.stopPropagation();
+              if (!actionId || busy) return;
+              setBusy(true);
+              try { await rejectAction({ path: { action_id: actionId } }); setOutcome("rejected"); }
+              finally { setBusy(false); }
+            }}
+            className="text-[10px] px-2.5 py-1 rounded-lg transition-all"
+            style={{ background: "rgba(var(--c-neg-rgb),0.07)", color: "rgba(var(--c-neg-rgb),0.7)", border: "1px solid rgba(var(--c-neg-rgb),0.15)", opacity: busy ? 0.5 : 1 }}
+          >
+            Reject
+          </button>
+        </div>
+      </div>
+
+      {reviewOpen && <SignalAgentPopup stateId={stateId} initialPrompt={reviewPrompt} onClose={() => setReviewOpen(false)} />}
+
+      {configAction && (
+        <ActionApprovalModal
+          action={configAction}
+          stateId={stateId}
+          onApproved={() => { setConfigAction(null); setOutcome("approved"); }}
+          onRejected={() => { setConfigAction(null); setOutcome("rejected"); }}
+          onClose={() => setConfigAction(null)}
+        />
+      )}
+    </>
   );
 }
 
@@ -262,6 +445,12 @@ function buildAgentPrompt(event: string, nd: Record<string, unknown> | null, sta
   if (event === "anomaly") {
     return `I got an anomaly signal on "${opName}" at step ${step ?? "?"}. Something changed significantly — can you look at the simulation data, explain what happened, and tell me whether I should be concerned?`;
   }
+  if (event === "action_executed") {
+    return `An action on "${opName}" was just executed. Can you check the result and tell me what happened — did it succeed and what was the impact?`;
+  }
+  if (event === "action_failed") {
+    return `An action on "${opName}" failed during execution. Can you check the error and tell me what went wrong and how to fix it?`;
+  }
   return `I got a signal from "${opName}". Can you check the latest model data and tell me what's going on?`;
 }
 
@@ -270,7 +459,7 @@ function NotificationRow({ item, isUnread, onRead }: { item: CheckpointItem; isU
   const event = (nd?.event as string) ?? "notification";
   const message = (nd?.message as string) ?? item.name ?? "Event recorded";
   const color = notifEventColor(event);
-  const eventLabel = event === "anomaly" ? "Anomaly" : event === "operation_completed" ? "Completed" : "Signal";
+  const eventLabel = notifEventLabel(event);
   const agentPrompt = buildAgentPrompt(event, nd, item.state_name);
 
   return (
@@ -278,7 +467,11 @@ function NotificationRow({ item, isUnread, onRead }: { item: CheckpointItem; isU
       className="flex items-start gap-3 px-4 py-3 transition-colors"
       style={{
         borderBottom: "1px solid var(--border-subtle)",
-        background: isUnread ? "color-mix(in srgb, var(--status-notification) 4%, transparent)" : "transparent",
+        background: isUnread
+          ? event === "action_proposed"
+            ? "rgba(251,146,60,0.06)"
+            : "color-mix(in srgb, var(--status-notification) 4%, transparent)"
+          : "transparent",
       }}
     >
       {/* Left dot — glowing when unread */}
@@ -303,12 +496,17 @@ function NotificationRow({ item, isUnread, onRead }: { item: CheckpointItem; isU
             <span className="text-[9px]" style={{ color: "var(--fg-tertiary)" }}>· {item.state_name}</span>
           )}
         </div>
-        {renderNotificationBody(event, nd, message, isUnread)}
+        {event === "action_proposed"
+          ? <ActionProposedBody nd={nd} isUnread={isUnread} stateId={item.state_id} />
+          : renderNotificationBody(event, nd, message, isUnread)
+        }
         <div className="flex items-center justify-between gap-2">
           {item.created_at && (
             <span className="text-[9px]" style={{ color: "var(--fg-tertiary)" }}>{fmtDate(item.created_at)}</span>
           )}
-          <AskAgentButton stateId={item.state_id} message={agentPrompt} />
+          {event !== "action_proposed" && (
+            <AskAgentButton stateId={item.state_id} message={agentPrompt} />
+          )}
         </div>
       </div>
 

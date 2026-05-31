@@ -82,6 +82,65 @@ def _detect_anomalies(curr_parameters: dict, prev_parameters: dict) -> list[dict
     return anomalies
 
 
+async def _evaluate_action_triggers(db, operation_id: int, state_id: int, current_parameters: dict) -> None:
+    """Check all draft actions with trigger conditions — propose any whose condition is met."""
+    from sqlalchemy import select as _select
+    from models.simulation import OperationAction
+    import operator as _op
+
+    _operators = {
+        ">":  _op.gt, "<":  _op.lt,
+        ">=": _op.ge, "<=": _op.le,
+        "==": _op.eq, "!=": _op.ne,
+    }
+
+    result = await db.execute(
+        _select(OperationAction).where(
+            OperationAction.operation_id == operation_id,
+            OperationAction.status == "ready",
+            OperationAction.trigger_condition.isnot(None),
+        )
+    )
+    actions = result.scalars().all()
+
+    for action in actions:
+        condition = action.trigger_condition
+        if not isinstance(condition, dict):
+            continue
+        param_name  = condition.get("parameter")
+        operator_str = condition.get("operator")
+        threshold   = condition.get("value")
+        if param_name is None or operator_str not in _operators or threshold is None:
+            continue
+        current_value = current_parameters.get(param_name)
+        if current_value is None:
+            continue
+        try:
+            # threshold can be a fixed number or a parameter name (dynamic comparison)
+            resolved_threshold = (
+                float(current_parameters[threshold])
+                if isinstance(threshold, str) and threshold in current_parameters
+                else float(threshold)
+            )
+            if _operators[operator_str](float(current_value), resolved_threshold):
+                action.status = "pending_approval"
+                action.trigger_snapshot = current_parameters   # captured for {{param}} substitution
+                threshold_label = threshold if isinstance(threshold, str) else f"{threshold:g}"
+                action.trigger_note = (
+                    f"Condition met: {param_name} {operator_str} {threshold_label} "
+                    f"(current value: {current_value:.4g})"
+                )
+                await db.flush()
+                await _write_notification(
+                    db, state_id,
+                    event="action_proposed",
+                    message=f"Action '{action.name}' proposed — {action.trigger_note}",
+                    data={"action_id": action.id, "action_name": action.name, "operation_id": operation_id, "trigger_note": action.trigger_note},
+                )
+        except (TypeError, ValueError):
+            continue
+
+
 async def _write_notification(
     db,
     state_id: int,
@@ -181,6 +240,10 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                 return {"simulation_id": simulation_id, "status": "cancelled"}
 
             sim.results = results
+
+            # Evaluate trigger conditions on draft actions for this operation
+            if is_operation:
+                await _evaluate_action_triggers(db, simulation_id, sim.state_id, curr_parameters)
 
             if new_step >= sim.steps:
                 sim.status = "completed"

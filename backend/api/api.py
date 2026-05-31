@@ -4,6 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from api.routers.action import router as action_router
 from api.routers.agent import router as agent_router
 from api.routers.calibration import router as calibration_router
 from api.routers.blueprints import router as blueprints_router
@@ -51,5 +52,6 @@ app.include_router(patterns_router, prefix="/api/v1")
 app.include_router(playground_router, prefix="/api/v1")
 app.include_router(testing_router, prefix="/api/v1")
 app.include_router(calibration_router, prefix="/api/v1")
+app.include_router(action_router, prefix="/api/v1")
 app.include_router(deck_router, prefix="/api/v1")
 rename_user_routes(app, api_prefix="/api/v1")

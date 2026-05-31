@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef, type FormEvent, Suspense } from "react";
+import React, { useEffect, useState, useCallback, useRef, type FormEvent, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -9,13 +9,17 @@ import {
   getOperations,
   getSimulation,
   simulateState,
+  getActions,
+  approveAction,
+  rejectAction,
   type StateRead,
   type SimulationRead,
   type SimulationSummary,
   type TimeConfig,
+  type ActionRead,
 } from "@/lib/api";
 import { getAccessToken } from "@/lib/utils";
-import { Shell, NoticeToast } from "@/lib/components";
+import { Shell, NoticeToast, ActionModal, ActionApprovalModal } from "@/lib/components";
 import { LineChart, type Series } from "@/lib/components/line-chart";
 import { AIChatWidget } from "@/lib/components/ai-chat-widget";
 import { UNIT_MS, UNIT_LABELS, nextStepMs, formatCountdown, formatLate, isActive, statusColor } from "./utils";
@@ -52,6 +56,94 @@ function StatusDot({ status, size = 6 }: { status: string; size?: number }) {
       background: color, flexShrink: 0,
       boxShadow: status === "running" ? `0 0 ${size + 2}px ${color}` : undefined,
     }} />
+  );
+}
+
+function ActionsDisclosure({
+  operationId, actions, onLoad, onAdd, onApprove, onEdit, token,
+}: {
+  operationId: number;
+  actions: ActionRead[];
+  onLoad: (actions: ActionRead[]) => void;
+  onAdd: () => void;
+  onApprove: (action: ActionRead) => void;
+  onEdit: (action: ActionRead) => void;
+  token: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!expanded || loaded) return;
+    getActions({ path: { operation_id: operationId }, headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => { if (res.data) { onLoad(res.data); setLoaded(true); } });
+  }, [expanded, loaded, operationId, token, onLoad]);
+
+  const hasPending = actions.some((a) => a.status === "pending_approval");
+
+  return (
+    <div style={{ borderBottom: "1px solid var(--circuit-row-border)" }}>
+      <div className="flex items-center">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="flex items-center gap-1.5 flex-1 pl-8 pr-2 py-1.5 transition-colors"
+          style={{ color: "var(--circuit-text-muted)" }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--circuit-row-hover)"; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}
+        >
+          <svg width="7" height="7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+            style={{ transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }}>
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+          <span className="text-[9px]">Actions</span>
+          {actions.length > 0 && (
+            <span className="text-[8px] px-1 rounded-full ml-0.5" style={{
+              background: hasPending ? "rgba(251,146,60,0.2)" : "rgba(var(--fg-rgb),0.08)",
+              color: hasPending ? "rgba(251,146,60,0.9)" : "var(--circuit-text-muted)",
+            }}>{actions.length}</span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => onAdd()}
+          className="pr-3 pl-1 py-1.5 text-[10px] transition-colors flex-shrink-0"
+          style={{ color: "var(--circuit-text-muted)" }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = "var(--accent)"; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = "var(--circuit-text-muted)"; }}
+        >+</button>
+      </div>
+      {expanded && (
+        <div className="pb-1">
+          {actions.length === 0 ? (
+            <p className="pl-10 py-1.5 text-[9px]" style={{ color: "var(--circuit-text-muted)" }}>No actions yet</p>
+          ) : (
+            actions.map((action) => (
+              <button
+                key={action.id}
+                type="button"
+                onClick={() => action.status === "pending_approval" ? onApprove(action) : onEdit(action)}
+                className="flex items-center gap-2 w-full pl-10 pr-3 py-1.5 text-left transition-colors"
+                style={{ color: "var(--circuit-text-secondary)" }}
+                onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--circuit-row-hover)"; }}
+                onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}
+              >
+                <StatusDot status={
+                  action.status === "executed" ? "completed"
+                  : action.status === "pending_approval" ? "running"
+                  : action.status === "failed" ? "failed"
+                  : "pending"
+                } size={4} />
+                <span className="text-[9px] truncate flex-1">{action.name}</span>
+                <span className="text-[8px] uppercase tracking-wide flex-shrink-0" style={{
+                  color: action.status === "pending_approval" ? "rgba(251,146,60,0.8)" : "var(--circuit-text-muted)",
+                }}>{String(action.config?.method ?? "POST")}</span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -314,6 +406,12 @@ function Sidebar({
   onCreateFor,
   mobile,
   onClose,
+  actionsByOp,
+  setActionsByOp,
+  setActionModalForOpId,
+  setApprovalAction,
+  setEditingAction,
+  token,
 }: {
   states: StateRead[];
   opsByState: Record<number, SimulationSummary[]>;
@@ -322,6 +420,12 @@ function Sidebar({
   onCreateFor: (stateId: number) => void;
   mobile?: boolean;
   onClose?: () => void;
+  actionsByOp: Record<number, ActionRead[]>;
+  setActionsByOp: React.Dispatch<React.SetStateAction<Record<number, ActionRead[]>>>;
+  setActionModalForOpId: (id: number | null) => void;
+  setApprovalAction: (action: ActionRead | null) => void;
+  setEditingAction: (action: ActionRead | null) => void;
+  token: string;
 }) {
   const [opsOpen, setOpsOpen] = useState(true);
   const [expandedModels, setExpandedModels] = useState<Set<number>>(new Set());
@@ -528,33 +632,44 @@ function Sidebar({
 
                 {/* Ops list for this model — collapsible */}
                 <div className="overflow-hidden transition-all duration-200"
-                  style={{ maxHeight: isExpanded ? Math.max(ops.length, 1) * 52 + 16 : 0, opacity: isExpanded ? 1 : 0 }}>
+                  style={{ maxHeight: isExpanded ? Math.max(ops.length, 1) * 120 + 16 : 0, opacity: isExpanded ? 1 : 0 }}>
                   {ops.map((sim) => {
                     const done = completedSteps(sim);
                     const tc = sim.time_config;
                     const muted = sim.status === "completed" || sim.status === "failed";
                     return (
-                      <Link key={sim.id} href={`/dashboard/operations/${sim.id}`}
-                        className="flex items-center gap-2 pl-6 pr-3 py-2.5 transition-colors"
-                        style={{ borderBottom: "1px solid var(--circuit-row-border)", opacity: muted ? 0.5 : 1 }}
-                        onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--circuit-row-hover)"; }}
-                        onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}>
-                        <StatusDot status={sim.status} size={5} />
-                        <div className="flex-1 min-w-0">
-                          <div className="text-[10px] truncate"
-                            style={{ color: muted ? "var(--circuit-text-muted)" : "var(--circuit-text-secondary)" }}>
-                            {operationLabel(sim)}
+                      <div key={sim.id}>
+                        <Link href={`/dashboard/operations/${sim.id}`}
+                          className="flex items-center gap-2 pl-6 pr-3 py-2.5 transition-colors"
+                          style={{ borderBottom: "1px solid var(--circuit-row-border)", opacity: muted ? 0.5 : 1 }}
+                          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--circuit-row-hover)"; }}
+                          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}>
+                          <StatusDot status={sim.status} size={5} />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-[10px] truncate"
+                              style={{ color: muted ? "var(--circuit-text-muted)" : "var(--circuit-text-secondary)" }}>
+                              {operationLabel(sim)}
+                            </div>
+                            {isActive(sim.status) && tc
+                              ? <Ticker tc={tc} done={done} small />
+                              : sim.created_at
+                                ? <span className="text-[9px]" style={{ color: "var(--circuit-text-muted)" }}>{fmtDate(sim.created_at)}</span>
+                                : null}
                           </div>
-                          {isActive(sim.status) && tc
-                            ? <Ticker tc={tc} done={done} small />
-                            : sim.created_at
-                              ? <span className="text-[9px]" style={{ color: "var(--circuit-text-muted)" }}>{fmtDate(sim.created_at)}</span>
-                              : null}
-                        </div>
-                        <span className="font-mono text-[9px] flex-shrink-0" style={{ color: "var(--circuit-text-muted)" }}>
-                          {done} of {sim.steps}
-                        </span>
-                      </Link>
+                          <span className="font-mono text-[9px] flex-shrink-0" style={{ color: "var(--circuit-text-muted)" }}>
+                            {done} of {sim.steps}
+                          </span>
+                        </Link>
+                        <ActionsDisclosure
+                          operationId={sim.id}
+                          actions={actionsByOp[sim.id] ?? []}
+                          onLoad={(loaded) => setActionsByOp((prev) => ({ ...prev, [sim.id]: loaded }))}
+                          onAdd={() => setActionModalForOpId(sim.id)}
+                          onApprove={(action) => setApprovalAction(action)}
+                          onEdit={(action) => setEditingAction(action)}
+                          token={token}
+                        />
+                      </div>
                     );
                   })}
                   {ops.length === 0 && (
@@ -588,9 +703,9 @@ function Sidebar({
 interface Vec2 { x: number; y: number; }
 
 // Minimum px between adjacent op card centres on the ring arc
-const OP_MIN_ARC_SPACING = 200;
-// Base ring radius (single op or when spacing allows)
-const OP_BASE_RADIUS = 268;
+const OP_MIN_ARC_SPACING = 210;
+// Base ring radius — must exceed hub_half_width + op_half_width + gap (110+93+40=243)
+const OP_BASE_RADIUS = 250;
 
 function opRingRadius(count: number): number {
   if (count <= 1) return OP_BASE_RADIUS;
@@ -600,17 +715,18 @@ function opRingRadius(count: number): number {
 
 function hubGrid(count: number, W: number, H: number): Vec2[] {
   if (count === 0) return [];
-  // Cell size must fit a full ring (hub ± radius + half op-card on each side)
-  const ringClear = OP_BASE_RADIUS + 110; // enough for the op card to not clip canvas edge
-  const padX = Math.max(260, ringClear);
-  const padY = Math.max(200, ringClear);
-  const cols = count <= 2 ? count : Math.ceil(Math.sqrt(count * 1.4));
+  // Cell must fit the full ring around each hub + half an op-card margin + inter-hub gap
+  const cellSize = OP_BASE_RADIUS + OP_W / 2 + 60;
+  const cols = count === 1 ? 1 : count <= 4 ? Math.min(count, 2) : Math.ceil(Math.sqrt(count * 1.2));
   const rows = Math.ceil(count / cols);
-  const cellW = Math.max((W - padX * 2) / cols, ringClear * 2);
-  const cellH = Math.max((H - padY * 2) / rows, ringClear * 2);
+  // Centre the entire grid in the viewport
+  const gridW = cols * cellSize;
+  const gridH = rows * cellSize;
+  const startX = Math.max(cellSize / 2, W / 2 - gridW / 2 + cellSize / 2);
+  const startY = Math.max(cellSize / 2, H / 2 - gridH / 2 + cellSize / 2);
   return Array.from({ length: count }, (_, i) => ({
-    x: padX + cellW * (i % cols) + cellW / 2,
-    y: padY + cellH * Math.floor(i / cols) + cellH / 2,
+    x: startX + (i % cols) * cellSize,
+    y: startY + Math.floor(i / cols) * cellSize,
   }));
 }
 
@@ -893,83 +1009,200 @@ function OpCard({ sim, pos }: { sim: SimulationSummary; pos: Vec2 }) {
   );
 }
 
+function ActionsBadge({ pos, actions, opId }: { pos: Vec2; actions: ActionRead[]; opId: number }) {
+  const [open, setOpen] = useState(false);
+  const hasPending = actions.some((a) => a.status === "pending_approval");
+  const badgeColor = hasPending ? "rgba(251,146,60,0.9)" : "var(--circuit-text-muted)";
+  const badgeBg = hasPending ? "rgba(251,146,60,0.15)" : "rgba(var(--fg-rgb),0.08)";
+  const badgeBorder = hasPending ? "rgba(251,146,60,0.35)" : "rgba(var(--fg-rgb),0.14)";
+
+  return (
+    <div style={{ position: "absolute", left: pos.x + OP_W / 2 - 10, top: pos.y - OP_H / 2 - 8, zIndex: 5, pointerEvents: "all" }}>
+      <button
+        type="button"
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((v) => !v); }}
+        style={{
+          display: "flex", alignItems: "center", justifyContent: "center",
+          minWidth: 18, height: 18, borderRadius: 6, padding: "0 5px",
+          fontSize: 8, fontWeight: 800, letterSpacing: "0.04em",
+          background: "var(--bg-raised)", border: `1px solid ${badgeBorder}`, color: badgeColor,
+          cursor: "pointer",
+          boxShadow: hasPending ? `0 0 8px rgba(251,146,60,0.25)` : "none",
+          backdropFilter: "blur(8px)",
+        }}
+      >
+        {actions.length}
+      </button>
+
+      {open && (
+        <>
+          {/* click-away */}
+          <div style={{ position: "fixed", inset: 0, zIndex: 4 }} onClick={() => setOpen(false)} />
+          <div style={{
+            position: "absolute", right: 0, top: 24, zIndex: 10,
+            minWidth: 220,
+            background: "var(--bg-raised)",
+            border: "1px solid var(--circuit-card-border-lit)",
+            borderRadius: 8, overflow: "hidden",
+            boxShadow: "0 4px 20px rgba(0,0,0,0.28)",
+          }}>
+            {actions.map((action, i) => {
+              const isPending = action.status === "pending_approval";
+              const dotColor = isPending ? "rgba(251,146,60,0.9)"
+                : action.status === "executed" ? "var(--status-completed)"
+                : action.status === "failed" ? "var(--status-failed)"
+                : "rgba(var(--fg-rgb),0.25)";
+              return (
+                <Link
+                  key={action.id}
+                  href={`/dashboard/operations/${opId}`}
+                  onClick={() => setOpen(false)}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 8,
+                    padding: "7px 12px",
+                    borderBottom: i < actions.length - 1 ? "1px solid rgba(var(--fg-rgb),0.05)" : "none",
+                    textDecoration: "none",
+                    transition: "background 0.12s",
+                  }}
+                  onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--circuit-row-hover)"; }}
+                  onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}
+                >
+                  <span style={{ width: 5, height: 5, borderRadius: "50%", background: dotColor, flexShrink: 0, boxShadow: isPending ? `0 0 5px ${dotColor}` : "none" }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 10, fontWeight: 600, color: "var(--fg)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {action.name}
+                    </div>
+                    <div style={{ fontSize: 8, color: "var(--circuit-text-muted)", marginTop: 1 }}>
+                      {String((action.config as Record<string, unknown>)?.method ?? "POST")} · {action.status}
+                    </div>
+                  </div>
+                  {isPending && (
+                    <span style={{ fontSize: 7, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "rgba(251,146,60,0.9)", flexShrink: 0 }}>
+                      Pending
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function CanvasStatusBar({ states, opsByState }: { states: StateRead[]; opsByState: Record<number, SimulationSummary[]> }) {
+  const [expanded, setExpanded] = useState(false);
   const allOps = states.flatMap((s) => opsByState[s.id] ?? []);
   const active = allOps.filter((o) => isActive(o.status));
   const totalActive = active.length;
-
-  // Find the operation with the soonest next step
-  const next = active
-    .filter((o) => o.time_config)
-    .map((o) => ({ op: o, ms: nextStepMs(o.time_config!, completedSteps(o)) }))
-    .sort((a, b) => a.ms - b.ms)[0] ?? null;
-
-  const completed = allOps.filter((o) => o.status === "completed").length;
   const isLive = totalActive > 0;
+  const hasMultiple = allOps.length > 1;
+
+  // Ops sorted: active first, then by created_at desc
+  const sortedOps = [...allOps].sort((a, b) => {
+    if (isActive(a.status) && !isActive(b.status)) return -1;
+    if (!isActive(a.status) && isActive(b.status)) return 1;
+    return new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime();
+  });
 
   return (
-    <div style={{
-      position: "absolute", left: 16, bottom: 16,
-      display: "flex", alignItems: "center", gap: 6,
-      pointerEvents: "none", zIndex: 2,
-    }}>
-      <div style={{
-        display: "flex", alignItems: "center", gap: 8,
-        background: "var(--circuit-card-bg-lit)",
-        border: `1px solid ${isLive ? "color-mix(in srgb, var(--status-running) 30%, transparent)" : "var(--circuit-card-border-lit)"}`,
-        borderRadius: 8, padding: "5px 10px",
-        backdropFilter: "blur(12px)",
-        boxShadow: isLive ? "0 0 16px color-mix(in srgb, var(--status-running) 10%, transparent)" : "0 2px 8px rgba(0,0,0,0.12)",
-      }}>
+    <div style={{ position: "absolute", left: 16, bottom: 16, zIndex: 2, pointerEvents: "all" }}>
+      {/* Dropdown list — appears above the pill */}
+      {expanded && hasMultiple && (
+        <div style={{
+          marginBottom: 6,
+          background: "var(--circuit-card-bg-lit)",
+          border: "1px solid var(--circuit-card-border-lit)",
+          borderRadius: 8,
+          backdropFilter: "blur(12px)",
+          boxShadow: "0 4px 20px rgba(0,0,0,0.22)",
+          overflow: "hidden",
+          maxHeight: 220,
+          overflowY: "auto",
+          minWidth: 280,
+        }}>
+          {sortedOps.map((op, i) => {
+            const color = statusColor(op.status);
+            const active = isActive(op.status);
+            const tc = op.time_config as TimeConfig | null;
+            const done = completedSteps(op);
+            return (
+              <Link
+                key={op.id}
+                href={`/dashboard/operations/${op.id}`}
+                style={{
+                  display: "flex", alignItems: "center", gap: 8,
+                  padding: "7px 12px",
+                  borderBottom: i < sortedOps.length - 1 ? "1px solid rgba(var(--fg-rgb),0.05)" : "none",
+                  textDecoration: "none",
+                  transition: "background 0.12s",
+                }}
+                onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = "var(--circuit-row-hover)"; }}
+                onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}
+              >
+                <StatusDot status={op.status} size={5} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 10, fontWeight: 600, color: "var(--fg)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {op.name || operationLabel(op)}
+                  </div>
+                  {active && tc
+                    ? <Ticker tc={tc} done={done} small />
+                    : <span style={{ fontSize: 9, color: "var(--circuit-text-muted)" }}>{done} of {op.steps} steps</span>
+                  }
+                </div>
+                <span style={{ fontSize: 8, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", color, flexShrink: 0 }}>
+                  {op.status}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Status pill */}
+      <button
+        type="button"
+        onClick={() => hasMultiple && setExpanded((v) => !v)}
+        style={{
+          display: "flex", alignItems: "center", gap: 8,
+          background: "var(--circuit-card-bg-lit)",
+          border: `1px solid ${isLive ? "color-mix(in srgb, var(--status-running) 30%, transparent)" : "var(--circuit-card-border-lit)"}`,
+          borderRadius: 8, padding: "5px 10px",
+          backdropFilter: "blur(12px)",
+          boxShadow: isLive ? "0 0 16px color-mix(in srgb, var(--status-running) 10%, transparent)" : "0 2px 8px rgba(0,0,0,0.12)",
+          cursor: hasMultiple ? "pointer" : "default",
+          transition: "border-color 0.15s",
+        }}
+      >
         {/* Live indicator */}
         <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
           {isLive
             ? <span className="animate-pulse" style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--status-running)", boxShadow: "0 0 6px var(--status-running)", display: "inline-block", flexShrink: 0 }} />
             : <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--circuit-card-border)", display: "inline-block", flexShrink: 0 }} />
           }
-          <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: "0.06em", color: isLive ? "var(--status-running)" : "var(--circuit-text-muted)", textTransform: "uppercase" }}>
+          <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: "0.06em", color: isLive ? "var(--status-running)" : "var(--circuit-text-muted)", textTransform: "uppercase", whiteSpace: "nowrap" }}>
             {isLive ? `${totalActive} operation${totalActive !== 1 ? "s" : ""} running` : "Standing by"}
           </span>
         </div>
 
-        {/* Separator */}
-        <span style={{ width: 1, height: 10, background: "rgba(var(--fg-rgb),0.1)", flexShrink: 0 }} />
-
-        {/* Next step or completed count */}
-        {next
-          ? <NextStepTicker op={next.op} initialMs={next.ms} />
-          : <span style={{ fontSize: 9, color: "var(--circuit-text-muted)", fontVariantNumeric: "tabular-nums" }}>
-              {completed > 0 ? `${completed} operation${completed !== 1 ? "s" : ""} completed` : `${states.length} model${states.length !== 1 ? "s" : ""}`}
-            </span>
-        }
-
-        {/* Separator + model count when next step shown */}
-        {next && (
+        {allOps.length > 0 && (
           <>
             <span style={{ width: 1, height: 10, background: "rgba(var(--fg-rgb),0.1)", flexShrink: 0 }} />
-            <span style={{ fontSize: 9, color: "var(--circuit-text-muted)" }}>
-              {states.length} model{states.length !== 1 ? "s" : ""}
+            <span style={{ fontSize: 9, color: "var(--circuit-text-muted)", whiteSpace: "nowrap" }}>
+              {allOps.length} operation{allOps.length !== 1 ? "s" : ""} · {states.length} model{states.length !== 1 ? "s" : ""}
             </span>
           </>
         )}
-      </div>
-    </div>
-  );
-}
 
-function NextStepTicker({ op, initialMs }: { op: SimulationSummary; initialMs: number }) {
-  const done = completedSteps(op);
-  const [ms, setMs] = useState(initialMs);
-  useEffect(() => {
-    const iv = setInterval(() => setMs(nextStepMs(op.time_config!, done)), 1000);
-    return () => clearInterval(iv);
-  }, [op, done]);
-  const overdue = ms <= 0;
-  const name = op.name ?? operationLabel(op);
-  return (
-    <span style={{ fontSize: 9, fontFamily: "monospace", color: overdue ? "var(--status-failed)" : "var(--circuit-text-secondary)", fontVariantNumeric: "tabular-nums", maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-      {name} — {overdue ? formatLate(ms) : `next step in ${formatCountdown(ms)}`}
-    </span>
+        {hasMultiple && (
+          <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+            style={{ color: "var(--circuit-text-muted)", transform: expanded ? "rotate(180deg)" : "none", transition: "transform 0.15s", flexShrink: 0 }}>
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        )}
+      </button>
+    </div>
   );
 }
 
@@ -1895,10 +2128,11 @@ function CompareView({ states, opsByState }: { states: StateRead[]; opsByState: 
    ═══════════════════════════════════════════════════ */
 
 function CircuitCanvas({
-  states, opsByState, hoveredStateId, sidebarOpen, onToggleSidebar, createPanel,
+  states, opsByState, actionsByOp, hoveredStateId, sidebarOpen, onToggleSidebar, createPanel,
 }: {
   states: StateRead[];
   opsByState: Record<number, SimulationSummary[]>;
+  actionsByOp: Record<number, ActionRead[]>;
   hoveredStateId: number | null;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
@@ -2329,7 +2563,13 @@ function CircuitCanvas({
                           {ops.map((op, oi) => {
                             const opPos = opPositions[oi];
                             if (!opPos) return null;
-                            return <OpCard key={op.id} sim={op} pos={opPos} />;
+                            const opActions = actionsByOp[op.id] ?? [];
+                          return (
+                            <React.Fragment key={op.id}>
+                              <OpCard sim={op} pos={opPos} />
+                              {opActions.length > 0 && <ActionsBadge pos={opPos} actions={opActions} opId={op.id} />}
+                            </React.Fragment>
+                          );
                           })}
                         </div>
                       );
@@ -2398,6 +2638,10 @@ function GlobalOperationsPageInner() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
   const [createForId, setCreateForId] = useState<number | null>(null);
+  const [actionModalForOpId, setActionModalForOpId] = useState<number | null>(null);
+  const [editingAction, setEditingAction] = useState<ActionRead | null>(null);
+  const [approvalAction, setApprovalAction] = useState<ActionRead | null>(null);
+  const [actionsByOp, setActionsByOp] = useState<Record<number, ActionRead[]>>({});
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const loadAbortRef = useRef<AbortController | null>(null);
 
@@ -2455,6 +2699,24 @@ function GlobalOperationsPageInner() {
     }
     setOpsByState(byState);
     setLoading(false);
+    // Eagerly load action counts for all operations so the circuit view can show chips
+    const allOpIds = Object.values(byState).flat().map((op) => op.id);
+    if (allOpIds.length > 0 && token) {
+      Promise.all(
+        allOpIds.map((opId) =>
+          getActions({ path: { operation_id: opId }, headers: { Authorization: `Bearer ${token}` } })
+            .then((res) => ({ opId, actions: res.data ?? [] }))
+            .catch(() => ({ opId, actions: [] }))
+        )
+      ).then((results) => {
+        if (signal.aborted) return;
+        setActionsByOp((prev) => {
+          const next = { ...prev };
+          for (const { opId, actions } of results) next[opId] = actions;
+          return next;
+        });
+      });
+    }
   }, [token, router]);
 
   useEffect(() => {
@@ -2520,6 +2782,12 @@ function GlobalOperationsPageInner() {
               filterStateId={filterStateId}
               onHoverState={setHoveredStateId}
               onCreateFor={(id) => { setCreateForId(id); if (isMobile) setSidebarOpen(false); }}
+              actionsByOp={actionsByOp}
+              setActionsByOp={setActionsByOp}
+              setActionModalForOpId={setActionModalForOpId}
+              setApprovalAction={setApprovalAction}
+              setEditingAction={setEditingAction}
+              token={token}
             />
           </div>
         )}
@@ -2549,6 +2817,12 @@ function GlobalOperationsPageInner() {
               onCreateFor={(id) => { setSidebarOpen(false); setCreateForId(id); }}
               mobile
               onClose={() => setSidebarOpen(false)}
+              actionsByOp={actionsByOp}
+              setActionsByOp={setActionsByOp}
+              setActionModalForOpId={setActionModalForOpId}
+              setApprovalAction={setApprovalAction}
+              setEditingAction={setEditingAction}
+              token={token}
             />
           </div>
         )}
@@ -2557,6 +2831,7 @@ function GlobalOperationsPageInner() {
         <CircuitCanvas
           states={displayedStates}
           opsByState={opsByState}
+          actionsByOp={actionsByOp}
           hoveredStateId={hoveredStateId}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen((v) => !v)}
@@ -2567,6 +2842,64 @@ function GlobalOperationsPageInner() {
       {typeof window !== "undefined" && toast && createPortal(
         <NoticeToast message={toast.message} tone={toast.tone} onClose={() => setToast(null)} autoCloseMs={4000} />,
         document.body
+      )}
+
+      {actionModalForOpId !== null && (
+        <ActionModal
+          operationId={actionModalForOpId}
+          stateId={Object.entries(opsByState).find(([, ops]) => ops.some((o) => o.id === actionModalForOpId))?.[0] ? Number(Object.entries(opsByState).find(([, ops]) => ops.some((o) => o.id === actionModalForOpId))![0]) : undefined}
+          operationName={states.find((s) => (opsByState[s.id] ?? []).some((o) => o.id === actionModalForOpId))?.name ?? "Operation"}
+          onSaved={(action) => {
+            setActionsByOp((prev) => ({ ...prev, [actionModalForOpId]: [...(prev[actionModalForOpId] ?? []), action] }));
+            setActionModalForOpId(null);
+          }}
+          onClose={() => setActionModalForOpId(null)}
+        />
+      )}
+
+      {editingAction !== null && (
+        <ActionModal
+          operationId={editingAction.operation_id}
+          stateId={Object.entries(opsByState).find(([, ops]) => ops.some((o) => o.id === editingAction.operation_id))?.[0] ? Number(Object.entries(opsByState).find(([, ops]) => ops.some((o) => o.id === editingAction.operation_id))![0]) : undefined}
+          operationName={states.find((s) => (opsByState[s.id] ?? []).some((o) => o.id === editingAction.operation_id))?.name ?? "Operation"}
+          existingAction={editingAction}
+          onSaved={(updated) => {
+            setActionsByOp((prev) => ({
+              ...prev,
+              [editingAction.operation_id]: (prev[editingAction.operation_id] ?? []).map((a) =>
+                a.id === updated.id ? updated : a
+              ),
+            }));
+            setEditingAction(null);
+          }}
+          onClose={() => setEditingAction(null)}
+        />
+      )}
+
+      {approvalAction !== null && (
+        <ActionApprovalModal
+          action={approvalAction}
+          stateId={Object.entries(opsByState).find(([, ops]) => ops.some(o => o.id === approvalAction.operation_id))?.[0] ? Number(Object.entries(opsByState).find(([, ops]) => ops.some(o => o.id === approvalAction.operation_id))![0]) : undefined}
+          onApproved={() => {
+            setActionsByOp((prev) => ({
+              ...prev,
+              [approvalAction.operation_id]: (prev[approvalAction.operation_id] ?? []).map((a) =>
+                a.id === approvalAction.id ? { ...a, status: "approved" } : a
+              ),
+            }));
+            setApprovalAction(null);
+          }}
+          onRejected={() => {
+            setActionsByOp((prev) => ({
+              ...prev,
+              [approvalAction.operation_id]: (prev[approvalAction.operation_id] ?? []).map((a) =>
+                a.id === approvalAction.id ? { ...a, status: "rejected" } : a
+              ),
+            }));
+            setApprovalAction(null);
+          }}
+          onClose={() => setApprovalAction(null)}
+        />
       )}
 
       <AIChatWidget stateId={null} sessionId={agentSessionId} />

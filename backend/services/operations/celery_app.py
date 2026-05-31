@@ -5,7 +5,7 @@ celery = Celery(
     "operations",
     broker=settings.REDIS_URL,
     backend=settings.REDIS_URL,
-    include=["services.operations.simulation"],
+    include=["services.operations.simulation", "services.operations.actions"],
 )
 
 celery.conf.update(

@@ -5,6 +5,185 @@ export type ClientOptions = {
 };
 
 /**
+ * ActionConfig
+ *
+ * HTTP call definition for an action — extends DataSourceConfig with outbound fields.
+ */
+export type ActionConfig = {
+    /**
+     * Url
+     */
+    url: string;
+    /**
+     * Token
+     */
+    token?: string | null;
+    /**
+     * Api Key
+     */
+    api_key?: string | null;
+    /**
+     * Api Key Param
+     */
+    api_key_param?: string | null;
+    /**
+     * Json Path
+     */
+    json_path?: string | null;
+    /**
+     * Dimension Index
+     */
+    dimension_index?: number | null;
+    /**
+     * Method
+     */
+    method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+    /**
+     * Headers
+     */
+    headers?: {
+        [key: string]: string;
+    } | null;
+    /**
+     * Body Template
+     */
+    body_template?: {
+        [key: string]: unknown;
+    } | null;
+};
+
+/**
+ * ActionCreate
+ */
+export type ActionCreate = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description?: string | null;
+    config: ActionConfig;
+    trigger_condition?: TriggerCondition | null;
+};
+
+/**
+ * ActionRead
+ */
+export type ActionRead = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Operation Id
+     */
+    operation_id: number;
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Description
+     */
+    description: string | null;
+    /**
+     * Config
+     */
+    config: {
+        [key: string]: unknown;
+    };
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Trigger Condition
+     */
+    trigger_condition: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Trigger Snapshot
+     */
+    trigger_snapshot: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Trigger Note
+     */
+    trigger_note: string | null;
+    /**
+     * Executed At
+     */
+    executed_at: string | null;
+    /**
+     * Response Status
+     */
+    response_status: number | null;
+    /**
+     * Response Body
+     */
+    response_body: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Created At
+     */
+    created_at: string;
+};
+
+/**
+ * ActionTestRequest
+ */
+export type ActionTestRequest = {
+    config: ActionConfig;
+    /**
+     * Operation Id
+     */
+    operation_id?: number | null;
+};
+
+/**
+ * ActionTestResult
+ */
+export type ActionTestResult = {
+    /**
+     * Status Code
+     */
+    status_code: number;
+    /**
+     * Content Type
+     */
+    content_type: string | null;
+    /**
+     * Response Body
+     */
+    response_body: string;
+    /**
+     * Error
+     */
+    error?: string | null;
+};
+
+/**
+ * ActionUpdate
+ */
+export type ActionUpdate = {
+    /**
+     * Name
+     */
+    name?: string | null;
+    /**
+     * Description
+     */
+    description?: string | null;
+    config?: ActionConfig | null;
+    trigger_condition?: TriggerCondition | null;
+};
+
+/**
  * AdjustmentSuggestion
  */
 export type AdjustmentSuggestion = {
@@ -1748,6 +1927,27 @@ export type TimeConfig = {
      * Delta T
      */
     delta_t?: number;
+};
+
+/**
+ * TriggerCondition
+ *
+ * Structured condition evaluated after each simulation step.
+ * `value` is either a fixed float or a parameter name string (dynamic comparison).
+ */
+export type TriggerCondition = {
+    /**
+     * Parameter
+     */
+    parameter: string;
+    /**
+     * Operator
+     */
+    operator: '>' | '<' | '>=' | '<=' | '==' | '!=';
+    /**
+     * Value
+     */
+    value: number | string;
 };
 
 /**
@@ -3778,6 +3978,278 @@ export type DeleteCalibrationResponses = {
 };
 
 export type DeleteCalibrationResponse = DeleteCalibrationResponses[keyof DeleteCalibrationResponses];
+
+export type GetActionsData = {
+    body?: never;
+    path: {
+        /**
+         * Operation Id
+         */
+        operation_id: number;
+    };
+    query?: never;
+    url: '/api/v1/operations/{operation_id}/actions';
+};
+
+export type GetActionsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetActionsError = GetActionsErrors[keyof GetActionsErrors];
+
+export type GetActionsResponses = {
+    /**
+     * Response Getactions
+     *
+     * Successful Response
+     */
+    200: Array<ActionRead>;
+};
+
+export type GetActionsResponse = GetActionsResponses[keyof GetActionsResponses];
+
+export type CreateActionData = {
+    body: ActionCreate;
+    path: {
+        /**
+         * Operation Id
+         */
+        operation_id: number;
+    };
+    query?: never;
+    url: '/api/v1/operations/{operation_id}/actions';
+};
+
+export type CreateActionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateActionError = CreateActionErrors[keyof CreateActionErrors];
+
+export type CreateActionResponses = {
+    /**
+     * Successful Response
+     */
+    201: ActionRead;
+};
+
+export type CreateActionResponse = CreateActionResponses[keyof CreateActionResponses];
+
+export type DeleteActionData = {
+    body?: never;
+    path: {
+        /**
+         * Action Id
+         */
+        action_id: number;
+    };
+    query?: never;
+    url: '/api/v1/actions/{action_id}';
+};
+
+export type DeleteActionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteActionError = DeleteActionErrors[keyof DeleteActionErrors];
+
+export type DeleteActionResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteActionResponse = DeleteActionResponses[keyof DeleteActionResponses];
+
+export type GetActionData = {
+    body?: never;
+    path: {
+        /**
+         * Action Id
+         */
+        action_id: number;
+    };
+    query?: never;
+    url: '/api/v1/actions/{action_id}';
+};
+
+export type GetActionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetActionError = GetActionErrors[keyof GetActionErrors];
+
+export type GetActionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActionRead;
+};
+
+export type GetActionResponse = GetActionResponses[keyof GetActionResponses];
+
+export type UpdateActionData = {
+    body: ActionUpdate;
+    path: {
+        /**
+         * Action Id
+         */
+        action_id: number;
+    };
+    query?: never;
+    url: '/api/v1/actions/{action_id}';
+};
+
+export type UpdateActionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateActionError = UpdateActionErrors[keyof UpdateActionErrors];
+
+export type UpdateActionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActionRead;
+};
+
+export type UpdateActionResponse = UpdateActionResponses[keyof UpdateActionResponses];
+
+export type ApproveActionData = {
+    body?: never;
+    path: {
+        /**
+         * Action Id
+         */
+        action_id: number;
+    };
+    query?: never;
+    url: '/api/v1/actions/{action_id}/approve';
+};
+
+export type ApproveActionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ApproveActionError = ApproveActionErrors[keyof ApproveActionErrors];
+
+export type ApproveActionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActionRead;
+};
+
+export type ApproveActionResponse = ApproveActionResponses[keyof ApproveActionResponses];
+
+export type RejectActionData = {
+    body?: never;
+    path: {
+        /**
+         * Action Id
+         */
+        action_id: number;
+    };
+    query?: never;
+    url: '/api/v1/actions/{action_id}/reject';
+};
+
+export type RejectActionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RejectActionError = RejectActionErrors[keyof RejectActionErrors];
+
+export type RejectActionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActionRead;
+};
+
+export type RejectActionResponse = RejectActionResponses[keyof RejectActionResponses];
+
+export type ProposeActionData = {
+    body?: never;
+    path: {
+        /**
+         * Action Id
+         */
+        action_id: number;
+    };
+    query?: {
+        /**
+         * Trigger Note
+         */
+        trigger_note?: string;
+    };
+    url: '/api/v1/actions/{action_id}/propose';
+};
+
+export type ProposeActionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ProposeActionError = ProposeActionErrors[keyof ProposeActionErrors];
+
+export type ProposeActionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActionRead;
+};
+
+export type ProposeActionResponse = ProposeActionResponses[keyof ProposeActionResponses];
+
+export type TestActionData = {
+    body: ActionTestRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/actions/test';
+};
+
+export type TestActionErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type TestActionError = TestActionErrors[keyof TestActionErrors];
+
+export type TestActionResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActionTestResult;
+};
+
+export type TestActionResponse = TestActionResponses[keyof TestActionResponses];
 
 export type GetDeckData = {
     body?: never;

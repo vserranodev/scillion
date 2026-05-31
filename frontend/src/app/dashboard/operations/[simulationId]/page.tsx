@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -8,12 +9,15 @@ import {
   getState,
   deleteSimulation,
   updateSimulation,
+  getActions,
+  rejectAction,
   type SimulationRead,
   type StateRead,
   type TimeConfig,
+  type ActionRead,
 } from "@/lib/api";
 import { getAccessToken, compactNumber, flattenHistory, scalarParameterValue } from "@/lib/utils";
-import { Shell, EditBtn, DelBtn, ConfirmModal, AIChatWidget } from "@/lib/components";
+import { Shell, EditBtn, DelBtn, ConfirmModal, AIChatWidget, ActionModal, ActionApprovalModal } from "@/lib/components";
 import { cancelSimulation } from "@/lib/api";
 import { UNIT_MS, UNIT_LABELS, nextStepMs, formatCountdown, formatLate, isActive, statusColor } from "../utils";
 import { LineChart, type Series } from "@/lib/components/line-chart";
@@ -458,14 +462,11 @@ function VariablesCard({
         <div className="flex items-center gap-2">
           <span className="text-[9px] font-bold uppercase tracking-widest"
             style={{ color: "var(--fg-secondary)", letterSpacing: "0.1em" }}>
-            Variables
+            Parameters
           </span>
           <span className="text-[9px] font-mono px-1.5 py-0.5 rounded"
             style={{ color: "var(--fg-secondary)", background: "rgba(var(--fg-rgb),0.06)" }}>
-            {[
-              stateful_names.length > 0 && `${stateful_names.length} stateful parameter${stateful_names.length !== 1 ? "s" : ""}`,
-              paramNames.length > 0 && `${paramNames.length} parameter${paramNames.length !== 1 ? "s" : ""}`,
-            ].filter(Boolean).join(" · ")}
+            {`${total} param${total !== 1 ? "s" : ""}`}
           </span>
         </div>
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
@@ -488,7 +489,7 @@ function VariablesCard({
                   color: "var(--fg-secondary)", whiteSpace: "nowrap",
                   borderRight: "1px solid var(--border-subtle)", minWidth: 140,
                 }}>
-                  Variable
+                  Parameter
                 </th>
                 <th style={{ ...thStyle, minWidth: 56 }}>Change</th>
                 {xLabels.map((label, i) => (
@@ -573,6 +574,11 @@ export default function OperationDetailPage() {
   const [nameDraft, setNameDraft] = useState("");
   const [renameError, setRenameError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [actions, setActions] = useState<ActionRead[]>([]);
+  const [showActionModal, setShowActionModal] = useState(false);
+  const [approvalAction, setApprovalAction] = useState<ActionRead | null>(null);
+  const [editingAction, setEditingAction] = useState<ActionRead | null>(null);
+  const [showActions, setShowActions] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stateFetchedRef = useRef(false);
@@ -608,6 +614,9 @@ export default function OperationDetailPage() {
       }
     }
     setLoading(false);
+    // Load actions for this operation
+    getActions({ path: { operation_id: simulationId }, headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => { if (res.data) setActions(res.data); });
   }, [simulationId, token, router]);
 
   useEffect(() => {
@@ -805,6 +814,24 @@ export default function OperationDetailPage() {
                   Live
                 </span>
               )}
+              {actions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowActions((v) => !v)}
+                  className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-widest transition-all"
+                  style={{
+                    padding: "2px 7px", borderRadius: 5,
+                    background: showActions ? "rgba(var(--fg-rgb),0.08)" : "rgba(var(--fg-rgb),0.04)",
+                    border: `1px solid ${actions.some(a => a.status === "pending_approval") ? "rgba(251,146,60,0.35)" : "rgba(var(--fg-rgb),0.1)"}`,
+                    color: actions.some(a => a.status === "pending_approval") ? "rgba(251,146,60,0.9)" : "var(--fg-tertiary)",
+                  }}
+                >
+                  <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                  </svg>
+                  {actions.length} {actions.length === 1 ? "action" : "actions"}
+                </button>
+              )}
             </div>
             {active && (
               <button type="button" disabled={isStopping} onClick={handleStop}
@@ -913,9 +940,155 @@ export default function OperationDetailPage() {
         onCancel={() => setConfirmDelete(false)}
       />
 
+      {/* Actions panel — portal overlay */}
+      {showActions && typeof window !== "undefined" && createPortal(
+        <div
+          style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center" }}
+          onClick={() => setShowActions(false)}
+        >
+          {/* Backdrop */}
+          <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.35)", backdropFilter: "blur(2px)" }} />
+
+          {/* Panel */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "relative", zIndex: 1,
+              width: "100%", maxWidth: 480,
+              margin: "0 16px",
+              background: "var(--bg-raised)",
+              border: "1px solid rgba(var(--fg-rgb),0.1)",
+              borderRadius: 14,
+              boxShadow: "0 20px 60px rgba(0,0,0,0.35)",
+              overflow: "hidden",
+              animation: "dvBlockFadeIn 0.15s ease both",
+            }}
+          >
+            {/* Header */}
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(var(--fg-rgb),0.5)" }}>Actions</span>
+                {actions.length > 0 && (
+                  <span style={{ fontSize: 9, padding: "1px 6px", borderRadius: 99, background: "rgba(var(--fg-rgb),0.07)", color: "rgba(var(--fg-rgb),0.45)" }}>{actions.length}</span>
+                )}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button type="button" onClick={() => { setShowActions(false); setShowActionModal(true); }}
+                  style={{ fontSize: 11, padding: "4px 10px", borderRadius: 7, cursor: "pointer", background: "rgba(var(--accent-rgb),0.1)", color: "rgba(var(--accent-rgb),0.85)", border: "1px solid rgba(var(--accent-rgb),0.2)" }}>
+                  + New action
+                </button>
+                <button type="button" onClick={() => setShowActions(false)}
+                  style={{ width: 24, height: 24, borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.08)", cursor: "pointer", color: "rgba(var(--fg-rgb),0.4)" }}>
+                  <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Content */}
+            {actions.length === 0 ? (
+              <div style={{ padding: "24px 16px", textAlign: "center" }}>
+                <p style={{ fontSize: 12, color: "rgba(var(--fg-rgb),0.35)" }}>No actions configured. Create one to trigger outbound calls when conditions are met.</p>
+              </div>
+            ) : (
+              <div style={{ overflowY: "auto", maxHeight: "60vh" }}>
+                {actions.map((action, i) => {
+                  const condition = action.trigger_condition as { parameter?: string; operator?: string; value?: unknown } | null;
+                  const isPending = action.status === "pending_approval";
+                  const isExecuted = action.status === "executed";
+                  const isFailed = action.status === "failed";
+                  const dotColor = isPending ? "rgba(251,146,60,0.9)" : isExecuted ? "var(--status-completed)" : isFailed ? "var(--status-failed)" : "rgba(var(--fg-rgb),0.25)";
+                  return (
+                    <div key={action.id} style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 16px", borderBottom: i < actions.length - 1 ? "1px solid rgba(var(--fg-rgb),0.05)" : "none" }}>
+                      <div style={{ width: 6, height: 6, borderRadius: "50%", marginTop: 5, flexShrink: 0, background: dotColor, boxShadow: isPending ? `0 0 6px ${dotColor}` : "none" }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+                          <span style={{ fontSize: 13, fontWeight: 500, color: "rgba(var(--fg-rgb),0.85)" }}>{action.name}</span>
+                          <span style={{ fontSize: 9, fontFamily: "monospace", padding: "1px 5px", borderRadius: 4, background: "rgba(var(--fg-rgb),0.06)", color: "rgba(var(--fg-rgb),0.45)" }}>
+                            {String((action.config as Record<string, unknown>)?.method ?? "POST")}
+                          </span>
+                          <span style={{ fontSize: 9, textTransform: "uppercase", letterSpacing: "0.04em", color: dotColor }}>{action.status}</span>
+                        </div>
+                        {condition?.parameter && (
+                          <p style={{ fontSize: 10, fontFamily: "monospace", color: "rgba(var(--fg-rgb),0.4)", margin: 0 }}>
+                            when {condition.parameter} {condition.operator} {String(condition.value)}
+                          </p>
+                        )}
+                        {action.trigger_note && (
+                          <p style={{ fontSize: 10, color: "rgba(var(--fg-rgb),0.35)", marginTop: 2 }}>{action.trigger_note}</p>
+                        )}
+                        {isExecuted && action.executed_at && (
+                          <p style={{ fontSize: 10, color: "rgba(var(--fg-rgb),0.3)", marginTop: 2 }}>
+                            Executed · HTTP {action.response_status} · {new Date(action.executed_at).toLocaleString()}
+                          </p>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                        {isPending && (
+                          <>
+                            <button type="button" onClick={() => setApprovalAction(action)}
+                              style={{ fontSize: 10, padding: "3px 8px", borderRadius: 6, cursor: "pointer", background: "rgba(var(--c-pos-rgb),0.1)", color: "rgba(var(--c-pos-rgb),0.9)", border: "1px solid rgba(var(--c-pos-rgb),0.2)" }}>
+                              Approve
+                            </button>
+                            <button type="button" onClick={async () => {
+                              await rejectAction({ path: { action_id: action.id } });
+                              setActions((prev) => prev.map((a) => a.id === action.id ? { ...a, status: "rejected" } : a));
+                            }}
+                              style={{ fontSize: 10, padding: "3px 8px", borderRadius: 6, cursor: "pointer", background: "rgba(var(--c-neg-rgb),0.07)", color: "rgba(var(--c-neg-rgb),0.7)", border: "1px solid rgba(var(--c-neg-rgb),0.15)" }}>
+                              Reject
+                            </button>
+                          </>
+                        )}
+                        <button type="button" onClick={() => { setShowActions(false); setEditingAction(action); }}
+                          style={{ fontSize: 10, padding: "3px 8px", borderRadius: 6, cursor: "pointer", background: "rgba(var(--fg-rgb),0.05)", color: "rgba(var(--fg-rgb),0.45)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
+                          Edit
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {showActionModal && (
+        <ActionModal
+          operationId={simulationId}
+          stateId={sim.state_id}
+          operationName={sim.name ?? `Operation #${simulationId}`}
+          onSaved={(action) => { setActions((prev) => [...prev, action]); setShowActionModal(false); }}
+          onClose={() => setShowActionModal(false)}
+        />
+      )}
+
+      {editingAction && (
+        <ActionModal
+          operationId={simulationId}
+          stateId={sim.state_id}
+          operationName={sim.name ?? `Operation #${simulationId}`}
+          existingAction={editingAction}
+          onSaved={(updated) => { setActions((prev) => prev.map((a) => a.id === updated.id ? updated : a)); setEditingAction(null); }}
+          onClose={() => setEditingAction(null)}
+        />
+      )}
+
+      {approvalAction && (
+        <ActionApprovalModal
+          action={approvalAction}
+          stateId={sim.state_id}
+          onApproved={() => { setActions((prev) => prev.map((a) => a.id === approvalAction.id ? { ...a, status: "approved" } : a)); setApprovalAction(null); }}
+          onRejected={() => { setActions((prev) => prev.map((a) => a.id === approvalAction.id ? { ...a, status: "rejected" } : a)); setApprovalAction(null); }}
+          onClose={() => setApprovalAction(null)}
+        />
+      )}
+
       <AIChatWidget
         stateId={sim.state_id}
         sessionId={`operation-${simulationId}`}
+        operationId={simulationId}
+        onActionSaved={(action) => setActions((prev) => [...prev, action])}
       />
     </Shell>
   );

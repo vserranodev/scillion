@@ -25,6 +25,7 @@ import {
   type ParameterRead,
   type StateRead,
   type ChatRead,
+  type ActionRead,
 } from "@/lib/api";
 import { GoldBtn } from "./ui";
 import { RichBlockRenderer, type RichBlock } from "./rich-block-renderer";
@@ -33,6 +34,7 @@ import { CommandList } from "./command-list";
 import { ChatManager } from "./chat-manager";
 import { EditStateModal } from "./edit-state-modal";
 import { EditVariableModal } from "./edit-parameter-modal";
+import { ActionModal } from "./action-modal";
 
 type ChatRole = "user" | "assistant";
 
@@ -61,9 +63,10 @@ const ENTITY_LABELS: Record<string, string> = {
   create_parameter: "Parameter",
   update_parameter: "Parameter",
   schedule_operation: "Operation",
+  create_action: "Action",
 };
 
-const EDITABLE_TOOLS = new Set(["create_parameter", "update_parameter"]);
+const EDITABLE_TOOLS = new Set(["create_parameter", "update_parameter", "create_action"]);
 
 function getActionParams(
   action: AgentAction,
@@ -74,6 +77,16 @@ function getActionParams(
   const result: Array<{label: string; value: string; code?: boolean}> = [];
   const t = action.tool_name;
 
+  if (t === "create_action") {
+    if (p.method) result.push({ label: "method", value: String(p.method) });
+    if (p.url) result.push({ label: "url", value: String(p.url) });
+    if (p.trigger_condition && typeof p.trigger_condition === "object") {
+      const tc = p.trigger_condition as Record<string, unknown>;
+      result.push({ label: "trigger", value: `${tc.parameter} ${tc.operator} ${tc.value}` });
+    }
+    if (p.description) result.push({ label: "description", value: String(p.description) });
+    return result;
+  }
   if (p.kind) result.push({ label: "kind", value: String(p.kind) });
   const displayValue = p.value;
   if (displayValue != null) result.push({ label: "value", value: String(displayValue) });
@@ -284,6 +297,8 @@ export type AIChatWidgetProps = {
   initialMessage?: string;
   initialOpen?: boolean;
   zIndex?: number;
+  operationId?: number;
+  onActionSaved?: (action: ActionRead) => void;
 };
 
 function UserFriendlyChatError(rawError: unknown): string {
@@ -1502,6 +1517,14 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const [editingState, setEditingState] = useState<StateRead | null>(null);
   const [editingParameter, setEditingParameter] = useState<ParameterRead | null>(null);
   const [parsedContext, setParsedContext] = useState<any>(null);
+  const [creatingAction, setCreatingAction] = useState(false);
+  const [actionPrefill, setActionPrefill] = useState<{
+    operationId: number;
+    name?: string; url?: string; method?: string;
+    bodyTemplate?: Record<string, unknown>;
+    triggerCondition?: { parameter: string; operator: string; value: number | string };
+    description?: string;
+  } | null>(null);
   const parsingContext = false;
 
   const statusColor = useMemo(() => {
@@ -1821,6 +1844,22 @@ export function AIChatWidget(props: AIChatWidgetProps) {
         const paramId = p.parameter_id as number;
         const base = parameters.find((param) => param.id === paramId);
         if (base) setEditingParameter({ ...base, name: (p.name as string) ?? base.name, operation: (p.operation as string | null) ?? base.operation, description: (p.description as string | null) ?? base.description });
+        break;
+      }
+      case "create_action": {
+        const targetOperationId = (p.operation_id as number) ?? props.operationId;
+        if (targetOperationId) {
+          setActionPrefill({
+            operationId: targetOperationId,
+            name: p.name as string | undefined,
+            url: p.url as string | undefined,
+            method: p.method as string | undefined,
+            bodyTemplate: p.body_template as Record<string, unknown> | undefined,
+            triggerCondition: p.trigger_condition as { parameter: string; operator: string; value: number | string } | undefined,
+            description: p.description as string | undefined,
+          });
+          setCreatingAction(true);
+        }
         break;
       }
     }
@@ -2223,6 +2262,26 @@ return (
                     onClose={() => { setEditingParameter(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
                     onSaved={() => { setEditingParameter(null); editingFromActionId ? onEditActionSaved("✓ Parameter updated") : (setParsedContext(null), setNotice("✓ Parameter updated"), void loadEntityData(), props.onDataChanged?.()); }}
                     suggestedOperation={parsedContext?.suggestedOperation} suggestedName={parsedContext?.suggestedName} suggestedOperands={parsedContext?.suggestedOperands} />
+                )}
+                {creatingAction && actionPrefill && (
+                  <ActionModal
+                    operationId={actionPrefill.operationId}
+                    operationName=""
+                    stateId={props.stateId ?? undefined}
+                    suggestedName={actionPrefill.name}
+                    suggestedUrl={actionPrefill.url}
+                    suggestedMethod={actionPrefill.method}
+                    suggestedBodyTemplate={actionPrefill.bodyTemplate}
+                    suggestedTriggerCondition={actionPrefill.triggerCondition}
+                    suggestedDescription={actionPrefill.description}
+                    onSaved={(action) => {
+                      setCreatingAction(false);
+                      setActionPrefill(null);
+                      onEditActionSaved("✓ Action created");
+                      props.onActionSaved?.(action);
+                    }}
+                    onClose={() => { setCreatingAction(false); setActionPrefill(null); if (editingFromActionId) setEditingFromActionId(null); }}
+                  />
                 )}
 
                 {/* Input composer */}

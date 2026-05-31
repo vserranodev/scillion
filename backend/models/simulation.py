@@ -1,4 +1,5 @@
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, JSON, String
+from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from backend.database import Base
@@ -33,6 +34,7 @@ class Simulation(Base):
     state = relationship("State", back_populates="simulations")
     bulk_simulation = relationship("BulkSimulation", back_populates="simulations")
     optimizations = relationship("Optimization", back_populates="simulation", passive_deletes=True)
+    actions = relationship("OperationAction", back_populates="operation", cascade="all, delete-orphan")
 
 
 class Optimization(Base):
@@ -68,3 +70,23 @@ class OptimizationParameter(Base):
 
     optimization = relationship("Optimization", back_populates="optimization_parameters")
     optimization_parameter = relationship("Parameter", back_populates="optimization_links")
+
+
+class OperationAction(Base):
+    __tablename__ = "operation_actions"
+
+    id              = Column(Integer, primary_key=True)
+    operation_id    = Column(Integer, ForeignKey("simulations.id", ondelete="CASCADE"), nullable=False)
+    name            = Column(String(120), nullable=False)
+    description     = Column(Text, nullable=True)
+    config            = Column(JSONB, nullable=False)   # ActionConfig — credentials Fernet-encrypted
+    status            = Column(String(30), nullable=False, default="ready")
+    trigger_condition = Column(JSONB, nullable=True)    # {"parameter": "cash", "operator": "<", "value": 50000}
+    trigger_snapshot  = Column(JSONB, nullable=True)    # parameter values captured at trigger time for {{param}} substitution
+    trigger_note      = Column(Text, nullable=True)
+    executed_at     = Column(DateTime(timezone=True), nullable=True)
+    response_status = Column(Integer, nullable=True)
+    response_body   = Column(JSONB, nullable=True)
+    created_at      = Column(DateTime(timezone=True), server_default=func.now())
+
+    operation = relationship("Simulation", back_populates="actions")

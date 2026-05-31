@@ -413,6 +413,120 @@ async def test_blueprints_auth(client: httpx.AsyncClient, headers: dict) -> None
 
 # ── Cleanup ───────────────────────────────────────────────────────────────────
 
+async def test_actions(client: httpx.AsyncClient, headers: dict) -> None:
+    section("ACTIONS — CRUD, approval, execution")
+
+    # Need an operation to attach actions to — schedule one on a blueprint state
+    bp_response = await client.get(f"{API}/blueprints", headers=headers)
+    if bp_response.status_code != 200 or not bp_response.json():
+        check("ACTIONS — blueprint available", False, "no blueprints found, skipping"); return
+    blueprint_id = bp_response.json()[0]["id"]
+
+    apply_response = await client.post(f"{API}/blueprints/{blueprint_id}/apply", headers=headers)
+    if apply_response.status_code == 409:
+        # Conflict — delete the existing state and retry
+        import re as _re
+        match = _re.search(r"named '([^']+)'", apply_response.text)
+        if match:
+            states_r = await client.get(f"{API}/states", headers=headers)
+            for s in (states_r.json() if states_r.status_code == 200 else []):
+                if s.get("name") == match.group(1):
+                    await client.delete(f"{API}/states/{s['id']}", headers=headers)
+                    break
+        apply_response = await client.post(f"{API}/blueprints/{blueprint_id}/apply", headers=headers)
+    if apply_response.status_code not in (200, 201):
+        check("ACTIONS — apply blueprint", False, f"status {apply_response.status_code}"); return
+    state_id = apply_response.json().get("id") or apply_response.json().get("state_id")
+    if not state_id:
+        check("ACTIONS — apply blueprint", False, f"no id in response: {apply_response.text[:100]}"); return
+    check("ACTIONS — blueprint applied", True)
+
+    # Schedule a minimal operation (future start so it doesn't fire during test)
+    import datetime
+    start = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)).isoformat()
+    op_response = await client.post(f"{API}/simulation/simulate", headers=headers, json={
+        "state_id": state_id, "steps": 2, "dt": 1.0,
+        "time_config": {"start_time": start, "timestep_unit": "hour", "delta_t": 1},
+        "name": "action-test-op", "save": True,
+    })
+    if op_response.status_code not in (200, 201):
+        check("ACTIONS — create operation", False, f"status {op_response.status_code}: {op_response.text[:100]}"); return
+    # Fetch the operation ID from the operations list
+    ops_response = await client.get(f"{API}/simulation/operations?state_id={state_id}", headers=headers)
+    ops = ops_response.json() if ops_response.status_code == 200 else []
+    operation = next((o for o in ops if o.get("name") == "action-test-op"), None)
+    if not operation:
+        check("ACTIONS — create operation", False, "operation not found after creation"); return
+    operation_id = operation["id"]
+    check("ACTIONS — operation created", True)
+
+    # Create action
+    action_payload = {
+        "name": "Test webhook",
+        "config": {"url": "https://httpbin.org/post", "method": "POST", "body_template": {"ping": "{{order_pipeline}}"}},
+        "trigger_condition": {"parameter": "order_pipeline", "operator": "<", "value": 99999},
+    }
+    create_response = await client.post(f"{API}/operations/{operation_id}/actions", headers=headers, json=action_payload)
+    check("POST /operations/{id}/actions — 201", create_response.status_code == 201)
+    if create_response.status_code != 201: return
+    action = create_response.json()
+    action_id = action["id"]
+
+    check("action status is ready",     action["status"] == "ready")
+    check("trigger_condition saved",    action["trigger_condition"] is not None)
+    check("credentials stripped",       "token" not in action["config"] and "api_key" not in action["config"])
+    check("body_template saved",        action["config"].get("body_template") == {"ping": "{{order_pipeline}}"})
+
+    # List actions
+    list_response = await client.get(f"{API}/operations/{operation_id}/actions", headers=headers)
+    check("GET /operations/{id}/actions — 200", list_response.status_code == 200)
+    check("action appears in list",     any(a["id"] == action_id for a in list_response.json()))
+
+    # Get single action
+    get_response = await client.get(f"{API}/actions/{action_id}", headers=headers)
+    check("GET /actions/{id} — 200",    get_response.status_code == 200)
+
+    # Update action
+    update_response = await client.patch(f"{API}/actions/{action_id}", headers=headers, json={
+        "name": "Updated webhook",
+        "config": {"url": "https://httpbin.org/post", "method": "POST"},
+    })
+    check("PATCH /actions/{id} — 200",  update_response.status_code == 200)
+    check("name updated",               update_response.json()["name"] == "Updated webhook")
+
+    # Propose action (pending_approval)
+    propose_response = await client.post(f"{API}/actions/{action_id}/propose?trigger_note=manual+test", headers=headers)
+    check("POST /actions/{id}/propose — 200", propose_response.status_code == 200)
+    check("status is pending_approval", propose_response.json()["status"] == "pending_approval")
+
+    # Test endpoint
+    test_response = await client.post(f"{API}/actions/test", headers=headers, json={
+        "config": {"url": "https://httpbin.org/post", "method": "POST", "body_template": {"value": 42}},
+        "operation_id": operation_id,
+    })
+    check("POST /actions/test — 200",   test_response.status_code == 200)
+    test_result = test_response.json()
+    check("test returns status_code",   "status_code" in test_result)
+    check("httpbin responded 200",      test_result.get("status_code") == 200)
+
+    # Reject action
+    reject_response = await client.post(f"{API}/actions/{action_id}/reject", headers=headers)
+    check("POST /actions/{id}/reject — 200", reject_response.status_code == 200)
+    check("status is rejected",         reject_response.json()["status"] == "rejected")
+
+    # Delete action
+    delete_response = await client.delete(f"{API}/actions/{action_id}", headers=headers)
+    check("DELETE /actions/{id} — 204", delete_response.status_code == 204)
+
+    # Confirm deleted
+    get_deleted = await client.get(f"{API}/actions/{action_id}", headers=headers)
+    check("GET deleted action — 404",   get_deleted.status_code == 404)
+
+    # Cleanup
+    await client.delete(f"{API}/simulations/{operation_id}", headers=headers)
+    await client.delete(f"{API}/states/{state_id}", headers=headers)
+
+
 async def cleanup(client: httpx.AsyncClient, headers: dict, state_id: str, duplicate_id: str | None) -> None:
     section("CLEANUP")
     response = await client.delete(f"{API}/states/{state_id}", headers=headers)
@@ -469,6 +583,7 @@ async def main() -> None:
             check("BULK SIMULATION section", False, f"Server crashed: {str(bulk_error)[:80]}")
         duplicate_id = await test_duplicate_state(client, headers, state_id)
         await test_blueprints_auth(client, headers)
+        await test_actions(client, headers)
         if blueprint_state_id:
             await client.delete(f"{API}/states/{blueprint_state_id}", headers=headers)
         await cleanup(client, headers, state_id, duplicate_id)
