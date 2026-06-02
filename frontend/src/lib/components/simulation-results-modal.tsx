@@ -7,6 +7,8 @@ import { LineChart, type Series } from "./line-chart";
 import { formatNumber } from "@/lib/utils";
 import { InfoButton } from "./ui";
 import { ModelInfluenceGraph } from "./simulation-influence-graph";
+import { AIChatWidget } from "./ai-chat-widget";
+import { useAskAgent, AskAgentButton, AskAgentPopup } from "./ask-agent";
 import type { SimRun } from "./simulation-results";
 import type { BulkSimulationResponse } from "@/lib/api";
 type BulkData = BulkSimulationResponse;
@@ -419,6 +421,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
   const [axis0Filter, setAxis0Filter] = useState<number>(0);
   const [axis1Filter, setAxis1Filter] = useState<number>(-1);
 
+  const { open: agentOpen, activate: activateAgent, deactivate: deactivateAgent } = useAskAgent();
   const [minimized, setMinimized] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [interacting, setInteracting] = useState(false);
@@ -621,8 +624,18 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
   const selectedVarType = typeOf(selectedVarName);
 
   if (typeof document === "undefined") return null;
+
+  const agentInitialPrompt = (() => {
+    const nameCtx = simulation?.name ? ` for "${simulation.name}"` : "";
+    if (isComparison) return `I'm looking at the model comparison results${nameCtx}. Can you analyse what you see?`;
+    if (view === "graph") return `I'm looking at the causal influence graph${nameCtx}. Can you help me interpret it?`;
+    if (scalar1DPage >= 0 && varNames[scalar1DPage]) return `I'm looking at the chart for variable "${varNames[scalar1DPage]}"${nameCtx}. Can you help me interpret it?`;
+    return `I'm looking at the simulation results overview${nameCtx}. Can you help me interpret them?`;
+  })();
+
   const panelW = Math.min(W, window.innerWidth - 16);
   return createPortal(
+    <>
     <div
       className="flex flex-col overflow-hidden dv-scale-in"
       style={{
@@ -692,6 +705,9 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
               )}
             </div>
             <div className="flex items-center gap-1 flex-shrink-0">
+              {simulation?.state_id && (
+                <AskAgentButton onClick={activateAgent} title="Ask agent about these results" />
+              )}
               <button type="button" onClick={() => setMinimized(v => !v)} className="w-6 h-6 flex items-center justify-center rounded opacity-40 hover:opacity-90 transition-opacity" style={{ color: "var(--fg)" }}>
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                   {minimized ? <polyline points="18 15 12 9 6 15"/> : <polyline points="6 9 12 15 18 9"/>}
@@ -1225,7 +1241,17 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
             </div>
           ) : null}
         </div>}
-    </div>,
+    </div>
+    {agentOpen && simulation?.state_id && (
+      <AskAgentPopup
+        stateId={simulation.state_id}
+        sessionId={`sim-results-${simulation.state_id}`}
+        message={agentInitialPrompt}
+        zIndex={603}
+        onClose={deactivateAgent}
+      />
+    )}
+    </>,
     document.body
   );
 }

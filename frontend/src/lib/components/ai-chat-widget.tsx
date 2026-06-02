@@ -299,6 +299,11 @@ export type AIChatWidgetProps = {
   zIndex?: number;
   operationId?: number;
   onActionSaved?: (action: ActionRead) => void;
+  onClose?: () => void;
+  onMinimize?: (minimized: boolean) => void;
+  forceExpanded?: boolean;
+  openTrigger?: number;
+  openMessage?: string;
 };
 
 function UserFriendlyChatError(rawError: unknown): string {
@@ -1356,6 +1361,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
 
   const [open, setOpen] = useState(props.initialOpen ?? false);
   const [minimized, setMinimized] = useState(false);
+  useEffect(() => { if (props.forceExpanded === true) setMinimized(false); }, [props.forceExpanded]);
   const [extraWidgets, setExtraWidgets] = useState<number[]>([]);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -1494,6 +1500,13 @@ export function AIChatWidget(props: AIChatWidgetProps) {
     window.history.replaceState({}, "", url.toString());
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (!props.openTrigger) return;
+    setOpen(true);
+    setMinimized(false);
+    if (props.openMessage) setInput(props.openMessage);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.openTrigger]);
   const [notice, setNotice] = useState<string | null>(null);
   const [noticeAction, setNoticeAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
   const [pendingActions, setPendingActions] = useState<AgentAction[]>([]);
@@ -2147,7 +2160,7 @@ return (
                     </button>
                     <button
                       type="button"
-                      onClick={() => setMinimized(m => !m)}
+                      onClick={() => { setMinimized(m => !m); props.onMinimize?.(!minimized); }}
                       className="h-7 w-7 flex-shrink-0 flex items-center justify-center rounded-lg transition-colors duration-150"
                       style={{ color: "rgba(var(--fg-rgb),0.45)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
                       onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.8)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.2)"; }}
@@ -2161,7 +2174,7 @@ return (
                     </button>
                     <button
                       type="button"
-                      onClick={() => setOpen(false)}
+                      onClick={() => { setOpen(false); props.onClose?.(); }}
                       className="h-7 w-7 flex-shrink-0 flex items-center justify-center rounded-lg text-[11px] transition-colors duration-150"
                       style={{ color: "rgba(var(--fg-rgb),0.55)", border: "1px solid rgba(var(--fg-rgb),0.12)" }}
                       onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.9)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.55)"; }}

@@ -122,6 +122,7 @@ _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "list_simulations": set(),
     "list_operations": set(),
     "list_checkpoints": set(),
+    "get_simulation":   {"simulation_id", "name"},
     "get_operation":    {"operation_id", "name"},
     "get_actions":     {"operation_id"},
     "propose_action":   {"action_id", "reason"},
@@ -325,6 +326,22 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
             "or wants to see what is coming up."
         ),
         "parameters": {"type": "object", "properties": {}, "required": []},
+    }},
+    {"type": "function", "function": {
+        "name": "get_simulation",
+        "description": (
+            "Fetch a single (non-operation) simulation by ID or name. Returns full details including "
+            "status, steps, results, and history. Use this when the user references a specific simulation "
+            "by name or ID and wants its results."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "simulation_id": {"type": "integer", "description": "Exact simulation ID."},
+                "name":          {"type": "string",  "description": "Simulation name (partial, case-insensitive)."},
+            },
+            "required": [],
+        },
     }},
     {"type": "function", "function": {
         "name": "get_operation",
@@ -676,7 +693,8 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 - `get_actions(operation_id)` — list all configured actions for an operation (id, name, status, trigger_condition, url, method). Use before `propose_action` to find the action_id.
 - `propose_action(action_id, reason)` — set an action to `pending_approval` with your reason. The user sees an approval modal immediately. Use when you detect that an action's condition is met and the user should decide whether to execute it.
 - `list_checkpoints` — recent simulation checkpoints across all models including anomaly signals (variables that changed >30% in one step). Use when the user asks about drift, anomalies, daily performance, or whether anything looks off — especially from the Operations page where no model is open.
-- `get_operation` — fetch a single operation by `operation_id` (int) or `name` (partial string). Returns full details and results. Use when the user references a specific operation by ID or name.
+- `get_simulation` — fetch a single simulation by `simulation_id` (int) or `name` (partial string). Returns full details and results. Use when the user references a specific simulation by ID or name.
+- `get_operation` — fetch a single scheduled operation by `operation_id` (int) or `name` (partial string). Returns full details including status, current_step, time_config, and results. Use when the user references a specific operation by ID or name.
 - `run_calibration` — compare observed real-world values against a saved simulation; returns drift % per variable and ranked adjustment suggestions. Use when the user provides measurements and wants to close the gap between model and reality.
 - `get_state_snapshot` — model overview (stateful/stateless counts, name).
 - `get_parameters` — all parameters (both kinds). Pass `kind='stateful'` or `kind='stateless'` to filter. Returns id, name, kind, value, operation, description.
@@ -1091,6 +1109,20 @@ async def _tool_list_checkpoints(config: RunnableConfig = None) -> str:  # type:
     return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
 
 
+@_lc_tool("get_simulation")
+async def _tool_get_simulation(simulation_id: int = None, name: str = None, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Fetch a single simulation by ID or name."""
+    cfg = _cfg_from_config(config)
+    params: dict = {}
+    if simulation_id is not None:
+        params["simulation_id"] = simulation_id
+    if name is not None:
+        params["name"] = name
+    act = _action("get_simulation", False, params)
+    result = await _execute_action(cfg["db_session"], cfg["user_id"], cfg.get("state_id"), act, cfg.get("trace_id", ""))
+    return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
+
+
 @_lc_tool("get_operation")
 async def _tool_get_operation(operation_id: int = None, name: str = None, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
     """Fetch a single scheduled operation by ID or name."""
@@ -1336,6 +1368,7 @@ _ALL_REACT_TOOLS = [
     _tool_list_simulations,
     _tool_list_operations,
     _tool_list_checkpoints,
+    _tool_get_simulation,
     _tool_get_operation,
     _tool_run_simulation,
     _tool_run_calibration,
@@ -1659,6 +1692,44 @@ async def _run_tool(
         rows = await _get_all_ckpts(db_session, user_id=user_id, limit=30)
         payload_list = [dict(r) for r in rows]
         return success_result(tool, payload_list, f"Checkpoints loaded: {len(payload_list)}.")
+    if tool == "get_simulation":
+        from models.crud.simulation import get_simulation as _get_simulation_crud
+        from models.crud.simulation import get_simulations_by_state as _list_sims
+
+        def _summarize_sim(sim_obj: Any) -> dict:
+            raw = sim_obj.results or {}
+            raw_hist = raw.get("history") if isinstance(raw, dict) else None
+            history = _agg_history(raw_hist) if raw_hist else {}
+            return {
+                "id": sim_obj.id,
+                "state_id": sim_obj.state_id,
+                "name": sim_obj.name,
+                "steps": sim_obj.steps,
+                "dt": sim_obj.dt,
+                "status": sim_obj.status,
+                "history": history,
+                "created_at": sim_obj.created_at,
+                "finished_at": sim_obj.finished_at,
+            }
+        sim_id = action_params.get("simulation_id")
+        sim_name = action_params.get("name")
+        if not sim_id and not sim_name:
+            return _err_result(tool, "Provide either simulation_id or name.")
+        row = None
+        if sim_id:
+            sim_obj = await _get_simulation_crud(db_session, simulation_id=sim_id, user_id=user_id)
+            if sim_obj:
+                row = _summarize_sim(sim_obj)
+        elif sim_name and state_id:
+            sims = await _list_sims(db_session, state_id=state_id, user_id=user_id)
+            match = next((s for s in sims if sim_name.lower() in (s["name"] or "").lower()), None)
+            if match:
+                sim_obj = await _get_simulation_crud(db_session, simulation_id=match["id"], user_id=user_id)
+                if sim_obj:
+                    row = _summarize_sim(sim_obj)
+        label = f"id={sim_id}" if sim_id else f"name='{sim_name}'"
+        return (success_result(tool, row, "Simulation loaded.") if row
+                else _err_result(tool, f"Simulation not found ({label})."))
     if tool == "get_operation":
         from models.crud.simulation import get_operation as _get_operation
         op_id  = action_params.get("operation_id")

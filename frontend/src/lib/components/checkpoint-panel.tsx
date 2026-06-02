@@ -6,7 +6,7 @@ import Link from "next/link";
 import { getCheckpoints, getAction, approveAction, rejectAction, type CheckpointItem, type ActionRead } from "@/lib/api";
 import { ActionApprovalModal } from "./action-approval-modal";
 import { getAccessToken } from "@/lib/utils";
-import { AIChatWidget } from "./ai-chat-widget";
+import { useAskAgent, AskAgentButton, AskAgentPopup } from "./ask-agent";
 
 /* ── helpers ──────────────────────────────────────────── */
 
@@ -102,67 +102,24 @@ function KindIcon({ kind }: { kind: string }) {
   );
 }
 
-/* ── Signal agent popup — wraps the real AIChatWidget ─── */
+/* ── Ask-agent button (local wrapper with stop-propagation) ── */
 
-function SignalAgentPopup({
-  stateId,
-  initialPrompt,
-  onClose,
-}: {
-  stateId: number;
-  initialPrompt: string;
-  onClose: () => void;
-}) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  // The widget portals its panel to document.body, so we pass zIndex={601} to
-  // override its internal z-90 and paint above the checkpoint drawer (z-500).
-  // The backdrop at z-600 catches click-outside dismissals.
-  return createPortal(
-    <>
-      <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 600 }} />
-      <AIChatWidget
-        stateId={stateId}
-        sessionId={`signal-${stateId}`}
-        initialMessage={initialPrompt}
-        initialOpen
-        zIndex={601}
-      />
-    </>,
-    document.body,
-  );
-}
-
-/* ── Ask-agent button ─────────────────────────────────── */
-
-function AskAgentButton({ stateId, message }: { stateId: number; message: string }) {
-  const [open, setOpen] = useState(false);
+function CheckpointAskAgentButton({ stateId, message }: { stateId: number; message: string }) {
+  const { open, activate, deactivate } = useAskAgent();
   return (
     <>
-      <button
-        type="button"
-        title="Ask agent to analyse this"
-        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}
-        className="flex items-center gap-1 px-2 py-0.5 rounded-md transition-all"
-        style={{
-          color: "var(--status-notification)",
-          background: "color-mix(in srgb, var(--status-notification) 10%, transparent)",
-          border: "1px solid color-mix(in srgb, var(--status-notification) 25%, transparent)",
-          fontSize: 9, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase",
-        }}
-        onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--status-notification) 20%, transparent)"; }}
-        onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--status-notification) 10%, transparent)"; }}
-      >
-        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-        </svg>
-        Ask agent
-      </button>
-      {open && <SignalAgentPopup stateId={stateId} initialPrompt={message} onClose={() => setOpen(false)} />}
+      <span onClick={e => { e.preventDefault(); e.stopPropagation(); }}>
+        <AskAgentButton onClick={activate} title="Ask agent to analyse this" />
+      </span>
+      {open && (
+        <AskAgentPopup
+          stateId={stateId}
+          sessionId={`signal-${stateId}`}
+          message={message}
+          zIndex={600}
+          onClose={deactivate}
+        />
+      )}
     </>
   );
 }
@@ -417,7 +374,7 @@ function ActionProposedBody({
         </div>
       </div>
 
-      {reviewOpen && <SignalAgentPopup stateId={stateId} initialPrompt={reviewPrompt} onClose={() => setReviewOpen(false)} />}
+      {reviewOpen && <AskAgentPopup stateId={stateId} sessionId={`action-review-${stateId}`} message={reviewPrompt} zIndex={600} onClose={() => setReviewOpen(false)} />}
 
       {configAction && (
         <ActionApprovalModal
@@ -505,7 +462,7 @@ function NotificationRow({ item, isUnread, onRead }: { item: CheckpointItem; isU
             <span className="text-[9px]" style={{ color: "var(--fg-tertiary)" }}>{fmtDate(item.created_at)}</span>
           )}
           {event !== "action_proposed" && (
-            <AskAgentButton stateId={item.state_id} message={agentPrompt} />
+            <CheckpointAskAgentButton stateId={item.state_id} message={agentPrompt} />
           )}
         </div>
       </div>
@@ -545,8 +502,11 @@ function CheckpointRow({ item }: { item: CheckpointItem }) {
     return `${kind} · ${date} · ${time}`;
   })();
   const label = item.name ?? autoLabel;
+  const { open: agentOpen, activate, deactivate } = useAskAgent();
+  const agentMessage = `I'm looking at the ${item.kind} "${label}"${item.state_name ? ` on model "${item.state_name}"` : ""}. Can you help me understand its results?`;
 
   return (
+    <>
     <Link
       href={href}
       className="group flex items-start gap-3 px-4 py-3 transition-colors"
@@ -586,6 +546,9 @@ function CheckpointRow({ item }: { item: CheckpointItem }) {
             </span>
           )}
         </div>
+        <div className="mt-2" onClick={e => { e.preventDefault(); e.stopPropagation(); }}>
+          <AskAgentButton onClick={activate} title="Ask agent about this" />
+        </div>
       </div>
 
       <div className="flex flex-col items-end flex-shrink-0 gap-1">
@@ -604,6 +567,16 @@ function CheckpointRow({ item }: { item: CheckpointItem }) {
         </span>
       </div>
     </Link>
+    {agentOpen && (
+      <AskAgentPopup
+        stateId={item.state_id}
+        sessionId={`checkpoint-${item.id}`}
+        message={agentMessage}
+        zIndex={600}
+        onClose={deactivate}
+      />
+    )}
+    </>
   );
 }
 

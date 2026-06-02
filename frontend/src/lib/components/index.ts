@@ -49,3 +49,4 @@ export { CalibrationHistoryPanel } from "./calibration-history-panel";
 export { CheckpointPanel } from "./checkpoint-panel";
 export { ActionModal } from "./action-modal";
 export { ActionApprovalModal } from "./action-approval-modal";
+export { useAskAgent, AskAgentButton, AskAgentPopup } from "./ask-agent";

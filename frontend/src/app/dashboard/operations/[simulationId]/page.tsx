@@ -17,7 +17,7 @@ import {
   type ActionRead,
 } from "@/lib/api";
 import { getAccessToken, compactNumber, flattenHistory, scalarParameterValue } from "@/lib/utils";
-import { Shell, EditBtn, DelBtn, ConfirmModal, AIChatWidget, ActionModal, ActionApprovalModal } from "@/lib/components";
+import { Shell, EditBtn, DelBtn, ConfirmModal, AIChatWidget, ActionModal, ActionApprovalModal, useAskAgent, AskAgentButton, AskAgentPopup } from "@/lib/components";
 import { cancelSimulation } from "@/lib/api";
 import { UNIT_MS, UNIT_LABELS, nextStepMs, formatCountdown, formatLate, isActive, statusColor } from "../utils";
 import { LineChart, type Series } from "@/lib/components/line-chart";
@@ -203,7 +203,7 @@ function ProgressCard({ sim, done, tc, active }: {
   const pct = sim.steps > 0 ? Math.min(100, (done / sim.steps) * 100) : 0;
   const startStepDate = tc ? stepDate(tc, 0) : null;
   const lastStepDate = tc && done > 0 ? stepDate(tc, done) : null;
-  const nextStepDate = tc && active ? stepDate(tc, done + 1) : null;
+  const nextStepDate = tc && active ? stepDate(tc, done) : null;
 
   return (
     <div className="rounded-xl p-5 mb-3"
@@ -580,6 +580,7 @@ export default function OperationDetailPage() {
   const [editingAction, setEditingAction] = useState<ActionRead | null>(null);
   const [showActions, setShowActions] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const { open: agentOpen, activate: activateAgent, deactivate: deactivateAgent } = useAskAgent();
   const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stateFetchedRef = useRef(false);
   const latestSimStatusRef = useRef<string | null>(null);
@@ -795,6 +796,7 @@ export default function OperationDetailPage() {
             </div>
 
             <div className="flex items-center gap-1.5">
+              <AskAgentButton onClick={activateAgent} title="Ask agent about this operation" />
               {!isRenaming && (
                 <EditBtn onClick={() => { setNameDraft(sim.name ?? ""); setIsRenaming(true); }} />
               )}
@@ -1090,6 +1092,15 @@ export default function OperationDetailPage() {
         operationId={simulationId}
         onActionSaved={(action) => setActions((prev) => [...prev, action])}
       />
+      {agentOpen && (
+        <AskAgentPopup
+          stateId={sim.state_id}
+          sessionId={`operation-ask-${simulationId}`}
+          message={`I'm looking at the operation "${operationTitle}". Can you help me understand its current state and results?`}
+          zIndex={601}
+          onClose={deactivateAgent}
+        />
+      )}
     </Shell>
   );
 }

@@ -17,7 +17,7 @@ export const UNIT_LABELS: Record<string, string> = {
 export function nextStepMs(tc: TimeConfig, done: number): number {
   const deltaT = tc.delta_t ?? 1;
   const unitMs = UNIT_MS[tc.timestep_unit] ?? UNIT_MS.day;
-  return new Date(tc.start_time).getTime() + (done + 1) * deltaT * unitMs - Date.now();
+  return new Date(tc.start_time).getTime() + done * deltaT * unitMs - Date.now();
 }
 
 export function formatCountdown(ms: number): string {
