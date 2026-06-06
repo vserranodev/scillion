@@ -35,15 +35,15 @@ export type ActionConfig = {
      */
     dimension_index?: number | null;
     /**
-     * Method
-     */
-    method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
-    /**
      * Headers
      */
     headers?: {
         [key: string]: string;
     } | null;
+    /**
+     * Method
+     */
+    method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
     /**
      * Body Template
      */
@@ -788,6 +788,12 @@ export type DataSourceConfig = {
      * Dimension Index
      */
     dimension_index?: number | null;
+    /**
+     * Headers
+     */
+    headers?: {
+        [key: string]: string;
+    } | null;
 };
 
 /**
@@ -814,6 +820,12 @@ export type DataSourceTestRequest = {
      * Json Path
      */
     json_path?: string | null;
+    /**
+     * Headers
+     */
+    headers?: {
+        [key: string]: string;
+    } | null;
 };
 
 /**

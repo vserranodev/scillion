@@ -1,8 +1,13 @@
 import asyncio
+import logging
 import math
+import os
+from datetime import date as _date
 
 import httpx
-from jsonpath_ng import parse as jsonpath_parse
+
+logger = logging.getLogger(__name__)
+from jsonpath_ng.ext import parse as jsonpath_parse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,11 +21,18 @@ async def test_data_source(request: DataSourceTestRequest) -> DataSourceTestResu
     url = request.url.strip()
     api_key_param = request.api_key_param or "api_key"
     headers: dict[str, str] = {}
-    if request.token:
-        headers["Authorization"] = f"Bearer {request.token}"
+    raw_request_token = request.token
+    if raw_request_token and raw_request_token.startswith("${") and raw_request_token.endswith("}"):
+        token = os.environ.get(raw_request_token[2:-1])
+    else:
+        token = raw_request_token
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     if request.api_key:
         sep = "&" if "?" in url else "?"
         url = f"{url}{sep}{api_key_param}={request.api_key}"
+    if request.headers:
+        headers.update(request.headers)
     try:
         async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
             response = await client.get(url, headers=headers)
@@ -43,7 +55,10 @@ async def test_data_source(request: DataSourceTestRequest) -> DataSourceTestResu
                     if not matches:
                         extraction_error = f"Path '{normalized}' matched nothing"
                     else:
-                        extracted_value = float(matches[0].value)
+                        try:
+                            extracted_value = float(matches[0].value)
+                        except (TypeError, ValueError):
+                            extracted_value = float(len(matches))
                 except Exception as exc:
                     extraction_error = str(exc)
         elif parsed_json is None:
@@ -72,12 +87,20 @@ async def fetch_data_sources(obj, kind: str, cfg: dict, flat_dimensionality: int
     raw_api_key = cfg.get("api_key")
     api_key_param = cfg.get("api_key_param") or "api_key"
     dimension_index = cfg.get("dimension_index")
-    token = decrypt_token(raw_token) if raw_token else None
-    api_key = decrypt_token(raw_api_key) if raw_api_key else None
+    if raw_token and raw_token.startswith("${") and raw_token.endswith("}"):
+        token = os.environ.get(raw_token[2:-1])
+    else:
+        token = decrypt_token(raw_token) if raw_token else None
+    if raw_api_key and raw_api_key.startswith("${") and raw_api_key.endswith("}"):
+        api_key = os.environ.get(raw_api_key[2:-1])
+    else:
+        api_key = decrypt_token(raw_api_key) if raw_api_key else None
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     if api_key:
         sep = "&" if "?" in url else "?"
         url = f"{url}{sep}{api_key_param}={api_key}"
+    extra_headers = cfg.get("headers") or {}
+    headers.update(extra_headers)
     try:
         async with httpx.AsyncClient(timeout=10, follow_redirects=True) as client:
             response = await client.get(url, headers=headers)
@@ -86,8 +109,18 @@ async def fetch_data_sources(obj, kind: str, cfg: dict, flat_dimensionality: int
             normalized_json_path = json_path if json_path.startswith("$") else f"$.{json_path}"
             matches = jsonpath_parse(normalized_json_path).find(response.json())
             if not matches:
-                raise ValueError(f"json_path '{normalized_json_path}' matched nothing")
-            value = float(matches[0].value)
+                if "[?(" in normalized_json_path:
+                    value = 0.0
+                else:
+                    raise ValueError(f"json_path '{normalized_json_path}' matched nothing")
+            else:
+                try:
+                    value = float(matches[0].value)
+                except (TypeError, ValueError):
+                    try:
+                        value = float((_date.fromisoformat(matches[0].value) - _date.today()).days)
+                    except Exception:
+                        value = float(len(matches))
         else:
             value = float(response.text.strip())
         if dimension_index is not None:
@@ -123,7 +156,8 @@ async def load_data_sources(db_session: AsyncSession, state_id: int, user_id: in
     for parameter in parameters:
         configs = parameter.data_source if isinstance(parameter.data_source, list) else [parameter.data_source]
         for cfg in configs:
-            targets.append((parameter, parameter.kind, cfg))
+            if cfg is not None:
+                targets.append((parameter, parameter.kind, cfg))
 
     results = await asyncio.gather(*[fetch_data_sources(obj, kind, cfg, flat_dimensionality) for obj, kind, cfg in targets])
     await db_session.commit()

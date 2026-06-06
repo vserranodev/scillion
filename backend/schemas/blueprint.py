@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from schemas.parameter import ParameterKind
 from schemas.simulation import ValueConstraints
+from schemas.state import DataSourceConfig
 
 
 class BlueprintParameter(BaseModel):
@@ -12,7 +13,8 @@ class BlueprintParameter(BaseModel):
     description: str | None = None
     value:       float | list = 0.0
     deviation:   float | list | None = None
-    operation:     str | None = Field(default=None, max_length=500)
+    operation:   str | None = Field(default=None, max_length=500)
+    data_source: DataSourceConfig | list[DataSourceConfig] | None = None
 
 
 class Blueprint(BaseModel):

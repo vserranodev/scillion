@@ -134,6 +134,9 @@ export function ConnectSourceModal({
   const [bearerToken, setBearerToken] = useState(currentSource?.token ?? "");
   const [apiKey, setApiKey] = useState(currentSource?.api_key ?? "");
   const [apiKeyParam, setApiKeyParam] = useState(currentSource?.api_key_param ?? "");
+  const [headerRows, setHeaderRows] = useState<{ key: string; value: string }[]>(
+    currentSource?.headers ? Object.entries(currentSource.headers).map(([key, value]) => ({ key, value })) : []
+  );
 
   // Step 1 test state
   const [testing, setTesting] = useState(false);
@@ -159,12 +162,14 @@ export function ConnectSourceModal({
     setTestResult(null);
     setTestError(null);
 
+    const activeHeaders = Object.fromEntries(headerRows.filter(r => r.key.trim()).map(r => [r.key.trim(), r.value]));
     const { data, error } = await testDataSource({
       path: { state_id: stateId },
       body: {
         url: url.trim(),
         ...(authMethod === "bearer" && bearerToken.trim() ? { token: bearerToken.trim() } : {}),
         ...(authMethod === "api_key" && apiKey.trim() ? { api_key: apiKey.trim(), api_key_param: apiKeyParam.trim() || "api_key" } : {}),
+        ...(Object.keys(activeHeaders).length > 0 ? { headers: activeHeaders } : {}),
       },
     });
 
@@ -193,12 +198,14 @@ export function ConnectSourceModal({
     setSaving(true);
     setSaveError(null);
 
+    const activeHeaders = Object.fromEntries(headerRows.filter(r => r.key.trim()).map(r => [r.key.trim(), r.value]));
     const source: DataSourceConfig = {
       url: url.trim(),
       ...(authMethod === "bearer" && bearerToken.trim() ? { token: bearerToken.trim() } : {}),
       ...(authMethod === "api_key" && apiKey.trim() ? { api_key: apiKey.trim(), api_key_param: apiKeyParam.trim() || "api_key" } : {}),
       ...(jsonPath.trim() ? { json_path: jsonPath.trim() } : {}),
       ...(dimensionIndex !== undefined ? { dimension_index: dimensionIndex } : {}),
+      ...(Object.keys(activeHeaders).length > 0 ? { headers: activeHeaders } : {}),
     };
 
     const dataSourcePayload: DataSourceConfig | DataSourceConfig[] =
@@ -360,6 +367,59 @@ export function ConnectSourceModal({
                     />
                   </div>
                 )}
+              </div>
+
+              {/* Headers */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+                    Headers <span className="normal-case font-normal opacity-60">(optional)</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setHeaderRows(r => [...r, { key: "", value: "" }])}
+                    className="text-[10px] transition-opacity"
+                    style={{ color: "rgba(var(--accent-rgb),0.7)" }}
+                    onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+                    onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.7")}
+                  >
+                    + Add header
+                  </button>
+                </div>
+                {headerRows.map((row, i) => (
+                  <div key={i} className="flex gap-2 items-center">
+                    <input
+                      type="text"
+                      value={row.key}
+                      onChange={(e) => setHeaderRows(r => r.map((x, j) => j === i ? { ...x, key: e.target.value } : x))}
+                      placeholder="Key"
+                      className={inputCls}
+                      style={{ ...inputStyle, flex: "1 1 0" }}
+                      onFocus={inputFocus}
+                      onBlur={inputBlur}
+                    />
+                    <input
+                      type="text"
+                      value={row.value}
+                      onChange={(e) => setHeaderRows(r => r.map((x, j) => j === i ? { ...x, value: e.target.value } : x))}
+                      placeholder="Value"
+                      className={inputCls}
+                      style={{ ...inputStyle, flex: "1 1 0" }}
+                      onFocus={inputFocus}
+                      onBlur={inputBlur}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setHeaderRows(r => r.filter((_, j) => j !== i))}
+                      className="text-[14px] leading-none shrink-0 transition-opacity"
+                      style={{ color: "rgba(var(--fg-rgb),0.3)" }}
+                      onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
+                      onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.3")}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
               </div>
 
               {/* JSON path — always visible, tree auto-fills it */}

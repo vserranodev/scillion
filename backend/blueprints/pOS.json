@@ -1,0 +1,413 @@
+{
+  "id": "pOS",
+  "name": "Personal Operating System",
+  "description": "Personal operating system model connected live to your Notion workspace. 5-layer architecture: raw Notion data → derived signals → causal dynamics → composite output indices. Tracks execution capacity, focus depth, professional momentum, and delivery health in real time. Designed to run daily via Hermes cron, briefing you on cognitive load, delivery risk, and growth trajectory.",
+  "category": "productivity",
+  "restricted": true,
+  "dimensionality": 1,
+  "parameters": [
+
+    {
+      "name": "projects_in_progress",
+      "kind": "stateless",
+      "value": 3,
+      "description": "RAW L1 — Projects currently active (Status = In progress). Primary driver of parallelism_load and cognitive load.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/IWsP",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.results[?(@.status.name == 'In progress')]"
+      }
+    },
+
+    {
+      "name": "projects_not_started",
+      "kind": "stateless",
+      "value": 2,
+      "description": "RAW L1 — Projects in backlog (Status = Not started). Indicates upcoming load not yet pulling cognitive capacity.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/koOn",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.results[?(@.status.name == 'Not started')]"
+      }
+    },
+
+    {
+      "name": "tasks_total_open",
+      "kind": "stateless",
+      "value": 15,
+      "description": "RAW L1 — All open tasks (Status != Done). Denominator for overdue_pressure and delivery_risk calculations.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/ns%5CQ",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.number"
+      }
+    },
+
+    {
+      "name": "tasks_overdue_high",
+      "kind": "stateless",
+      "value": 2,
+      "description": "RAW L1 — High-priority overdue tasks (Priority = 🟥🟥🟥🟥, Status != Done, Due Date < today). Primary driver of overdue_pressure and cognitive stress.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/%40ieO",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.number"
+      }
+    },
+
+    {
+      "name": "tasks_due_this_week",
+      "kind": "stateless",
+      "value": 5,
+      "description": "RAW L1 — Tasks due in the next 7 days (Status != Done). Contributes 20% weight to cognitive_load.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/SvWj",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.number"
+      }
+    },
+
+    {
+      "name": "tasks_completed_this_week",
+      "kind": "stateless",
+      "value": 4,
+      "description": "RAW L1 — Tasks closed in the last 7 days. Defines task_velocity and drives debt_reduction when > 5.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/U%7BVM",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.number"
+      }
+    },
+
+    {
+      "name": "tasks_completed_last_week",
+      "kind": "stateless",
+      "value": 3,
+      "description": "RAW L1 — Tasks closed between 14 and 7 days ago. Baseline for velocity_delta and momentum calculation.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/S%7B%3Bc",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.number"
+      }
+    },
+
+    {
+      "name": "avg_tasks_progress_pct",
+      "kind": "stateless",
+      "value": 0.65,
+      "description": "RAW L1 — Average Tasks Progress % across in-progress projects (rollup avg). Proxy for execution depth, not just velocity.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/Y~At",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.number"
+      }
+    },
+
+    {
+      "name": "days_to_nearest_deadline",
+      "kind": "stateless",
+      "value": 14,
+      "description": "RAW L1 — Days until the nearest project deadline (formula property computing dateBetween earliest Timeline end and now).",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/Weoa",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.date.start"
+      }
+    },
+
+    {
+      "name": "experiments_in_progress",
+      "kind": "stateless",
+      "value": 1,
+      "description": "RAW L1 — Active model experiments (Status = In progress). Feeds experiment_throughput signal.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/uQ_I",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.results[?(@.status.name == 'In progress')]"
+      }
+    },
+
+    {
+      "name": "deployment_issues_open",
+      "kind": "stateless",
+      "value": 0,
+      "description": "RAW L1 — Open deployment and monitoring issues (Status != Done). Drives technical_debt_pressure accumulation and blocks momentum_gain bonus.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/W_%5Ea",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.results[?(@.status.name != 'Done')]"
+      }
+    },
+
+    {
+      "name": "tasks_due_today",
+      "kind": "stateless",
+      "value": 0,
+      "description": "RAW L1 — Tasks due today (Status != Done, Due Date = today). Urgency signal for same-day execution pressure.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/iAaB",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.number"
+      }
+    },
+
+    {
+      "name": "tasks_due_next_24h",
+      "kind": "stateless",
+      "value": 0,
+      "description": "RAW L1 — Tasks due within the next 24 hours. Near-term execution pressure signal.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/vr%5Cs",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.number"
+      }
+    },
+
+    {
+      "name": "tasks_high_priority_open",
+      "kind": "stateless",
+      "value": 0,
+      "description": "RAW L1 — All high-priority open tasks regardless of due date. Broader pressure signal than tasks_overdue_high.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/xHr%3B",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.number"
+      }
+    },
+
+    {
+      "name": "tasks_open_no_due_date",
+      "kind": "stateless",
+      "value": 0,
+      "description": "RAW L1 — Open tasks with no due date set. Planning hygiene signal — high values indicate unclear commitments.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/RbhH",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.number"
+      }
+    },
+
+    {
+      "name": "tasks_stale_open_7d",
+      "kind": "stateless",
+      "value": 0,
+      "description": "RAW L1 — Open tasks not updated in 7+ days. Staleness signal feeding technical_debt_pressure.",
+      "data_source": {
+        "url": "https://api.notion.com/v1/pages/4c1d98b6-fb18-45fa-ac36-b4f5f7aaa996/properties/xVnL",
+        "token": "${NOTION_TOKEN}",
+        "headers": { "Notion-Version": "2022-06-28" },
+        "json_path": "$.property_item.rollup.number"
+      }
+    },
+
+    {
+      "name": "task_velocity",
+      "kind": "stateless",
+      "value": 4,
+      "description": "L2 SIGNAL — Tasks closed this week. Direct execution throughput measure.",
+      "operation": "tasks_completed_this_week"
+    },
+
+    {
+      "name": "velocity_delta",
+      "kind": "stateless",
+      "value": 0,
+      "description": "L2 SIGNAL — Week-over-week velocity change. Positive = accelerating, negative = decelerating.",
+      "operation": "task_velocity - tasks_completed_last_week"
+    },
+
+    {
+      "name": "parallelism_load",
+      "kind": "stateless",
+      "value": 1.0,
+      "description": "L2 SIGNAL — Active projects relative to healthy parallel limit (3). Values above 1.0 indicate overload.",
+      "operation": "projects_in_progress / 3.0"
+    },
+
+    {
+      "name": "overdue_pressure",
+      "kind": "stateless",
+      "value": 0.13,
+      "description": "L2 SIGNAL — High-priority overdue task density (0→1). Primary stress signal feeding cognitive_load and momentum_decay.",
+      "operation": "tasks_overdue_high / (tasks_total_open + 0.01)"
+    },
+
+    {
+      "name": "delivery_risk",
+      "kind": "stateless",
+      "value": 0.54,
+      "description": "L2 SIGNAL — Estimated weeks to clear open tasks at current velocity. Compare against days_to_nearest_deadline / 7 to detect delivery risk.",
+      "operation": "tasks_total_open / (task_velocity + 0.01) / 7"
+    },
+
+    {
+      "name": "cognitive_load",
+      "kind": "stateless",
+      "value": 0.5,
+      "description": "L2 SIGNAL — Composite attention load (0→1). 40% parallelism + 40% overdue pressure + 20% upcoming deadlines. Primary regulator of execution_capacity drain.",
+      "operation": "(parallelism_load * 0.4) + (overdue_pressure * 0.4) + (tasks_due_this_week / 20.0 * 0.2)"
+    },
+
+    {
+      "name": "momentum",
+      "kind": "stateless",
+      "value": 0.0,
+      "description": "L2 SIGNAL — Week-over-week execution momentum. Positive = accelerating, negative = decelerating. Feeds professional_momentum gain when positive.",
+      "operation": "(task_velocity / (tasks_completed_last_week + 0.01)) - 1"
+    },
+
+    {
+      "name": "experiment_throughput",
+      "kind": "stateless",
+      "value": 0.33,
+      "description": "L2 SIGNAL — Active experiments relative to in-progress projects. Measures R&D investment pace.",
+      "operation": "experiments_in_progress / (projects_in_progress + 0.01)"
+    },
+
+    {
+      "name": "capacity_drain",
+      "kind": "stateless",
+      "value": 0.15,
+      "description": "L3 AUX — Rate at which cognitive_load depletes execution_capacity each step.",
+      "operation": "cognitive_load * 0.3"
+    },
+
+    {
+      "name": "capacity_recovery",
+      "kind": "stateless",
+      "value": 0.05,
+      "description": "L3 AUX — Rate at which execution_capacity recovers when cognitive load is low.",
+      "operation": "(1 - cognitive_load) * 0.1"
+    },
+
+    {
+      "name": "focus_gain",
+      "kind": "stateless",
+      "value": 0.0,
+      "description": "L3 AUX — Focus depth recovery rate when parallelism is low.",
+      "operation": "(1 - parallelism_load) * 0.05"
+    },
+
+    {
+      "name": "focus_loss",
+      "kind": "stateless",
+      "value": 0.05,
+      "description": "L3 AUX — Focus depth erosion from overdue pressure and project overload.",
+      "operation": "overdue_pressure * 0.08 + (parallelism_load > 1) * 0.05"
+    },
+
+    {
+      "name": "momentum_gain",
+      "kind": "stateless",
+      "value": 0.02,
+      "description": "L3 AUX — Professional momentum growth from project completions, positive momentum, and clean deployments.",
+      "operation": "projects_done_month * 0.02 + (momentum > 0) * momentum * 0.01 + (deployment_issues_open == 0) * 0.01"
+    },
+
+    {
+      "name": "momentum_decay",
+      "kind": "stateless",
+      "value": 0.01,
+      "description": "L3 AUX — Professional momentum erosion from overdue pressure and delivery risk exceeding deadlines.",
+      "operation": "overdue_pressure * 0.03 + (delivery_risk > days_to_nearest_deadline / 7.0) * 0.05"
+    },
+
+    {
+      "name": "debt_accumulation",
+      "kind": "stateless",
+      "value": 0.0,
+      "description": "L3 AUX — Technical debt growth from open deployment issues, low weekly output, and stale tasks.",
+      "operation": "deployment_issues_open * 0.02 + (tasks_completed_this_week < 3) * 0.01 + tasks_stale_open_7d * 0.005"
+    },
+
+    {
+      "name": "debt_reduction",
+      "kind": "stateless",
+      "value": 0.0,
+      "description": "L3 AUX — Technical debt cleared when weekly output is high (> 5 tasks).",
+      "operation": "(tasks_completed_this_week > 5) * 0.02"
+    },
+
+    {
+      "name": "execution_capacity",
+      "kind": "stateful",
+      "value": 1.0,
+      "description": "L3 STOCK — Available cognitive capacity for new work (0→1). Drains under high cognitive load, recovers when load is low. Multiplier on weekly_output_score.",
+      "operation": "execution_capacity + (capacity_recovery - capacity_drain)"
+    },
+
+    {
+      "name": "focus_depth",
+      "kind": "stateful",
+      "value": 0.7,
+      "description": "L3 STOCK — Quality of deep work sessions (0→1). Degrades under parallelism overload and overdue pressure. Multiplier on weekly_output_score.",
+      "operation": "focus_depth + (focus_gain - focus_loss)"
+    },
+
+    {
+      "name": "professional_momentum",
+      "kind": "stateful",
+      "value": 0.5,
+      "description": "L3 STOCK — Career-level momentum compounding over months (0→1). Grows from project completions and positive velocity, decays from persistent overdue pressure and delivery risk.",
+      "operation": "professional_momentum + (momentum_gain - momentum_decay)"
+    },
+
+    {
+      "name": "technical_debt_pressure",
+      "kind": "stateful",
+      "value": 0.2,
+      "description": "L3 STOCK — Accumulated deployment and quality debt (0→1). Grows from open issues and low output, reduces when output is consistently high.",
+      "operation": "technical_debt_pressure + (debt_accumulation - debt_reduction)"
+    },
+
+    {
+      "name": "delivery_health_index",
+      "kind": "stateless",
+      "value": 0.7,
+      "description": "L4 OUTPUT — Probability of on-time delivery (0→1). Combines overdue pressure, delivery risk vs deadline, and cognitive load.",
+      "operation": "(1 - overdue_pressure) * (1 - (delivery_risk > days_to_nearest_deadline / 7.0) * 0.4) * (1 - cognitive_load * 0.3)"
+    },
+
+    {
+      "name": "weekly_output_score",
+      "kind": "stateless",
+      "value": 2.8,
+      "description": "L4 OUTPUT — Composite productivity score this week. Velocity × focus depth × available capacity.",
+      "operation": "task_velocity * focus_depth * execution_capacity"
+    },
+
+    {
+      "name": "growth_trajectory",
+      "kind": "stateless",
+      "value": 0.5,
+      "description": "L4 OUTPUT — Long-term professional growth signal (0→1). 50% professional momentum + 30% technical health + 20% project delivery rate.",
+      "operation": "professional_momentum * 0.5 + (1 - technical_debt_pressure) * 0.3 + (projects_done_month / 3.0) * 0.2"
+    }
+
+  ],
+
+  "constraints": {
+    "cognitive_load":            { "min": 0, "max": 1 },
+    "execution_capacity":        { "min": 0, "max": 1 },
+    "focus_depth":               { "min": 0.1, "max": 1 },
+    "professional_momentum":     { "min": 0, "max": 1 },
+    "technical_debt_pressure":   { "min": 0, "max": 1 },
+    "delivery_health_index":     { "min": 0, "max": 1 },
+    "growth_trajectory":         { "min": 0, "max": 1 }
+  }
+}

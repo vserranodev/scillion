@@ -110,6 +110,13 @@ class BlueprintMapper:
                     value=blueprint_parameter.value,
                     deviation=blueprint_parameter.deviation,
                     operation=None,
+                    data_source=(
+                        [ds.model_dump(exclude_none=True) for ds in blueprint_parameter.data_source]
+                        if isinstance(blueprint_parameter.data_source, list)
+                        else blueprint_parameter.data_source.model_dump(exclude_none=True)
+                        if blueprint_parameter.data_source is not None
+                        else None
+                    ),
                 )
                 db_session.add(db_parameter)
                 db_parameters_by_name[blueprint_parameter.name] = db_parameter

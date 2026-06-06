@@ -43,6 +43,8 @@ class DataSourceConfig(BaseModel):
     api_key_param: str | None = None
     json_path: str | None = None
     dimension_index: int | None = None
+    headers: dict[str, str] | None = None
+
 
 
 class ExternalLoadRequest(BaseModel):
@@ -60,6 +62,7 @@ class DataSourceTestRequest(BaseModel):
     api_key: str | None = None
     api_key_param: str | None = None
     json_path: str | None = None
+    headers: dict[str, str] | None = None
 
 
 class DataSourceTestResult(BaseModel):
