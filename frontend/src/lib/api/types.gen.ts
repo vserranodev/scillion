@@ -2740,6 +2740,34 @@ export type DuplicateAgentChatResponses = {
 
 export type DuplicateAgentChatResponse = DuplicateAgentChatResponses[keyof DuplicateAgentChatResponses];
 
+export type AgentHermesResultData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/agent/hermes-result/{job_id}';
+};
+
+export type AgentHermesResultErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AgentHermesResultError = AgentHermesResultErrors[keyof AgentHermesResultErrors];
+
+export type AgentHermesResultResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
 export type ListBlueprintsData = {
     body?: never;
     path?: never;

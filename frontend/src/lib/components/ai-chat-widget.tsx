@@ -19,6 +19,7 @@ import type { CodeHeaderProps } from "@assistant-ui/react-markdown";
 import {
   agentChat,
   agentChatStream,
+  agentHermesResult,
   getParameters,
   getAgentChat,
   type AgentAction,
@@ -1533,6 +1534,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const [selectedChatName, setSelectedChatName] = useState<string | undefined>(props.chatName);
   const [showChatManagerPanel, setShowChatManagerPanel] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [hermesJobId, setHermesJobId] = useState<string | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
 
   // showChatManager prop enables the chat history button but doesn't pre-open the panel
@@ -1622,6 +1624,105 @@ export function AIChatWidget(props: AIChatWidgetProps) {
       })
       .catch(console.error);
   }, [selectedChatId]);
+
+  useEffect(() => {
+    if (!hermesJobId) return;
+    const intervalId = setInterval(async () => {
+      try {
+        const res = await agentHermesResult({ path: { job_id: hermesJobId } });
+        const payload = res.data as { status: string; result?: string; message?: string } | undefined;
+        if (!payload || payload.status === "pending") return;
+        clearInterval(intervalId);
+        setHermesJobId(null);
+        if (payload.status === "ready" && payload.result) {
+          await sendHermesResult(payload.result);
+        } else if (payload.status === "error") {
+          await sendHermesResult(`Hermes encountered an error: ${payload.message ?? "unknown"}`);
+        }
+      } catch {
+        // network hiccup — keep polling
+      }
+    }, 3000);
+    return () => clearInterval(intervalId);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hermesJobId]);
+
+  async function sendHermesResult(result: string) {
+    if (busy) return;
+    setBusy(true);
+    const injectedContent = `[Hermes response]: ${result}`;
+    setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), parts: [] }]);
+    const abortCtrl = new AbortController();
+    streamAbortRef.current = abortCtrl;
+    const chatIdAtSend = selectedChatId;
+    try {
+      const res = await agentChatStream({
+        body: { chat_id: selectedChatId ?? undefined, state_id: props.stateId, session_id: props.sessionId, message: injectedContent },
+        parseAs: "stream",
+        signal: abortCtrl.signal,
+      });
+      if (!res.data) throw new Error("No stream");
+      const reader = (res.data as ReadableStream<Uint8Array>).getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          let data: Record<string, unknown>;
+          try { data = JSON.parse(line.slice(6)); } catch { continue; }
+          if (data.type === "answer_delta") {
+            setMessages((prev) => {
+              const msgs = [...prev];
+              const last = msgs[msgs.length - 1];
+              if (last.role !== "assistant") return msgs;
+              const parts = [...(last.parts ?? [])];
+              const lastPart = parts[parts.length - 1];
+              const delta = (data.content as string) ?? "";
+              if (lastPart?.type === "text") {
+                parts[parts.length - 1] = { type: "text", text: lastPart.text + delta };
+              } else {
+                parts.push({ type: "text", text: delta });
+              }
+              msgs[msgs.length - 1] = { ...last, content: (last.content ?? "") + delta, parts };
+              return msgs;
+            });
+          } else if (data.type === "done") {
+            const finalAnswer = (data.answer as string) ?? "";
+            setMessages((prev) => {
+              const msgs = [...prev];
+              msgs[msgs.length - 1] = {
+                role: "assistant",
+                content: finalAnswer || "No response.",
+                createdAt: new Date().toISOString(),
+                parts: finalAnswer ? [{ type: "text" as const, text: finalAnswer }] : undefined,
+                blocks: Array.isArray(data.blocks) ? (data.blocks as RichBlock[]) : undefined,
+              };
+              return msgs;
+            });
+            if (data.chat_id && !chatIdAtSend) {
+              setSelectedChatId(data.chat_id as number);
+              setSelectedChatName("New chat");
+            }
+          }
+        }
+      }
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name !== "AbortError") {
+        setMessages((prev) => {
+          const msgs = [...prev];
+          msgs[msgs.length - 1] = { role: "assistant", content: "Failed to process Hermes response.", createdAt: new Date().toISOString() };
+          return msgs;
+        });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function loadEntityData() {
     try {
@@ -1725,6 +1826,8 @@ export function AIChatWidget(props: AIChatWidgetProps) {
               msgs[msgs.length - 1] = { ...last, content: (last.content ?? "") + delta, parts };
               return msgs;
             });
+          } else if (data.type === "hermes_delegated") {
+            setHermesJobId(data.job_id as string);
           } else if (data.type === "done") {
             setMessages((prev) => {
               const msgs = [...prev];

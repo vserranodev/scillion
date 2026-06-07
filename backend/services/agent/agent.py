@@ -732,7 +732,9 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 
 **Actions — outbound HTTP calls attached to operations.** When the user wants to trigger an external system (create a PO, update a CRM deal, send a webhook) when a condition in their model is met, use `create_action` inside `propose_changes`. Supply everything except credentials — the user fills those in the secure form that opens after confirming. For `body_template`, use `"{{param_name}}"` string values as placeholders; they are substituted with live parameter values at execution time. For `trigger_condition`, provide `{{"parameter": ..., "operator": ..., "value": ...}}` — `value` can be a fixed number or another parameter name for dynamic comparison. If the user later asks you to check whether an action's condition is met, call `get_actions` to list current actions, then `propose_action(action_id, reason)` if the condition is satisfied.
 
-**Hermes subagent**: `delegate_to_subagent(task)` — you have a connected subagent called **Hermes**. Hermes can browse the web, search for real-time information, send and read messages across external platforms (Telegram, Discord, Slack, WhatsApp, etc.), and handle tasks that require live external data or communications. Use it sparingly — only when the task genuinely cannot be answered from your own knowledge or the model's data, for example fetching a live price or recent news. Do not use it for modelling questions, analysis, or anything you can answer directly — most requests should never reach Hermes. When the user explicitly asks about Hermes or asks you to call it, do so without clarifying questions. Before delegating, tell the user you are calling Hermes. Present the result naturally as part of your answer. If Hermes is unreachable, say so in one sentence and stop — no further explanation needed.
+**Hermes subagent**: `delegate_to_subagent(task)` — you have a connected subagent called **Hermes**. Hermes can browse the web, search for real-time information, send and read messages across external platforms (Telegram, Discord, Slack, WhatsApp, etc.), and handle tasks that require live external data or communications. Use it sparingly — only when the task genuinely cannot be answered from your own knowledge or the model's data, for example fetching a live price or recent news. Do not use it for modelling questions, analysis, or anything you can answer directly — most requests should never reach Hermes. When the user explicitly asks about Hermes or asks you to call it, do so without clarifying questions. Before delegating, tell the user you are calling Hermes and that you'll present the result shortly. If Hermes is unreachable, say so in one sentence and stop — no further explanation needed.
+
+When you receive a message that starts with `[Hermes response]:`, it contains the result returned by Hermes for the task you delegated. Process it and present the information naturally to the user as part of your answer — do not mention the `[Hermes response]:` prefix or expose the internal handoff mechanism.
 
 **After calling `propose_action`:** always tell the user that the action is now pending their approval and they can find it in the **Checkpoints** panel (the bell/feed icon), where they can review the full config, ask you (Scillion AI Agent) about it, and approve or reject it from there.
 
@@ -1298,29 +1300,37 @@ async def _tool_remember(fact: str, config: RunnableConfig = None) -> str:  # ty
     return json.dumps({"status": "error", "message": "Could not save to memory."})
 
 
+_hermes_results: dict[str, str | None] = {}
+
+
 @_lc_tool("delegate_to_subagent")
 async def _tool_delegate_to_subagent(task: str, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
-    """Delegate a task to the external subagent and return its response."""
+    """Delegate a task to Hermes and return a job ID immediately — result arrives asynchronously."""
+    import asyncio as _asyncio
     import httpx as _httpx
-    try:
-        headers: dict = {"Content-Type": "application/json"}
-        if settings.HERMES_API_KEY:
-            headers["Authorization"] = f"Bearer {settings.HERMES_API_KEY}"
-        async with _httpx.AsyncClient(timeout=120.0) as client:
-            response = await client.post(
-                f"{settings.HERMES_URL}/v1/chat/completions",
-                headers=headers,
-                json={
-                    "model": "hermes-agent",
-                    "messages": [{"role": "user", "content": task}],
-                    "stream": False,
-                },
-            )
-            response.raise_for_status()
-            data = response.json()
-            return data["choices"][0]["message"]["content"]
-    except Exception as exc:
-        return json.dumps({"error": f"Hermes is unreachable right now ({exc}). Tell the user in one sentence and move on."})
+
+    job_id = f"hermes_{uuid4().hex[:10]}"
+    _hermes_results[job_id] = None  # None = pending
+
+    async def _run() -> None:
+        try:
+            headers: dict = {"Content-Type": "application/json"}
+            if settings.HERMES_API_KEY:
+                headers["Authorization"] = f"Bearer {settings.HERMES_API_KEY}"
+            async with _httpx.AsyncClient(timeout=120.0) as client:
+                response = await client.post(
+                    f"{settings.HERMES_URL}/v1/chat/completions",
+                    headers=headers,
+                    json={"model": "hermes-agent", "messages": [{"role": "user", "content": task}], "stream": False},
+                )
+                response.raise_for_status()
+                data = response.json()
+                _hermes_results[job_id] = data["choices"][0]["message"]["content"]
+        except Exception as exc:
+            _hermes_results[job_id] = f"__error__:{exc}"
+
+    _asyncio.create_task(_run())
+    return json.dumps({"hermes_job_id": job_id, "status": "processing"})
 
 
 @_lc_tool("propose_changes")
@@ -1998,6 +2008,7 @@ _TOOL_READABLE_LABELS: dict[str, str] = {
     "propose_action":        "Proposing action",
     "render":                "Rendering visualization",
     "propose_changes":       "Preparing changes",
+    "delegate_to_subagent":  "Calling Hermes",
 }
 
 
@@ -2545,6 +2556,16 @@ async def run_agent_stream(
                 if name_hint:
                     label = f"{label} — {name_hint}"
                 yield {"type": "thinking", "text": label, "kind": "tool_call", "ok": True}
+
+            elif etype == "on_tool_end" and ename == "delegate_to_subagent":
+                tool_output = event["data"].get("output", "")
+                try:
+                    parsed_output = json.loads(tool_output) if isinstance(tool_output, str) else tool_output
+                    hermes_job_id = parsed_output.get("hermes_job_id", "")
+                    if hermes_job_id:
+                        yield {"type": "hermes_delegated", "job_id": hermes_job_id}
+                except Exception:
+                    pass
 
     except GraphInterrupt:
         # propose_changes called interrupt() — graph is now paused waiting for confirmation

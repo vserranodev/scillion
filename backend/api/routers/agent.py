@@ -224,6 +224,23 @@ async def duplicate_agent_chat(
     return ChatRead.model_validate({**new_chat.__dict__, "messages": messages})
 
 
+@router.get("/hermes-result/{job_id}", operation_id="agentHermesResult")
+async def get_hermes_result(
+    job_id: str,
+    current_user: User = Depends(current_active_user),
+):
+    from services.agent.agent import _hermes_results
+    if job_id not in _hermes_results:
+        return {"status": "not_found"}
+    result = _hermes_results[job_id]
+    if result is None:
+        return {"status": "pending"}
+    del _hermes_results[job_id]
+    if isinstance(result, str) and result.startswith("__error__:"):
+        return {"status": "error", "message": result[len("__error__:"):].strip()}
+    return {"status": "ready", "result": result}
+
+
 @router.delete("/chats/{chat_id}", operation_id="deleteAgentChat")
 async def delete_agent_chat(
     chat_id: int,
