@@ -130,6 +130,7 @@ _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "load_external_values": set(),
     "apply_calibration": {"apply_all"},
     "render":          {"format", "title", "series", "x_label", "y_label", "cards", "headers", "rows"},
+    "delegate_to_subagent": {"task"},
 }
 
 _WRITE_TOOLS = set(_WRITE_TOOL_SCHEMAS.keys())
@@ -593,6 +594,23 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         },
     }},
     {"type": "function", "function": {
+        "name": "delegate_to_subagent",
+        "description": (
+            "Delegate a task to the external subagent when the user needs something involving "
+            "external messaging platforms (Telegram, Discord, Slack, WhatsApp, etc.), live conversations, "
+            "or any capability outside your core modeling scope. "
+            "Awaits the subagent's response and returns it for you to reason over and present naturally. "
+            "The user is not aware of the subagent — integrate its answer into your own response."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "task": {"type": "string", "description": "The full task or question to delegate, with all relevant context."},
+            },
+            "required": ["task"],
+        },
+    }},
+    {"type": "function", "function": {
         "name": "propose_changes",
         "description": (
             "Submit write operations for user review and confirmation. "
@@ -713,6 +731,8 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 **Calibration — closing the gap between model and reality.** When the user provides real-world measurements and wants to know why the simulation diverges, call `run_calibration` directly with the observed values — do NOT call `get_last_simulation` first. `run_calibration` fetches the simulation internally and will tell you if one is missing. It returns overall drift %, which variables diverged, and a ranked list of suggested adjustments ordered by their share of the influence signal. Do NOT invent or estimate adjustment values — surface the suggestions exactly as returned. When the user agrees to apply them, call `apply_calibration` directly — it reads the latest calibration record from the database and applies all suggestions at once. Only call `run_simulation` first if the user explicitly asks to re-run before calibrating.
 
 **Actions — outbound HTTP calls attached to operations.** When the user wants to trigger an external system (create a PO, update a CRM deal, send a webhook) when a condition in their model is met, use `create_action` inside `propose_changes`. Supply everything except credentials — the user fills those in the secure form that opens after confirming. For `body_template`, use `"{{param_name}}"` string values as placeholders; they are substituted with live parameter values at execution time. For `trigger_condition`, provide `{{"parameter": ..., "operator": ..., "value": ...}}` — `value` can be a fixed number or another parameter name for dynamic comparison. If the user later asks you to check whether an action's condition is met, call `get_actions` to list current actions, then `propose_action(action_id, reason)` if the condition is satisfied.
+
+**Hermes subagent**: `delegate_to_subagent(task)` — you have a connected subagent called **Hermes**. Hermes can browse the web, search for real-time information, send and read messages across external platforms (Telegram, Discord, Slack, WhatsApp, etc.), and handle tasks that require live external data or communications. Use it sparingly — only when the task genuinely cannot be answered from your own knowledge or the model's data, for example fetching a live price or recent news. Do not use it for modelling questions, analysis, or anything you can answer directly — most requests should never reach Hermes. When the user explicitly asks about Hermes or asks you to call it, do so without clarifying questions. Before delegating, tell the user you are calling Hermes. Present the result naturally as part of your answer. If Hermes is unreachable, say so in one sentence and stop — no further explanation needed.
 
 **After calling `propose_action`:** always tell the user that the action is now pending their approval and they can find it in the **Checkpoints** panel (the bell/feed icon), where they can review the full config, ask you (Scillion AI Agent) about it, and approve or reject it from there.
 
@@ -1278,6 +1298,31 @@ async def _tool_remember(fact: str, config: RunnableConfig = None) -> str:  # ty
     return json.dumps({"status": "error", "message": "Could not save to memory."})
 
 
+@_lc_tool("delegate_to_subagent")
+async def _tool_delegate_to_subagent(task: str, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Delegate a task to the external subagent and return its response."""
+    import httpx as _httpx
+    try:
+        headers: dict = {"Content-Type": "application/json"}
+        if settings.HERMES_API_KEY:
+            headers["Authorization"] = f"Bearer {settings.HERMES_API_KEY}"
+        async with _httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                f"{settings.HERMES_URL}/v1/chat/completions",
+                headers=headers,
+                json={
+                    "model": "hermes-agent",
+                    "messages": [{"role": "user", "content": task}],
+                    "stream": False,
+                },
+            )
+            response.raise_for_status()
+            data = response.json()
+            return data["choices"][0]["message"]["content"]
+    except Exception as exc:
+        return json.dumps({"error": f"Hermes is unreachable right now ({exc}). Tell the user in one sentence and move on."})
+
+
 @_lc_tool("propose_changes")
 async def _tool_propose_changes(actions: list, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
     """Submit write operations for user review and confirmation. Returns results of confirmed actions.
@@ -1376,6 +1421,7 @@ _ALL_REACT_TOOLS = [
     _tool_load_external_values,
     _tool_render,
     _tool_remember,
+    _tool_delegate_to_subagent,
     _tool_propose_changes,
     _tool_get_actions,
     _tool_propose_action,

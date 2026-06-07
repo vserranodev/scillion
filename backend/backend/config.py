@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     LANGFUSE_SECRET_KEY: str | None = None
     LANGFUSE_HOST: str | None = None        # alias for LANGFUSE_BASE_URL
     LANGFUSE_BASE_URL: str | None = None
+    HERMES_URL: str = "http://hermes_hermes_1:8642"
+    HERMES_API_KEY: str | None = None
 
     # Read the single .env file from the repository root.
     model_config = SettingsConfigDict(

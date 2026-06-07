@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, UserSettingsWidget, ConfirmModal, PatternsModal, useOnboarding, ExpandableText, InfoButton } from "@/lib/components";
+import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, UserSettingsWidget, ConfirmModal, PatternsModal, ExpandableText, InfoButton } from "@/lib/components";
 import {
   getStates,
   deleteState,
@@ -169,7 +169,6 @@ function StateCard({
 
 export default function DashboardPage() {
   const router = useRouter();
-  const onboarding = useOnboarding();
   const [states, setStates] = useState<StateRead[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -368,7 +367,6 @@ export default function DashboardPage() {
             </button>
             <button
               type="button"
-              data-onboarding="ob-new-model-btn"
               onClick={() => setCreatingState(true)}
               className="flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all duration-150"
               style={{
@@ -470,23 +468,6 @@ export default function DashboardPage() {
                   <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
                 New model
-              </button>
-              <button
-                type="button"
-                onClick={() => onboarding?.start()}
-                className="flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-medium transition-all duration-150"
-                style={{
-                  background: "rgba(var(--fg-rgb),0.05)",
-                  color: "rgba(var(--fg-rgb),0.55)",
-                  border: "1px solid rgba(var(--fg-rgb),0.1)",
-                }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.09)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.05)"; }}
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/>
-                </svg>
-                Take the tour
               </button>
             </div>
           </div>

@@ -680,6 +680,7 @@ type AuiPart = { type: string; text?: string; argsText?: string };
 function ChainOfThoughtInline({ parts, isRunning, liveText }: { parts: AuiPart[]; isRunning: boolean; liveText?: string }) {
   const [expanded, setExpanded] = useState(false);
   const cotParts = parts.filter((p: AuiPart) => p.type === "reasoning" || p.type === "tool-call");
+  const isDelegating = isRunning && cotParts.some(p => p.type === "tool-call" && (p as ToolCallPart).toolName === "delegate_to_subagent");
   // Show while running (always) or when done if there are tool/reasoning steps
   if (!cotParts.length && !isRunning) return null;
 
@@ -688,11 +689,11 @@ function ChainOfThoughtInline({ parts, isRunning, liveText }: { parts: AuiPart[]
       <button type="button" onClick={() => setExpanded(v => !v)}
         className="flex items-center gap-1.5 transition-opacity hover:opacity-70">
         <div className="flex-shrink-0 w-1 h-1 rounded-full" style={{
-          background: isRunning ? "var(--accent)" : "rgba(var(--fg-rgb),0.25)",
+          background: isDelegating ? "var(--status-notification)" : isRunning ? "var(--accent)" : "rgba(var(--fg-rgb),0.25)",
           animation: isRunning ? "dvThinkPulse 0.85s ease-in-out infinite" : "none",
         }} />
         <span className="text-[10px]" style={{ color: isRunning ? "rgba(var(--fg-rgb),0.4)" : "rgba(var(--fg-rgb),0.25)" }}>
-          {isRunning ? "Thinking…" : (expanded ? "Hide reasoning" : `${cotParts.length} step${cotParts.length === 1 ? "" : "s"}`)}
+          {isDelegating ? "Consulting subagent…" : isRunning ? "Thinking…" : (expanded ? "Hide reasoning" : `${cotParts.length} step${cotParts.length === 1 ? "" : "s"}`)}
         </span>
         <svg width="5" height="5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
           style={{ color: "rgba(var(--fg-rgb),0.15)", transform: expanded ? "rotate(90deg)" : "none", transition: "transform 0.15s" }}>
@@ -1311,7 +1312,7 @@ function ComposerBox({
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-function SessionLogPanel({ entries, onClear }: { entries: SessionLogEntry[]; onClear: () => void }) {
+function SessionLogPanel({ entries, onClear, onClose }: { entries: SessionLogEntry[]; onClear: () => void; onClose: () => void }) {
   function describe(a: AgentAction): string {
     const pl = (a.payload ?? {}) as Record<string, unknown>;
     if (typeof pl.human_summary === "string") return pl.human_summary;
@@ -1329,7 +1330,20 @@ function SessionLogPanel({ entries, onClear }: { entries: SessionLogEntry[]; onC
   return (
     <div className="flex flex-col h-full" style={{ borderLeft: "1px solid rgba(var(--fg-rgb),0.06)", background: "var(--bg-surface)" }}>
       <div className="flex items-center justify-between px-3 py-2.5 flex-shrink-0" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
-        <span className="text-[10px] font-semibold tracking-wider uppercase" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Session Log</span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-5 w-5 flex items-center justify-center rounded-md transition-colors duration-150"
+            style={{ color: "rgba(var(--fg-rgb),0.4)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
+            onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.8)"; (e.currentTarget as HTMLElement).style.borderColor = "rgba(var(--fg-rgb),0.2)"; }}
+            onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.4)"; (e.currentTarget as HTMLElement).style.borderColor = "rgba(var(--fg-rgb),0.08)"; }}
+            title="Close log panel"
+          >
+            <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <span className="text-[10px] font-semibold tracking-wider uppercase" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Session Log</span>
+        </div>
         {entries.length > 0 && (
           <button type="button" onClick={onClear} className="text-[9px] transition-colors" style={{ color: "rgba(var(--fg-rgb),0.3)" }}
             onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.6)"; }}
@@ -1998,15 +2012,52 @@ return (
         action={noticeAction}
       />
       {!open && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="fixed bottom-6 right-6 h-12 w-12 rounded-full text-[16px] shadow-lg transition-all duration-300 hover:scale-110 active:scale-95"
-          style={{ background: "var(--accent)", color: "var(--bg-base)", boxShadow: "0 8px 24px rgba(0,0,0,0.35)", zIndex: props.zIndex ?? 70 }}
-          title="Chat with AI"
-        >
-          ✱
-        </button>
+        <>
+          <style>{`
+            @keyframes scillion-ring-spin {
+              from { transform: rotate(0deg); }
+              to   { transform: rotate(360deg); }
+            }
+            @keyframes scillion-ring-breathe {
+              0%, 100% { opacity: 0.75; }
+              50%       { opacity: 1; }
+            }
+          `}</style>
+          <div
+            style={{
+              position: "fixed", bottom: "1.5rem", right: "1.5rem",
+              width: 52, height: 52, borderRadius: "50%",
+              zIndex: props.zIndex ?? 70,
+              padding: 3,
+              background: "conic-gradient(from 0deg, transparent 0% 15%, var(--accent) 15% 35%, transparent 35% 65%, var(--accent) 65% 85%, transparent 85% 100%)",
+              animation: "scillion-ring-spin 4s linear infinite, scillion-ring-breathe 2.5s ease-in-out infinite",
+              boxShadow: "0 8px 32px rgba(0,0,0,0.3), 0 0 18px rgba(var(--accent-rgb),0.25)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              title="Chat with AI"
+              style={{
+                width: "100%", height: "100%", borderRadius: "50%",
+                background: "var(--accent)", color: "var(--bg-base)",
+                border: "none", cursor: "pointer",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                transition: "transform 0.25s, filter 0.25s",
+              }}
+              onMouseEnter={e => { e.currentTarget.style.transform = "scale(1.08)"; e.currentTarget.style.filter = "brightness(1.12)"; }}
+              onMouseLeave={e => { e.currentTarget.style.transform = "scale(1)"; e.currentTarget.style.filter = "brightness(1)"; }}
+              onMouseDown={e => { e.currentTarget.style.transform = "scale(0.94)"; }}
+              onMouseUp={e => { e.currentTarget.style.transform = "scale(1.08)"; }}
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <rect x="11" y="2" width="2" height="20" rx="1"/>
+                <rect x="11" y="2" width="2" height="20" rx="1" transform="rotate(60 12 12)"/>
+                <rect x="11" y="2" width="2" height="20" rx="1" transform="rotate(120 12 12)"/>
+              </svg>
+            </button>
+          </div>
+        </>
       )}
 
       {extraWidgets.map((id) => (
@@ -2079,6 +2130,7 @@ return (
                   <ChatManager
                     onChatSelect={(chat: ChatRead | null) => { setSelectedChatId(chat?.id); setSelectedChatName(chat?.name); }}
                     selectedChatId={selectedChatId}
+                    onClose={() => setShowChatManagerPanel(false)}
                   />
                 </div>
               )}
@@ -2086,12 +2138,12 @@ return (
               {/* Session log side panel */}
               {!minimized && showLogPanel && (
                 <div className="w-[32%] min-w-[180px] max-w-[240px] flex-shrink-0 overflow-hidden flex flex-col">
-                  <SessionLogPanel entries={sessionLog} onClear={() => setSessionLog([])} />
+                  <SessionLogPanel entries={sessionLog} onClear={() => setSessionLog([])} onClose={() => setShowLogPanel(false)} />
                 </div>
               )}
 
               {/* Main thread panel — flex col, fills remaining width */}
-              <div className="flex-1 flex flex-col min-h-0 min-w-0">
+              <div className="flex-1 flex flex-col min-h-0 min-w-0 relative" style={(showLogPanel || showChatManagerPanel) ? { filter: 'blur(3px)', opacity: 0.45, pointerEvents: 'none', userSelect: 'none' } : undefined}>
 
                 {/* Header bar — drag handle */}
                 <div
@@ -2100,37 +2152,25 @@ return (
                   onMouseDown={onDragStart}
                   onTouchStart={onDragStart}
                 >
-                  {/* Left — hamburger */}
-                  <button
-                    type="button"
-                    onClick={() => { setShowChatManagerPanel((prev) => !prev); setShowLogPanel(false); }}
-                    className="h-7 w-7 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors duration-150"
-                    style={{ color: "rgba(var(--fg-rgb),0.58)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}
-                    onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.12)"; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.58)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.06)"; }}
-                    aria-label="Toggle chat list"
-                  >
-                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
-                    </svg>
-                  </button>
-
-                  {/* Center — chat name, absolutely positioned so it's always truly centred */}
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="inline-block h-1.5 w-1.5 rounded-full flex-shrink-0" style={{ background: statusColor }} />
-                      <span className="text-[12px] font-light truncate" style={{ color: "rgba(var(--fg-rgb),0.8)", maxWidth: "220px" }}>
-                        {selectedChatName ?? "Scillion AI"}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Right — log + duplicate + minimize + close */}
-                  <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
+                  {/* Left — hamburger + log toggle */}
+                  <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => { setShowChatManagerPanel((prev) => !prev); setShowLogPanel(false); }}
+                      className="h-7 w-7 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors duration-150"
+                      style={{ color: "rgba(var(--fg-rgb),0.58)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}
+                      onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.65)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.12)"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.58)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.06)"; }}
+                      aria-label="Toggle chat list"
+                    >
+                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+                      </svg>
+                    </button>
                     <button
                       type="button"
                       onClick={() => { setShowLogPanel(v => !v); setShowChatManagerPanel(false); setUnreadLogCount(0); }}
-                      className="h-7 w-7 flex-shrink-0 flex items-center justify-center rounded-lg transition-colors duration-150"
+                      className="relative h-7 w-7 flex-shrink-0 flex items-center justify-center rounded-lg transition-colors duration-150"
                       style={{ color: showLogPanel ? "rgba(var(--fg-rgb),0.85)" : "rgba(var(--fg-rgb),0.45)", border: `1px solid ${showLogPanel ? "rgba(var(--fg-rgb),0.25)" : "rgba(var(--fg-rgb),0.08)"}`, background: showLogPanel ? "rgba(var(--fg-rgb),0.06)" : "transparent" }}
                       onMouseEnter={(e) => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.85)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.25)"; }}
                       onMouseLeave={(e) => { if (!showLogPanel) { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.45)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.08)"; e.currentTarget.style.background = "transparent"; } }}
@@ -2145,6 +2185,20 @@ return (
                         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
                       </svg>
                     </button>
+                  </div>
+
+                  {/* Center — chat name, absolutely positioned so it's always truly centred */}
+                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="inline-block h-1.5 w-1.5 rounded-full flex-shrink-0" style={{ background: statusColor }} />
+                      <span className="text-[12px] font-light truncate" style={{ color: "rgba(var(--fg-rgb),0.8)", maxWidth: "220px" }}>
+                        {selectedChatName ?? "Scillion AI"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Right — duplicate + minimize + close */}
+                  <div className="flex items-center gap-1.5 flex-shrink-0 ml-auto">
                     <button
                       type="button"
                       onClick={() => setExtraWidgets((ids) => [...ids, Date.now()])}

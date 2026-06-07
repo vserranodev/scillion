@@ -44,7 +44,6 @@ import {
   SimulationHistoryPanel,
   SimulationResultsModal,
   NoticeToast,
-  useOnboarding,
   type SimRun,
 } from "@/lib/components";
 
@@ -849,7 +848,6 @@ function PredictCard({
             <div>
               <button
                 type="button"
-                data-onboarding="ob-compare-btn"
                 onClick={() => {
                   setShowCompare(true);
                   window.dispatchEvent(new CustomEvent("ob:compare-opened"));
@@ -1047,7 +1045,6 @@ export default function PlaygroundPage() {
   const params = useParams();
   const router = useRouter();
   const stateId = Number(params.stateId);
-  const onboarding = useOnboarding();
 
   const [state, setState] = useState<StateRead | null>(null);
   const [parameters, setParameters] = useState<ParameterRead[]>([]);
@@ -1188,11 +1185,7 @@ export default function PlaygroundPage() {
     };
     setSimHistory((prev) => [newRun, ...prev].slice(0, 5));
     setPredictModelsVersion((v) => v + 1);
-    if (onboarding?.active) {
-      window.dispatchEvent(new CustomEvent("ob:simulation-done"));
-    } else {
-      setShowSimHistoryModal(true);
-    }
+    setShowSimHistoryModal(true);
   }
 
   async function handleOptimize(e: FormEvent) {
@@ -1333,9 +1326,7 @@ export default function PlaygroundPage() {
             </div>
             <p className="text-sm" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>Simulate, optimize and predict.</p>
           </div>
-          <div data-onboarding="ob-labs-section">
-            <TrainModelCard stateId={stateId} onTrained={(models) => { setPredictModelsVersion(v => v + 1); setBenchmarkModels(models); }} />
-          </div>
+          <TrainModelCard stateId={stateId} onTrained={(models) => { setPredictModelsVersion(v => v + 1); setBenchmarkModels(models); }} />
         </header>
 
         {error && (
@@ -1349,7 +1340,6 @@ export default function PlaygroundPage() {
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
 
           {/* Simulation */}
-          <div data-onboarding="ob-sim-engine">
           <SimulationEngineCard
             stateId={stateId}
             stateful_parameters={parameters.filter(p => p.kind === "stateful")}
@@ -1365,7 +1355,6 @@ export default function PlaygroundPage() {
             availableStates={availableStates}
             initialConstraints={state?.constraints ?? undefined}
           />
-          </div>
 
           {/* Predict */}
           <PredictCard stateId={stateId} stateful_parameters={parameters.filter(p => p.kind === "stateful")} parameters={parameters.filter(p => p.kind === "stateless")} refreshKey={predictModelsVersion} simHistory={simHistory[0]?.history ?? null} />

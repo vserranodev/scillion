@@ -27,6 +27,7 @@ export { OperandPicker } from "./operand-picker";
 export { OperationInput } from "./operation-input";
 export { ParameterPicker } from "./parameter-picker";
 export { EditStateModal } from "./edit-state-modal";
+export { CreateOperationModal } from "./create-operation-modal";
 export { EditVariableModal } from "./edit-parameter-modal";
 export { PatternsModal } from "./patterns-modal";
 export { ChatManager } from "./chat-manager";

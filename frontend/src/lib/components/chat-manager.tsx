@@ -9,9 +9,10 @@ import { Pencil, Trash2, Check, Plus } from "lucide-react";
 type ChatManagerProps = {
   onChatSelect: (chat: ChatRead | null) => void;
   selectedChatId?: number;
+  onClose?: () => void;
 };
 
-export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) {
+export function ChatManager({ onChatSelect, selectedChatId, onClose }: ChatManagerProps) {
   const [chats, setChats] = useState<ChatRead[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -93,7 +94,22 @@ export function ChatManager({ onChatSelect, selectedChatId }: ChatManagerProps) 
       />
       {/* Header */}
       <div className="px-3 pt-3 pb-1 flex items-center justify-between">
-        <span className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>History</span>
+        <div className="flex items-center gap-2">
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="h-5 w-5 flex items-center justify-center rounded-md transition-colors duration-150"
+              style={{ color: "rgba(var(--fg-rgb),0.4)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
+              onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.8)"; (e.currentTarget as HTMLElement).style.borderColor = "rgba(var(--fg-rgb),0.2)"; }}
+              onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = "rgba(var(--fg-rgb),0.4)"; (e.currentTarget as HTMLElement).style.borderColor = "rgba(var(--fg-rgb),0.08)"; }}
+              title="Close history"
+            >
+              <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+          )}
+          <span className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>History</span>
+        </div>
         <button
           onClick={handleCreate}
           disabled={creating}

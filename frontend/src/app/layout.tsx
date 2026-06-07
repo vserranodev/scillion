@@ -3,7 +3,6 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import "@assistant-ui/react-ui/styles/markdown.css";
 import "@/lib/utils";
-import { OnboardingProvider } from "@/lib/components/onboarding";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -49,15 +48,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="dark" suppressHydrationWarning className="overflow-x-hidden">
+    <html lang="en" data-theme="light" suppressHydrationWarning className="overflow-x-hidden">
       <head>
         {/* eslint-disable-next-line @next/next/no-before-interactive-script-outside-document */}
-        <script dangerouslySetInnerHTML={{ __html: `(function(){var t=localStorage.getItem('scillion_theme')||'dark';document.documentElement.setAttribute('data-theme',t);})();` }} />
+        <script dangerouslySetInnerHTML={{ __html: `(function(){var t=localStorage.getItem('scillion_theme')||'light';document.documentElement.setAttribute('data-theme',t);})();` }} />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased overflow-x-hidden`}
       >
-        <OnboardingProvider>{children}</OnboardingProvider>
+        {children}
       </body>
     </html>
   );

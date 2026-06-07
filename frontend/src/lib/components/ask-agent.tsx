@@ -41,6 +41,7 @@ export function AskAgentPopup({ stateId, sessionId, message, onClose, zIndex = 6
         zIndex={zIndex + 1}
         operationId={operationId}
         onActionSaved={onActionSaved}
+        onClose={onClose}
       />
     </>,
     document.body,

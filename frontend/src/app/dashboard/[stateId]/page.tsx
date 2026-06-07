@@ -165,7 +165,6 @@ export default function StateDetailPage() {
             <Link
               href={`/dashboard/${stateId}/playground`}
               title="Playground"
-              data-onboarding="ob-playground-btn"
               className="inline-flex items-center justify-center p-2.5 rounded-xl transition-all"
               style={{ background: "rgba(var(--c-teal-rgb),0.10)", border: "1px solid rgba(var(--c-teal-rgb),0.45)", color: "rgba(var(--c-teal-rgb),0.95)" }}
               onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--c-teal-rgb),0.18)"; e.currentTarget.style.borderColor = "rgba(var(--c-teal-rgb),0.65)"; }}
@@ -258,7 +257,7 @@ export default function StateDetailPage() {
 
           {/* STATEFUL */}
           <div className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/parameters`)}>
-            <Card data-onboarding="ob-stateful-card" className="group relative flex flex-col border-white/[0.06] bg-white/[0.015] h-[380px] hover:border-amber-500/25 transition-all duration-300 overflow-hidden">
+            <Card className="group relative flex flex-col border-white/[0.06] bg-white/[0.015] h-[380px] hover:border-amber-500/25 transition-all duration-300 overflow-hidden">
               <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
               <CardHeader label="Stateful" icon={
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

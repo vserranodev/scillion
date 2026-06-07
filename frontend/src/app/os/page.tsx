@@ -1,0 +1,1334 @@
+'use client'
+
+import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { Clock, LayoutTemplate, Network } from 'lucide-react'
+import { ThemeToggle } from '@/lib/components/theme-toggle'
+import { AIChatWidget, ActionModal, AskAgentButton, AskAgentPopup, BlueprintPickerModal, ConfirmModal, CreateOperationModal, EditStateModal, useAskAgent, UserSettingsWidget } from '@/lib/components'
+import {
+  approveAction,
+  duplicateState,
+  getActions,
+  getCheckpoints,
+  getOperations,
+  getParameters,
+  getStates,
+  rejectAction,
+  deleteState,
+} from '@/lib/api'
+import { getAccessToken, clearAccessToken } from '@/lib/utils'
+import type {
+  ActionRead,
+  CheckpointItem,
+  ParameterRead,
+  SimulationSummary,
+  StateRead,
+} from '@/lib/api/types.gen'
+
+/* ── helpers ─────────────────────────────────────────── */
+
+function relativeTime(iso: string | null | undefined): string {
+  if (!iso) return '—'
+  const diffMs = Date.now() - new Date(iso).getTime()
+  const hours = diffMs / 3_600_000
+  if (hours < 1) return `${Math.max(1, Math.round(diffMs / 60_000))}m ago`
+  if (hours < 24) return `${Math.round(hours)}h ago`
+  if (hours < 48) return '1d ago'
+  return `${Math.floor(hours / 24)}d ago`
+}
+
+function checkpointDotColor(notificationData: Record<string, unknown> | null): string {
+  const event = (notificationData?.event as string) ?? ''
+  if (event === 'anomaly') return 'red'
+  if (event === 'operation_completed') return 'green'
+  if (event === 'action_proposed' || event === 'action_created') return 'amber'
+  return ''
+}
+
+function operationStatusClass(status: string): string {
+  if (status === 'running') return 'running'
+  if (status === 'completed') return 'ran'
+  return 'scheduled'
+}
+
+function operationStatusLabel(status: string): string {
+  if (status === 'running') return 'running'
+  if (status === 'completed') return 'ran'
+  return 'scheduled'
+}
+
+
+/* ── Checkpoint ask-agent button ─────────────────────── */
+
+function CheckpointAskAgentBtn({ stateId, message }: { stateId: number; message: string }) {
+  const { open, activate, deactivate } = useAskAgent()
+  return (
+    <>
+      <span onClick={e => { e.preventDefault(); e.stopPropagation() }}>
+        <AskAgentButton onClick={activate} title="Ask agent about this checkpoint" />
+      </span>
+      {open && (
+        <AskAgentPopup
+          stateId={stateId}
+          sessionId={`checkpoint-${stateId}`}
+          message={message}
+          zIndex={600}
+          onClose={deactivate}
+        />
+      )}
+    </>
+  )
+}
+
+/* ── component ───────────────────────────────────────── */
+
+export default function OSPage() {
+  const router = useRouter()
+  const [states, setStates] = useState<StateRead[]>([])
+  const [checkpoints, setCheckpoints] = useState<CheckpointItem[]>([])
+  const [allActions, setAllActions] = useState<ActionRead[]>([])
+  const [operations, setOperations] = useState<SimulationSummary[]>([])
+  const [featuredState, setFeaturedState] = useState<StateRead | null>(null)
+  const [expandedModelId, setExpandedModelId] = useState<number | null>(null)
+  const [modelParamsCache, setModelParamsCache] = useState<Record<number, ParameterRead[]>>({})
+  const [loadingModelId, setLoadingModelId] = useState<number | null>(null)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [agentTrigger, setAgentTrigger] = useState(0)
+  const [agentMessage, setAgentMessage] = useState('')
+  const [creatingState, setCreatingState] = useState(false)
+  const [creatingOperation, setCreatingOperation] = useState(false)
+  const [creatingActionForOperationId, setCreatingActionForOperationId] = useState<number | null>(null)
+  const [expandedParamGroup, setExpandedParamGroup] = useState<Record<number, 'stateful' | 'stateless' | null>>({})
+  const [modelsExpanded, setModelsExpanded] = useState(false)
+  const [opsExpanded, setOpsExpanded] = useState(false)
+  const [actionsExpanded, setActionsExpanded] = useState(false)
+  const [checkpointDateFilter, setCheckpointDateFilter] = useState<'today' | '7d' | '30d' | 'all'>('all')
+  const [editingState, setEditingState] = useState<StateRead | null>(null)
+  const [deletingState, setDeletingState] = useState<StateRead | null>(null)
+  const [checkpointsModalOpen, setCheckpointsModalOpen] = useState(false)
+  const [blueprintsOpen, setBlueprintsOpen] = useState(false)
+
+  const toggleModelExpand = async (stateId: number) => {
+    if (expandedModelId === stateId) { setExpandedModelId(null); return }
+    setExpandedModelId(stateId)
+    if (modelParamsCache[stateId]) return
+    setLoadingModelId(stateId)
+    const token = getAccessToken()
+    if (!token) { setLoadingModelId(null); return }
+    const result = await getParameters({ query: { state_id: stateId }, headers: { Authorization: `Bearer ${token}` } })
+    setModelParamsCache(prev => ({ ...prev, [stateId]: result.data ?? [] }))
+    setLoadingModelId(null)
+  }
+
+  const askSection = (message: string) => {
+    setAgentMessage(message)
+    setAgentTrigger(t => t + 1)
+  }
+
+  const fetchAll = useCallback(async () => {
+    const token = getAccessToken()
+    if (!token) return
+    const headers = { Authorization: `Bearer ${token}` }
+
+    const [statesResult, checkpointsResult, operationsResult] = await Promise.all([
+      getStates({ headers }),
+      getCheckpoints({ query: { limit: 100 }, headers }),
+      getOperations({ headers }),
+    ])
+
+    const statesData = statesResult.data ?? []
+    const recentOperations = operationsResult.data ?? []
+    setStates(statesData)
+    setCheckpoints(checkpointsResult.data ?? [])
+    setOperations(recentOperations)
+
+    const actionResults = await Promise.all(
+      recentOperations.map(operation =>
+        getActions({ path: { operation_id: operation.id }, headers }),
+      ),
+    )
+    setAllActions(actionResults.flatMap(result => result.data ?? []))
+
+    // Featured state = most recently opened (or created) state
+    const mostRecent = statesData.reduce<StateRead | null>((latest, state) => {
+      if (!latest) return state
+      const latestDate = new Date(latest.last_opened_at ?? latest.created_at).getTime()
+      const stateDate = new Date(state.last_opened_at ?? state.created_at).getTime()
+      return stateDate > latestDate ? state : latest
+    }, null)
+
+    if (mostRecent) {
+      setFeaturedState(mostRecent)
+    }
+
+  }, [])
+
+  useEffect(() => {
+    fetchAll()
+    const interval = setInterval(fetchAll, 60_000)
+    return () => clearInterval(interval)
+  }, [fetchAll])
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth >= 640) setSidebarOpen(true)
+      else setSidebarOpen(false)
+    }
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
+
+  const pendingActions = allActions.filter(a => a.status === 'pending')
+  const runningOperationsCount = operations.filter(o => o.status === 'running').length
+  const checkpoints24h = checkpoints.filter(c => {
+    if (!c.created_at) return false
+    return Date.now() - new Date(c.created_at).getTime() < 86_400_000
+  })
+  const filteredCheckpoints = checkpoints.filter(c => {
+    if (checkpointDateFilter === 'all') return true
+    if (!c.created_at) return false
+    const ageMs = Date.now() - new Date(c.created_at).getTime()
+    if (checkpointDateFilter === 'today') return ageMs < 86_400_000
+    if (checkpointDateFilter === '7d') return ageMs < 7 * 86_400_000
+    if (checkpointDateFilter === '30d') return ageMs < 30 * 86_400_000
+    return true
+  })
+
+
+
+  const handleApprove = async (actionId: number) => {
+    const token = getAccessToken()
+    if (!token) return
+    await approveAction({ path: { action_id: actionId }, headers: { Authorization: `Bearer ${token}` } })
+    fetchAll()
+  }
+
+  const handleReject = async (actionId: number) => {
+    const token = getAccessToken()
+    if (!token) return
+    await rejectAction({ path: { action_id: actionId }, headers: { Authorization: `Bearer ${token}` } })
+    fetchAll()
+  }
+
+  return (
+    <>
+      <style>{`
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@300;400;500&family=Outfit:wght@300;400;500;600&display=swap');
+
+/* ── Design tokens ── */
+:root {
+  --bg:#F7F5F0; --bg1:#FFFFFF; --bg2:#F2F0EB; --bg3:#EAE7E0; --bg4:#E0DDD5;
+  --line:rgba(0,0,0,0.07); --line2:rgba(0,0,0,0.11); --line3:rgba(0,0,0,0.17);
+  --ink:#1A1815; --ink2:#5A554E; --ink3:#9A958C; --ink4:#C4BFB6;
+  --green:#16A34A; --green-dim:rgba(22,163,74,0.10); --green-glow:rgba(22,163,74,0.20);
+  --amber:#B45309; --amber-bg:rgba(180,83,9,0.07); --amber-dim:rgba(180,83,9,0.14);
+  --red:#DC2626; --red-bg:rgba(220,38,38,0.07); --red-dim:rgba(220,38,38,0.14);
+  --blue:#1D4ED8; --blue-bg:rgba(29,78,216,0.07);
+  --radius:5px; --radius2:9px;
+  --shadow-xs:0 1px 3px rgba(0,0,0,0.06),0 1px 2px rgba(0,0,0,0.04);
+  --shadow-sm:0 2px 8px rgba(0,0,0,0.07),0 1px 3px rgba(0,0,0,0.05);
+  --shadow-md:0 4px 16px rgba(0,0,0,0.08),0 2px 6px rgba(0,0,0,0.05);
+  --font-mono:'IBM Plex Mono',monospace;
+  --font-body:'Outfit',sans-serif;
+  --font-display:'Instrument Serif',serif;
+  --sidebar-w: 216px;
+}
+
+/* ── Page root ── */
+.os-page{background:var(--bg);color:var(--ink);font-family:'Outfit',sans-serif;font-size:13px;line-height:1.5;min-height:100vh;-webkit-font-smoothing:antialiased;}
+.os-page ::-webkit-scrollbar{width:4px;height:4px;}
+.os-page ::-webkit-scrollbar-track{background:transparent;}
+.os-page ::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px;}
+
+/* ── Layout ── */
+.layout{min-height:100vh;}
+
+/* ── Sidebar ── */
+.sidebar{
+  background:var(--bg1);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;
+  position:fixed;top:0;left:0;bottom:0;width:var(--sidebar-w);
+  z-index:20;box-shadow:var(--shadow-xs);
+  transition:transform 0.25s ease, width 0.2s ease;
+  overflow:hidden;
+}
+.sidebar-overlay{
+  display:none;position:fixed;inset:0;
+  background:rgba(0,0,0,0.38);z-index:19;
+  backdrop-filter:blur(2px);
+}
+.sidebar-logo{padding:18px 18px 0;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;}
+.logo-mark{width:26px;height:26px;background:var(--ink);border-radius:5px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.logo-mark svg{width:14px;height:14px;}
+.logo-text{font-family:var(--font-mono);font-size:12px;font-weight:500;color:var(--ink);letter-spacing:0.05em;white-space:nowrap;transition:opacity 0.15s;}
+.sidebar-section{padding:24px 10px 6px;flex-shrink:0;}
+.sidebar-label{font-family:var(--font-mono);font-size:8.5px;letter-spacing:0.16em;text-transform:uppercase;color:var(--ink4);padding:0 8px;margin-bottom:5px;white-space:nowrap;transition:opacity 0.15s;}
+.sidebar-nav{display:flex;flex-direction:column;gap:1px;}
+.nav-item{display:flex;align-items:center;gap:8px;padding:6.5px 9px;border-radius:var(--radius);color:var(--ink3);text-decoration:none;font-size:12.5px;cursor:pointer;transition:all 0.12s;border:1px solid transparent;font-weight:400;white-space:nowrap;}
+.nav-item:hover{background:var(--bg2);color:var(--ink);}
+.nav-item.active{background:rgba(var(--accent-rgb),0.10);border-color:rgba(var(--accent-rgb),0.20);color:var(--ink);font-weight:500;}
+.nav-item .ti{font-size:14px;flex-shrink:0;}
+.nav-text{transition:opacity 0.15s;}
+.nav-badge{margin-left:auto;background:var(--red-dim);color:var(--red);font-family:var(--font-mono);font-size:9px;padding:1px 5px;border-radius:8px;flex-shrink:0;}
+.nav-badge.green{background:var(--green-dim);color:var(--green);}
+.nav-badge.amber{background:var(--amber-bg);color:var(--amber);}
+.nav-chevron{margin-left:auto;font-size:10px;color:var(--ink4);transition:transform 0.18s;flex-shrink:0;}
+.nav-chevron.open{transform:rotate(90deg);}
+.nav-sub{display:flex;flex-direction:column;gap:1px;padding-left:10px;margin-top:1px;}
+.nav-sub-item{display:flex;align-items:center;gap:7px;padding:4px 9px;border-radius:var(--radius);color:var(--ink3);text-decoration:none;font-size:11.5px;cursor:pointer;transition:all 0.12s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.nav-sub-item:hover{background:var(--bg2);color:var(--ink);}
+.nav-sub-item .ti{font-size:11px;flex-shrink:0;}
+.sidebar-bottom{margin-top:auto;padding:14px 10px;border-top:1px solid var(--line);flex-shrink:0;transition:opacity 0.15s;}
+.agent-status{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--bg2);border-radius:var(--radius2);border:1px solid var(--line);}
+.agent-avatar{width:26px;height:26px;background:var(--ink);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-size:9px;color:var(--bg1);flex-shrink:0;}
+.agent-name{font-size:11.5px;font-weight:500;color:var(--ink);}
+.agent-sub{font-family:var(--font-mono);font-size:9px;color:var(--ink3);display:flex;align-items:center;gap:4px;}
+
+/* ── Dot ── */
+.dot{width:5px;height:5px;border-radius:50%;flex-shrink:0;}
+.dot.green{background:var(--green);box-shadow:0 0 0 2px var(--green-glow);animation:pulse 2.2s infinite;}
+.dot.amber{background:var(--amber);}
+.dot.red{background:var(--red);}
+.dot.dim{background:var(--ink4);}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 2px var(--green-glow);}50%{box-shadow:0 0 0 4px rgba(22,163,74,0.08);}}
+
+/* ── Main ── */
+.main{margin-left:var(--sidebar-w);display:flex;flex-direction:column;min-width:0;transition:margin-left 0.25s ease;}
+.main::before{content:'';position:fixed;inset:0;background-image:radial-gradient(circle,rgba(0,0,0,0.055) 1px,transparent 1px);background-size:24px 24px;pointer-events:none;z-index:0;}
+
+/* ── Topbar ── */
+.topbar{background:var(--bg1);border-bottom:1px solid var(--line);padding:0 26px;height:50px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:9;box-shadow:var(--shadow-xs);}
+.topbar-title{font-family:var(--font-display);font-size:17px;color:var(--ink);font-style:italic;letter-spacing:-0.01em;white-space:nowrap;}
+.topbar-slash{color:var(--ink4);font-size:13px;flex-shrink:0;}
+.topbar-sub{font-family:var(--font-mono);font-size:9.5px;color:var(--ink3);letter-spacing:0.06em;white-space:nowrap;}
+.topbar-spacer{flex:1;}
+.topbar-sync{display:flex;align-items:center;gap:5px;font-family:var(--font-mono);font-size:9px;color:var(--ink3);white-space:nowrap;}
+.topbar-btn{display:flex;align-items:center;gap:5px;padding:5px 11px;background:transparent;border:1px solid var(--line2);border-radius:var(--radius);color:var(--ink2);font-size:12px;font-family:var(--font-body);cursor:pointer;transition:all 0.12s;white-space:nowrap;flex-shrink:0;}
+.topbar-btn:hover{background:var(--bg2);color:var(--ink);border-color:var(--line3);}
+.topbar-btn .ti{font-size:13px;}
+.topbar-btn.primary{background:var(--accent);border-color:var(--accent);color:var(--bg-base);font-weight:500;text-decoration:none;box-shadow:0 6px 16px rgba(var(--accent-rgb),0.22);}
+.topbar-btn.primary:hover{opacity:0.92;box-shadow:0 8px 20px rgba(var(--accent-rgb),0.30);}
+.hamburger-btn{display:flex;align-items:center;justify-content:center;width:32px;height:32px;background:transparent;border:1px solid var(--line2);border-radius:var(--radius);color:var(--ink2);cursor:pointer;flex-shrink:0;transition:all 0.12s;}
+.hamburger-btn:hover{background:var(--bg2);color:var(--ink);}
+.sidebar-hidden{--sidebar-w:0px;}
+.sidebar-hidden .sidebar{transform:translateX(-100%);box-shadow:none;}
+.sidebar-hidden .main{margin-left:0;}
+.hermes-badge{display:flex;align-items:center;gap:5px;padding:3px 9px;background:var(--green-dim);border:1px solid rgba(22,163,74,0.22);border-radius:5px;flex-shrink:0;}
+
+/* ── Content ── */
+.content{padding:22px 26px 52px;display:flex;flex-direction:column;gap:16px;position:relative;z-index:1;}
+
+/* ── Stat strip ── */
+.stat-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;}
+.stat-card{background:var(--bg1);border:1px solid var(--line);border-radius:var(--radius2);padding:14px 15px;display:flex;flex-direction:column;gap:5px;box-shadow:var(--shadow-xs);transition:box-shadow 0.15s,border-color 0.15s;}
+.stat-card:hover{box-shadow:var(--shadow-sm);border-color:var(--line2);}
+.stat-header{display:flex;align-items:center;justify-content:space-between;color:var(--ink3);}
+.stat-label{font-family:var(--font-mono);font-size:8.5px;letter-spacing:0.12em;text-transform:uppercase;}
+.stat-icon{font-size:13px;}
+.stat-value{font-family:var(--font-mono);font-size:24px;font-weight:500;color:var(--ink);letter-spacing:-0.03em;line-height:1;}
+.stat-value.green{color:var(--green);}
+.stat-value.amber{color:var(--amber);}
+.stat-value.red{color:var(--red);}
+.stat-delta{font-family:var(--font-mono);font-size:9.5px;color:var(--ink3);}
+
+/* ── Macro strip ── */
+.macro-strip{background:var(--bg1);border:1px solid var(--line);border-radius:var(--radius2);overflow:hidden;box-shadow:var(--shadow-xs);}
+.macro-header{padding:9px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;background:var(--bg2);gap:8px;}
+.checkpoint-col-desktop{display:block;}
+.checkpoint-mobile-btn{display:none;}
+.checkpoint-modal-backdrop{display:none;position:fixed;inset:0;z-index:400;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;padding:24px;}
+.checkpoint-modal-sheet{width:100%;max-width:420px;max-height:75vh;background:var(--bg1);border-radius:var(--radius-lg);box-shadow:0 24px 64px rgba(0,0,0,0.35);overflow:hidden;display:flex;flex-direction:column;}
+.macro-title{font-family:var(--font-mono);font-size:8.5px;letter-spacing:0.14em;text-transform:uppercase;color:var(--ink3);display:flex;align-items:center;gap:5px;white-space:nowrap;}
+.regime-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:4px;font-family:var(--font-mono);font-size:9px;background:var(--amber-bg);border:1px solid rgba(180,83,9,0.22);color:var(--amber);white-space:nowrap;flex-shrink:0;}
+.macro-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+.macro-body{display:grid;grid-template-columns:repeat(7,1fr);min-width:560px;}
+.macro-cell{padding:11px 14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:3px;}
+.macro-cell:last-child{border-right:none;}
+.macro-cell-label{font-family:var(--font-mono);font-size:8px;letter-spacing:0.1em;text-transform:uppercase;color:var(--ink3);}
+.macro-cell-value{font-family:var(--font-mono);font-size:15px;font-weight:500;color:var(--ink);letter-spacing:-0.02em;}
+.macro-cell-value.green{color:var(--green);}
+.macro-cell-value.amber{color:var(--amber);}
+.macro-cell-value.red{color:var(--red);}
+.macro-cell-sub{font-family:var(--font-mono);font-size:8.5px;color:var(--ink3);}
+
+/* ── Three-col grid ── */
+.three-col{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:14px;align-items:start;}
+.ops-col{display:flex;flex-direction:column;gap:12px;}
+.model-cards-col{display:flex;flex-direction:column;gap:8px;}
+.panel{min-height:80px;}
+
+/* ── Panel ── */
+.panel{background:var(--bg1);border:1px solid var(--line);border-radius:var(--radius2);overflow:hidden;box-shadow:var(--shadow-xs);}
+.panel-header{display:flex;align-items:center;justify-content:space-between;padding:11px 15px;border-bottom:1px solid var(--line);background:var(--bg2);}
+.panel-title{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:600;color:var(--ink);letter-spacing:-0.01em;text-decoration:none;transition:color 0.12s;}
+.panel-title:hover{color:var(--ink2);}
+.panel-title .ti{font-size:13px;color:var(--ink3);}
+.panel-action{font-family:var(--font-mono);font-size:9px;color:var(--ink3);cursor:pointer;display:flex;align-items:center;gap:3px;text-decoration:none;transition:color 0.12s;}
+.panel-action:hover{color:var(--ink2);}
+.panel-wrap{position:relative;}
+.agent-chip{position:absolute;top:-9px;right:10px;background:var(--bg1);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);color:var(--accent);border-radius:6px;padding:2px 7px;font-size:11px;line-height:1.4;cursor:pointer;transition:all 0.12s;z-index:2;box-shadow:0 1px 4px rgba(0,0,0,0.08);}
+.agent-chip:hover{background:color-mix(in srgb,var(--accent) 8%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent);}
+
+/* ── Checkpoints ── */
+.checkpoint-item{display:flex;align-items:flex-start;gap:10px;padding:10px 15px;border-bottom:1px solid var(--line);transition:background 0.1s;cursor:pointer;}
+.checkpoint-item:last-child{border-bottom:none;}
+.checkpoint-item:hover{background:var(--bg2);}
+.checkpoint-dot{width:6px;height:6px;border-radius:50%;background:var(--ink4);flex-shrink:0;margin-top:4px;}
+.checkpoint-dot.green{background:var(--green);box-shadow:0 0 0 2px var(--green-dim);}
+.checkpoint-dot.amber{background:var(--amber);box-shadow:0 0 0 2px var(--amber-bg);}
+.checkpoint-dot.red{background:var(--red);box-shadow:0 0 0 2px var(--red-bg);}
+.checkpoint-content{flex:1;min-width:0;}
+.checkpoint-model{font-family:var(--font-mono);font-size:8.5px;color:var(--ink3);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:2px;}
+.checkpoint-text{font-size:11.5px;color:var(--ink);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.checkpoint-time{font-family:var(--font-mono);font-size:9px;color:var(--ink4);flex-shrink:0;margin-top:3px;}
+
+/* ── Operations ── */
+.op-item{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;padding:9px 15px;border-bottom:1px solid var(--line);transition:background 0.1s;cursor:pointer;}
+.op-item:last-child{border-bottom:none;}
+.op-item:hover{background:var(--bg2);}
+.op-name{font-size:11.5px;color:var(--ink);display:flex;align-items:center;gap:7px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.op-name .ti{font-size:12px;color:var(--ink3);flex-shrink:0;}
+.op-schedule{font-family:var(--font-mono);font-size:9px;color:var(--ink3);white-space:nowrap;}
+.op-status{display:flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:9px;padding:2px 7px;border-radius:8px;white-space:nowrap;}
+.op-status.ran{background:var(--blue-bg);color:var(--blue);}
+.op-status.scheduled{background:var(--bg3);color:var(--ink3);}
+.op-status.running{background:var(--green-dim);color:var(--green);}
+
+/* ── Actions ── */
+.action-item{padding:11px 15px;border-bottom:1px solid var(--line);}
+.action-item:last-child{border-bottom:none;}
+.action-header{display:flex;align-items:flex-start;gap:9px;margin-bottom:7px;}
+.action-bar{width:3px;border-radius:2px;flex-shrink:0;align-self:stretch;min-height:16px;}
+.action-bar.amber{background:var(--amber);}
+.action-bar.red{background:var(--red);}
+.action-title{font-size:11.5px;font-weight:600;color:var(--ink);margin-bottom:2px;letter-spacing:-0.01em;}
+.action-desc{font-size:11px;color:var(--ink2);line-height:1.5;}
+.action-source{font-family:var(--font-mono);font-size:8.5px;color:var(--ink3);letter-spacing:0.06em;text-transform:uppercase;margin-top:3px;}
+.action-btns{display:flex;gap:5px;padding-left:12px;}
+.btn{padding:4px 11px;border-radius:var(--radius);font-size:11px;font-family:var(--font-body);cursor:pointer;transition:all 0.1s;border:1px solid var(--line2);background:transparent;color:var(--ink2);}
+.btn:hover{background:var(--bg2);color:var(--ink);}
+.btn.approve{background:rgba(var(--c-pos-rgb),0.10);border-color:rgba(var(--c-pos-rgb),0.20);color:rgba(var(--c-pos-rgb),0.90);font-weight:500;}
+.btn.approve:hover{background:rgba(var(--c-pos-rgb),0.16);}
+.btn.reject{background:rgba(var(--c-neg-rgb),0.07);border-color:rgba(var(--c-neg-rgb),0.15);color:rgba(var(--c-neg-rgb),0.70);}
+.btn.reject:hover{background:rgba(var(--c-neg-rgb),0.12);}
+
+/* ── Model rows (inside panel) ── */
+.model-row{display:flex;align-items:center;gap:8px;padding:10px 15px;border-bottom:1px solid var(--line);transition:background 0.1s;cursor:pointer;}
+.model-row:last-child{border-bottom:none;}
+.model-row:hover{background:var(--bg2);}
+.model-row-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;}
+.model-row-name{font-size:11.5px;font-weight:500;color:var(--ink);display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.model-row-meta{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:9px;color:var(--ink3);}
+.model-row-expand{width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:4px;border:1px solid var(--line2);background:transparent;color:var(--ink3);cursor:pointer;flex-shrink:0;transition:all 0.12s;font-size:10px;}
+.model-row-expand:hover{background:var(--bg3);color:var(--ink);}
+.model-row-expand.open{background:rgba(var(--accent-rgb),0.10);border-color:rgba(var(--accent-rgb),0.25);color:var(--accent);}
+.model-params-preview{padding:10px 15px 12px;background:var(--bg2);border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+.model-param-cell{display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:var(--bg1);border:1px solid var(--line);border-radius:var(--radius);}
+.model-param-name{font-family:var(--font-mono);font-size:9px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70px;}
+.model-param-val{font-family:var(--font-mono);font-size:10px;font-weight:500;color:var(--ink);flex-shrink:0;}
+.model-params-empty{font-family:var(--font-mono);font-size:9px;color:var(--ink4);text-align:center;padding:8px 0;}
+
+/* ── Model cards ── */
+.model-card{background:var(--bg1);border:1px solid var(--line);border-radius:var(--radius2);padding:13px 15px;display:flex;flex-direction:column;gap:9px;box-shadow:var(--shadow-xs);transition:box-shadow 0.15s,border-color 0.15s;cursor:pointer;text-decoration:none;}
+.model-card:hover{box-shadow:var(--shadow-sm);border-color:var(--line2);}
+.model-card.live{border-color:rgba(22,163,74,0.22);box-shadow:0 0 0 1px rgba(22,163,74,0.08),var(--shadow-xs);}
+.model-card-header{display:flex;align-items:center;justify-content:space-between;}
+.model-card-name{font-size:11.5px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:6px;letter-spacing:-0.01em;flex-wrap:wrap;}
+.model-tag{font-family:var(--font-mono);font-size:8.5px;letter-spacing:0.08em;text-transform:uppercase;padding:1.5px 6px;border-radius:3px;background:var(--bg3);color:var(--ink3);}
+.model-tag.prod{background:var(--amber-bg);color:var(--amber);}
+.model-tag.live{background:var(--green-dim);color:var(--green);}
+.model-signals{display:grid;grid-template-columns:1fr 1fr;gap:5px;}
+.signal-row{display:flex;align-items:center;justify-content:space-between;padding:4px 7px;background:var(--bg2);border-radius:var(--radius);border:1px solid var(--line);}
+.signal-name{font-family:var(--font-mono);font-size:9px;color:var(--ink3);}
+.signal-val{font-family:var(--font-mono);font-size:10.5px;font-weight:500;}
+.signal-val.green{color:var(--green);}
+.signal-val.amber{color:var(--amber);}
+.signal-val.red{color:var(--red);}
+.model-bar{height:2px;background:var(--bg3);border-radius:1px;overflow:hidden;}
+.model-bar-fill{height:100%;border-radius:1px;background:var(--green);transition:width 0.4s ease;}
+.model-bar-fill.amber{background:var(--amber);}
+.model-bar-fill.red{background:var(--red);}
+.model-footer{display:flex;align-items:center;justify-content:space-between;}
+.model-last{font-family:var(--font-mono);font-size:9px;color:var(--ink3);}
+.model-dims{font-family:var(--font-mono);font-size:9px;color:var(--ink3);padding:1.5px 6px;background:var(--bg3);border-radius:3px;}
+
+/* ── Misc ── */
+.section-label{font-family:var(--font-mono);font-size:8.5px;letter-spacing:0.14em;text-transform:uppercase;color:var(--ink3);}
+.pending-badge{font-family:var(--font-mono);font-size:9px;background:var(--amber-bg);border:1px solid rgba(180,83,9,0.22);color:var(--amber);padding:2px 7px;border-radius:4px;}
+.hermes-strip{display:flex;align-items:center;gap:8px;padding:7px 12px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius);font-size:11px;color:var(--ink2);}
+.hermes-name{font-family:var(--font-mono);font-size:9.5px;font-weight:500;color:var(--ink);}
+.hermes-info{font-size:11px;color:var(--ink2);}
+.empty-state{padding:20px 15px;font-family:var(--font-mono);font-size:10px;color:var(--ink4);text-align:center;}
+
+/* ── Chat bar ── */
+.chat-bar{background:var(--bg1);border:1.5px solid var(--line2);border-radius:10px;padding:10px 13px;display:flex;align-items:center;gap:9px;box-shadow:var(--shadow-xs);transition:border-color 0.15s,box-shadow 0.15s;}
+.chat-bar:focus-within{border-color:var(--line3);box-shadow:var(--shadow-sm);}
+.chat-input{flex:1;background:transparent;border:none;outline:none;color:var(--ink);font-family:var(--font-body);font-size:13px;}
+.chat-input::placeholder{color:var(--ink4);}
+.chat-send{width:27px;height:27px;background:var(--ink);border:none;border-radius:6px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--bg1);flex-shrink:0;transition:background 0.12s;}
+.chat-send:hover{background:#2D2A25;}
+
+/* ── Animations ── */
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+@keyframes spin{from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
+.stat-card{animation:fadeUp 0.4s ease both;}
+.stat-card:nth-child(1){animation-delay:0.05s;}
+.stat-card:nth-child(2){animation-delay:0.10s;}
+.stat-card:nth-child(3){animation-delay:0.15s;}
+.stat-card:nth-child(4){animation-delay:0.20s;}
+.stat-card:nth-child(5){animation-delay:0.25s;}
+.macro-strip{animation:fadeUp 0.4s 0.28s ease both;}
+.three-col{animation:fadeUp 0.4s 0.36s ease both;}
+.chat-bar{animation:fadeUp 0.4s 0.44s ease both;}
+
+/* ═══════════════════════════════════════════════════════
+   TABLET  640px – 1023px
+   Sidebar collapses to icon-only (56px).
+   Stat strip → 3 cols. Three-col → 2 cols.
+   Model cards go full-width below.
+═══════════════════════════════════════════════════════ */
+@media (min-width: 640px) and (max-width: 1023px) {
+  :root { --sidebar-w: 56px; }
+
+  .sidebar { width: 56px; }
+  .sidebar-logo { padding: 14px 0; justify-content: center; }
+  .logo-text { opacity: 0; pointer-events: none; width: 0; overflow: hidden; }
+  .sidebar-section { padding: 14px 6px 4px; }
+  .sidebar-label { display: none; }
+  .nav-item { justify-content: center; padding: 8px 6px; gap: 0; }
+  .nav-text { display: none; }
+  .nav-badge { display: none; }
+  .sidebar-bottom { display: none; }
+
+  /* Topbar */
+  .topbar { padding: 0 18px; gap: 8px; }
+  .topbar-sub { display: none; }
+  .topbar-sync { display: none; }
+
+  /* Stat strip 3-col */
+  .stat-strip { grid-template-columns: repeat(3, 1fr); }
+
+  /* Three-col → 2-col + model cards span full width */
+  .three-col { grid-template-columns: 1fr 1fr; }
+  .model-cards-col {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+  .model-cards-col .section-label { flex: 0 0 100%; }
+  .model-card { flex: 1 1 calc(50% - 4px); min-width: 220px; }
+
+  /* Content spacing */
+  .content { padding: 18px 18px 40px; }
+}
+
+/* ═══════════════════════════════════════════════════════
+   MOBILE  < 640px
+   Sidebar off-screen, hamburger toggle, overlay.
+   Single column layout throughout.
+═══════════════════════════════════════════════════════ */
+@media (max-width: 639px) {
+  /* Layout full width */
+  .layout { grid-template-columns: 1fr; }
+
+  /* Sidebar overlays content on mobile (no margin push) */
+  .sidebar { width: 216px; }
+  .sidebar-hidden .main { margin-left: 0; }
+  .layout:not(.sidebar-hidden) .main { margin-left: 0; }
+  .layout:not(.sidebar-hidden) .sidebar-overlay { display: block; }
+
+  /* Topbar */
+  .topbar { padding: 0 14px; gap: 8px; height: 48px; }
+  .topbar-slash { display: none; }
+  .topbar-sub { display: none; }
+  .topbar-sync { display: none; }
+  .hermes-badge { display: none; }
+  .topbar-export { display: none; }
+  .topbar-title { font-size: 15px; }
+
+  /* Content */
+  .content { padding: 14px 14px 60px; gap: 12px; }
+
+  /* Stat strip 2-col */
+  .stat-strip { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .stat-value { font-size: 20px; }
+
+  /* Macro header — hide regime badge on very small screens */
+  .macro-header { flex-wrap: wrap; gap: 6px; }
+  .macro-title { font-size: 8px; }
+
+  /* Three-col → single column, hide checkpoints panel */
+  .three-col { grid-template-columns: 1fr; gap: 10px; }
+  .checkpoint-col-desktop { display: none; }
+  .checkpoint-mobile-btn { display: flex; }
+  .checkpoint-modal-backdrop { display: flex; }
+
+  /* Hermes strip — hide long text on small screens */
+  .hermes-info { display: none; }
+
+  /* Chat bar placeholder shorter */
+  .chat-input::placeholder { font-size: 12px; }
+}
+
+/* ═══════════════════════════════════════════════════════
+   SMALL MOBILE  < 400px
+   Extra tweaks for very small screens.
+═══════════════════════════════════════════════════════ */
+@media (max-width: 399px) {
+  .stat-strip { grid-template-columns: repeat(2, 1fr); }
+  .topbar-btn:not(.primary) { display: none; }
+  .regime-badge { display: none; }
+}
+      `}</style>
+
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" />
+
+      {/* Mobile overlay */}
+      {sidebarOpen && (
+        <div className="sidebar-overlay" onClick={() => setSidebarOpen(false)} />
+      )}
+
+      <div className={`layout os-page${sidebarOpen ? '' : ' sidebar-hidden'}`}>
+
+        {/* ── SIDEBAR ── */}
+        <aside className="sidebar">
+          <div className="sidebar-logo">
+            <Link href="/os" style={{ textDecoration: 'none' }}>
+              <span style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.01em', color: 'var(--ink)' }}>
+                <span style={{ color: 'var(--accent)' }}>*</span>scillion
+              </span>
+            </Link>
+            <button
+              className="hamburger-btn"
+              aria-label="Close menu"
+              onClick={() => setSidebarOpen(false)}
+              style={{ width: 28, height: 28 }}
+            >
+              <i className="ti ti-menu-2" style={{ fontSize: '14px' }} aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <div className="sidebar-section">
+            <nav className="sidebar-nav">
+              <button className="nav-item" style={{ background: 'none', width: '100%', textAlign: 'left' }} onClick={() => setModelsExpanded(v => !v)}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
+                  <line x1="12" y1="12" x2="4" y2="5"/><line x1="12" y1="12" x2="20" y2="5"/>
+                  <line x1="12" y1="12" x2="21" y2="13"/><line x1="12" y1="12" x2="6" y2="20"/>
+                  <line x1="4" y1="5" x2="20" y2="5"/><line x1="20" y1="5" x2="21" y2="13"/>
+                  <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>
+                  <circle cx="4" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+                  <circle cx="20" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+                  <circle cx="21" cy="13" r="1.8" fill="currentColor" stroke="none"/>
+                  <circle cx="6" cy="20" r="1.8" fill="currentColor" stroke="none"/>
+                </svg>
+                <span className="nav-text">Models</span>
+                {states.length > 0 && <span className="nav-badge" style={{ background: 'var(--bg3)', color: 'var(--ink3)' }}>{states.length}</span>}
+                <i className={`ti ti-chevron-right nav-chevron${modelsExpanded ? ' open' : ''}`} aria-hidden="true"></i>
+              </button>
+              {modelsExpanded && (
+                <div className="nav-sub">
+                  <button className="nav-sub-item" style={{ background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left' }}
+                          onClick={() => { setSidebarOpen(false); setCreatingState(true) }}>
+                    <i className="ti ti-plus" aria-hidden="true"></i>
+                    <span>New model</span>
+                  </button>
+                  <Link href="/dashboard" className="nav-sub-item" onClick={() => setSidebarOpen(false)}>
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
+                      <line x1="12" y1="12" x2="4" y2="5"/><line x1="12" y1="12" x2="20" y2="5"/>
+                      <line x1="12" y1="12" x2="21" y2="13"/><line x1="12" y1="12" x2="6" y2="20"/>
+                      <line x1="4" y1="5" x2="20" y2="5"/><line x1="20" y1="5" x2="21" y2="13"/>
+                      <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>
+                      <circle cx="4" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+                      <circle cx="20" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+                      <circle cx="21" cy="13" r="1.8" fill="currentColor" stroke="none"/>
+                      <circle cx="6" cy="20" r="1.8" fill="currentColor" stroke="none"/>
+                    </svg>
+                    <span>All models</span>
+                  </Link>
+                  {states.slice(0, 6).map(state => (
+                    <Link key={state.id} href={`/dashboard/${state.id}`} className="nav-sub-item" onClick={() => setSidebarOpen(false)}>
+                      <i className="ti ti-circle-dot" aria-hidden="true"></i>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{state.name.length > 18 ? state.name.slice(0, 18) + '…' : state.name}</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+              <button className="nav-item" style={{ background: 'none', width: '100%', textAlign: 'left' }} onClick={() => setOpsExpanded(v => !v)}>
+                <Network size={14} strokeWidth={1.8} style={{ flexShrink: 0 }} aria-hidden="true" />
+                <span className="nav-text">Operations</span>
+                {runningOperationsCount > 0 && <span className="nav-badge green">{runningOperationsCount}</span>}
+                <i className={`ti ti-chevron-right nav-chevron${opsExpanded ? ' open' : ''}`} aria-hidden="true"></i>
+              </button>
+              {opsExpanded && (
+                <div className="nav-sub">
+                  <button className="nav-sub-item" style={{ background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left' }}
+                          onClick={() => { setSidebarOpen(false); setCreatingOperation(true) }}>
+                    <i className="ti ti-plus" aria-hidden="true"></i>
+                    <span>New operation</span>
+                  </button>
+                  <Link href="/dashboard/operations" className="nav-sub-item" onClick={() => setSidebarOpen(false)}>
+                    <Network size={11} strokeWidth={1.8} style={{ flexShrink: 0 }} aria-hidden="true" />
+                    <span>All operations</span>
+                  </Link>
+                  {operations.map(op => (
+                    <Link key={op.id} href={`/dashboard/operations/${op.id}`} className="nav-sub-item" onClick={() => setSidebarOpen(false)}>
+                      <Network size={11} strokeWidth={1.8} style={{ flexShrink: 0 }} aria-hidden="true" />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{op.name ?? `Run #${op.id}`}</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+              <button className="nav-item" style={{ background: 'none', width: '100%', textAlign: 'left' }} onClick={() => setActionsExpanded(v => !v)}>
+                <i className="ti ti-bolt" aria-hidden="true"></i>
+                <span className="nav-text">Actions</span>
+                {pendingActions.length > 0 && <span className="nav-badge amber">{pendingActions.length}</span>}
+                <i className={`ti ti-chevron-right nav-chevron${actionsExpanded ? ' open' : ''}`} aria-hidden="true"></i>
+              </button>
+              {actionsExpanded && (
+                <div className="nav-sub">
+                  <button className="nav-sub-item" style={{ background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left' }}
+                          onClick={() => { setSidebarOpen(false); setCreatingActionForOperationId(operations[0]?.id ?? null) }}>
+                    <i className="ti ti-plus" aria-hidden="true"></i>
+                    <span>New action</span>
+                  </button>
+                  <Link href="/dashboard/operations" className="nav-sub-item" onClick={() => setSidebarOpen(false)}>
+                    <i className="ti ti-bolt" aria-hidden="true"></i>
+                    <span>All actions</span>
+                  </Link>
+                  {allActions.map(action => (
+                    <Link key={action.id} href={`/dashboard/operations/${action.operation_id}`} className="nav-sub-item" onClick={() => setSidebarOpen(false)}>
+                      <i className="ti ti-bolt" aria-hidden="true"></i>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{action.name}</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </nav>
+          </div>
+
+        </aside>
+
+        {/* ── MAIN ── */}
+        <main className="main">
+
+          {/* TOPBAR */}
+          <header className="topbar">
+            {!sidebarOpen && (
+              <button
+                className="hamburger-btn"
+                aria-label="Open menu"
+                onClick={() => setSidebarOpen(true)}
+              >
+                <i className="ti ti-menu-2" style={{ fontSize: '15px' }} aria-hidden="true"></i>
+              </button>
+            )}
+
+            <span className="topbar-title">Master panel</span>
+            <span className="topbar-slash">/</span>
+            <span className="topbar-sub">
+              {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+            </span>
+
+            <div className="topbar-spacer"></div>
+
+            <button
+              className="checkpoint-mobile-btn"
+              onClick={() => setCheckpointsModalOpen(true)}
+              title="Checkpoints"
+              style={{ alignItems: 'center', justifyContent: 'center', background: 'none', border: '1px solid var(--line2)', borderRadius: 'var(--radius)', padding: '5px 7px', color: 'var(--ink2)', cursor: 'pointer' }}
+            >
+              <Clock size={14} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <button
+                title="Blueprints"
+                onClick={() => setBlueprintsOpen(true)}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink3)', padding: 0 }}
+                onMouseEnter={e => { e.currentTarget.style.color = 'var(--ink)' }}
+                onMouseLeave={e => { e.currentTarget.style.color = 'var(--ink3)' }}
+              >
+                <LayoutTemplate size={14} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+              <Link
+                href="/usage"
+                style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--ink3)', textDecoration: 'none', letterSpacing: '0.04em' }}
+                onMouseEnter={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--ink)' }}
+                onMouseLeave={e => { (e.currentTarget as HTMLAnchorElement).style.color = 'var(--ink3)' }}
+              >
+                Guide
+              </Link>
+              <ThemeToggle />
+              <button
+                title="Log out"
+                onClick={() => { clearAccessToken(); router.push('/') }}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink3)', padding: 0 }}
+                onMouseEnter={e => { e.currentTarget.style.color = 'var(--ink)' }}
+                onMouseLeave={e => { e.currentTarget.style.color = 'var(--ink3)' }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                  <polyline points="16 17 21 12 16 7"/>
+                  <line x1="21" y1="12" x2="9" y2="12"/>
+                </svg>
+              </button>
+            </div>
+
+          </header>
+
+          <div className="content">
+
+            {/* STAT STRIP */}
+            <div className="stat-strip">
+              <Link href="/dashboard" className="stat-card" style={{ textDecoration: 'none' }}>
+                <div className="stat-header">
+                  <span className="stat-label">Models</span>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="stat-icon" aria-hidden="true">
+                    <line x1="12" y1="12" x2="4" y2="5"/><line x1="12" y1="12" x2="20" y2="5"/>
+                    <line x1="12" y1="12" x2="21" y2="13"/><line x1="12" y1="12" x2="6" y2="20"/>
+                    <line x1="4" y1="5" x2="20" y2="5"/><line x1="20" y1="5" x2="21" y2="13"/>
+                    <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>
+                    <circle cx="4" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+                    <circle cx="20" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+                    <circle cx="21" cy="13" r="1.8" fill="currentColor" stroke="none"/>
+                    <circle cx="6" cy="20" r="1.8" fill="currentColor" stroke="none"/>
+                  </svg>
+                </div>
+                <div className={`stat-value ${states.length > 0 ? 'green' : ''}`}>{states.length}</div>
+              </Link>
+              <Link href="/dashboard/operations" className="stat-card" style={{ textDecoration: 'none' }}>
+                <div className="stat-header">
+                  <span className="stat-label">Simulations</span>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="stat-icon" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                </div>
+                <div className={`stat-value ${runningOperationsCount > 0 ? 'green' : ''}`}>
+                  {runningOperationsCount}
+                </div>
+              </Link>
+              <Link href="/dashboard/operations" className="stat-card" style={{ textDecoration: 'none' }}>
+                <div className="stat-header">
+                  <span className="stat-label">Actions</span>
+                  <i className="ti ti-bolt stat-icon" aria-hidden="true"></i>
+                </div>
+                <div className={`stat-value ${pendingActions.length > 0 ? 'amber' : 'green'}`}>{pendingActions.length}</div>
+                <div className="stat-delta" style={{ color: pendingActions.length > 0 ? 'var(--amber)' : undefined }}>
+                  {pendingActions.length > 0 ? 'Need approval' : ''}
+                </div>
+              </Link>
+              <div className="stat-card">
+                <div className="stat-header">
+                  <span className="stat-label">Recent checkpoints (events) </span>
+                  <Clock size={13} strokeWidth={1.8} className="stat-icon" aria-hidden="true" />
+                </div>
+                <div className="stat-value">{checkpoints24h.length}</div>
+              </div>
+              <Link href="/dashboard/operations" className="stat-card" style={{ textDecoration: 'none' }}>
+                <div className="stat-header">
+                  <span className="stat-label">Total simulations</span>
+                  <Network size={13} strokeWidth={1.8} className="stat-icon" aria-hidden="true" />
+                </div>
+                <div className="stat-value">{operations.length}</div>
+              </Link>
+            </div>
+
+            {/* THREE COL */}
+            <div className="three-col">
+
+              {/* CHECKPOINTS — left, widest column (hidden on mobile, shown via modal) */}
+              <div className="checkpoint-col-desktop panel-wrap">
+                <button className="agent-chip" onClick={() => askSection('Summarise my recent checkpoints and highlight anything that needs attention.')} title="Ask agent">✱</button>
+                <div className="panel">
+                <div className="panel-header">
+                  <Link href="/dashboard" className="panel-title">
+                    <Clock size={13} strokeWidth={1.8} style={{ flexShrink: 0 }} aria-hidden="true" />
+                    Checkpoints
+                  </Link>
+                  <select
+                    value={checkpointDateFilter}
+                    onChange={e => setCheckpointDateFilter(e.target.value as typeof checkpointDateFilter)}
+                    style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, color: 'var(--ink3)', background: 'var(--bg2)', border: '1px solid var(--line2)', borderRadius: 'var(--radius)', padding: '2px 6px', cursor: 'pointer', outline: 'none' }}
+                  >
+                    <option value="today">Today</option>
+                    <option value="7d">Last 7 days</option>
+                    <option value="30d">Last 30 days</option>
+                    <option value="all">All time</option>
+                  </select>
+                </div>
+                <div style={{ overflowY: 'auto', maxHeight: 340 }}>
+                  {filteredCheckpoints.length === 0 ? (
+                    <div className="empty-state">No checkpoints yet{checkpointDateFilter !== 'all' ? ' in this period' : ' yet'}</div>
+                  ) : filteredCheckpoints.map(checkpoint => {
+                    const notificationData = checkpoint.notification_data as Record<string, unknown> | null
+                    const message = (notificationData?.message as string) ?? checkpoint.name ?? 'Event recorded'
+                    const dotColor = checkpointDotColor(notificationData)
+                    const agentPrompt = `I got a checkpoint from model "${checkpoint.state_name}" (${checkpoint.kind}): "${message}". Can you suggest next steps?`
+                    return (
+                      <Link
+                        key={checkpoint.id}
+                        href={`/dashboard/${checkpoint.state_id}`}
+                        className="checkpoint-item"
+                        style={{ textDecoration: 'none' }}
+                        onClick={() => setSidebarOpen(false)}
+                      >
+                        <div className={`checkpoint-dot ${dotColor}`}></div>
+                        <div className="checkpoint-content">
+                          <div className="checkpoint-model">{checkpoint.state_name} · {checkpoint.kind}</div>
+                          <div className="checkpoint-text">{message}</div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto', flexShrink: 0 }}>
+                          <div className="checkpoint-time">{relativeTime(checkpoint.created_at)}</div>
+                          <CheckpointAskAgentBtn stateId={checkpoint.state_id} message={agentPrompt} />
+                        </div>
+                      </Link>
+                    )
+                  })}
+                </div>
+              </div>
+              </div>
+
+              {/* OPERATIONS + ACTIONS — middle column */}
+              <div className="ops-col">
+
+                <div className="panel-wrap">
+                  <button className="agent-chip" onClick={() => askSection('Give me a status overview of my recent operations and flag any issues.')} title="Ask agent">✱</button>
+                  <div className="panel">
+                  <div className="panel-header">
+                    <Link href="/dashboard/operations" className="panel-title">
+                      <Network size={13} strokeWidth={1.8} style={{ flexShrink: 0 }} aria-hidden="true" />
+                      Operations
+                    </Link>
+                  </div>
+                  <div style={{ overflowY: 'auto', maxHeight: 160 }}>
+                    {operations.length === 0 ? (
+                      <>
+                        <div className="empty-state">No operations yet</div>
+                        <div style={{ padding: '0 6px 12px' }}>
+                          <button className="nav-sub-item" style={{ background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left' }}
+                                  onClick={() => setCreatingOperation(true)}>
+                            <i className="ti ti-plus" aria-hidden="true"></i>
+                            <span>New operation</span>
+                          </button>
+                        </div>
+                      </>
+                    ) : operations.map(operation => {
+                      const statusClass = operationStatusClass(operation.status)
+                      const statusLabel = operationStatusLabel(operation.status)
+                      const dotColor = statusClass === 'running' ? 'green' : 'dim'
+                      return (
+                        <Link
+                          key={operation.id}
+                          href={`/dashboard/operations/${operation.id}`}
+                          className="op-item"
+                          style={{ textDecoration: 'none' }}
+                        >
+                          <div className="op-name">
+                            <Network size={11} strokeWidth={1.8} aria-hidden="true" />
+                            {operation.name ?? `Run #${operation.id}`}
+                          </div>
+                          <div className="op-schedule">{relativeTime(operation.created_at)}</div>
+                          <div className={`op-status ${statusClass}`}>
+                            <span className={`dot ${dotColor}`} style={{ width: '4px', height: '4px' }}></span>
+                            {statusLabel}
+                          </div>
+                        </Link>
+                      )
+                    })}
+                  </div>
+                </div>
+                </div>
+
+                <div className="panel-wrap">
+                  <button className="agent-chip" onClick={() => askSection('Explain my actions and help me decide which to approve or reject.')} title="Ask agent">✱</button>
+                  <div className="panel">
+                  <div className="panel-header">
+                    <Link href="/dashboard/operations" className="panel-title">
+                      <i className="ti ti-bolt" aria-hidden="true"></i>
+                      Actions
+                    </Link>
+                    {pendingActions.length > 0 && (
+                      <span className="pending-badge">{pendingActions.length} pending</span>
+                    )}
+                  </div>
+                  <div style={{ overflowY: 'auto', maxHeight: 160 }}>
+                    {pendingActions.length === 0 ? (
+                      <>
+                        <div className="empty-state">No actions yet</div>
+                        <div style={{ padding: '0 6px 12px' }}>
+                          <button className="nav-sub-item" style={{ background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left' }}
+                                  onClick={() => setCreatingActionForOperationId(operations[0]?.id ?? null)}>
+                            <i className="ti ti-plus" aria-hidden="true"></i>
+                            <span>New action</span>
+                          </button>
+                        </div>
+                      </>
+                    ) : pendingActions.map(action => (
+                      <div key={action.id} className="action-item">
+                        <div className="action-header">
+                          <div className="action-bar amber"></div>
+                          <div style={{ flex: 1 }}>
+                            <div className="action-title">{action.name}</div>
+                            {action.description && (
+                              <div className="action-desc">{action.description}</div>
+                            )}
+                            {action.trigger_note && (
+                              <div className="action-desc">{action.trigger_note}</div>
+                            )}
+                            <div className="action-source">proposed {relativeTime(action.created_at)}</div>
+                          </div>
+                        </div>
+                        <div className="action-btns">
+                          <button className="btn approve" onClick={() => handleApprove(action.id)}>Approve</button>
+                          <button className="btn reject" onClick={() => handleReject(action.id)}>Reject</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                </div>
+              </div>
+
+              {/* MODELS — right column */}
+              <div className="panel-wrap">
+                <button className="agent-chip" onClick={() => askSection('Give me an overview of my models, their state, and what I should focus on next.')} title="Ask agent">✱</button>
+                <div className="panel">
+                  <div className="panel-header">
+                    <Link href="/dashboard" className="panel-title">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true">
+                        <line x1="12" y1="12" x2="4" y2="5"/><line x1="12" y1="12" x2="20" y2="5"/>
+                        <line x1="12" y1="12" x2="21" y2="13"/><line x1="12" y1="12" x2="6" y2="20"/>
+                        <line x1="4" y1="5" x2="20" y2="5"/><line x1="20" y1="5" x2="21" y2="13"/>
+                        <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>
+                        <circle cx="4" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+                        <circle cx="20" cy="5" r="1.8" fill="currentColor" stroke="none"/>
+                        <circle cx="21" cy="13" r="1.8" fill="currentColor" stroke="none"/>
+                        <circle cx="6" cy="20" r="1.8" fill="currentColor" stroke="none"/>
+                      </svg>
+                      Models
+                    </Link>
+                  </div>
+                  <div style={{ overflowY: 'auto', maxHeight: 340 }}>
+                    {states.length === 0 ? (
+                      <>
+                        <div className="empty-state">No models yet</div>
+                        <div style={{ padding: '0 6px 12px' }}>
+                          <button className="nav-sub-item" style={{ background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left' }}
+                                  onClick={() => setCreatingState(true)}>
+                            <i className="ti ti-plus" aria-hidden="true"></i>
+                            <span>New model</span>
+                          </button>
+                        </div>
+                      </>
+                    ) : states.map(state => {
+                      const isFeatured = state.id === featuredState?.id
+                      const isExpanded = expandedModelId === state.id
+                      const isLoading = loadingModelId === state.id
+                      const allScalarParams = (modelParamsCache[state.id] ?? []).filter(p => typeof p.value === 'number')
+                      const statefulParams = allScalarParams.filter(p => p.kind === 'stateful')
+                      const statelessParams = allScalarParams.filter(p => p.kind === 'stateless')
+                      const openParamGroup = expandedParamGroup[state.id] ?? null
+                      return (
+                        <div key={state.id}>
+                          <div className="model-row">
+                            <i className="ti ti-circle-dot" style={{ color: isFeatured ? 'var(--green)' : 'var(--ink4)', fontSize: 11, flexShrink: 0 }} aria-hidden="true"></i>
+                            <Link href={`/dashboard/${state.id}`} className="model-row-body" style={{ textDecoration: 'none' }}>
+                              <div className="model-row-name">
+                                {state.name}
+                              </div>
+                              <div className="model-row-meta">
+                                <span>opened {relativeTime(state.last_opened_at ?? state.created_at)}</span>
+                              </div>
+                            </Link>
+                            <button
+                              className={`model-row-expand${isExpanded ? ' open' : ''}`}
+                              onClick={e => { e.stopPropagation(); void toggleModelExpand(state.id) }}
+                              title="Preview parameters"
+                            >
+                              {isLoading
+                                ? <i className="ti ti-loader-2" style={{ animation: 'spin 1s linear infinite' }} aria-hidden="true"></i>
+                                : <i className={`ti ti-chevron-${isExpanded ? 'up' : 'down'}`} aria-hidden="true"></i>
+                              }
+                            </button>
+                          </div>
+                          {isExpanded && (
+                            <div className="model-params-preview" style={{ display: 'block', padding: '10px 15px 12px' }}>
+                              {isLoading ? (
+                                <div className="model-params-empty">Loading…</div>
+                              ) : (
+                                <>
+                                  {/* Actions row: quick-nav left, edit/delete right */}
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                                    <div style={{ display: 'flex', gap: 6 }}>
+                                      <Link
+                                        href={`/dashboard/${state.id}`}
+                                        title="Model graph"
+                                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(var(--fg-rgb),0.05)', border: '1px solid rgba(var(--fg-rgb),0.1)', color: 'rgba(var(--fg-rgb),0.6)', borderRadius: 'var(--radius)', padding: '4px 7px', textDecoration: 'none' }}
+                                        onClick={e => e.stopPropagation()}
+                                      >
+                                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                          <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+                                          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                                        </svg>
+                                      </Link>
+                                      <Link
+                                        href={`/dashboard/${state.id}/playground`}
+                                        title="Playground"
+                                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(var(--c-teal-rgb),0.10)', border: '1px solid rgba(var(--c-teal-rgb),0.45)', color: 'rgba(var(--c-teal-rgb),0.95)', borderRadius: 'var(--radius)', padding: '4px 7px', textDecoration: 'none' }}
+                                        onClick={e => e.stopPropagation()}
+                                      >
+                                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                          <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+                                        </svg>
+                                      </Link>
+                                      <Link
+                                        href={`/dashboard/${state.id}/calibration`}
+                                        title="Calibration"
+                                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(var(--c-amber-rgb),0.10)', border: '1px solid rgba(var(--c-amber-rgb),0.40)', color: 'rgba(var(--c-amber-rgb),0.95)', borderRadius: 'var(--radius)', padding: '4px 7px', textDecoration: 'none' }}
+                                        onClick={e => e.stopPropagation()}
+                                      >
+                                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                          <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>
+                                          <line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/>
+                                          <line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
+                                        </svg>
+                                      </Link>
+                                    </div>
+                                    <div style={{ display: 'flex', gap: 6 }}>
+                                      <button
+                                        title="Duplicate model"
+                                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink2)', background: 'var(--bg1)', border: '1px solid var(--line2)', borderRadius: 'var(--radius)', padding: '4px 7px', cursor: 'pointer' }}
+                                        onClick={async e => {
+                                          e.stopPropagation()
+                                          const token = getAccessToken() ?? ''
+                                          await duplicateState({ headers: { Authorization: `Bearer ${token}` }, path: { state_id: state.id } })
+                                          void fetchAll()
+                                        }}
+                                      >
+                                        <i className="ti ti-copy" style={{ fontSize: 11 }} aria-hidden="true"></i>
+                                      </button>
+                                      <button
+                                        title="Edit model"
+                                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink2)', background: 'var(--bg1)', border: '1px solid var(--line2)', borderRadius: 'var(--radius)', padding: '4px 7px', cursor: 'pointer' }}
+                                        onClick={e => { e.stopPropagation(); setEditingState(state) }}
+                                      >
+                                        <i className="ti ti-pencil" style={{ fontSize: 11 }} aria-hidden="true"></i>
+                                      </button>
+                                      <button
+                                        title="Delete model"
+                                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--red)', background: 'var(--bg1)', border: '1px solid var(--line2)', borderRadius: 'var(--radius)', padding: '4px 7px', cursor: 'pointer' }}
+                                        onClick={e => { e.stopPropagation(); setDeletingState(state) }}
+                                      >
+                                        <i className="ti ti-trash" style={{ fontSize: 11 }} aria-hidden="true"></i>
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  {/* Param count brief */}
+                                  {allScalarParams.length === 0 ? (
+                                    <div className="model-params-empty">No scalar parameters</div>
+                                  ) : (
+                                    <>
+                                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--ink3)', marginBottom: 6 }}>
+                                        {statefulParams.length} stateful · {statelessParams.length} stateless
+                                      </div>
+
+                                      {/* Stateful group */}
+                                      {statefulParams.length > 0 && (
+                                        <div style={{ marginBottom: 4 }}>
+                                          <button
+                                            style={{ display: 'flex', alignItems: 'center', gap: 4, fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--ink2)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 0', width: '100%' }}
+                                            onClick={e => {
+                                              e.stopPropagation()
+                                              setExpandedParamGroup(prev => ({ ...prev, [state.id]: prev[state.id] === 'stateful' ? null : 'stateful' }))
+                                            }}
+                                          >
+                                            <i className={`ti ti-chevron-${openParamGroup === 'stateful' ? 'down' : 'right'}`} style={{ fontSize: 9 }} aria-hidden="true"></i>
+                                            Stateful ({statefulParams.length})
+                                          </button>
+                                          {openParamGroup === 'stateful' && (
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 4 }}>
+                                              {statefulParams.map(p => (
+                                                <div key={p.id} className="model-param-cell">
+                                                  <span className="model-param-name">{p.name.replace(/_/g, ' ')}</span>
+                                                  <span className="model-param-val">{(p.value as number).toFixed(2)}</span>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+
+                                      {/* Stateless group */}
+                                      {statelessParams.length > 0 && (
+                                        <div>
+                                          <button
+                                            style={{ display: 'flex', alignItems: 'center', gap: 4, fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--ink2)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 0', width: '100%' }}
+                                            onClick={e => {
+                                              e.stopPropagation()
+                                              setExpandedParamGroup(prev => ({ ...prev, [state.id]: prev[state.id] === 'stateless' ? null : 'stateless' }))
+                                            }}
+                                          >
+                                            <i className={`ti ti-chevron-${openParamGroup === 'stateless' ? 'down' : 'right'}`} style={{ fontSize: 9 }} aria-hidden="true"></i>
+                                            Stateless ({statelessParams.length})
+                                          </button>
+                                          {openParamGroup === 'stateless' && (
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 4 }}>
+                                              {statelessParams.map(p => (
+                                                <div key={p.id} className="model-param-cell">
+                                                  <span className="model-param-name">{p.name.replace(/_/g, ' ')}</span>
+                                                  <span className="model-param-val">{(p.value as number).toFixed(2)}</span>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+
+            </div>
+
+
+          </div>
+        </main>
+      </div>
+
+      {creatingState && (
+        <EditStateModal
+          mode="create"
+          onClose={() => setCreatingState(false)}
+          onSaved={() => { setCreatingState(false); void fetchAll() }}
+        />
+      )}
+
+      {creatingOperation && (
+        <CreateOperationModal
+          states={states}
+          token={getAccessToken() ?? ''}
+          onScheduled={() => { setCreatingOperation(false); void fetchAll() }}
+          onClose={() => setCreatingOperation(false)}
+        />
+      )}
+
+      {creatingActionForOperationId !== null && (
+        <ActionModal
+          operationId={creatingActionForOperationId}
+          operationName={operations.find(op => op.id === creatingActionForOperationId)?.name ?? `Run #${creatingActionForOperationId}`}
+          stateId={featuredState?.id}
+          onClose={() => setCreatingActionForOperationId(null)}
+          onSaved={() => { setCreatingActionForOperationId(null); void fetchAll() }}
+        />
+      )}
+
+      {checkpointsModalOpen && typeof document !== 'undefined' && createPortal(
+        <div className="checkpoint-modal-backdrop" style={{ display: 'flex' }} onClick={() => setCheckpointsModalOpen(false)}>
+          <div className="checkpoint-modal-sheet" onClick={e => e.stopPropagation()}>
+            <div className="panel-header">
+              <Link href="/dashboard" className="panel-title" onClick={() => setCheckpointsModalOpen(false)}>
+                <Clock size={13} strokeWidth={1.8} style={{ flexShrink: 0 }} aria-hidden="true" />
+                Checkpoints
+              </Link>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <select
+                  value={checkpointDateFilter}
+                  onChange={e => setCheckpointDateFilter(e.target.value as typeof checkpointDateFilter)}
+                  style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, color: 'var(--ink3)', background: 'var(--bg2)', border: '1px solid var(--line2)', borderRadius: 'var(--radius)', padding: '2px 6px', cursor: 'pointer', outline: 'none' }}
+                >
+                  <option value="today">Today</option>
+                  <option value="7d">Last 7 days</option>
+                  <option value="30d">Last 30 days</option>
+                  <option value="all">All time</option>
+                </select>
+                <button onClick={() => setCheckpointsModalOpen(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink3)', display: 'flex', alignItems: 'center' }}>
+                  <i className="ti ti-x" style={{ fontSize: 13 }} aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+            <div style={{ overflowY: 'auto', flex: 1 }}>
+              {filteredCheckpoints.length === 0 ? (
+                <div className="empty-state">No checkpoints{checkpointDateFilter !== 'all' ? ' in this period' : ' yet'}</div>
+              ) : filteredCheckpoints.map(checkpoint => {
+                const notificationData = checkpoint.notification_data as Record<string, unknown> | null
+                const message = (notificationData?.message as string) ?? checkpoint.name ?? 'Event recorded'
+                const dotColor = checkpointDotColor(notificationData)
+                const agentPrompt = `I got a checkpoint from model "${checkpoint.state_name}" (${checkpoint.kind}): "${message}". Can you suggest next steps?`
+                return (
+                  <Link
+                    key={checkpoint.id}
+                    href={`/dashboard/${checkpoint.state_id}`}
+                    className="checkpoint-item"
+                    style={{ textDecoration: 'none' }}
+                    onClick={() => setCheckpointsModalOpen(false)}
+                  >
+                    <div className={`checkpoint-dot ${dotColor}`}></div>
+                    <div className="checkpoint-content">
+                      <div className="checkpoint-model">{checkpoint.state_name} · {checkpoint.kind}</div>
+                      <div className="checkpoint-text">{message}</div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto', flexShrink: 0 }}>
+                      <div className="checkpoint-time">{relativeTime(checkpoint.created_at)}</div>
+                      <CheckpointAskAgentBtn stateId={checkpoint.state_id} message={agentPrompt} />
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {editingState && (
+        <EditStateModal
+          mode="edit"
+          state={editingState}
+          onClose={() => setEditingState(null)}
+          onSaved={() => { setEditingState(null); void fetchAll() }}
+        />
+      )}
+
+      <ConfirmModal
+        open={deletingState !== null}
+        title={`Delete "${deletingState?.name}"?`}
+        description="This action cannot be undone."
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          if (!deletingState) return
+          const token = getAccessToken() ?? ''
+          await deleteState({ headers: { Authorization: `Bearer ${token}` }, path: { state_id: deletingState.id } })
+          setDeletingState(null)
+          void fetchAll()
+        }}
+        onCancel={() => setDeletingState(null)}
+      />
+
+      <AIChatWidget
+        stateId={featuredState?.id ?? null}
+        sessionId="os-central"
+        openTrigger={agentTrigger}
+        openMessage={agentMessage}
+        zIndex={500}
+      />
+      <UserSettingsWidget />
+      {blueprintsOpen && typeof document !== 'undefined' && createPortal(
+        <BlueprintPickerModal
+          onClose={() => setBlueprintsOpen(false)}
+          onSuccess={() => { setBlueprintsOpen(false); void fetchAll() }}
+        />,
+        document.body
+      )}
+    </>
+  )
+}
