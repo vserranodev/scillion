@@ -13,7 +13,7 @@ from models.agent import AgentMemory, Chat
 from services.authentication.authentication import current_active_user
 from backend.database import get_db
 from models.user import User
-from schemas.agent import AgentChatRequest, AgentChatResponse, ChatCreate, ChatRead
+from schemas.agent import AgentChatRequest, AgentChatResponse, ChatCreate, ChatRead, HermesDialogueRecord
 
 
 async def _resolve_user(body: AgentChatRequest, db_session: AsyncSession, current_user: User) -> User:
@@ -81,6 +81,8 @@ async def agent_chat_stream(
         )
         await db_session.flush()
         chat_id = chat.id
+    else:
+        chat = await get_chat(db_session=db_session, chat_id=chat_id, user_id=current_user.id)
 
     memory_record = await get_memory_tool(
         db_session=db_session,
@@ -105,6 +107,10 @@ async def agent_chat_stream(
             ):
                 if event.get("type") == "done":
                     event["chat_id"] = chat_id
+                    # Mirror messages to Chat.messages — canonical store going forward.
+                    # AgentMemory.messages is kept in sync as a fallback.
+                    if chat is not None:
+                        chat.messages = memory_record.messages
                     # Commit before yielding the done event — the client closes the
                     # SSE connection immediately on receipt, which cancels the uvicorn
                     # task and prevents any commit that comes after the final yield.
@@ -156,7 +162,13 @@ async def get_agent_chat(
         raise HTTPException(status_code=404, detail="Chat not found")
 
     memory = await get_memory_by_chat_id(db_session=db_session, chat_id=chat_id, user_id=current_user.id)
-    messages = memory.messages if memory else []
+    # Prefer Chat.messages (canonical); fall back to AgentMemory.messages
+    if chat.messages:
+        messages = chat.messages
+    elif memory:
+        messages = memory.messages
+    else:
+        messages = []
     return ChatRead.model_validate({**chat.__dict__, "messages": messages})
 
 
@@ -222,6 +234,26 @@ async def duplicate_agent_chat(
 
     messages = list(src_memory.messages or []) if src_memory else []
     return ChatRead.model_validate({**new_chat.__dict__, "messages": messages})
+
+
+@router.patch("/chats/{chat_id}/last-message/hermes-dialogue", operation_id="saveHermesDialogue")
+async def save_hermes_dialogue(
+    chat_id: int,
+    hermes_dialogue: HermesDialogueRecord,
+    db_session: AsyncSession = Depends(get_db),
+    current_user: User = Depends(current_active_user),
+):
+    chat = await get_chat(db_session=db_session, chat_id=chat_id, user_id=current_user.id)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Chat not found")
+    messages = list(chat.messages or [])
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i].get("role") == "assistant":
+            messages[i] = {**messages[i], "hermes_dialogue": hermes_dialogue.model_dump()}
+            break
+    chat.messages = messages
+    await db_session.commit()
+    return {"ok": True}
 
 
 @router.get("/hermes-result/{job_id}", operation_id="agentHermesResult")

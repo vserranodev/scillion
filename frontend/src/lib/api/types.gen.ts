@@ -633,6 +633,11 @@ export type ChatMessage = {
      * Name
      */
     name?: string | null;
+    /**
+     * Reasoning
+     */
+    reasoning?: Array<ReasoningStep> | null;
+    hermes_dialogue?: HermesDialogueRecord | null;
 };
 
 /**
@@ -910,6 +915,20 @@ export type HttpValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * HermesDialogueRecord
+ */
+export type HermesDialogueRecord = {
+    /**
+     * Task
+     */
+    task: string;
+    /**
+     * Response
+     */
+    response: string;
 };
 
 /**
@@ -1465,6 +1484,24 @@ export type PlaygroundTrainRequest = {
      * Simulation Ids
      */
     simulation_ids: Array<number>;
+};
+
+/**
+ * ReasoningStep
+ */
+export type ReasoningStep = {
+    /**
+     * Type
+     */
+    type: 'reasoning' | 'tool_call';
+    /**
+     * Text
+     */
+    text: string;
+    /**
+     * Tool Name
+     */
+    tool_name?: string | null;
 };
 
 /**
@@ -2739,6 +2776,34 @@ export type DuplicateAgentChatResponses = {
 };
 
 export type DuplicateAgentChatResponse = DuplicateAgentChatResponses[keyof DuplicateAgentChatResponses];
+
+export type SaveHermesDialogueData = {
+    body: HermesDialogueRecord;
+    path: {
+        /**
+         * Chat Id
+         */
+        chat_id: number;
+    };
+    query?: never;
+    url: '/api/v1/agent/chats/{chat_id}/last-message/hermes-dialogue';
+};
+
+export type SaveHermesDialogueErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SaveHermesDialogueError = SaveHermesDialogueErrors[keyof SaveHermesDialogueErrors];
+
+export type SaveHermesDialogueResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
 
 export type AgentHermesResultData = {
     body?: never;

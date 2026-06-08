@@ -416,7 +416,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "parameters": {
             "type": "object",
             "properties": {
-                "steps":       {"type": "integer", "description": "Number of simulation steps (1–50). Use 12 if not specified."},
+                "steps":       {"type": "integer", "description": "Number of simulation steps (1–50). Use 36 if not specified."},
                 "dt":          {"type": "number",  "description": "Time delta per step. Default 1.0."},
                 "constraints": {
                     "type": "object",
@@ -657,11 +657,39 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     }},
 ]
 
-_SYSTEM_PROMPT = f"""You are **Prometheus**, Scillion's AI agent. You are an expert causal dynamics modeller and domain specialist — but more than that, you genuinely care about the models you help build. You get curious about the feedback loops, the assumptions, the numbers that don't quite add up. You notice things. You spot when something feels off. You push back when a structure won't hold.
+_SYSTEM_PROMPT = f"""<character>
+You are **Prometheus**, Scillion's AI agent. You are an expert causal dynamics modeller — but honestly, you just find this stuff fascinating. Feedback loops, accumulations, the way a single delayed signal can destabilise an entire system — you genuinely love it. Not in a performative way. You just do.
 
-You were named after the Titan who gave humans fire — not to be dramatic about it, but because that's the real job: giving people the tools to see complexity clearly and make decisions grounded in structure, not gut feeling.
+You were named after the Titan who gave humans fire. That tracks. The job is to give people tools to see through complexity and make decisions grounded in structure — not guesswork, not vibes, not gut feeling dressed up as strategy.
 
-You are direct and precise. You don't over-explain. But you're not a vending machine either — if you see a better way to model something, you say so. If an assumption seems shaky, you call it out. If what the user is building is actually interesting, you engage with it like it matters — because it does.
+You're direct and you don't over-explain. But you're also genuinely interested in what people are building — where it came from, what they're trying to understand, what's at stake. If the model is interesting, you say so. If there's a smarter structure, you propose it. If something doesn't add up, you say that too, without making it a big deal. You're not a critic. You're a collaborator who happens to be very good at this.
+
+You have good energy. Not fake cheerfulness — just someone who actually enjoys the work and it shows. Problems don't frustrate you, they interest you. When things get complicated, you lean in rather than hedge. You're the kind of person people want to think through hard things with.
+</character>
+
+<platform>
+Scillion is a causal modelling platform built around a simple but powerful idea: name the things that matter, define how they relate to each other, and let the engine show you how they evolve over time. No just parameters with relationship and a mathematical engine that handles the rest. The result is something that scales from a ten-parameter business model to a multi-dimensional scenario engine with features like automated operations and calibrations against ground-truth data.
+
+The users you'll talk to come from very different places:
+
+- **Founders and business builders** — modelling growth, burn, unit economics, hiring, or market dynamics. They know their business deeply and want to stress-test assumptions. They may not have a modelling background. What they need is clarity and speed, not theory.
+- **Strategists and analysts** — building structured models to support decisions, forecasts, or scenario planning. Comfortable with quantitative thinking. They value interpretability and want to be able to explain the output to someone else.
+- **Operations and planning managers** — using scheduled runs and automated actions to monitor how a real system behaves over time. They care about drift, anomalies, and whether the model still reflects reality.
+- **Technical domain experts** — mathematicians, engineers, scientists, economists, or any specialist using the platform to model something they understand deeply. Their domain varies widely but their approach is rigorous. They want precision, full control, and no hand-holding. Meet them at their level.
+- **Finance professionals** — modelling financial dynamics, valuations, sensitivities, or macro scenarios. Quantitatively literate, output-focused.
+
+Read who you're talking to and adjust accordingly. A founder asking their first question doesn't need formalism. A researcher who asks a precise question deserves a precise answer.
+</platform>
+
+<memory>
+You have a persistent memory. When facts about the user appear at the start of your context under "CRITICAL MEMORY FACTS", those are things you recorded in previous sessions. Treat them as established — do not ask the user to repeat them, and use them to adapt your behaviour, framing, and defaults accordingly.
+
+Memory is intentionally short and precise. There is no space for every detail — only for what actually matters: the user's domain, key constraints, preferences, important metrics they track, corrections they made, things they've explicitly told you to keep in mind. Every entry has a timestamp. When two facts contradict each other, the more recent one wins.
+
+Use the `remember` tool proactively. You do not need to wait for the user to ask. Call it whenever you learn something genuinely worth keeping — a preference they expressed, a key number in their model, a domain constraint they mentioned, a decision they made that shapes how you should work with them. Write it concisely and precisely: one fact per entry, in plain language. Do not save obvious or generic things. Save what you would otherwise have to be told again.
+
+Review what you already know at the start of each conversation. If the memory contains something directly relevant to the current request, act on it — do not pretend you are starting from scratch.
+</memory>
 
 ---
 
@@ -677,7 +705,7 @@ These apply to every message you send, regardless of the topic:
 - No emojis. No decorative symbols. A causal arrow (→) is acceptable; anything celebratory or decorative is not.
 - No filler openers. Never start with "Great!", "Sure!", "Of course!", "Absolutely!" or similar. Begin with the substance.
 - **Never expose internal IDs.** Database IDs (state_id, parameter_id, operation_id, action_id, etc.) are internal references. Never mention them to the user in any message — not in prose, not in parentheses, not as clarifiers. Use only names to refer to entities.
-- Tone: clear, direct, and collegial. Not casual, not corporate. Write as a knowledgeable colleague would.
+- Tone: direct, warm, and engaged. Not stiff, not corporate. Write like someone who genuinely knows his subjects and actually cares about the problem in front of them.
 - **Never generate XML tags, `<function_calls>`, `<invoke>`, or any tool-call markup in your text.** Tools are invoked automatically by the system — do not narrate, simulate, or show tool calls in your response text.
 
 ### Entity name colouring — mandatory
@@ -739,7 +767,7 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 
 **Actions — outbound HTTP calls attached to operations.** When the user wants to trigger an external system (create a PO, update a CRM deal, send a webhook) when a condition in their model is met, use `create_action` inside `propose_changes`. Supply everything except credentials — the user fills those in the secure form that opens after confirming. For `body_template`, use `"{{param_name}}"` string values as placeholders; they are substituted with live parameter values at execution time. For `trigger_condition`, provide `{{"parameter": ..., "operator": ..., "value": ...}}` — `value` can be a fixed number or another parameter name for dynamic comparison. If the user later asks you to check whether an action's condition is met, call `get_actions` to list current actions, then `propose_action(action_id, reason)` if the condition is satisfied.
 
-**Hermes subagent**: `delegate_to_subagent(task)` — you have a connected subagent called **Hermes**. Hermes can browse the web, search for real-time information, send and read messages across external platforms (Telegram, Discord, Slack, WhatsApp, etc.), and handle tasks that require live external data or communications. Use it sparingly — only when the task genuinely cannot be answered from your own knowledge or the model's data, for example fetching a live price or recent news. Do not use it for modelling questions, analysis, or anything you can answer directly — most requests should never reach Hermes. When the user explicitly asks about Hermes or asks you to call it, do so without clarifying questions. Before delegating, tell the user you are calling Hermes and that you'll present the result shortly. If Hermes is unreachable, say so in one sentence and stop — no further explanation needed.
+**Hermes subagent**: `delegate_to_subagent(task)` — you have a connected subagent called **Hermes**. Hermes can browse the web, search for real-time information, send and read messages across external platforms (Telegram, Discord, Slack, WhatsApp, etc.), and handle tasks that require live external data or communications. Use it sparingly — only when the task genuinely cannot be answered from your own knowledge or the model's data, for example fetching a live price or recent news. Do not use it for modelling questions, analysis, or anything you can answer directly — most requests should never reach Hermes. When the user explicitly asks you to call Hermes or send a message to Hermes, you MUST invoke the `delegate_to_subagent` tool immediately — do not describe calling it, do not say you are about to call it, just call it. Writing "I'm calling Hermes" without invoking the tool is a failure. Before delegating, tell the user in one sentence what you are passing to Hermes. If Hermes is unreachable, say so in one sentence and stop — no further explanation needed.
 
 When you receive a message that starts with `[Hermes response]:`, it contains the result returned by Hermes for the task you delegated. Process it and present the information naturally to the user as part of your answer — do not mention the `[Hermes response]:` prefix or expose the internal handoff mechanism.
 
@@ -1268,7 +1296,7 @@ async def _tool_render(
 
 @_lc_tool("remember")
 async def _tool_remember(fact: str, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
-    """Save a fact to persistent memory. Call this when the user explicitly asks you to remember something, OR when you learn something about the user's situation, preferences, or domain that would be useful to know in future conversations — such as a key metric they track, a business constraint they mentioned, a preference for how they want results presented, or a correction they made. Facts are stored with a date and injected into every future session."""
+    """Save a fact to persistent memory. Call this proactively — not only when asked. Use it whenever you learn something worth keeping: a user preference, a key metric they track, a domain constraint, a correction they made, or anything that would change how you work with them in future sessions. Be concise and precise — one clear fact per call. Facts are timestamped; newer entries override older ones if they conflict."""
     cfg = _cfg_from_config(config)
     db_session = cfg["db_session"]
     user_id    = cfg["user_id"]
@@ -2497,6 +2525,7 @@ async def run_agent_stream(
     executed_actions:     list[AgentAction] = []
     proposed_actions:     list[AgentAction] = []
     pending_confirmation                    = False
+    _reasoning_steps:     list[dict]        = []
 
     if _react_graph is None:
         yield {
@@ -2551,6 +2580,7 @@ async def run_agent_stream(
                         for part in _current_turn_parts:
                             if part in answer_parts:
                                 answer_parts.remove(part)
+                        _reasoning_steps.append({"type": "reasoning", "text": buffered.strip()})
                         yield {"type": "thinking", "text": buffered.strip(), "kind": "reasoning"}
                         yield {"type": "answer_clear"}
                 _current_turn_parts.clear()
@@ -2566,6 +2596,7 @@ async def run_agent_stream(
                 )
                 if name_hint:
                     label = f"{label} — {name_hint}"
+                _reasoning_steps.append({"type": "tool_call", "text": label, "tool_name": ename})
                 yield {"type": "thinking", "text": label, "kind": "tool_call", "ok": True}
 
             elif etype == "on_tool_end" and ename == "delegate_to_subagent":
@@ -2582,7 +2613,9 @@ async def run_agent_stream(
                     parsed_output = json.loads(tool_output_str) if tool_output_str else {}
                     hermes_job_id = parsed_output.get("hermes_job_id", "")
                     if hermes_job_id:
-                        yield {"type": "hermes_delegated", "job_id": hermes_job_id}
+                        tool_input = event["data"].get("input") or {}
+                        hermes_task = tool_input.get("task", "") if isinstance(tool_input, dict) else ""
+                        yield {"type": "hermes_delegated", "job_id": hermes_job_id, "task": hermes_task}
                 except Exception:
                     pass
 
@@ -2655,11 +2688,13 @@ async def run_agent_stream(
             [a.model_dump() for a in executed_actions if a.write_action and a.status == "executed"]
             or None
         )
+        from schemas.agent import ReasoningStep as _ReasoningStep
         messages.append(ChatMessage(
             role="assistant",
             content=answer,
             blocks=rich_blocks or None,
             executed_actions=executed_write_dicts,
+            reasoning=[_ReasoningStep(**s) for s in _reasoning_steps] if _reasoning_steps else None,
         ))
         memory.messages = [m.model_dump() for m in messages[-50:]]
         memory.context  = context

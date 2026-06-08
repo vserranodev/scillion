@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   AssistantRuntimeProvider,
@@ -20,6 +20,8 @@ import {
   agentChat,
   agentChatStream,
   agentHermesResult,
+  saveHermesDialogue,
+  getCurrentUser,
   getParameters,
   getAgentChat,
   type AgentAction,
@@ -27,6 +29,8 @@ import {
   type StateRead,
   type ChatRead,
   type ActionRead,
+  type ReasoningStep as ApiReasoningStep,
+  type HermesDialogueRecord,
 } from "@/lib/api";
 import { GoldBtn } from "./ui";
 import { RichBlockRenderer, type RichBlock } from "./rich-block-renderer";
@@ -47,6 +51,13 @@ type ToolCallPart  = { readonly type: "tool-call"; readonly toolCallId: string; 
 type TextPart      = { readonly type: "text"; readonly text: string };
 type ContentPart   = ReasoningPart | ToolCallPart | TextPart;
 
+type HermesDialogue = {
+  task: string;
+  response: string;
+};
+
+const SuperuserContext = createContext(false);
+
 type ChatMessage = {
   role: ChatRole;
   content: string;            // persisted — final answer text
@@ -54,6 +65,7 @@ type ChatMessage = {
   blocks?: RichBlock[];       // persisted — simulation charts / metric cards
   appliedActions?: AgentAction[]; // persisted — executed write actions table
   parts?: ContentPart[];      // live only — reasoning + tool-call + text during streaming
+  hermesDialogue?: HermesDialogue; // Hermes subagent exchange for this response
 };
 
 type ActionLocalStatus = "pending" | "accepted" | "rejected";
@@ -729,6 +741,51 @@ function ChainOfThoughtInline({ parts, isRunning, liveText }: { parts: AuiPart[]
   );
 }
 
+function HermesDialogueBlock({ dialogue }: { dialogue: HermesDialogue }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="mb-2">
+      <button
+        type="button"
+        onClick={() => setExpanded(v => !v)}
+        className="flex items-center gap-1.5 transition-opacity hover:opacity-80"
+        style={{ color: "rgba(var(--fg-rgb),0.4)", fontSize: "11px" }}
+      >
+        <svg
+          width="10" height="10" viewBox="0 0 10 10" fill="none"
+          style={{ transform: expanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s ease", flexShrink: 0 }}
+        >
+          <path d="M2 3.5L5 6.5L8 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+        </svg>
+        Hermes dialogue
+      </button>
+      {expanded && (
+        <div
+          className="mt-1.5 rounded-lg overflow-hidden"
+          style={{ border: "1px solid rgba(var(--fg-rgb),0.08)", background: "rgba(var(--fg-rgb),0.025)" }}
+        >
+          <div className="px-3 py-2" style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.07)" }}>
+            <span className="block text-[9px] uppercase tracking-wider mb-1" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+              Prometheus asked
+            </span>
+            <p className="text-[11.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
+              {dialogue.task}
+            </p>
+          </div>
+          <div className="px-3 py-2">
+            <span className="block text-[9px] uppercase tracking-wider mb-1" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+              Hermes replied
+            </span>
+            <p className="text-[11.5px] leading-relaxed whitespace-pre-wrap" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>
+              {dialogue.response}
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Stable component — defined outside AssistantMessageInner so its reference never changes.
 // Must be stable because MessagePrimitive.Content wraps it in ChainOfThoughtByIndicesProvider;
 // a new component reference on each render would remount the provider and reset scope state.
@@ -887,6 +944,8 @@ function AssistantMessageInner() {
   const message = useMessage();
   const blocks = message.metadata?.custom?.blocks as RichBlock[] | undefined;
   const appliedActions = message.metadata?.custom?.appliedActions as AgentAction[] | undefined;
+  const hermesDialogue = message.metadata?.custom?.hermesDialogue as HermesDialogue | undefined;
+  const isSuperuser = useContext(SuperuserContext);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const isRunning = (message as any).status?.type === "running";
   const rawText = message.content
@@ -937,6 +996,11 @@ function AssistantMessageInner() {
             {/* Chain-of-thought: reasoning + tool calls — our own stable accordion */}
             {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
             <ChainOfThoughtInline parts={message.content as any} isRunning={isRunning} liveText={isRunning ? text : undefined} />
+
+            {/* Hermes dialogue — collapsible view of the subagent exchange, superusers only */}
+            {isSuperuser && !!hermesDialogue && !isRunning && (
+              <HermesDialogueBlock dialogue={hermesDialogue} />
+            )}
 
             {/* Text answer — streamed directly via TextMessagePartProvider */}
             {text ? (
@@ -1374,6 +1438,13 @@ function SessionLogPanel({ entries, onClear, onClose }: { entries: SessionLogEnt
 
 export function AIChatWidget(props: AIChatWidgetProps) {
 
+  const [isSuperuser, setIsSuperuser] = useState(false);
+  useEffect(() => {
+    getCurrentUser().then(({ data }) => {
+      setIsSuperuser(!!(data as any)?.is_superuser);
+    }).catch(() => {});
+  }, []);
+
   const [open, setOpen] = useState(props.initialOpen ?? false);
   const [minimized, setMinimized] = useState(false);
   useEffect(() => { if (props.forceExpanded === true) setMinimized(false); }, [props.forceExpanded]);
@@ -1536,6 +1607,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const [showChatManagerPanel, setShowChatManagerPanel] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hermesJobId, setHermesJobId] = useState<string | null>(null);
+  const [hermesTask, setHermesTask] = useState<string | null>(null);
   const [pendingHermesResult, setPendingHermesResult] = useState<string | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
 
@@ -1587,7 +1659,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
         id: `msg-${idx}`,
         createdAt: new Date(msg.createdAt),
         ...(status ? { status } : {}),
-        metadata: { custom: { blocks: msg.blocks, appliedActions: msg.appliedActions } },
+        metadata: { custom: { blocks: msg.blocks, appliedActions: msg.appliedActions, hermesDialogue: msg.hermesDialogue } },
       };
     },
     onNew: async () => { /* managed by our own SSE handler */ },
@@ -1619,6 +1691,10 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             createdAt: new Date().toISOString(),
             blocks: Array.isArray(m.blocks) && m.blocks.length > 0 ? (m.blocks as RichBlock[]) : undefined,
             appliedActions: Array.isArray(m.executed_actions) && m.executed_actions.length > 0 ? (m.executed_actions as AgentAction[]) : undefined,
+            parts: Array.isArray(m.reasoning) && m.reasoning.length > 0
+              ? (m.reasoning as ApiReasoningStep[]).map((step) => ({ type: "reasoning" as const, text: step.text }))
+              : undefined,
+            hermesDialogue: (m.hermes_dialogue as HermesDialogueRecord | null | undefined) ?? undefined,
           })));
         } else {
           setMessages([]);
@@ -1654,15 +1730,18 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   useEffect(() => {
     if (!pendingHermesResult || busy) return;
     const result = pendingHermesResult;
+    const task = hermesTask;
     setPendingHermesResult(null);
-    void sendHermesResult(result);
+    setHermesTask(null);
+    void sendHermesResult(result, task);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingHermesResult, busy]);
+  }, [pendingHermesResult, busy, hermesTask]);
 
-  async function sendHermesResult(result: string) {
+  async function sendHermesResult(result: string, task: string | null) {
     setBusy(true);
     const injectedContent = `[Hermes response]: ${result}`;
-    setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), parts: [] }]);
+    const dialogue: HermesDialogue | undefined = task ? { task, response: result } : undefined;
+    setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), parts: [], hermesDialogue: dialogue }]);
     const abortCtrl = new AbortController();
     streamAbortRef.current = abortCtrl;
     const chatIdAtSend = selectedChatId;
@@ -1718,12 +1797,20 @@ export function AIChatWidget(props: AIChatWidgetProps) {
                 createdAt: new Date().toISOString(),
                 parts: finalParts.length > 0 ? finalParts : undefined,
                 blocks: Array.isArray(data.blocks) ? (data.blocks as RichBlock[]) : undefined,
+                hermesDialogue: last.hermesDialogue,
               };
               return msgs;
             });
+            const resolvedChatId = (data.chat_id as number | undefined) ?? chatIdAtSend;
             if (data.chat_id && !chatIdAtSend) {
               setSelectedChatId(data.chat_id as number);
               setSelectedChatName("New chat");
+            }
+            if (dialogue && resolvedChatId) {
+              saveHermesDialogue({
+                path: { chat_id: resolvedChatId },
+                body: { task: dialogue.task, response: dialogue.response },
+              }).catch(() => {});
             }
           }
         }
@@ -1852,6 +1939,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             });
           } else if (data.type === "hermes_delegated") {
             setHermesJobId(data.job_id as string);
+            setHermesTask((data.task as string) || null);
           } else if (data.type === "done") {
             setMessages((prev) => {
               const msgs = [...prev];
@@ -2130,6 +2218,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   }
 
 return (
+    <SuperuserContext.Provider value={isSuperuser}>
     <AssistantRuntimeProvider runtime={runtime}>
     <>
       <NoticeToast
@@ -2497,5 +2586,6 @@ return (
       )}
     </>
     </AssistantRuntimeProvider>
+    </SuperuserContext.Provider>
   );
 }

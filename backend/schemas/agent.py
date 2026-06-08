@@ -28,6 +28,17 @@ class AgentState(TypedDict, total=False):
     direct_answer:     str | None
 
 
+class ReasoningStep(BaseModel):
+    type: Literal["reasoning", "tool_call"]
+    text: str
+    tool_name: str | None = None
+
+
+class HermesDialogueRecord(BaseModel):
+    task: str
+    response: str
+
+
 class ChatMessage(BaseModel):
     role: str
     content: str | None = None
@@ -36,6 +47,8 @@ class ChatMessage(BaseModel):
     tool_calls: list[dict] | None = None
     tool_call_id: str | None = None
     name: str | None = None
+    reasoning: list[ReasoningStep] | None = None
+    hermes_dialogue: HermesDialogueRecord | None = None
 
 
 class ToolCall(BaseModel):
