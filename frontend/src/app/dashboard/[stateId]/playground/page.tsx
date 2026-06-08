@@ -1246,7 +1246,7 @@ export default function PlaygroundPage() {
   };
 
   return (
-    <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Playground" }]}>
+    <Shell crumbs={[{ label: "Master Panel", href: "/os" }, { label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Playground" }]}>
       <NoticeToast message={notice} onClose={() => setNotice(null)} tone="success" autoCloseMs={5000} />
 
       {/* Source sync toasts — success + per-variable errors */}

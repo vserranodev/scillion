@@ -2516,7 +2516,7 @@ function GlobalOperationsPageInner() {
 
   if (loading) {
     return (
-      <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: "Operations" }]}>
+      <Shell crumbs={[{ label: "Master Panel", href: "/os" }, { label: "Models", href: "/dashboard" }, { label: "Operations" }]}>
         <div className="flex items-center justify-center py-32">
           <div className="flex items-center gap-2.5" style={{ color: "var(--circuit-text-muted)" }}>
             <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">

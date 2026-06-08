@@ -1535,6 +1535,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const [showChatManagerPanel, setShowChatManagerPanel] = useState<boolean>(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [hermesJobId, setHermesJobId] = useState<string | null>(null);
+  const [pendingHermesResult, setPendingHermesResult] = useState<string | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
 
   // showChatManager prop enables the chat history button but doesn't pre-open the panel
@@ -1625,6 +1626,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
       .catch(console.error);
   }, [selectedChatId]);
 
+  // Poll until Hermes result is ready, then store it — injection happens separately
   useEffect(() => {
     if (!hermesJobId) return;
     const intervalId = setInterval(async () => {
@@ -1635,20 +1637,28 @@ export function AIChatWidget(props: AIChatWidgetProps) {
         clearInterval(intervalId);
         setHermesJobId(null);
         if (payload.status === "ready" && payload.result) {
-          await sendHermesResult(payload.result);
+          setPendingHermesResult(payload.result);
         } else if (payload.status === "error") {
-          await sendHermesResult(`Hermes encountered an error: ${payload.message ?? "unknown"}`);
+          setPendingHermesResult(`Hermes encountered an error: ${payload.message ?? "unknown"}`);
         }
+        // not_found: job expired or server restarted — stop silently
       } catch {
         // network hiccup — keep polling
       }
     }, 3000);
     return () => clearInterval(intervalId);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hermesJobId]);
 
+  // Inject once the agent is free — avoids stale closure capturing busy=true
+  useEffect(() => {
+    if (!pendingHermesResult || busy) return;
+    const result = pendingHermesResult;
+    setPendingHermesResult(null);
+    void sendHermesResult(result);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingHermesResult, busy]);
+
   async function sendHermesResult(result: string) {
-    if (busy) return;
     setBusy(true);
     const injectedContent = `[Hermes response]: ${result}`;
     setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), parts: [] }]);
@@ -1712,7 +1722,14 @@ export function AIChatWidget(props: AIChatWidgetProps) {
         }
       }
     } catch (err: unknown) {
-      if (err instanceof Error && err.name !== "AbortError") {
+      if (err instanceof Error && err.name === "AbortError") {
+        // Remove the empty bubble we added — user aborted before any content arrived
+        setMessages((prev) => {
+          const msgs = [...prev];
+          if (msgs.length > 0 && msgs[msgs.length - 1].content === "") msgs.pop();
+          return msgs;
+        });
+      } else {
         setMessages((prev) => {
           const msgs = [...prev];
           msgs[msgs.length - 1] = { role: "assistant", content: "Failed to process Hermes response.", createdAt: new Date().toISOString() };

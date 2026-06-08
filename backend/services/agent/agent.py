@@ -1301,6 +1301,7 @@ async def _tool_remember(fact: str, config: RunnableConfig = None) -> str:  # ty
 
 
 _hermes_results: dict[str, str | None] = {}
+_hermes_background_tasks: set = set()  # prevents GC of in-flight asyncio tasks
 
 
 @_lc_tool("delegate_to_subagent")
@@ -1327,9 +1328,12 @@ async def _tool_delegate_to_subagent(task: str, config: RunnableConfig = None) -
                 data = response.json()
                 _hermes_results[job_id] = data["choices"][0]["message"]["content"]
         except Exception as exc:
+            logger.warning("hermes background task failed for job %s: %s", job_id, exc)
             _hermes_results[job_id] = f"__error__:{exc}"
 
-    _asyncio.create_task(_run())
+    task_obj = _asyncio.create_task(_run())
+    _hermes_background_tasks.add(task_obj)
+    task_obj.add_done_callback(_hermes_background_tasks.discard)
     return json.dumps({"hermes_job_id": job_id, "status": "processing"})
 
 
@@ -2558,9 +2562,17 @@ async def run_agent_stream(
                 yield {"type": "thinking", "text": label, "kind": "tool_call", "ok": True}
 
             elif etype == "on_tool_end" and ename == "delegate_to_subagent":
-                tool_output = event["data"].get("output", "")
+                raw_output = event["data"].get("output")
+                if isinstance(raw_output, str):
+                    tool_output_str = raw_output
+                elif hasattr(raw_output, "content"):
+                    # LangGraph v2 wraps tool returns in a ToolMessage
+                    raw_content = raw_output.content
+                    tool_output_str = raw_content if isinstance(raw_content, str) else ""
+                else:
+                    tool_output_str = ""
                 try:
-                    parsed_output = json.loads(tool_output) if isinstance(tool_output, str) else tool_output
+                    parsed_output = json.loads(tool_output_str) if tool_output_str else {}
                     hermes_job_id = parsed_output.get("hermes_job_id", "")
                     if hermes_job_id:
                         yield {"type": "hermes_delegated", "job_id": hermes_job_id}

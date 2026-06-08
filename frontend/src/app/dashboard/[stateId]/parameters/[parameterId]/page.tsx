@@ -137,7 +137,7 @@ export default function ParameterDetailPage() {
     : [];
 
   return (
-    <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Parameters", href: `/dashboard/${stateId}/parameters` }, { label: variable.name }]}>
+    <Shell crumbs={[{ label: "Master Panel", href: "/os" }, { label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Parameters", href: `/dashboard/${stateId}/parameters` }, { label: variable.name }]}>
       <NoticeToast
         message={syncToast?.message ?? null}
         tone={syncToast?.tone ?? "success"}

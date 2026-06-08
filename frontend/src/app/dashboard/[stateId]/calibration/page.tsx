@@ -521,7 +521,7 @@ export default function CalibrationPage() {
 
   if (!state) {
     return (
-      <Shell crumbs={[{ label: "Models", href: "/dashboard" }]}>
+      <Shell crumbs={[{ label: "Master Panel", href: "/os" }, { label: "Models", href: "/dashboard" }]}>
         <div className="py-20 text-center text-sm" style={{ color: "var(--fg)", opacity: 0.4 }}>Loading…</div>
       </Shell>
     );
@@ -536,6 +536,7 @@ export default function CalibrationPage() {
 
   return (
     <Shell crumbs={[
+      { label: "Master panel", href: "/os" },
       { label: "Models", href: "/dashboard" },
       { label: state.name, href: `/dashboard/${stateId}` },
       { label: "Model calibration" },

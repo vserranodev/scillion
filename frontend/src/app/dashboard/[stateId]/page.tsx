@@ -127,8 +127,8 @@ export default function StateDetailPage() {
   return (
     <Shell crumbs={
       fromOperations
-        ? [{ label: "Models", href: "/dashboard" }, { label: "Operations", href: "/dashboard/operations" }, { label: state.name }]
-        : [{ label: "Models", href: "/dashboard" }, { label: state.name }]
+        ? [{ label: "Master Panel", href: "/os" }, { label: "Models", href: "/dashboard" }, { label: "Operations", href: "/dashboard/operations" }, { label: state.name }]
+        : [{ label: "Master Panel", href: "/os" }, { label: "Models", href: "/dashboard" }, { label: state.name }]
     }>
       <div className="mx-auto max-w-7xl px-4 sm:px-8 pt-8 sm:pt-12 pb-20 sm:pb-32">
 

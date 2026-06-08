@@ -88,7 +88,7 @@ export default function ParametersPage() {
   };
 
   return (
-    <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Parameters" }]}>
+    <Shell crumbs={[{ label: "Master Panel", href: "/os" }, { label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Parameters" }]}>
       <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-4xl px-4 sm:px-8 pt-8 pb-24">
 

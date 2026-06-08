@@ -640,7 +640,7 @@ export default function OperationDetailPage() {
 
   if (loading) {
     return (
-      <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: "Operations", href: "/dashboard/operations" }, { label: "…" }]}>
+      <Shell crumbs={[{ label: "Master Panel", href: "/os" }, { label: "Models", href: "/dashboard" }, { label: "Operations", href: "/dashboard/operations" }, { label: "…" }]}>
         <div className="flex items-center justify-center py-32">
           <div className="flex items-center gap-2.5" style={{ color: "var(--fg-tertiary)" }}>
             <svg className="animate-spin" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
@@ -655,7 +655,7 @@ export default function OperationDetailPage() {
 
   if (notFound || !sim) {
     return (
-      <Shell crumbs={[{ label: "Models", href: "/dashboard" }, { label: "Operations", href: "/dashboard/operations" }, { label: "Not found" }]}>
+      <Shell crumbs={[{ label: "Master Panel", href: "/os" }, { label: "Models", href: "/dashboard" }, { label: "Operations", href: "/dashboard/operations" }, { label: "Not found" }]}>
         <div className="mx-auto max-w-3xl px-4 sm:px-8 pt-16 text-center">
           <p className="text-[13px] mb-1" style={{ color: "var(--fg-secondary)" }}>Operation not found</p>
           <p className="text-[11px] mb-6" style={{ color: "var(--fg-tertiary)" }}>This operation may have been deleted.</p>

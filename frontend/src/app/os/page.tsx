@@ -129,7 +129,7 @@ export default function OSPage() {
 
   const fetchAll = useCallback(async () => {
     const token = getAccessToken()
-    if (!token) return
+    if (!token) { clearAccessToken(); router.replace('/'); return }
     const headers = { Authorization: `Bearer ${token}` }
 
     const [statesResult, checkpointsResult, operationsResult] = await Promise.all([
@@ -137,6 +137,10 @@ export default function OSPage() {
       getCheckpoints({ query: { limit: 100 }, headers }),
       getOperations({ headers }),
     ])
+
+    if ([statesResult, checkpointsResult, operationsResult].some(r => r.response?.status === 401 || r.response?.status === 403)) {
+      clearAccessToken(); router.replace('/'); return
+    }
 
     const statesData = statesResult.data ?? []
     const recentOperations = operationsResult.data ?? []
@@ -163,7 +167,7 @@ export default function OSPage() {
       setFeaturedState(mostRecent)
     }
 
-  }, [])
+  }, [router])
 
   useEffect(() => {
     fetchAll()
@@ -571,6 +575,13 @@ export default function OSPage() {
 
   /* Chat bar placeholder shorter */
   .chat-input::placeholder { font-size: 12px; }
+
+  /* Model rows, op rows, action items — tighter on mobile */
+  .model-row { padding: 8px 10px; gap: 6px; }
+  .op-item { padding: 7px 10px; gap: 6px; }
+  .op-schedule { display: none; }
+  .action-item { padding: 8px 10px; }
+  .action-btns { padding-left: 8px; }
 }
 
 /* ═══════════════════════════════════════════════════════
@@ -581,6 +592,13 @@ export default function OSPage() {
   .stat-strip { grid-template-columns: repeat(2, 1fr); }
   .topbar-btn:not(.primary) { display: none; }
   .regime-badge { display: none; }
+
+  /* Even tighter on < 400px */
+  .model-row { padding: 7px 8px; gap: 5px; }
+  .op-item { padding: 6px 8px; gap: 5px; }
+  .action-item { padding: 7px 8px; }
+  .action-btns { padding-left: 6px; gap: 4px; }
+  .model-row-expand { width: 16px; height: 16px; }
 }
       `}</style>
 
@@ -736,6 +754,15 @@ export default function OSPage() {
 
             <button
               className="checkpoint-mobile-btn"
+              onClick={() => setBlueprintsOpen(true)}
+              title="Blueprints"
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink3)', padding: '5px 4px' }}
+            >
+              <LayoutTemplate size={14} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+
+            <button
+              className="checkpoint-mobile-btn"
               onClick={() => setCheckpointsModalOpen(true)}
               title="Checkpoints"
               style={{ alignItems: 'center', justifyContent: 'center', background: 'none', border: '1px solid var(--line2)', borderRadius: 'var(--radius)', padding: '5px 7px', color: 'var(--ink2)', cursor: 'pointer' }}
@@ -744,15 +771,6 @@ export default function OSPage() {
             </button>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <button
-                title="Blueprints"
-                onClick={() => setBlueprintsOpen(true)}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink3)', padding: 0 }}
-                onMouseEnter={e => { e.currentTarget.style.color = 'var(--ink)' }}
-                onMouseLeave={e => { e.currentTarget.style.color = 'var(--ink3)' }}
-              >
-                <LayoutTemplate size={14} strokeWidth={1.8} aria-hidden="true" />
-              </button>
               <Link
                 href="/usage"
                 style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--ink3)', textDecoration: 'none', letterSpacing: '0.04em' }}
