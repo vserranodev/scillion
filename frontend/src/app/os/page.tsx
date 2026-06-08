@@ -578,8 +578,11 @@ export default function OSPage() {
 
   /* Model rows, op rows, action items — tighter on mobile */
   .model-row { padding: 8px 10px; gap: 6px; }
-  .op-item { padding: 7px 10px; gap: 6px; }
+  .model-row-name { white-space: normal; word-break: break-word; }
+  .model-row-expand { flex-shrink: 0; }
+  .op-item { padding: 7px 10px; gap: 6px; grid-template-columns: minmax(0,1fr) auto; }
   .op-schedule { display: none; }
+  .op-status { font-size: 8px; padding: 2px 5px; flex-shrink: 0; }
   .action-item { padding: 8px 10px; }
   .action-btns { padding-left: 8px; }
 }
@@ -598,7 +601,7 @@ export default function OSPage() {
   .op-item { padding: 6px 8px; gap: 5px; }
   .action-item { padding: 7px 8px; }
   .action-btns { padding-left: 6px; gap: 4px; }
-  .model-row-expand { width: 16px; height: 16px; }
+  .model-row-expand { width: 16px; height: 16px; flex-shrink: 0; }
 }
       `}</style>
 

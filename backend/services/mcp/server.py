@@ -52,7 +52,7 @@ def chat(
     confirm_action_ids: Optional[List[str]] = None,
 ) -> str:
     """
-    Send a message to the Scillion AI copilot and get a response.
+    Send a message to Prometheus and get a response.
 
     ## How the inner agent works
 

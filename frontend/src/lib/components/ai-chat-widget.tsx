@@ -513,7 +513,7 @@ function WelcomeScreen({ onAction }: { onAction: (a: QuickAction) => void }) {
     <div className="w-full px-6 py-10 select-none text-center">
 
       <h2 className="text-[14px] font-semibold mb-1" style={{ color: "rgba(var(--fg-rgb),0.9)", letterSpacing: "-0.01em" }}>
-        Scillion AI
+        Prometheus
       </h2>
       <p className="text-[10.5px] mb-7" style={{ color: "rgba(var(--fg-rgb),0.55)", maxWidth: 220, margin: "0 auto 28px" }}>
         Design, simulate and understand your dynamics model
@@ -1519,6 +1519,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
     if (!props.openTrigger) return;
     setOpen(true);
     setMinimized(false);
+    if (isMobile) setPos(null); // re-center on mobile so it doesn't open at a stale off-screen position
     if (props.openMessage) setInput(props.openMessage);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.openTrigger]);
@@ -1705,11 +1706,17 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             const finalAnswer = (data.answer as string) ?? "";
             setMessages((prev) => {
               const msgs = [...prev];
+              const last = msgs[msgs.length - 1];
+              const nonTextParts = (last.parts ?? []).filter(p => p.type !== "text");
+              const finalParts: ContentPart[] = [
+                ...nonTextParts,
+                ...(finalAnswer ? [{ type: "text" as const, text: finalAnswer }] : []),
+              ];
               msgs[msgs.length - 1] = {
                 role: "assistant",
                 content: finalAnswer || "No response.",
                 createdAt: new Date().toISOString(),
-                parts: finalAnswer ? [{ type: "text" as const, text: finalAnswer }] : undefined,
+                parts: finalParts.length > 0 ? finalParts : undefined,
                 blocks: Array.isArray(data.blocks) ? (data.blocks as RichBlock[]) : undefined,
               };
               return msgs;
@@ -2312,7 +2319,7 @@ return (
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="inline-block h-1.5 w-1.5 rounded-full flex-shrink-0" style={{ background: statusColor }} />
                       <span className="text-[12px] font-light truncate" style={{ color: "rgba(var(--fg-rgb),0.8)", maxWidth: "220px" }}>
-                        {selectedChatName ?? "Scillion AI"}
+                        {selectedChatName ?? "Prometheus"}
                       </span>
                     </div>
                   </div>

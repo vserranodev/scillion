@@ -233,10 +233,11 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
       style={{ pointerEvents: "none" }}
     >
       <div
-        className="relative rounded-2xl flex flex-col gap-5 p-6"
+        className="relative rounded-2xl flex flex-col gap-5 p-6 overflow-y-auto custom-scrollbar"
         style={{
           width: "400px",
           maxWidth: "calc(100vw - 32px)",
+          maxHeight: "calc(100vh - 48px)",
           pointerEvents: "auto",
           background: "var(--bg-overlay)",
           border: "1px solid rgba(var(--fg-rgb),0.09)",
@@ -387,7 +388,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                   style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
                 >
                   <p className="text-[10px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>
-                    Connect any MCP-compatible AI into Scillion AI. Paste the URL below into your AI's MCP settings.
+                    Connect any MCP-compatible AI into Prometheus. Paste the URL below into your AI's MCP settings.
                   </p>
                   <div className="flex items-center gap-2">
                     <code
