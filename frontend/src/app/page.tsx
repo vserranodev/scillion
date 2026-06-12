@@ -12,6 +12,7 @@ import {
   ScrollProgress,
 } from "@/lib/components/landing-motion";
 import { CausalField } from "@/lib/components/causal-field";
+import { ScillionMark } from "@/lib/components/scillion-mark";
 
 export const dynamic = "force-dynamic";
 
@@ -41,9 +42,9 @@ const FEATURES = [
     desc: "Reverse-mode autodiff over every simulation step. Know exactly which parameters drive your outcome — and by how much.",
   },
   {
-    icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z"/></svg>,
-    title: "AI Copilot",
-    desc: "Describe your system in plain language. The agent builds the model, tunes parameters, runs sensitivity analysis, and explains what it found.",
+    icon: <ScillionMark variant="crest" size={20} />,
+    title: "Prometheus agent",
+    desc: "Describe your system in plain language. Prometheus builds the model, runs sensitivity analysis and explains what it found as you tell him to.",
   },
 ];
 
@@ -182,16 +183,19 @@ export default async function HomePage() {
 
             {/* ── Feature pillars ── */}
       <section className="mx-auto max-w-5xl px-6 pb-24">
-        <Stagger className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px"
-          step={110} y={26}
-          style={{ background: "rgba(var(--fg-rgb),0.07)", borderRadius: "16px", overflow: "hidden" }}>
+        <Stagger className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3"
+          step={90} y={22}>
           {FEATURES.map(f => (
-            <div key={f.title} className="group flex flex-col gap-5 p-6 h-full transition-colors duration-300 hover:bg-[var(--bg-surface)]"
-              style={{ background: "var(--bg-raised)" }}>
-              <div className="transition-transform duration-300 group-hover:-translate-y-0.5" style={{ color: "var(--accent)", opacity: 0.75 }}>{f.icon}</div>
-              <div className="flex flex-col gap-2">
-                <h3 className="text-[13px] font-semibold tracking-tight" style={{ color: "var(--fg)" }}>{f.title}</h3>
-                <p className="text-[11.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{f.desc}</p>
+            <div key={f.title}
+              className="group flex flex-col gap-3 rounded-2xl p-4 sm:p-5 h-full backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 border border-white/[0.06] hover:border-[rgba(var(--accent-rgb),0.28)] hover:shadow-[0_14px_34px_-14px_rgba(0,0,0,0.55)]"
+              style={{ background: "rgba(var(--bg-raised-rgb),0.5)" }}>
+              <div className="grid place-items-center h-8 w-8 sm:h-9 sm:w-9 rounded-xl transition-all duration-300 group-hover:scale-110 group-hover:-translate-y-0.5 bg-[rgba(var(--accent-rgb),0.1)] border border-[rgba(var(--accent-rgb),0.2)] group-hover:bg-[rgba(var(--accent-rgb),0.18)] group-hover:border-[rgba(var(--accent-rgb),0.4)] group-hover:shadow-[0_0_18px_-2px_rgba(var(--accent-rgb),0.45)]"
+                style={{ color: "var(--accent)" }}>
+                {f.icon}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <h3 className="text-[12px] sm:text-[12.5px] font-semibold tracking-tight" style={{ color: "var(--fg)" }}>{f.title}</h3>
+                <p className="text-[10.5px] sm:text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>{f.desc}</p>
               </div>
             </div>
           ))}

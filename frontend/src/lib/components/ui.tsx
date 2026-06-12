@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { clearAccessToken, getAccessToken } from "@/lib/utils";
 import { getCheckpoints } from "@/lib/api";
+import { ScillionMark } from "./scillion-mark";
 import { BlueprintPickerModal } from "./blueprint-picker-modal";
 import { CheckpointPanel } from "./checkpoint-panel";
 import { NoticeToast } from "./notice-toast";
@@ -128,7 +129,9 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
             className="flex items-center gap-0.5 text-[14px] font-semibold tracking-tight transition-opacity hover:opacity-80"
             style={{ color: "var(--fg)" }}
           >
-            <span style={{ color: "var(--accent)" }}>*</span>scillion
+            <span style={{ color: "var(--accent)", display: "inline-flex", alignItems: "center" }}>
+              <ScillionMark variant="crest" size={15} strokeWidth={1.4} />
+            </span>scillion
           </Link>
           {centerSlot && (
             <div className="absolute left-1/2 -translate-x-1/2 items-center select-none hidden md:flex">

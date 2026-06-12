@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { AIChatWidget, type AIChatWidgetProps } from "./ai-chat-widget";
+import { ScillionMark } from "./scillion-mark";
 
 export function useAskAgent() {
   const [open, setOpen] = useState(false);
@@ -64,9 +65,7 @@ export function AskAgentButton({ onClick, title }: { onClick: () => void; title?
       onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--status-notification) 20%, transparent)"; }}
       onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "color-mix(in srgb, var(--status-notification) 10%, transparent)"; }}
     >
-      <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-      </svg>
+      <ScillionMark variant="crest" size={9} strokeWidth={1.7} />
       Ask agent
     </button>
   );

@@ -33,6 +33,7 @@ import {
   type HermesDialogueRecord,
 } from "@/lib/api";
 import { GoldBtn } from "./ui";
+import { ScillionMark } from "./scillion-mark";
 import { RichBlockRenderer, type RichBlock } from "./rich-block-renderer";
 import { NoticeToast } from "./notice-toast";
 import { CommandList } from "./command-list";
@@ -524,6 +525,17 @@ function WelcomeScreen({ onAction }: { onAction: (a: QuickAction) => void }) {
   return (
     <div className="w-full px-6 py-10 select-none text-center">
 
+      {/* brand crest */}
+      <div className="flex justify-center mb-3">
+        <div className="relative">
+          <div className="absolute inset-0 blur-xl" aria-hidden
+            style={{ background: "radial-gradient(circle, rgba(var(--accent-rgb),0.28), transparent 70%)" }} />
+          <div className="relative" style={{ color: "var(--accent)" }}>
+            <ScillionMark variant="crest" size={46} strokeWidth={1.05} />
+          </div>
+        </div>
+      </div>
+
       <h2 className="text-[14px] font-semibold mb-1" style={{ color: "rgba(var(--fg-rgb),0.9)", letterSpacing: "-0.01em" }}>
         Prometheus
       </h2>
@@ -967,9 +979,9 @@ function AssistantMessageInner() {
 
   return (
     <MessagePrimitive.Root className="flex items-start gap-2.5 mb-5 group dv-assist-in">
-      {/* Small ✱ avatar */}
+      {/* Small crest avatar */}
       <div
-        className="flex-shrink-0 mt-0.5 flex items-center justify-center text-[10px] font-bold"
+        className="flex-shrink-0 mt-0.5 flex items-center justify-center"
         style={{
           height: "22px", width: "22px", borderRadius: "50%",
           background: isRunning ? "rgba(var(--accent-rgb),0.18)" : "rgba(var(--accent-rgb),0.09)",
@@ -980,7 +992,7 @@ function AssistantMessageInner() {
           flexShrink: 0,
         }}
       >
-        ✱
+        <ScillionMark variant="crest" size={12} strokeWidth={1.5} />
       </div>
 
       {/* Content */}
@@ -2266,11 +2278,7 @@ return (
               onMouseDown={e => { e.currentTarget.style.transform = "scale(0.94)"; }}
               onMouseUp={e => { e.currentTarget.style.transform = "scale(1.08)"; }}
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <rect x="11" y="2" width="2" height="20" rx="1"/>
-                <rect x="11" y="2" width="2" height="20" rx="1" transform="rotate(60 12 12)"/>
-                <rect x="11" y="2" width="2" height="20" rx="1" transform="rotate(120 12 12)"/>
-              </svg>
+              <ScillionMark variant="crest" size={22} strokeWidth={1.4} />
             </button>
           </div>
         </>

@@ -7,6 +7,8 @@ import { useRouter } from 'next/navigation'
 import { Clock, LayoutTemplate, Network } from 'lucide-react'
 import { ThemeToggle } from '@/lib/components/theme-toggle'
 import { AIChatWidget, ActionModal, AskAgentButton, AskAgentPopup, BlueprintPickerModal, ConfirmModal, CreateOperationModal, EditStateModal, useAskAgent, UserSettingsWidget } from '@/lib/components'
+import { ScillionMark } from '@/lib/components/scillion-mark'
+import { CausalField } from '@/lib/components/causal-field'
 import {
   approveAction,
   duplicateState,
@@ -109,6 +111,17 @@ export default function OSPage() {
   const [deletingState, setDeletingState] = useState<StateRead | null>(null)
   const [checkpointsModalOpen, setCheckpointsModalOpen] = useState(false)
   const [blueprintsOpen, setBlueprintsOpen] = useState(false)
+  const [showGraphBg, setShowGraphBg] = useState(false)
+
+  useEffect(() => {
+    setShowGraphBg(localStorage.getItem('scillion_master_graph_bg') === '1')
+  }, [])
+
+  const toggleGraphBg = () => setShowGraphBg(prev => {
+    const next = !prev
+    localStorage.setItem('scillion_master_graph_bg', next ? '1' : '0')
+    return next
+  })
 
   const toggleModelExpand = async (stateId: number) => {
     if (expandedModelId === stateId) { setExpandedModelId(null); return }
@@ -241,7 +254,8 @@ export default function OSPage() {
 }
 
 /* ── Page root ── */
-.os-page{background:var(--bg);color:var(--ink);font-family:'Outfit',sans-serif;font-size:13px;line-height:1.5;min-height:100vh;-webkit-font-smoothing:antialiased;}
+.os-page{background:var(--bg);color:var(--ink);font-family:'Outfit',sans-serif;font-size:13px;line-height:1.5;min-height:100vh;-webkit-font-smoothing:antialiased;isolation:isolate;}
+.os-graph-bg{position:fixed;inset:0;z-index:-1;pointer-events:none;}
 .os-page ::-webkit-scrollbar{width:4px;height:4px;}
 .os-page ::-webkit-scrollbar-track{background:transparent;}
 .os-page ::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px;}
@@ -613,13 +627,21 @@ export default function OSPage() {
       )}
 
       <div className={`layout os-page${sidebarOpen ? '' : ' sidebar-hidden'}`}>
+        {showGraphBg && (
+          <div className="os-graph-bg" aria-hidden>
+            <CausalField className="h-full w-full" />
+            <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(ellipse 95% 75% at 50% 32%, transparent, color-mix(in srgb, var(--bg) 55%, transparent) 96%)' }} />
+          </div>
+        )}
 
         {/* ── SIDEBAR ── */}
         <aside className="sidebar">
           <div className="sidebar-logo">
             <Link href="/os" style={{ textDecoration: 'none' }}>
               <span style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.01em', color: 'var(--ink)' }}>
-                <span style={{ color: 'var(--accent)' }}>*</span>scillion
+                <span style={{ color: 'var(--accent)', display: 'inline-flex', alignItems: 'center' }}>
+                  <ScillionMark variant="crest" size={15} strokeWidth={1.4} />
+                </span>scillion
               </span>
             </Link>
             <button
@@ -782,6 +804,26 @@ export default function OSPage() {
               >
                 Guide
               </Link>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showGraphBg}
+                onClick={toggleGraphBg}
+                title={showGraphBg ? 'Hide graph background' : 'Show graph background'}
+                style={{
+                  position: 'relative', flexShrink: 0, width: 34, height: 18, padding: 0,
+                  borderRadius: 999, border: 'none', cursor: 'pointer',
+                  background: showGraphBg ? 'var(--accent)' : 'var(--bg3)',
+                  transition: 'background 0.2s',
+                }}
+              >
+                <span style={{
+                  position: 'absolute', top: 2, left: 2, width: 14, height: 14, borderRadius: '50%',
+                  background: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,0.25)',
+                  transform: showGraphBg ? 'translateX(16px)' : 'translateX(0)',
+                  transition: 'transform 0.2s',
+                }} />
+              </button>
               <ThemeToggle />
               <button
                 title="Log out"
@@ -860,7 +902,7 @@ export default function OSPage() {
 
               {/* CHECKPOINTS — left, widest column (hidden on mobile, shown via modal) */}
               <div className="checkpoint-col-desktop panel-wrap">
-                <button className="agent-chip" onClick={() => askSection('Summarise my recent checkpoints and highlight anything that needs attention.')} title="Ask agent">✱</button>
+                <button className="agent-chip" onClick={() => askSection('Summarise my recent checkpoints and highlight anything that needs attention.')} title="Ask agent"><ScillionMark variant="crest" size={13} strokeWidth={1.5} /></button>
                 <div className="panel">
                 <div className="panel-header">
                   <Link href="/dashboard" className="panel-title">
@@ -914,7 +956,7 @@ export default function OSPage() {
               <div className="ops-col">
 
                 <div className="panel-wrap">
-                  <button className="agent-chip" onClick={() => askSection('Give me a status overview of my recent operations and flag any issues.')} title="Ask agent">✱</button>
+                  <button className="agent-chip" onClick={() => askSection('Give me a status overview of my recent operations and flag any issues.')} title="Ask agent"><ScillionMark variant="crest" size={13} strokeWidth={1.5} /></button>
                   <div className="panel">
                   <div className="panel-header">
                     <Link href="/dashboard/operations" className="panel-title">
@@ -962,7 +1004,7 @@ export default function OSPage() {
                 </div>
 
                 <div className="panel-wrap">
-                  <button className="agent-chip" onClick={() => askSection('Explain my actions and help me decide which to approve or reject.')} title="Ask agent">✱</button>
+                  <button className="agent-chip" onClick={() => askSection('Explain my actions and help me decide which to approve or reject.')} title="Ask agent"><ScillionMark variant="crest" size={13} strokeWidth={1.5} /></button>
                   <div className="panel">
                   <div className="panel-header">
                     <Link href="/dashboard/operations" className="panel-title">
@@ -1013,7 +1055,7 @@ export default function OSPage() {
 
               {/* MODELS — right column */}
               <div className="panel-wrap">
-                <button className="agent-chip" onClick={() => askSection('Give me an overview of my models, their state, and what I should focus on next.')} title="Ask agent">✱</button>
+                <button className="agent-chip" onClick={() => askSection('Give me an overview of my models, their state, and what I should focus on next.')} title="Ask agent"><ScillionMark variant="crest" size={13} strokeWidth={1.5} /></button>
                 <div className="panel">
                   <div className="panel-header">
                     <Link href="/dashboard" className="panel-title">

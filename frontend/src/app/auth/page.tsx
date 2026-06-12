@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { loginWithPassword, registerWithPassword } from "@/lib/utils";
+import { ScillionLockup } from "@/lib/components/scillion-mark";
 
 export default function AuthPage() {
   const router = useRouter();
@@ -55,9 +56,9 @@ export default function AuthPage() {
       />
 
       <div className="relative w-full max-w-[400px]">
-        {/* Back */}
-        <div className="text-[24px] font-semibold tracking-tight mb-8 text-center" style={{ color: "var(--fg)" }}>
-          <span style={{ color: "var(--accent)" }}>*</span>scillion
+        {/* Brand lockup */}
+        <div className="mb-8 flex justify-center">
+          <ScillionLockup width={150} />
         </div>
 
         <Link
