@@ -194,6 +194,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
           custom_instructions: s.data.custom_instructions ?? "",
           preferred_domain: s.data.preferred_domain ?? "",
           ...(s.data.agent_memory !== undefined ? { agent_memory: s.data.agent_memory } : {}),
+          block_action_execution: s.data.block_action_execution ?? false,
         } as any);
         if (mcp.data) { setMcpToken(mcp.data.mcp_token); setMcpUrl(mcp.data.mcp_url); }
       })
@@ -362,6 +363,47 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                   <polyline points="6 9 12 15 18 9" />
                 </svg>
               </div>
+            </div>
+
+            {/* Block action execution — hard kill-switch */}
+            <div className="flex items-start justify-between gap-3 rounded-xl px-3 py-2.5"
+              style={{
+                background: settings.block_action_execution ? "rgba(var(--c-neg-rgb),0.06)" : "rgba(var(--fg-rgb),0.03)",
+                border: `1px solid ${settings.block_action_execution ? "rgba(var(--c-neg-rgb),0.22)" : "rgba(var(--fg-rgb),0.06)"}`,
+              }}>
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="text-[10px] uppercase tracking-[0.14em] font-medium" style={{ color: "rgba(var(--fg-rgb),0.58)" }}>
+                  Block action execution
+                </span>
+                <span className="text-[10px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
+                  Prevents from executing any action.
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!!settings.block_action_execution}
+                onClick={() => setSettings((s) => ({ ...s, block_action_execution: !s.block_action_execution }))}
+                className="relative flex-shrink-0 mt-0.5 rounded-full transition-colors duration-200"
+                style={{
+                  width: "40px",
+                  height: "22px",
+                  background: settings.block_action_execution ? "rgba(var(--c-neg-rgb),0.85)" : "rgba(var(--fg-rgb),0.18)",
+                }}
+              >
+                <span
+                  className="absolute rounded-full transition-transform duration-200"
+                  style={{
+                    top: "2px",
+                    left: "2px",
+                    width: "18px",
+                    height: "18px",
+                    background: "#fff",
+                    boxShadow: "0 1px 3px rgba(0,0,0,0.3)",
+                    transform: settings.block_action_execution ? "translateX(18px)" : "translateX(0)",
+                  }}
+                />
+              </button>
             </div>
 
             {/* MCP Connect */}

@@ -29,6 +29,16 @@ function DemoCard({
   structure: BlueprintStructureResponse | null;
 }) {
   const [tab, setTab] = useState<Tab>("structure");
+  const [expanded, setExpanded] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
+
+  const toggle = () => {
+    setExpanded((prev) => {
+      const next = !prev;
+      if (next) setHasOpened(true);
+      return next;
+    });
+  };
 
   const history = result.history as Record<string, number[]>;
   const parameter_names = Object.keys(result.parameters ?? {});
@@ -57,15 +67,24 @@ function DemoCard({
   ];
 
   return (
-    <div className="rounded-2xl overflow-hidden"
-      style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
+    <div className="group/card rounded-2xl overflow-hidden transition-all duration-500"
+      style={{
+        background: "var(--bg-raised)",
+        border: `1px solid ${expanded ? "rgba(var(--accent-rgb),0.22)" : "rgba(var(--fg-rgb),0.07)"}`,
+        boxShadow: expanded ? "0 18px 60px -24px rgba(0,0,0,0.55)" : "none",
+      }}>
 
-      {/* Header */}
-      <div className="flex items-center justify-between px-5 pt-4 pb-3"
-        style={{ borderBottom: "1px solid rgba(var(--fg-rgb),0.06)" }}>
+      {/* Header — click to expand / collapse */}
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={expanded}
+        className="w-full flex items-center justify-between gap-3 px-5 py-4 text-left transition-colors duration-300 hover:bg-[rgba(var(--fg-rgb),0.02)]"
+        style={{ borderBottom: expanded ? "1px solid rgba(var(--fg-rgb),0.06)" : "1px solid transparent" }}
+      >
         {name && (
-          <div className="flex flex-col gap-1.5">
-            <span className="self-start text-[9px] font-bold uppercase tracking-widest px-3 py-1 rounded-full"
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="shrink-0 text-[9px] font-bold uppercase tracking-widest px-3 py-1 rounded-full"
               style={{
                 background: "rgba(var(--accent-rgb),0.1)",
                 color: "var(--accent)",
@@ -73,108 +92,148 @@ function DemoCard({
               }}>
               Blueprint
             </span>
-            <p className="text-[13px] font-semibold tracking-tight" style={{ color: "var(--fg)" }}>{name}</p>
+            <p className="text-[13px] font-semibold tracking-tight truncate" style={{ color: "var(--fg)" }}>{name}</p>
           </div>
         )}
-        {/* Tabs */}
-        <div className="flex items-center gap-0.5 ml-auto">
-          {TABS.map(t => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className="px-3 py-1 rounded-lg text-[11px] font-medium transition-all"
-              style={{
-                background: tab === t.id ? "rgba(var(--accent-rgb),0.12)" : "transparent",
-                color: tab === t.id ? "var(--accent)" : "rgba(var(--fg-rgb),0.45)",
-                border: tab === t.id ? "1px solid rgba(var(--accent-rgb),0.22)" : "1px solid transparent",
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
+        <div className="flex items-center gap-3 shrink-0 ml-auto">
+          <span className="hidden sm:inline text-[10.5px] font-medium tracking-tight transition-opacity duration-300"
+            style={{ color: "rgba(var(--fg-rgb),0.4)", opacity: expanded ? 0 : 1 }}>
+            {expanded ? "" : "View"}
+          </span>
+          {/* chevron */}
+          <span className="grid place-items-center h-7 w-7 rounded-full transition-all duration-500"
+            style={{
+              background: expanded ? "rgba(var(--accent-rgb),0.12)" : "rgba(var(--fg-rgb),0.05)",
+              border: `1px solid ${expanded ? "rgba(var(--accent-rgb),0.25)" : "rgba(var(--fg-rgb),0.08)"}`,
+              transform: expanded ? "rotate(180deg)" : "rotate(0deg)",
+            }}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+              stroke={expanded ? "var(--accent)" : "rgba(var(--fg-rgb),0.5)"}
+              strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
+          </span>
+        </div>
+      </button>
+
+      {/* Collapsible body — grid-rows 0fr→1fr for smooth auto-height animation */}
+      <div
+        className="grid transition-[grid-template-rows] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+        style={{ gridTemplateRows: expanded ? "1fr" : "0fr" }}
+      >
+        <div className="overflow-hidden min-h-0">
+          <div
+            className="transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+            style={{
+              opacity: expanded ? 1 : 0,
+              transform: expanded ? "translateY(0)" : "translateY(8px)",
+            }}
+          >
+            {hasOpened && (
+              <>
+                {/* Tabs */}
+                <div className="flex items-center gap-0.5 px-5 pt-3 pb-1">
+                  {TABS.map(t => (
+                    <button
+                      key={t.id}
+                      onClick={() => setTab(t.id)}
+                      className="px-3 py-1 rounded-lg text-[11px] font-medium transition-all"
+                      style={{
+                        background: tab === t.id ? "rgba(var(--accent-rgb),0.12)" : "transparent",
+                        color: tab === t.id ? "var(--accent)" : "rgba(var(--fg-rgb),0.45)",
+                        border: tab === t.id ? "1px solid rgba(var(--accent-rgb),0.22)" : "1px solid transparent",
+                      }}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Simulation tab */}
+                {tab === "sim" && (
+                  <>
+                    <div className="p-4 grid grid-cols-3 gap-2">
+                      {ranked.map(({ n, p }) => {
+                        const val = (result.parameters as Record<string, number>)[n];
+                        const pos = p >= 0;
+                        const significant = Math.abs(p) > 0.05;
+                        return (
+                          <div key={n} className="flex flex-col gap-1 rounded-xl p-3"
+                            style={{
+                              background: significant
+                                ? pos ? "rgba(var(--c-pos-rgb),0.06)" : "rgba(var(--c-neg-rgb),0.06)"
+                                : "rgba(var(--fg-rgb),0.03)",
+                              border: `1px solid ${significant
+                                ? pos ? "rgba(var(--c-pos-rgb),0.18)" : "rgba(var(--c-neg-rgb),0.18)"
+                                : "rgba(var(--fg-rgb),0.06)"}`,
+                            }}>
+                            <span className="text-[8.5px] font-bold uppercase tracking-widest truncate leading-none"
+                              style={{ color: "rgba(var(--fg-rgb),0.36)" }}>
+                              {n.replace(/_/g, " ")}
+                            </span>
+                            <span className="text-[17px] font-bold tabular-nums tracking-tight leading-tight mt-0.5"
+                              style={{ color: "var(--fg)" }}>
+                              {compactNumber(val)}
+                            </span>
+                            {significant && (
+                              <span className="text-[10px] font-semibold tabular-nums leading-none"
+                                style={{ color: pos ? "rgba(var(--c-pos-rgb),0.85)" : "rgba(var(--c-neg-rgb),0.85)" }}>
+                                {pos ? "↑" : "↓"}&thinsp;{Math.abs(p).toFixed(1)}%
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div style={{ height: "1px", background: "rgba(var(--fg-rgb),0.06)" }} />
+                    <div className="px-3 py-3">
+                      <LineChart series={series} x_label="Step" height={240} />
+                    </div>
+                  </>
+                )}
+
+                {/* Influence Graph tab */}
+                {tab === "influence" && (
+                  <div className="p-4" style={{ height: 480 }}>
+                    {structure ? (
+                      <ModelInfluenceGraph
+                        history={result.history as Record<string, number[]>}
+                        stateful_parameters={structure.parameters.filter(p => p.kind === "stateful")}
+                        parameters={structure.parameters.filter(p => p.kind === "stateless")}
+                      />
+                    ) : (
+                      <div className="flex items-center justify-center h-full text-[12px]"
+                        style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+                        Structure data unavailable.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Structure tab */}
+                {tab === "structure" && (
+                  <div className="p-4" style={{ height: 480 }}>
+                    {structure ? (
+                      <ModelStructureGraph
+                        stateful_parameters={structure.parameters.filter(p => p.kind === "stateful")}
+                        stateless_parameters={structure.parameters.filter(p => p.kind === "stateless")}
+                        overrides={{}}
+                        onOverride={() => {}}
+                        readOnly
+                      />
+                    ) : (
+                      <div className="flex items-center justify-center h-full text-[12px]"
+                        style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+                        Structure data unavailable.
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
         </div>
       </div>
-
-      {/* Simulation tab */}
-      {tab === "sim" && (
-        <>
-          <div className="p-4 grid grid-cols-3 gap-2">
-            {ranked.map(({ n, p }) => {
-              const val = (result.parameters as Record<string, number>)[n];
-              const pos = p >= 0;
-              const significant = Math.abs(p) > 0.05;
-              return (
-                <div key={n} className="flex flex-col gap-1 rounded-xl p-3"
-                  style={{
-                    background: significant
-                      ? pos ? "rgba(var(--c-pos-rgb),0.06)" : "rgba(var(--c-neg-rgb),0.06)"
-                      : "rgba(var(--fg-rgb),0.03)",
-                    border: `1px solid ${significant
-                      ? pos ? "rgba(var(--c-pos-rgb),0.18)" : "rgba(var(--c-neg-rgb),0.18)"
-                      : "rgba(var(--fg-rgb),0.06)"}`,
-                  }}>
-                  <span className="text-[8.5px] font-bold uppercase tracking-widest truncate leading-none"
-                    style={{ color: "rgba(var(--fg-rgb),0.36)" }}>
-                    {n.replace(/_/g, " ")}
-                  </span>
-                  <span className="text-[17px] font-bold tabular-nums tracking-tight leading-tight mt-0.5"
-                    style={{ color: "var(--fg)" }}>
-                    {compactNumber(val)}
-                  </span>
-                  {significant && (
-                    <span className="text-[10px] font-semibold tabular-nums leading-none"
-                      style={{ color: pos ? "rgba(var(--c-pos-rgb),0.85)" : "rgba(var(--c-neg-rgb),0.85)" }}>
-                      {pos ? "↑" : "↓"}&thinsp;{Math.abs(p).toFixed(1)}%
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          <div style={{ height: "1px", background: "rgba(var(--fg-rgb),0.06)" }} />
-          <div className="px-3 py-3">
-            <LineChart series={series} x_label="Step" height={240} />
-          </div>
-        </>
-      )}
-
-      {/* Influence Graph tab */}
-      {tab === "influence" && (
-        <div className="p-4" style={{ height: 480 }}>
-          {structure ? (
-            <ModelInfluenceGraph
-              history={result.history as Record<string, number[]>}
-              stateful_parameters={structure.parameters.filter(p => p.kind === "stateful")}
-              parameters={structure.parameters.filter(p => p.kind === "stateless")}
-            />
-          ) : (
-            <div className="flex items-center justify-center h-full text-[12px]"
-              style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
-              Structure data unavailable.
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Structure tab */}
-      {tab === "structure" && (
-        <div className="p-4" style={{ height: 480 }}>
-          {structure ? (
-            <ModelStructureGraph
-              stateful_parameters={structure.parameters.filter(p => p.kind === "stateful")}
-              stateless_parameters={structure.parameters.filter(p => p.kind === "stateless")}
-              overrides={{}}
-              onOverride={() => {}}
-              readOnly
-            />
-          ) : (
-            <div className="flex items-center justify-center h-full text-[12px]"
-              style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
-              Structure data unavailable.
-            </div>
-          )}
-        </div>
-      )}
     </div>
   );
 }

@@ -46,3 +46,5 @@ class UserSettings(BaseModel):
     preferred_domain: str = Field(default="", max_length=100)
     agent_autonomy_level: str = Field(default="supervised")
     agent_memory: str = Field(default="", max_length=8000)
+    
+    block_action_execution: bool = Field(default=False)

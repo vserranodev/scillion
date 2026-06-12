@@ -2113,6 +2113,10 @@ export type UserSettings = {
      * Agent Memory
      */
     agent_memory?: string;
+    /**
+     * Block Action Execution
+     */
+    block_action_execution?: boolean;
 };
 
 /**

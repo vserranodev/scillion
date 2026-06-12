@@ -54,47 +54,26 @@ def chat(
     """
     Send a message to Prometheus and get a response.
 
-    ## How the inner agent works
+    ## How the agent works
 
-    Each call runs a multi-phase reasoning graph:
-      1. Classify — determines whether the request is a direct question, a
-         read (inspect/simulate), or a write (create/modify/schedule).
-      2. Fetch — reads live model data from the database (entity lists,
-         simulation results, IDs). Only fetches what is needed for the plan.
-      3. Plan — reasons over the fetched data and calls propose_changes with
-         the full set of write operations (stateful parameters, stateless parameters, operands,
-         scheduled operations).
-      4. Execute — runs the proposed changes immediately (autonomous mode)
-         or queues them for user confirmation (supervised mode).
+    Prometheus runs a ReAct loop — it reasons, calls tools, observes results,
+    and repeats until it has a complete answer.
 
-    The agent writes formulas using readable entity names (e.g.
-    `customers * churn_rate`).
+    Read tools (get_states, get_parameters, run_simulation, etc.) execute
+    immediately. Write tools (create/update/delete parameters, schedule
+    operations, etc.) are bundled into a single propose_changes call and
+    executed immediately. If the response includes `pending_confirmation: true`,
+    call this tool again with the same `session_id` and pass the pending action
+    IDs in `confirm_action_ids` to complete the write.
+
     Entity names in responses are wrapped as `§stateful:name`, `§stateless:name`,
-    or `§param:name` for UI colour rendering.
-
-    ## Autonomy modes
-
-    **Autonomous (default for MCP):** writes execute immediately after the plan
-    phase. The response will have `proposed_actions: []` and
-    `pending_confirmation: false` — this is correct and expected. No follow-up
-    confirmation call is needed.
-
-    **Supervised:** writes are queued and returned as `proposed_actions` with
-    `pending_confirmation: true`. To execute them you MUST call this tool again
-    with the SAME `session_id` and pass the action IDs in `confirm_action_ids`.
-    Without the same session_id the pending state is lost and confirmation fails.
-
-    If writes are being proposed but never executed, the user's autonomy level
-    may be set to supervised. Ask them to switch to autonomous in their Scillion
-    settings so that writes apply immediately through this tool.
+    or `§param:name` for UI colour rendering. Formulas use readable entity names
+    (e.g. `customers * churn_rate`).
 
     ## Important
 
     - Never mention internal numeric IDs (state_id, parameter_id, etc.) to
       the user. Use names only. IDs are for tool call parameters only.
-    - In supervised mode, `confirm_action_ids` must list the exact IDs from
-      `proposed_actions`. There is no magic value like "all" — pass the
-      actual ID strings.
 
     Args:
         message:             Your instruction or question (natural language).
@@ -102,9 +81,8 @@ def chat(
                              recently active model.
         session_id:          Conversation thread ID. Omit to start a new thread;
                              pass the same value across turns to continue it.
-        confirm_action_ids:  Supervised mode only — list of action ID strings
-                             from a previous response's proposed_actions to
-                             approve and execute. Not needed in autonomous mode.
+        confirm_action_ids:  List of action ID strings from a previous response's
+                             proposed_actions to approve and execute.
     """
     sid = session_id or uuid4().hex
     body: dict[str, Any] = {

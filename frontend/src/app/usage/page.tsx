@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Navbar, NoticeToast, BlueprintSection } from "@/lib/components";
+import { CausalField } from "@/lib/components/causal-field";
 import { applyBlueprint } from "@/lib/api";
 import { getAccessToken } from "@/lib/utils";
 
@@ -50,7 +51,19 @@ export default function UsagePage() {
   }
 
   return (
-    <div className="min-h-screen" style={{ background: "var(--bg-base)" }}>
+    <div className="relative min-h-screen" style={{ background: "var(--bg-base)" }}>
+      {/* ── Global causal field — covers the whole page, fixed behind content ── */}
+      <div aria-hidden className="fixed inset-0 z-0 pointer-events-none">
+        <CausalField className="h-full w-full" />
+        <div className="absolute inset-0"
+          style={{ background: "radial-gradient(ellipse 95% 75% at 50% 32%, transparent, rgba(var(--bg-base-rgb),0.42) 96%)" }} />
+        <div className="absolute inset-x-0 top-0 h-32"
+          style={{ background: "linear-gradient(to bottom, var(--bg-base), transparent)" }} />
+        <div className="absolute inset-x-0 bottom-0 h-32"
+          style={{ background: "linear-gradient(to top, var(--bg-base), transparent)" }} />
+      </div>
+
+      <div className="relative z-10">
       <Navbar />
       <NoticeToast
         message={toast}
@@ -1149,7 +1162,7 @@ export default function UsagePage() {
           )}
         </section>
 
-        {/* AI Assistant */}
+        {/* Prometheus */}
         <section>
           <button
             onClick={() => toggleSection('assistant')}
@@ -1157,7 +1170,7 @@ export default function UsagePage() {
             style={{ background: expandedSections.assistant ? "rgba(var(--fg-rgb),0.05)" : "transparent" }}
           >
             <h2 className="text-2xl font-bold" style={{ color: "var(--fg)" }}>
-              AI Assistant
+              Prometheus
             </h2>
             <svg
               width="24"
@@ -1178,21 +1191,21 @@ export default function UsagePage() {
           {expandedSections.assistant && (
           <div className="space-y-6 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              The AI agent is a reasoning system built into every model workspace. It reads your model, runs simulations, proposes changes, calibrates against real data, and answers questions — all from a single conversation. It is not a chatbot that describes what you should do. It does it, shows you what it intends to execute, and waits for your confirmation before anything changes.
+              Prometheus is Scillion's AI — a reasoning system built into every model workspace. It reads your model, runs simulations, proposes changes, calibrates against real data, and answers questions — all from a single conversation. It is not a chatbot that describes what you should do. It does it, shows you what it intends to execute, and waits for your confirmation before anything changes.
             </p>
 
             <div>
-              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>What the agent can do</h3>
+              <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>What Prometheus can do</h3>
               <div className="space-y-3">
                 {([
-                  ["Build models from scratch", "Describe the system you want to model and the agent builds the full parameter structure — stateful accumulators, stateless constants, operations — with realistic domain defaults. It proposes everything for your review before creating anything."],
-                  ["Modify existing models", "Add parameters, update values, change operations, delete what isn't needed. The agent reads your current model state before proposing any change, so it never overwrites something without knowing it exists."],
-                  ["Run simulations and analyse results", "Ask it to simulate and it runs the engine, reads the output, and gives you a concise analysis — what grew, what collapsed, which variable is the binding constraint, and what to look at next."],
-                  ["Calibrate against real data", "Provide observed values for any variable and the agent runs the calibration engine, computes the drift between your model and reality, and identifies which parameters to adjust and by how much — ranked by influence."],
-                  ["What-if exploration", "Ask what happens if a parameter changes and the agent runs a simulation with that override without touching the saved model. You get the answer without side effects."],
-                  ["Schedule operations", "Ask it to set up a recurring simulation run and it schedules it for you — specifying the time, frequency, and simulation parameters."],
-                  ["Configure and propose actions", "Ask it to set up an outbound HTTP action — tell it the system you want to call and what data to send. The agent proposes the endpoint, method, body template with live parameter placeholders, and an optional trigger condition. A secure form opens for you to fill in credentials. It can also monitor the model and propose an existing action for execution when it judges conditions are right."],
-                  ["Answer structural questions", "Ask why a variable behaves a certain way, what drives a given parameter, or how to model a specific real-world mechanism. The agent reads your model and answers from the actual structure, not from general knowledge."],
+                  ["Build models from scratch", "Describe the system you want to model and Prometheus builds the full parameter structure — stateful accumulators, stateless constants, operations — with realistic domain defaults. It proposes everything for your review before creating anything."],
+                  ["Modify existing models", "Add parameters, update values, change operations, delete what isn't needed. Prometheus reads your current model state before proposing any change, so it never overwrites something without knowing it exists."],
+                  ["Run simulations and analyse results", "Ask it to simulate and Prometheus runs the engine, reads the output, and gives you a concise analysis — what grew, what collapsed, which variable is the binding constraint, and what to look at next."],
+                  ["Calibrate against real data", "Provide observed values for any variable and Prometheus runs the calibration engine, computes the drift between your model and reality, and identifies which parameters to adjust and by how much — ranked by influence."],
+                  ["What-if exploration", "Ask what happens if a parameter changes and Prometheus runs a simulation with that override without touching the saved model. You get the answer without side effects."],
+                  ["Schedule operations", "Ask it to set up a recurring simulation run and Prometheus schedules it for you — specifying the time, frequency, and simulation parameters."],
+                  ["Configure and propose actions", "Ask it to set up an outbound HTTP action — tell it the system you want to call and what data to send. Prometheus proposes the endpoint, method, body template with live parameter placeholders, and an optional trigger condition. A secure form opens for you to fill in credentials. It can also monitor the model and propose an existing action for execution when it judges conditions are right."],
+                  ["Answer structural questions", "Ask why a variable behaves a certain way, what drives a given parameter, or how to model a specific real-world mechanism. Prometheus reads your model and answers from the actual structure, not from general knowledge."],
                 ] as [string, string][]).map(([title, desc]) => (
                   <div key={title} className="flex gap-3">
                     <span className="font-semibold flex-shrink-0" style={{ color: "var(--accent)", minWidth: 220 }}>{title}</span>
@@ -1205,7 +1218,7 @@ export default function UsagePage() {
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>How confirmation works</h3>
               <p>
-                Any action that modifies the model — creating parameters, updating values, deleting anything — goes through a confirmation step. The agent proposes a batch of changes, you review each one, select which to apply, and confirm. Nothing executes automatically. You can accept all, reject all, or pick individual actions from the list.
+                Any action that modifies the model — creating parameters, updating values, deleting anything — goes through a confirmation step. Prometheus proposes a batch of changes, you review each one, select which to apply, and confirm. Nothing executes automatically. You can accept all, reject all, or pick individual actions from the list.
               </p>
               <p style={{ marginTop: "0.75rem" }}>
                 Read-only actions — simulations, calibrations, questions — execute immediately without confirmation.
@@ -1215,14 +1228,14 @@ export default function UsagePage() {
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Reasoning transparency</h3>
               <p>
-                Every agent response shows a collapsible reasoning section. You can see exactly which tools the agent called, in what order, and what it read before proposing an action. This makes the agent's decisions auditable — you are never just trusting an answer, you can inspect the reasoning that produced it.
+                Every Prometheus response shows a collapsible reasoning section. You can see exactly which tools it called, in what order, and what it read before proposing an action. This makes its decisions auditable — you are never just trusting an answer, you can inspect the reasoning that produced it.
               </p>
             </div>
 
             <div>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Limits</h3>
               <p>
-                The agent works within your model. It cannot access data sources you haven't connected, simulate more than 50 steps in a single turn (use the Simulate panel for longer runs), or make assumptions about your domain that aren't reflected in the model structure. When it's uncertain, it asks rather than guesses.
+                Prometheus works within your model. It cannot access data sources you haven't connected, or make assumptions about your domain that aren't reflected in the model structure. When it's uncertain, it asks rather than guesses. Prometheus never sees your data source credentials — they are decrypted server-side only to fetch values, and are never included in anything the AI reads.
               </p>
             </div>
           </div>
@@ -1337,6 +1350,7 @@ export default function UsagePage() {
           </a>
         </section>
 
+      </div>
       </div>
     </div>
   );

@@ -78,6 +78,7 @@ async def get_user_settings(
         preferred_domain=s.get("preferred_domain", ""),
         agent_autonomy_level=s.get("agent_autonomy_level", "supervised"),
         agent_memory=s.get("agent_memory", ""),
+        block_action_execution=s.get("block_action_execution", False),
     )
 
 

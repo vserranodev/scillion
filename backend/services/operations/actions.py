@@ -54,6 +54,25 @@ async def _execute_action_async(action_id: int) -> dict:
         if not action:
             return {"status": "error", "message": "Action not found"}
 
+        # ── Kill-switch ──────────────────────────────────────────────────────
+        # Actions are the only writes Scillion makes OUTSIDE itself (outbound HTTP
+        # to external systems). If the owning user has blocked action execution,
+        # refuse to fire — no matter what triggered it (agent, manual approval, or
+        # an automatic trigger condition). Reads from data sources are unaffected.
+        state_id = await _get_state_id(db, action.operation_id)
+        if await _block_action_execution(db, state_id):
+            action.status = "blocked"
+            await db.commit()
+            await _write_notification(
+                db,
+                state_id=state_id,
+                event="action_blocked",
+                message=f"Action '{action.name}' blocked — action execution is disabled in your AI settings.",
+                data={"action_id": action_id, "operation_id": action.operation_id},
+            )
+            logger.warning("Action %s blocked — block_action_execution enabled for owner", action_id)
+            return {"status": "blocked", "message": "Action execution is disabled in the user's settings."}
+
         action.status = "executing"
         await db.commit()
 
@@ -129,3 +148,15 @@ async def _get_state_id(db, operation_id: int) -> int:
     from models.simulation import Simulation
     result = await db.execute(select(Simulation.state_id).where(Simulation.id == operation_id))
     return result.scalar_one_or_none() or 0
+
+
+async def _block_action_execution(db, state_id: int) -> bool:
+    """True if the user owning this state has the action-execution kill-switch on."""
+    from sqlalchemy import select
+    from models.state import State
+    from models.user import User
+    result = await db.execute(
+        select(User.settings).join(State, State.user_id == User.id).where(State.id == state_id)
+    )
+    settings = result.scalar_one_or_none() or {}
+    return bool(settings.get("block_action_execution", False))
