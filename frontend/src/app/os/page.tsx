@@ -84,10 +84,23 @@ function CheckpointAskAgentBtn({ stateId, message }: { stateId: number; message:
   )
 }
 
+/* ── Loading skeleton ─────────────────────────────────── */
+
+function Skeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div style={{ padding: '6px 0' }}>
+      {Array.from({ length: rows }).map((_, index) => (
+        <div key={index} className="skeleton-row" style={{ width: `${72 + (index % 3) * 9}%` }} />
+      ))}
+    </div>
+  )
+}
+
 /* ── component ───────────────────────────────────────── */
 
 export default function OSPage() {
   const router = useRouter()
+  const [loaded, setLoaded] = useState(false)
   const [states, setStates] = useState<StateRead[]>([])
   const [checkpoints, setCheckpoints] = useState<CheckpointItem[]>([])
   const [allActions, setAllActions] = useState<ActionRead[]>([])
@@ -160,6 +173,7 @@ export default function OSPage() {
     setStates(statesData)
     setCheckpoints(checkpointsResult.data ?? [])
     setOperations(recentOperations)
+    setLoaded(true)
 
     const actionResults = await Promise.all(
       recentOperations.map(operation =>
@@ -184,8 +198,10 @@ export default function OSPage() {
 
   useEffect(() => {
     fetchAll()
-    const interval = setInterval(fetchAll, 60_000)
-    return () => clearInterval(interval)
+    const tick = () => { if (!document.hidden) fetchAll() }   // skip refresh while tab is hidden
+    const interval = setInterval(tick, 60_000)
+    document.addEventListener('visibilitychange', tick)        // refresh immediately on return
+    return () => { clearInterval(interval); document.removeEventListener('visibilitychange', tick) }
   }, [fetchAll])
 
   useEffect(() => {
@@ -252,6 +268,21 @@ export default function OSPage() {
   --font-display:'Instrument Serif',serif;
   --sidebar-w: 216px;
 }
+
+[data-theme="dark"] {
+  --bg:#080b16; --bg1:#0d1121; --bg2:#121829; --bg3:#1a2138; --bg4:#222a45;
+  --line:rgba(255,255,255,0.07); --line2:rgba(255,255,255,0.11); --line3:rgba(255,255,255,0.18);
+  --ink:#e8e9ee; --ink2:#a6aabd; --ink3:#71768f; --ink4:#454b66;
+  --green:#34d399; --green-dim:rgba(52,211,153,0.12); --green-glow:rgba(52,211,153,0.22);
+  --amber:#fbbf24; --amber-bg:rgba(251,191,36,0.10); --amber-dim:rgba(251,191,36,0.18);
+  --red:#f87171; --red-bg:rgba(248,113,113,0.10); --red-dim:rgba(248,113,113,0.18);
+  --blue:#60a5fa; --blue-bg:rgba(96,165,250,0.10);
+  --shadow-xs:0 1px 3px rgba(0,0,0,0.40),0 1px 2px rgba(0,0,0,0.30);
+  --shadow-sm:0 2px 8px rgba(0,0,0,0.45),0 1px 3px rgba(0,0,0,0.35);
+  --shadow-md:0 4px 16px rgba(0,0,0,0.50),0 2px 6px rgba(0,0,0,0.40);
+}
+[data-theme="dark"] .main::before{background-image:radial-gradient(circle,rgba(255,255,255,0.035) 1px,transparent 1px);}
+[data-theme="dark"] .chat-send:hover{background:var(--ink2);}
 
 /* ── Page root ── */
 .os-page{background:var(--bg);color:var(--ink);font-family:'Outfit',sans-serif;font-size:13px;line-height:1.5;min-height:100vh;-webkit-font-smoothing:antialiased;isolation:isolate;}
@@ -479,6 +510,8 @@ export default function OSPage() {
 .hermes-name{font-family:var(--font-mono);font-size:9.5px;font-weight:500;color:var(--ink);}
 .hermes-info{font-size:11px;color:var(--ink2);}
 .empty-state{padding:20px 15px;font-family:var(--font-mono);font-size:10px;color:var(--ink4);text-align:center;}
+.skeleton-row{height:9px;border-radius:5px;margin:9px 12px;background:var(--ink4);animation:skeleton-pulse 1.3s ease-in-out infinite;}
+@keyframes skeleton-pulse{0%,100%{opacity:0.10;}50%{opacity:0.22;}}
 
 /* ── Chat bar ── */
 .chat-bar{background:var(--bg1);border:1.5px solid var(--line2);border-radius:10px;padding:10px 13px;display:flex;align-items:center;gap:9px;box-shadow:var(--shadow-xs);transition:border-color 0.15s,box-shadow 0.15s;}
@@ -921,7 +954,7 @@ export default function OSPage() {
                   </select>
                 </div>
                 <div style={{ overflowY: 'auto', maxHeight: 340 }}>
-                  {filteredCheckpoints.length === 0 ? (
+                  {!loaded ? <Skeleton rows={5} /> : filteredCheckpoints.length === 0 ? (
                     <div className="empty-state">No checkpoints yet{checkpointDateFilter !== 'all' ? ' in this period' : ' yet'}</div>
                   ) : filteredCheckpoints.map(checkpoint => {
                     const notificationData = checkpoint.notification_data as Record<string, unknown> | null
@@ -965,7 +998,7 @@ export default function OSPage() {
                     </Link>
                   </div>
                   <div style={{ overflowY: 'auto', maxHeight: 160 }}>
-                    {operations.length === 0 ? (
+                    {!loaded ? <Skeleton rows={3} /> : operations.length === 0 ? (
                       <>
                         <div className="empty-state">No operations yet</div>
                         <div style={{ padding: '0 6px 12px' }}>
@@ -1016,7 +1049,7 @@ export default function OSPage() {
                     )}
                   </div>
                   <div style={{ overflowY: 'auto', maxHeight: 160 }}>
-                    {pendingActions.length === 0 ? (
+                    {!loaded ? <Skeleton rows={3} /> : pendingActions.length === 0 ? (
                       <>
                         <div className="empty-state">No actions yet</div>
                         <div style={{ padding: '0 6px 12px' }}>
@@ -1073,7 +1106,7 @@ export default function OSPage() {
                     </Link>
                   </div>
                   <div style={{ overflowY: 'auto', maxHeight: 340 }}>
-                    {states.length === 0 ? (
+                    {!loaded ? <Skeleton rows={5} /> : states.length === 0 ? (
                       <>
                         <div className="empty-state">No models yet</div>
                         <div style={{ padding: '0 6px 12px' }}>

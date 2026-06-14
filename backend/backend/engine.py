@@ -381,11 +381,6 @@ class Stateless:
     def gradient(self):
         return self.value.gradient
 
-# class StatefulRate(Stateless): # PREVIOUSLY, FLOWS
-#     """Stateless parameter — recomputed each step from its formula, or constant if formula is None."""
-#     def __init__(self, name: str, operation: callable, operands):
-#         super().__init__(name=name, operation=operation, operands=operands)
-
 class Stateful:
     """Stateful parameter — retains value across steps and integrates its net-rate operation over time."""
     def __init__(self, name, value, operation=None, operands=None):

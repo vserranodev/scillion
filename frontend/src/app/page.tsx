@@ -135,8 +135,8 @@ export default async function HomePage() {
             ))}
           </Stagger>
           <Reveal delay={120} y={28} blur={10}>
-            <h1 className="lp-aurora-text whitespace-nowrap font-bold leading-[1.04] tracking-[-0.035em] text-center w-full"
-              style={{ fontSize: "clamp(1.6rem, 4vw, 3.25rem)" }}>
+            <h1 className="whitespace-nowrap font-bold leading-[1.04] tracking-[-0.035em] text-center w-full"
+              style={{ fontSize: "clamp(1.6rem, 4vw, 3.25rem)", color: "var(--fg)" }}>
               Causal dynamics engine
             </h1>
           </Reveal>

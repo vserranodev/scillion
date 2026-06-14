@@ -330,6 +330,13 @@ body {
 ::-webkit-scrollbar-thumb { background: var(--border-subtle); border-radius: 999px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--border-default); }
 
+/* ── mobile scroll: momentum + no scroll-chaining to the page behind ── */
+.overflow-y-auto, .overflow-auto, .overflow-y-scroll, .custom-scrollbar,
+[style*="overflow-y: auto"], [style*="overflow: auto"], [style*="overflow-y: scroll"] {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* ── focus ring ── */
 :focus-visible {
   outline: 1.5px solid var(--accent);

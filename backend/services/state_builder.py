@@ -55,11 +55,18 @@ def _wrap_named_operation(operation: str, operands: list):
         pattern = r"(?<![a-zA-Z0-9_])" + re.escape(name) + r"(?![a-zA-Z0-9_])"
         normalized_operation = re.sub(pattern, placeholder, normalized_operation)
 
-    def operation_with_named_operands(*_):
-        scope = {
-            placeholder: (name_map[name].value if hasattr(name_map[name], "value") else name_map[name])
-            for name, placeholder in name_to_placeholder.items()
-        }
+    def operation_with_named_operands(*args):
+        # Backend-agnostic path: the caller passes operand values positionally and
+        # they already match the placeholders v0, v1, ... (same order as operands),
+        # so this works for NumPy Elements or torch tensors alike.
+        if args:
+            scope = {f"v{index}": args[index] for index in range(len(args))}
+        else:
+            # Closure fallback: read the captured operand objects' current values.
+            scope = {
+                placeholder: (name_map[name].value if hasattr(name_map[name], "value") else name_map[name])
+                for name, placeholder in name_to_placeholder.items()
+            }
         try:
             return eval(normalized_operation, {"__builtins__": {}}, scope)
         except Exception as exc:

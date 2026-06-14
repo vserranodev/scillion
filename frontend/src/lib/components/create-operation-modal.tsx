@@ -124,6 +124,9 @@ export function CreateOperationModal({
         border: "1px solid var(--circuit-card-border-lit)",
         boxShadow: "0 24px 64px rgba(0,0,0,0.45), 0 4px 16px rgba(0,0,0,0.3)",
         overflow: "hidden",
+        maxHeight: "calc(100dvh - 32px)",
+        display: "flex",
+        flexDirection: "column",
       }}>
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4"
@@ -148,7 +151,7 @@ export function CreateOperationModal({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="px-5 py-4 space-y-4">
+        <form onSubmit={handleSubmit} className="px-5 py-4 space-y-4 overflow-y-auto flex-1 min-h-0">
           <div>
             <label style={lbl}>Name <span style={{ color: "var(--circuit-text-muted)", fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(optional)</span></label>
             <input type="text" value={name} onChange={(e) => setName(e.target.value)}
