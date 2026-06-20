@@ -11,7 +11,7 @@ import json
 
 from services.authentication.authentication import current_active_user
 from backend.database import get_db
-from backend.embeddings import Embedding, Serrana, SerranaAnalyticEDMD
+from backend.embeddings import Embedding, ScillionNet, ScillionNetAnalyticEDMD
 from api.routers.simulation import _build_state_from_db
 
 from models.crud.predictive_model import (
@@ -168,7 +168,7 @@ async def train_predictive_model(
     )
 
     # 5. Train EDMD and persist
-    network = SerranaAnalyticEDMD(n_vars=n_vars)
+    network = ScillionNetAnalyticEDMD(n_vars=n_vars)
     result  = network.fit(embeddings)
     logger.info(f"[TRAIN] loss={result.training_log[0]['loss']:.6f}")
 
@@ -223,7 +223,7 @@ async def predict_playground(
             detail=f"Each row in input_vector must have length {n_vars}",
         )
 
-    network = Serrana.from_base64(
+    network = ScillionNet.from_base64(
         db_object.model_weights,
         n_vars = n_vars,
     )

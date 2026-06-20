@@ -16,7 +16,7 @@ from backend.engine import (
     Stateful as engine_stateful_parameter,
     display_value,
 )
-from backend.embeddings import Serrana, TrainingResult
+from backend.embeddings import ScillionNet, TrainingResult
 from models.user import User
 from schemas.parameter import ParameterRead
 from schemas.simulation import SimulationExecutionResponse
@@ -212,7 +212,7 @@ async def train_scillion(
     _, embedding = simulation_state.simulate(steps=request.steps, embed=True)
 
     logger.info(f"[TRAIN] ScillionNet — n_vars={embedding.n_vars}")
-    network = Serrana(n_vars=embedding.n_vars)
+    network = ScillionNet(n_vars=embedding.n_vars)
     result: TrainingResult = network.fit(embedding)
 
     last_raw = embedding.tensor[-1, :, 0]   # [n_vars] last training step modal value
@@ -263,7 +263,7 @@ async def predict(
             detail=f"input_vector length {len(request.input_vector)} must match n_vars {n_vars}",
         )
 
-    network = Serrana.from_base64(request.model_weights, n_vars=n_vars)
+    network = ScillionNet.from_base64(request.model_weights, n_vars=n_vars)
     input_values = torch.tensor(request.input_vector, dtype=torch.float32)
     preds = network.predict_n_steps(
         input_vector = input_values,

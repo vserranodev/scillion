@@ -73,9 +73,9 @@ class Embedding:
         return cls(tensor=torch.from_numpy(matrix), variable_names=variable_names)
 
 
-# ── Serrana ───────────────────────────────────────────────────────────────────
+# ── ScillionNet ───────────────────────────────────────────────────────────────────
 
-class Serrana(nn.Module):
+class ScillionNet(nn.Module):
     """
     VAR(1) fitted in a PCA subspace — handles collinearity and near-constant variables.
 
@@ -162,7 +162,7 @@ class Serrana(nn.Module):
     def fit(
         self,
         embedding: Embedding | list[Embedding],
-    ) -> Serrana.TrainingResult:
+    ) -> ScillionNet.TrainingResult:
         embeddings: list[Embedding] = (
             [embedding] if isinstance(embedding, Embedding) else list(embedding)
         )
@@ -279,7 +279,7 @@ class Serrana(nn.Module):
         pca_basis: torch.Tensor,
         Z_t:       torch.Tensor,
         Z_t1:      torch.Tensor,
-    ) -> Serrana.TrainingResult:
+    ) -> ScillionNet.TrainingResult:
         """
         Spectral clip on A_k, back-project to full variable space, store buffers.
 
@@ -299,7 +299,7 @@ class Serrana(nn.Module):
 
         one_step_mse = float(nn.functional.mse_loss(Z_t @ A_k.T + bias_k, Z_t1))
 
-        return Serrana.TrainingResult(
+        return ScillionNet.TrainingResult(
             training_log             = [{"epoch": 0, "loss": one_step_mse}],
             rms_scale                = self.x_std,
             dynamics_jacobian_matrix = A_full,
@@ -334,7 +334,6 @@ class Serrana(nn.Module):
         rms_scale = x_range.clamp(min=1e-6)
         lower_bounds, upper_bounds = self._parse_bounds(variable_bounds)
 
-        logger.info(f"[SERRANA predict] A norm={self.A_flat.norm():.4f}, bias norm={self.bias.norm():.4f}")
 
         # Scale input to RMS-normalised space (no centering — RMS normalisation has no mean).
         current_state_scaled = input_vector / rms_scale
@@ -374,12 +373,12 @@ class Serrana(nn.Module):
         return base64.b64encode(buffer.getvalue()).decode()
 
     @classmethod
-    def from_base64(cls, b64: str, n_vars: int) -> Serrana:
+    def from_base64(cls, b64: str, n_vars: int) -> ScillionNet:
         loaded_state = torch.load(io.BytesIO(base64.b64decode(b64)), weights_only=True)
         if "B_structural" in loaded_state:
-            return SerranaStructural.from_base64(b64, n_vars)
+            return ScillionNetStructural.from_base64(b64, n_vars)
         if "B_k" in loaded_state:
-            return SerranaAnalyticEDMD.from_base64(b64, n_vars)
+            return ScillionNetAnalyticEDMD.from_base64(b64, n_vars)
         network = cls(n_vars=n_vars)
         network.load_state_dict(loaded_state, strict=False)
         network.eval()
@@ -421,7 +420,7 @@ class Serrana(nn.Module):
 
 # ── SerranaEDMD ───────────────────────────────────────────────────────────────
 
-class SerranaAnalyticEDMD(Serrana):
+class ScillionNetAnalyticEDMD(ScillionNet):
     """
     EDMD in PCA k-space: Extended DMD with a Koopman lift fitted entirely in the
     low-dimensional PCA subspace discovered during preprocessing.
@@ -463,7 +462,7 @@ class SerranaAnalyticEDMD(Serrana):
     def fit(
         self,
         embedding: Embedding | list[Embedding],
-    ) -> Serrana.TrainingResult:
+    ) -> ScillionNet.TrainingResult:
         """
         Joint data-driven fit of A_k and B_k in PCA k-space.
 
@@ -541,14 +540,14 @@ class SerranaAnalyticEDMD(Serrana):
             f"MSE_k={one_step_mse:.6f}, A_k σ_max={sn:.4f}, B_k norm={B_k.norm():.4f}"
         )
 
-        return Serrana.TrainingResult(
+        return ScillionNet.TrainingResult(
             training_log             = [{"epoch": 0, "loss": one_step_mse}],
             rms_scale                = rms_scale,
             dynamics_jacobian_matrix = A_full,
         )
 
     @classmethod
-    def from_base64(cls, b64: str, n_vars: int) -> SerranaAnalyticEDMD:
+    def from_base64(cls, b64: str, n_vars: int) -> ScillionNetAnalyticEDMD:
         loaded_state = torch.load(io.BytesIO(base64.b64decode(b64)), weights_only=True)
         pca_basis = loaded_state.get("pca_basis")
         k = int(pca_basis.shape[1]) if pca_basis is not None else 1
@@ -614,7 +613,7 @@ class SerranaAnalyticEDMD(Serrana):
 
 # ── SerranaStructural ─────────────────────────────────────────────────────────
 
-class SerranaStructural(Serrana):
+class ScillionNetStructural(ScillionNet):
     """
     Structural Koopman: linear DMD backbone + sparse bilinear residual correction.
 
@@ -658,7 +657,7 @@ class SerranaStructural(Serrana):
         self,
         embedding:  Embedding | list[Embedding],
         mult_pairs: list[tuple[int, int]] | None = None,
-    ) -> Serrana.TrainingResult:
+    ) -> ScillionNet.TrainingResult:
         """
         Parameters
         ----------
@@ -784,7 +783,7 @@ class SerranaStructural(Serrana):
     # ── Deserialisation ───────────────────────────────────────────────────────
 
     @classmethod
-    def from_base64(cls, b64: str, n_vars: int) -> SerranaStructural:
+    def from_base64(cls, b64: str, n_vars: int) -> ScillionNetStructural:
         loaded_state = torch.load(io.BytesIO(base64.b64decode(b64)), weights_only=True)
         network = cls(n_vars=n_vars)
         network.load_state_dict(loaded_state, strict=False)
@@ -831,4 +830,4 @@ def extract_multiplicative_pairs(
 
 # ── Module alias for backward compatibility ───────────────────────────────────
 
-TrainingResult = Serrana.TrainingResult
+TrainingResult = ScillionNet.TrainingResult

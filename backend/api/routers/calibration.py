@@ -211,7 +211,7 @@ async def calibrate_from_simulation(
             stateful_parameter.reset()
 
         # 2. Run simulation with full graph so backprop traces through all steps
-        _sim_result = sim_state.simulate(steps=n_steps, dt=dt, attach_graph=True)
+        _sim_result = sim_state.simulate(steps=n_steps, dt=dt, attach_graph=True, reset=False)  # statefuls reset above
         new_history: dict = _sim_result[0] if isinstance(_sim_result, tuple) else _sim_result
 
         # 3. Compute drift for this iterationackend
@@ -445,7 +445,7 @@ def _compute_bptt_gradients(
         for stateful in all_stateful:
             stateful.reset()
         # Full graph through all target_step steps — exact BPTT
-        sim_state.simulate(steps=target_step, dt=dt, attach_graph=True)
+        sim_state.simulate(steps=target_step, dt=dt, attach_graph=True, reset=False)  # statefuls reset above
 
         for obs_name in obs_names:
             stateful_obj = next((s for s in all_stateful if s.name == obs_name), None)

@@ -361,7 +361,7 @@
       "kind": "stateful",
       "value": 1.0,
       "description": "L3 STOCK — Available cognitive capacity for new work (0→1). Drains under high cognitive load, recovers when load is low. Multiplier on weekly_output_score.",
-      "operation": "execution_capacity + (capacity_recovery - capacity_drain)"
+      "operation": "capacity_recovery - capacity_drain"
     },
 
     {
@@ -369,7 +369,7 @@
       "kind": "stateful",
       "value": 0.7,
       "description": "L3 STOCK — Quality of deep work sessions (0→1). Degrades under parallelism overload and overdue pressure. Multiplier on weekly_output_score.",
-      "operation": "focus_depth + (focus_gain - focus_loss)"
+      "operation": "focus_gain - focus_loss"
     },
 
     {
@@ -377,7 +377,7 @@
       "kind": "stateful",
       "value": 0.5,
       "description": "L3 STOCK — Career-level momentum compounding over months (0→1). Grows from project completions and positive velocity, decays from persistent overdue pressure and delivery risk.",
-      "operation": "professional_momentum + (momentum_gain - momentum_decay)"
+      "operation": "momentum_gain - momentum_decay"
     },
 
     {
@@ -385,7 +385,7 @@
       "kind": "stateful",
       "value": 0.2,
       "description": "L3 STOCK — Accumulated deployment and quality debt (0→1). Grows from open issues and low output, reduces when output is consistently high.",
-      "operation": "technical_debt_pressure + (debt_accumulation - debt_reduction)"
+      "operation": "debt_accumulation - debt_reduction"
     },
 
     {

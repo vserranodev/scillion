@@ -8,6 +8,33 @@ import { CausalField } from "@/lib/components/causal-field";
 import { applyBlueprint } from "@/lib/api";
 import { getAccessToken } from "@/lib/utils";
 
+/* ── Reusable workflow stepper — numbered badges, responsive connector ── */
+function Stepper({ steps }: { steps: { label: string; desc: string }[] }) {
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-start">
+      {steps.map((step, index) => (
+        <div key={step.label} className="relative flex sm:block items-start sm:flex-1 pb-5 last:pb-0 sm:pb-0">
+          {index < steps.length - 1 && (
+            <>
+              {/* mobile: vertical connector */}
+              <span className="sm:hidden absolute w-px" style={{ left: 13, top: 28, bottom: 0, background: "rgba(var(--fg-rgb),0.15)" }} />
+              {/* desktop: horizontal connector (center-to-center, behind badges) */}
+              <span className="hidden sm:block absolute h-px left-1/2 w-full" style={{ top: 13, background: "rgba(var(--fg-rgb),0.15)" }} />
+            </>
+          )}
+          <div className="relative z-[1] shrink-0 grid place-items-center rounded-full sm:mx-auto" style={{ width: 28, height: 28, background: "var(--accent-subtle)", border: "1px solid rgba(var(--accent-rgb),0.4)", color: "var(--accent)", fontSize: 12, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+            {index + 1}
+          </div>
+          <div className="ml-3 sm:ml-0 sm:mt-3 sm:px-3 sm:text-center">
+            <div className="text-[13px] font-semibold" style={{ color: "var(--fg)" }}>{step.label}</div>
+            <div className="text-[11.5px] leading-snug mt-1" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{step.desc}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function UsagePage() {
   const router = useRouter();
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
@@ -171,6 +198,52 @@ export default function UsagePage() {
           </button>
           {expandedSections.fundamentals && (
             <div className="space-y-6 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
+
+            {/* ── Mental-model schema: how one simulation step flows ── */}
+            <div style={{ background: "rgba(var(--fg-rgb),0.025)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "14px", padding: "24px 20px" }}>
+              <div className="text-[10px] font-bold uppercase tracking-[0.16em] mb-6 text-center" style={{ color: "rgba(var(--fg-rgb),0.42)" }}>
+                How the engine thinks · one step
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch justify-center gap-2.5">
+                {/* Parameters */}
+                <div className="flex-1 sm:max-w-[200px] rounded-xl px-4 py-3.5 text-center" style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.12)" }}>
+                  <div className="text-[9px] font-bold uppercase tracking-[0.14em] mb-1.5" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>CURRENT STATE (t)</div>
+                  <div className="text-[13.5px] font-semibold mb-1" style={{ color: "var(--fg)" }}>Parameters</div>
+                  <div className="text-[10.5px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>all current values</div>
+                </div>
+
+                <div className="flex items-center justify-center shrink-0 rotate-90 sm:rotate-0" style={{ color: "rgba(var(--accent-rgb),0.7)" }}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12" /><polyline points="13 6 19 12 13 18" /></svg>
+                </div>
+
+                {/* Operation (accent) */}
+                <div className="flex-1 sm:max-w-[200px] rounded-xl px-4 py-3.5 text-center" style={{ background: "var(--accent-subtle)", border: "1px solid rgba(var(--accent-rgb),0.4)", boxShadow: "0 0 28px -8px rgba(var(--accent-rgb),0.45)" }}>
+                  <div className="text-[9px] font-bold uppercase tracking-[0.14em] mb-1.5" style={{ color: "var(--accent)" }}>compute</div>
+                  <div className="text-[13.5px] font-semibold mb-1" style={{ color: "var(--fg)" }}>Equations/Values</div>
+                  <div className="text-[10.5px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>each parameter evaluates</div>
+                </div>
+
+                <div className="flex items-center justify-center shrink-0 rotate-90 sm:rotate-0" style={{ color: "rgba(var(--accent-rgb),0.7)" }}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12" /><polyline points="13 6 19 12 13 18" /></svg>
+                </div>
+
+                {/* New state — both parameter kinds update */}
+                <div className="flex-1 sm:max-w-[210px] rounded-xl px-4 py-3.5 text-center" style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.12)" }}>
+                  <div className="text-[9px] font-bold uppercase tracking-[0.14em] mb-2" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>new state (t + 1)</div>
+                  <div className="flex flex-col gap-1.5">
+                    <div className="text-[10.5px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.6)" }}><span className="font-semibold" style={{ color: "var(--fg)" }}>Stateless</span> · recomputed</div>
+                    <div className="text-[10.5px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.6)" }}><span className="font-semibold" style={{ color: "var(--fg)" }}>Stateful</span> · += result × Δt</div>
+                  </div>
+                </div>
+              </div>
+
+              {/* feedback loop */}
+              <div className="mt-5 flex items-center justify-center gap-2 text-[10.5px] font-medium" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" /></svg>
+                <span>the updated state feeds the next step · <span style={{ color: "var(--accent)" }}>t → t+1</span></span>
+              </div>
+            </div>
 
             <div>
               <h3 className="font-semibold mb-3" style={{ color: "var(--accent)" }}>Stateful parameters</h3>
@@ -417,25 +490,12 @@ export default function UsagePage() {
 
             <div style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "10px", padding: "20px" }}>
               <h3 className="font-semibold mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How it works</h3>
-              <div className="flex items-start gap-0" style={{ flexWrap: "nowrap", overflowX: "auto" }}>
-                {[
-                  { step: "01", label: "Pick a simulation", desc: "Choose a completed simulation run as the baseline — the predictions you want to compare against reality." },
-                  { step: "02", label: "Add observations", desc: "Enter the real values you measured for any variable, and optionally which step they were measured at." },
-                  { step: "03", label: "Analyze", desc: "The engine retraces each parameter's influence through the full causal chain and finds the joint adjustment that minimises the total gap." },
-                  { step: "04", label: "Apply", desc: "Select the suggestions you agree with and apply. Changes take effect on the next simulation run." },
-                ].map((item, i, arr) => (
-                  <div key={item.step} className="flex items-start" style={{ flex: "1 1 0", minWidth: "140px" }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: "11px", color: "rgba(var(--fg-rgb),0.58)", marginBottom: "4px", fontVariantNumeric: "tabular-nums" }}>{item.step}</div>
-                      <div style={{ fontWeight: 600, color: "var(--accent)", marginBottom: "6px" }}>{item.label}</div>
-                      <div style={{ fontSize: "12px", color: "rgba(var(--fg-rgb),0.6)", lineHeight: "1.5" }}>{item.desc}</div>
-                    </div>
-                    {i < arr.length - 1 && (
-                      <div style={{ padding: "0 12px", paddingTop: "18px", color: "rgba(var(--fg-rgb),0.55)", flexShrink: 0 }}>→</div>
-                    )}
-                  </div>
-                ))}
-              </div>
+              <Stepper steps={[
+                { label: "Pick a simulation", desc: "Choose a completed simulation run as the baseline — the predictions you want to compare against reality." },
+                { label: "Add observations", desc: "Enter the real values you measured for any variable, and optionally which step they were measured at." },
+                { label: "Analyze", desc: "The engine retraces each parameter's influence through the full causal chain and finds the joint adjustment that minimises the total gap." },
+                { label: "Apply", desc: "Select the suggestions you agree with and apply. Changes take effect on the next simulation run." },
+              ]} />
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
@@ -460,6 +520,47 @@ export default function UsagePage() {
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold mb-2" style={{ color: "var(--accent)" }}>Reading the drift chart</h3>
               <p className="mb-3">Each divergence row contains a small chart that tells the complete drift story visually:</p>
+
+              {/* ── Annotated drift-chart schema ── */}
+              <div className="my-4 flex justify-center rounded-xl py-4" style={{ background: "rgba(var(--fg-rgb),0.025)", border: "1px solid rgba(var(--fg-rgb),0.1)" }}>
+                <svg viewBox="0 0 440 185" width="100%" style={{ maxWidth: 440 }} role="img" aria-label="Drift chart: predicted trajectory versus observed value, with the gap shaded as drift">
+                  <defs>
+                    <linearGradient id="usageDriftArea" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" style={{ stopColor: "rgba(var(--accent-rgb),0.26)" }} />
+                      <stop offset="100%" style={{ stopColor: "rgba(var(--accent-rgb),0)" }} />
+                    </linearGradient>
+                  </defs>
+
+                  {/* axes */}
+                  <line x1="40" y1="18" x2="40" y2="150" strokeWidth="1" style={{ stroke: "rgba(var(--fg-rgb),0.18)" }} />
+                  <line x1="40" y1="150" x2="388" y2="150" strokeWidth="1" style={{ stroke: "rgba(var(--fg-rgb),0.18)" }} />
+
+                  {/* trajectory area + line */}
+                  <polygon points="40,138 95,128 150,112 205,90 260,72 315,58 360,48 360,150 40,150" fill="url(#usageDriftArea)" />
+                  <polyline points="40,138 95,128 150,112 205,90 260,72 315,58 360,48" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "rgba(var(--fg-rgb),0.85)" }} />
+
+                  {/* gap zone (= drift) */}
+                  <rect x="351" y="48" width="18" height="44" rx="2" strokeWidth="1" strokeDasharray="3 3" style={{ fill: "rgba(var(--c-neg-rgb),0.16)", stroke: "rgba(var(--c-neg-rgb),0.5)" }} />
+                  <line x1="377" y1="48" x2="377" y2="92" strokeWidth="1.5" style={{ stroke: "rgba(var(--c-neg-rgb),0.85)" }} />
+                  <polyline points="374,51 377,48 380,51" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "rgba(var(--c-neg-rgb),0.85)" }} />
+                  <polyline points="374,89 377,92 380,89" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: "rgba(var(--c-neg-rgb),0.85)" }} />
+                  <text x="385" y="73" fontSize="10" fontWeight="700" style={{ fill: "rgba(var(--c-neg-rgb),0.95)" }}>drift</text>
+
+                  {/* predicted (filled dot) */}
+                  <circle cx="360" cy="48" r="4.5" style={{ fill: "rgba(var(--fg-rgb),0.95)" }} />
+                  <text x="350" y="40" fontSize="10" textAnchor="end" style={{ fill: "rgba(var(--fg-rgb),0.75)" }}>predicted</text>
+
+                  {/* observed (ring marker) */}
+                  <circle cx="360" cy="92" r="6" fill="none" strokeWidth="2" style={{ stroke: "var(--accent)" }} />
+                  <circle cx="360" cy="92" r="1.8" style={{ fill: "var(--accent)" }} />
+                  <text x="350" y="107" fontSize="10" textAnchor="end" style={{ fill: "var(--accent)" }}>observed</text>
+
+                  {/* axis hints */}
+                  <text x="330" y="170" fontSize="9" style={{ fill: "rgba(var(--fg-rgb),0.4)" }}>step →</text>
+                  <text x="13" y="88" fontSize="9" transform="rotate(-90 13 88)" style={{ fill: "rgba(var(--fg-rgb),0.4)" }}>value</text>
+                </svg>
+              </div>
+
               <div className="space-y-2 mb-3">
                 {([
                   ["Trajectory line + gradient area", "The simulation's predicted values over time, shown as a white polyline with a coloured gradient fill underneath. This is the full history of what the model expected to happen."],
@@ -559,25 +660,12 @@ export default function UsagePage() {
             {/* How it works — big picture */}
             <div style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "10px", padding: "20px" }}>
               <h3 className="font-semibold mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How it works</h3>
-              <div className="flex items-start gap-0" style={{ flexWrap: "nowrap", overflowX: "auto" }}>
-                {[
-                  { step: "01", label: "Build", desc: "Define stateful and stateless parameters to describe your system." },
-                  { step: "02", label: "Simulate", desc: "Run the engine to generate time-series trajectories for all variables." },
-                  { step: "03", label: "Train", desc: "Select simulation runs as training data. The model fits in under a second." },
-                  { step: "04", label: "Forecast", desc: "Set a starting point and project forward. Each step feeds the next." },
-                ].map((item, i, arr) => (
-                  <div key={item.step} className="flex items-start" style={{ flex: "1 1 0", minWidth: "140px" }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: "11px", color: "rgba(var(--fg-rgb),0.58)", marginBottom: "4px", fontVariantNumeric: "tabular-nums" }}>{item.step}</div>
-                      <div style={{ fontWeight: 600, color: "var(--accent)", marginBottom: "6px" }}>{item.label}</div>
-                      <div style={{ fontSize: "12px", color: "rgba(var(--fg-rgb),0.6)", lineHeight: "1.5" }}>{item.desc}</div>
-                    </div>
-                    {i < arr.length - 1 && (
-                      <div style={{ padding: "0 12px", paddingTop: "18px", color: "rgba(var(--fg-rgb),0.55)", flexShrink: 0 }}>→</div>
-                    )}
-                  </div>
-                ))}
-              </div>
+              <Stepper steps={[
+                { label: "Build", desc: "Define stateful and stateless parameters to describe your system." },
+                { label: "Simulate", desc: "Run the engine to generate time-series trajectories for all variables." },
+                { label: "Train", desc: "Select simulation runs as training data. The model fits in under a second." },
+                { label: "Forecast", desc: "Set a starting point and project forward. Each step feeds the next." },
+              ]} />
             </div>
 
             {/* Analytical training callout */}

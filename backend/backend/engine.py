@@ -1,8 +1,7 @@
 import sys
 import logging
 import numpy as np
-import matplotlib.pyplot as plt
-from pysindy import SINDy, STLSQ, PolynomialLibrary, SmoothedFiniteDifference, FiniteDifference
+from pysindy import SINDy, STLSQ, PolynomialLibrary, FiniteDifference
 from pysindy.differentiation import SINDyDerivative
 from pysindy.optimizers import EnsembleOptimizer
 from sklearn.ensemble import IsolationForest
@@ -159,7 +158,6 @@ class Element:
 
     def __bool__(self):
         """
-        Why is this method necessary?
         In this SDK, comparison operators (==, >, <, etc.) do not return a standard 
         Python True/False. Instead, they return a new 'Element' object containing 
         a NumPy array of 1.0s and 0.0s. This is what allows logic to be 
@@ -304,18 +302,14 @@ class Element:
         """
         gradient = np.asarray(gradient, dtype=np.float64)
 
-        # If gradient has extra leading dimensions, collapse them first.
-        # This handles cases like grad=(2, 3, 4) for target=(3, 4).
+
         while gradient.ndim > len(target_shape):
             gradient = gradient.sum(axis=0)
 
-        # 2) For axes where original target had size 1, sum that axis back.
-        #    This is how we reverse NumPy broadcasting along singleton axes.
         for axis, size in enumerate(target_shape):
             if size == 1 and gradient.shape[axis] != 1:
                 gradient = gradient.sum(axis=axis, keepdims=True)
 
-        # 3) Return with the exact target shape expected by the operand.
         return gradient.reshape(target_shape)
 
     def __repr__(self):
@@ -349,7 +343,7 @@ class Stateless:
             
             self.update()
 
-    def update(self, operands=None, attach_graph=False):
+    def update(self, operands=None, dt=1.0, attach_graph=False):
         if self.operation is None:
             return self.value
 
@@ -377,35 +371,42 @@ class Stateless:
             raw_value = value.value if isinstance(value, Element) else value
             self.value = Element(raw_value, label=self.name)
 
+    def reset(self, dt=1.0, detach=True):
+        """Recompute the value for a new run (op) — mirrors Stateful.reset(). Constants are left as-is."""
+        if self.operation is not None:
+            self.update(dt=dt, attach_graph=not detach)
+
     @property
     def gradient(self):
         return self.value.gradient
 
 class Stateful:
-    """Stateful parameter — retains value across steps and integrates its net-rate operation over time."""
+    """Stateful parameter — retains value across steps; each step adds its operation (× dt) to the current value."""
     def __init__(self, name, value, operation=None, operands=None):
         self.name = name
         self.initial_value = value if isinstance(value, Element) else Element(value, label=name)
         self.value = self.initial_value
-        self.operation = operation      # callable | None — net rate of change
+        self.operation = operation      
         self.operands = operands or []
         self.reset()
 
-    def integrate(self, dt=1.0, attach_graph=False):
+    def update(self, dt=1.0, attach_graph=False):
         if self.operation is None:
             return
 
         operand_values = [operand.value if hasattr(operand, "value") else operand for operand in self.operands]
-        rate = self.operation(*operand_values)
-        new_value = self.value + (rate if isinstance(rate, Element) else Element(rate, label=self.name)) * dt
+        increment = self.operation(*operand_values)
+        increment = increment if isinstance(increment, Element) else Element(increment, label=self.name)
+        new_value = self.value + (increment * dt)
 
         if attach_graph:
             self.value = new_value
         else:
             self.value = Element(new_value.value, label=self.name)
 
-    def reset(self, detach=True):
-        """Resets to initial value to prepare for a new simulation run."""
+    def reset(self, dt=1.0, detach=True):
+        """Resets to initial value to prepare for a new run. dt is accepted for a uniform
+        reset signature with Stateless.reset, but the seed does not depend on dt."""
         if detach:
             self.value = Element(self.initial_value.value.copy(), label=self.name)
         else:
@@ -506,14 +507,23 @@ class State:
             visit(stateless_parameter)
         return ordered
 
+    def reset(self, dt=1.0, detach=True):
+        """Reset every parameter to its t=0 value for a new run — statefuls to their initial
+        value, statelesss recomputed (op). Stateless are already topologically ordered, so
+        derived ones read their updated upstream values."""
+        for stateful_parameter in self.stateful_parameters:
+            stateful_parameter.reset(dt=dt, detach=detach)
+        for stateless_parameter in self.stateless_parameters:
+            stateless_parameter.reset(dt=dt, detach=detach)
+
     def step(self, dt=1.0, attach_graph=False):
         for stateless_parameter in self.stateless_parameters:
-            stateless_parameter.update(attach_graph=attach_graph)
+            stateless_parameter.update(dt=dt, attach_graph=attach_graph)
 
         for stateful_parameter in self.stateful_parameters:
-            stateful_parameter.integrate(dt=dt, attach_graph=attach_graph)
+            stateful_parameter.update(dt=dt, attach_graph=attach_graph)
 
-    def simulate(self, steps, dt=1.0, attach_graph=False, constraints: dict | None = None, embed: bool = False):
+    def simulate(self, steps, dt=1.0, attach_graph=False, constraints: dict | None = None, embed: bool = False, reset=True):
         parameter_names = [parameter.name for parameter in self.stateful_parameters + self.stateless_parameters]
         seen, duplicates = set(), set()
         for parameter_name in parameter_names:
@@ -522,6 +532,10 @@ class State:
             seen.add(parameter_name)
         if duplicates:
             raise ValueError(f"Duplicate parameter names in state — each parameter must have a unique name. Duplicates: {sorted(duplicates)}")
+
+
+        if reset:
+            self.reset(dt=dt, detach=not attach_graph)
 
         history = {}
         for stateful_parameter in self.stateful_parameters:
@@ -590,7 +604,7 @@ class State:
             for stateful_parameter in self.stateful_parameters:
                 stateful_parameter.reset(detach=stateful_parameter.name not in tunable_stateful_names)
 
-            self.simulate(steps=steps, dt=dt, attach_graph=True)
+            self.simulate(steps=steps, dt=dt, attach_graph=True, reset=False)  # statefuls already reset per-parameter above
 
             epoch_history[target_parameter.name].append(display_value(target_parameter.value.value))
             for tunable_parameter in tunable_parameters:
@@ -610,7 +624,6 @@ class State:
                 mean_hat = mean[index] / (1 - beta ** t)
                 variance_hat = variance[index] / (1 - beta_ ** t)
 
-                # iadd MUST BE USED ONLY FOR OPTIMIZATION, NOT FOR EQUATIONS
                 optimized += learning_rate * mean_hat / (np.sqrt(variance_hat) + epsilon)
                 optimized.gradient = np.zeros_like(optimized.gradient)
 
@@ -640,18 +653,16 @@ class Patterns:
         differentiation_method=None,
         time_step=1,
     ):
-        # ── Clean & validate ─────────────────────────────────────────────────
         df = (
             data.select_dtypes(include="number")
             .replace([float("inf"), float("-inf")], float("nan"))
             .dropna()
         )
-        df = df.loc[:, df.nunique() > 1]  # drop constants
+        df = df.loc[:, df.nunique() > 1]  
 
         if df.empty or df.shape[1] == 0:
             raise ValueError("No usable data after cleaning (all NaN, Inf, or constant columns).")
 
-        # ── 1. Isolation Forest outlier removal (≥50 rows) ───────────────────
         if len(df) >= 50:
             mask = IsolationForest(contamination=0.05, random_state=42).fit_predict(df.values) == 1
             removed = int((~mask).sum())
@@ -661,7 +672,6 @@ class Patterns:
             if df.empty:
                 raise ValueError("All rows flagged as outliers by IsolationForest. Check data quality.")
 
-        # ── 2. Multicollinearity — drop one of each pair with |r| > 0.98 ─────
         if df.shape[1] > 1:
             upper = df.corr().abs().where(np.triu(np.ones(df.shape[1], dtype=bool), k=1))
             collinear = [c for c in upper.columns if (upper[c] > 0.98).any()]
@@ -673,17 +683,11 @@ class Patterns:
 
         columns = [c.replace(" ", "_") for c in df.columns]
 
-        # ── 3. Scale to O(1) ─────────────────────────────────────────────────
-        # Threshold-based optimizers (STLSQ) zero out coefficients below `threshold`.
-        # Without scaling, variables on different magnitudes cause real small-coefficient
-        # terms to be dropped and large ones kept regardless of dynamics.
+
         scaler = StandardScaler()
         x = scaler.fit_transform(df.to_numpy(dtype=float))
 
-        # ── 4. Differentiation method ─────────────────────────────────────────
-        # spline: best general choice for noisy real-world data (smooth, handles non-uniform t).
-        # trend_filtered: better for coarse/non-stationary series (piecewise polynomial, total variation).
-        # Explicit caller override always wins.
+
         if differentiation_method is None:
             if time_step > 1:
                 differentiation_method = SINDyDerivative(kind="trend_filtered", order=0, alpha=1e-2)
@@ -692,11 +696,6 @@ class Patterns:
                 differentiation_method = SINDyDerivative(kind="spline", s=1.0)
                 logger.info("fit_sindy: dt=%.4g → spline(s=1.0)", time_step)
 
-        # ── 5. Ensemble SINDy (E-SINDy) ──────────────────────────────────────
-        # Bootstrap-subsample the data across n_models fits. Terms that survive in
-        # ≥ inclusion_threshold fraction of models are kept; the rest are noise artifacts.
-        # unbias=True: after thresholding, refit OLS on the surviving support to recover
-        # unbiased coefficient magnitudes (avoids L1-shrinkage of real coefficients).
         base_optimizer = STLSQ(threshold=optimizer.threshold if hasattr(optimizer, "threshold") else 0.1,
                                unbias=True, normalize_columns=False)
         ensemble_optimizer = EnsembleOptimizer(
@@ -718,7 +717,6 @@ class Patterns:
         
         score = sindy.score(x, t=time_step)
 
-        # Equations keyed by parameter name (column)
         equations = {}
         features = [feature.replace(" ", "*").replace("^", "**") for feature in sindy.get_feature_names()]
         stateful_parameters = [self.model.stateful_parameters[column] for column in columns]
@@ -732,14 +730,11 @@ class Patterns:
             for coefficient, feature in zip(sindy.coefficients()[index], features):
                 if abs(coefficient) < epsilon:
                     continue
-                # We assign the feature to a new variable to avoid modifying the original
-                # item during the for loop
 
                 _feature = feature
                 for key, value in mapping.items():
                     _feature = re.sub(rf'\b{key}\b', value, _feature)
 
-                # Pending to expand more types of operations within the PySINDy feature_library
                 feature_reformat = _feature.replace("**", "__pow__").replace("*", "_by_").replace(" ", "")
 
                 if feature == "1":
@@ -770,10 +765,8 @@ class Patterns:
             finally:
                 sys.setrecursionlimit(_prev_limit)
 
-            # We compile the expression to a lambda function that evaluates the expression with the given arguments
             names = columns + [stateless_parameter.name for stateless_parameter in stateless_parameters]
 
-            # 2. La Lambda une todos los nombres con todos los valores (args)
             operation = lambda *args, code=code, names=names: (
                 eval(
                     code,
@@ -818,23 +811,3 @@ class Model:
             stateful_parameters=list(self.stateful_parameters.values()),
             stateless_parameters=list(self.stateless_parameters.values())
         )
-
-    def plot(self, history, title="Model simulation"):
-        # good luck plotting the whole thing
-        plt.figure(figsize=(10, 6))
-        for name, values in history.items():
-            arr = np.asarray(values)
-
-            if arr.ndim == 1:
-                plt.plot(arr, label=name)
-
-            elif arr.ndim == 2:
-                for index in range(arr.shape[1]):
-                    plt.plot(arr[:, index], label=f"{name}_{index}")
-        
-        plt.title(title)
-        plt.xlabel("Steps")
-        plt.ylabel("Value")
-        plt.legend()
-        plt.grid(True, alpha=0.3)
-        plt.show()

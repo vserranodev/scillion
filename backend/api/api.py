@@ -8,7 +8,6 @@ from api.routers.action import router as action_router
 from api.routers.agent import router as agent_router
 from api.routers.calibration import router as calibration_router
 from api.routers.blueprints import router as blueprints_router
-from api.routers.commands import router as commands_router
 from api.routers.parameter import router as parameter_router
 from api.routers.simulation import router as simulation_router
 from api.routers.patterns import router as patterns_router
@@ -44,7 +43,6 @@ app.add_middleware(
 app.include_router(user_router, prefix="/api/v1")
 app.include_router(agent_router, prefix="/api/v1")
 app.include_router(blueprints_router, prefix="/api/v1")
-app.include_router(commands_router, prefix="/api/v1")
 app.include_router(state_router, prefix="/api/v1")
 app.include_router(parameter_router, prefix="/api/v1")
 app.include_router(simulation_router, prefix="/api/v1")
