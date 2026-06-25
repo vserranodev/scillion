@@ -15,3 +15,12 @@ celery.conf.update(
     timezone="UTC",
     enable_utc=True,
 )
+
+# Periodic safety net: every 5 minutes, resume any scheduled operation that fell behind its
+# schedule (e.g. after a deploy/restart that lost the in-memory eta self-reschedule chain).
+celery.conf.beat_schedule = {
+    "reconcile-operations": {
+        "task": "operations.simulation.reconcile",
+        "schedule": 300.0,
+    },
+}

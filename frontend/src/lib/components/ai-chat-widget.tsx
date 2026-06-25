@@ -1622,6 +1622,10 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const [hermesTask, setHermesTask] = useState<string | null>(null);
   const [pendingHermesResult, setPendingHermesResult] = useState<string | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
+  // Chat id created locally on the first message of a fresh session. Selecting it must NOT
+  // refetch from the server (the messages are already in local state) — the refetch races the
+  // backend persist and wipes the just-streamed exchange. One-shot: cleared once consumed.
+  const skipFetchForChatRef = useRef<number | undefined>(undefined);
 
   // showChatManager prop enables the chat history button but doesn't pre-open the panel
   const [parameters, setParameters] = useState<ParameterRead[]>([]);
@@ -1680,6 +1684,13 @@ export function AIChatWidget(props: AIChatWidgetProps) {
 
 
   useEffect(() => {
+    // Chat just created from the first message of this session: its messages are already in
+    // local state, so skip the refetch (and don't abort the just-finished stream) to avoid
+    // overwriting the freshly-streamed exchange with a racing server read.
+    if (selectedChatId && skipFetchForChatRef.current === selectedChatId) {
+      skipFetchForChatRef.current = undefined;
+      return;
+    }
     // Abort any in-flight stream from the previous chat
     streamAbortRef.current?.abort();
     streamAbortRef.current = null;
@@ -1815,6 +1826,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             });
             const resolvedChatId = (data.chat_id as number | undefined) ?? chatIdAtSend;
             if (data.chat_id && !chatIdAtSend) {
+              skipFetchForChatRef.current = data.chat_id as number;  // messages already local — don't refetch on select
               setSelectedChatId(data.chat_id as number);
               setSelectedChatName("New chat");
             }
@@ -1975,6 +1987,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             });
             // Only update chat ID if we're still in the same chat context that started this request
             if (data.chat_id && !chatIdAtSend) {
+              skipFetchForChatRef.current = data.chat_id as number;  // messages already local — don't refetch on select
               setSelectedChatId(data.chat_id as number);
               setSelectedChatName("New chat");
             }

@@ -11,7 +11,7 @@ import json
 
 from services.authentication.authentication import current_active_user
 from backend.database import get_db
-from backend.embeddings import Embedding, ScillionNet, ScillionNetAnalyticEDMD
+from backend.scillion_net import Embedding, ScillionNet, ScillionNetAnalyticEDMD
 from api.routers.simulation import _build_state_from_db
 
 from models.crud.predictive_model import (

@@ -381,7 +381,6 @@ class Stateless:
         return self.value.gradient
 
 class Stateful:
-    """Stateful parameter — retains value across steps; each step adds its operation (× dt) to the current value."""
     def __init__(self, name, value, operation=None, operands=None):
         self.name = name
         self.initial_value = value if isinstance(value, Element) else Element(value, label=name)
@@ -571,7 +570,7 @@ class State:
                     history[stateless_parameter.name].append(display_value(stateless_parameter.value.value))
 
         if embed:
-            from backend.embeddings import Embedding
+            from backend.scillion_net import Embedding
             parameter_names = (
                 [stateful_parameter.name for stateful_parameter in self.stateful_parameters]
                 + [stateless_parameter.name for stateless_parameter in self.stateless_parameters if "_coefficient_" not in stateless_parameter.name]
@@ -604,7 +603,7 @@ class State:
             for stateful_parameter in self.stateful_parameters:
                 stateful_parameter.reset(detach=stateful_parameter.name not in tunable_stateful_names)
 
-            self.simulate(steps=steps, dt=dt, attach_graph=True, reset=False)  # statefuls already reset per-parameter above
+            self.simulate(steps=steps, dt=dt, attach_graph=True, reset=False) 
 
             epoch_history[target_parameter.name].append(display_value(target_parameter.value.value))
             for tunable_parameter in tunable_parameters:

@@ -8,9 +8,11 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
+from celery.signals import worker_ready
+
 import models  # registers all ORM models in SQLAlchemy's mapper registry
 from backend.database import Session as db_session_factory
-from models.crud.simulation import get_simulation_by_id
+from models.crud.simulation import get_running_operations, get_simulation_by_id
 from services.operations.celery_app import celery
 
 logger = logging.getLogger(__name__)
@@ -43,6 +45,52 @@ def run_simulation(self, simulation_id: int) -> dict:
     if next_eta is not None:
         run_simulation.apply_async(args=[simulation_id], eta=next_eta)  # type: ignore[attr-defined]
     return result
+
+
+@celery.task(name="operations.simulation.reconcile")
+def reconcile_operations() -> None:
+    """Resume operations that fell behind their schedule — the durable safety net for when the
+    eta self-reschedule chain is lost. Those pending etas live in the worker's memory, so every
+    docker down/up, deploy or broker flush loses them and the operation freezes. Progress
+    (current_step) is durable in the DB, so we re-derive who is overdue and re-fire only those
+    (re-firing an on-schedule operation would advance it a step early); their past etas then fire
+    back-to-back until they catch up. Runs on a beat schedule and once on worker startup."""
+    async def _overdue_operation_ids() -> list[int]:
+        from backend.database import engine
+        engine.sync_engine.dispose(close=False)
+        try:
+            async with db_session_factory() as db:
+                now = datetime.now(timezone.utc)
+                overdue = []
+                for operation in await get_running_operations(db):
+                    time_config = operation.time_config
+                    start_time = datetime.fromisoformat(time_config["start_time"])
+                    if start_time.tzinfo is None:
+                        start_time = start_time.replace(tzinfo=timezone.utc)
+                    seconds_per_step = UNIT_SECONDS[time_config["timestep_unit"]] * time_config.get("delta_t", 1)
+                    expected_steps = 0 if now < start_time else int((now - start_time).total_seconds() // seconds_per_step) + 1
+                    completed_steps = (operation.results or {}).get("current_step", 0)
+                    if completed_steps < min(expected_steps, operation.steps):
+                        overdue.append(operation.id)
+                return overdue
+        finally:
+            await engine.dispose()
+
+    try:
+        operation_ids = asyncio.run(_overdue_operation_ids())
+    except Exception as exc:
+        logger.warning(f"Could not check for overdue operations: {exc}")
+        return
+    for operation_id in operation_ids:
+        run_simulation.apply_async(args=[operation_id])  # type: ignore[attr-defined]
+    if operation_ids:
+        logger.info(f"Resumed {len(operation_ids)} overdue operation(s): {operation_ids}")
+
+
+@worker_ready.connect
+def _reconcile_on_startup(**_kwargs):
+    """Reconcile immediately on worker boot so a deploy resumes overdue operations at once."""
+    reconcile_operations.apply_async()  # type: ignore[attr-defined]
 
 
 async def _run_simulation_async(simulation_id: int) -> dict:

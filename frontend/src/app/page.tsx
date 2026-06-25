@@ -93,9 +93,6 @@ export default async function HomePage() {
       {/* ── Global causal field — covers the whole page, fixed behind content ── */}
       <div aria-hidden className="fixed inset-0 z-0 pointer-events-none">
         <CausalField className="h-full w-full" />
-        {/* legibility veil — keeps text crisp while letting the field show through */}
-        <div className="absolute inset-0"
-          style={{ background: "radial-gradient(ellipse 95% 75% at 50% 32%, transparent, rgba(var(--bg-base-rgb),0.42) 96%)" }} />
         <div className="absolute inset-x-0 top-0 h-32"
           style={{ background: "linear-gradient(to bottom, var(--bg-base), transparent)" }} />
         <div className="absolute inset-x-0 bottom-0 h-32"

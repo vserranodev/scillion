@@ -128,6 +128,19 @@ async def get_simulation_by_id(db_session: AsyncSession, simulation_id: int):
     return row[0], row[1]
 
 
+async def get_running_operations(db_session: AsyncSession):
+    """All running operations (simulations with a real time_config) across every user — the
+    durable source of truth for the scheduler sweep that resumes overdue operations."""
+    result = await db_session.execute(
+        select(Simulation).where(
+            Simulation.status == "running",
+            Simulation.time_config.isnot(None),
+            cast(Simulation.time_config, String) != "null",
+        )
+    )
+    return list(result.scalars().all())
+
+
 async def get_simulation(db_session: AsyncSession, simulation_id: int, user_id: int):
     result = await db_session.execute(
         select(Simulation)

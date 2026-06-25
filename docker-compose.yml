@@ -38,7 +38,7 @@ services:
       - PYTHONPATH=/app
       - REDIS_URL=redis://redis:6379/0
     working_dir: /app
-    command: celery -A services.operations.celery_app.celery worker --loglevel=info
+    command: celery -A services.operations.celery_app.celery worker --beat --loglevel=info
     depends_on:
       - db
       - redis

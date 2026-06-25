@@ -16,7 +16,7 @@ from backend.engine import (
     Stateful as engine_stateful_parameter,
     display_value,
 )
-from backend.embeddings import ScillionNet, TrainingResult
+from backend.scillion_net import ScillionNet, TrainingResult
 from models.user import User
 from schemas.parameter import ParameterRead
 from schemas.simulation import SimulationExecutionResponse
