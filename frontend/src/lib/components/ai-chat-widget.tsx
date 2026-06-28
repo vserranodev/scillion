@@ -1714,8 +1714,14 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             createdAt: new Date().toISOString(),
             blocks: Array.isArray(m.blocks) && m.blocks.length > 0 ? (m.blocks as RichBlock[]) : undefined,
             appliedActions: Array.isArray(m.executed_actions) && m.executed_actions.length > 0 ? (m.executed_actions as AgentAction[]) : undefined,
+            // Rebuild parts exactly like live streaming: the reasoning steps followed by the
+            // final answer as a text part. convertMessage renders `parts` over `content`, so
+            // without the text part the saved answer would vanish on reload (only reasoning shows).
             parts: Array.isArray(m.reasoning) && m.reasoning.length > 0
-              ? (m.reasoning as ApiReasoningStep[]).map((step) => ({ type: "reasoning" as const, text: step.text }))
+              ? [
+                  ...(m.reasoning as ApiReasoningStep[]).map((step) => ({ type: "reasoning" as const, text: step.text })),
+                  ...(typeof m.content === "string" && m.content.trim() ? [{ type: "text" as const, text: m.content }] : []),
+                ]
               : undefined,
             hermesDialogue: (m.hermes_dialogue as HermesDialogueRecord | null | undefined) ?? undefined,
           })));
