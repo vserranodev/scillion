@@ -26,6 +26,11 @@ UNIT_SECONDS = {
     "year": 31536000,
 }
 
+# How long an operation must go without progress before reconcile treats its chain as dead and
+# resumes it. Catch-up steps fire within seconds, so a fresh `last_run_at` means a chain is alive
+# and reconcile must NOT add a second one (that double-firing is what duplicated step events).
+RESUME_GRACE = timedelta(seconds=90)
+
 
 @celery.task(name="operations.simulation.run", bind=True, max_retries=3)
 def run_simulation(self, simulation_id: int) -> dict:
@@ -69,9 +74,23 @@ def reconcile_operations() -> None:
                         start_time = start_time.replace(tzinfo=timezone.utc)
                     seconds_per_step = UNIT_SECONDS[time_config["timestep_unit"]] * time_config.get("delta_t", 1)
                     expected_steps = 0 if now < start_time else int((now - start_time).total_seconds() // seconds_per_step) + 1
-                    completed_steps = (operation.results or {}).get("current_step", 0)
-                    if completed_steps < min(expected_steps, operation.steps):
-                        overdue.append(operation.id)
+                    results = operation.results or {}
+                    completed_steps = results.get("current_step", 0)
+                    if completed_steps >= min(expected_steps, operation.steps):
+                        continue  # on schedule — nothing to resume
+                    last_run_raw = results.get("last_run_at")
+                    if last_run_raw:
+                        last_run_at = datetime.fromisoformat(last_run_raw)
+                        if last_run_at.tzinfo is None:
+                            last_run_at = last_run_at.replace(tzinfo=timezone.utc)
+                        if now - last_run_at < RESUME_GRACE:
+                            continue  # a live chain is already catching this op up — don't duplicate it
+                    # Overdue and stalled: resume once. Stamp last_run_at now so a concurrent
+                    # reconcile (startup + beat together) sees it fresh and won't double-fire.
+                    operation.results = {**results, "last_run_at": now.isoformat()}
+                    overdue.append(operation.id)
+                if overdue:
+                    await db.commit()
                 return overdue
         finally:
             await engine.dispose()
@@ -277,6 +296,9 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                 "gradients": {},
                 "gradient_matrix": {},
                 "labels": simulation_state.labels,
+                # Heartbeat for the reconcile safety net: marks that this chain is alive so a
+                # concurrent reconcile won't spawn a duplicate one.
+                "last_run_at": datetime.now(timezone.utc).isoformat(),
             }
 
             timestamps = _compute_timestamps(sim, new_step)
