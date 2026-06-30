@@ -24,6 +24,7 @@ import { getAccessToken, clearAccessToken } from '@/lib/utils'
 import type {
   ActionRead,
   CheckpointItem,
+  NotificationEvent,
   ParameterRead,
   SimulationSummary,
   StateRead,
@@ -41,12 +42,57 @@ function relativeTime(iso: string | null | undefined): string {
   return `${Math.floor(hours / 24)}d ago`
 }
 
-function checkpointDotColor(notificationData: Record<string, unknown> | null): string {
-  const event = (notificationData?.event as string) ?? ''
-  if (event === 'anomaly') return 'red'
-  if (event === 'operation_completed') return 'green'
-  if (event === 'action_proposed' || event === 'action_created') return 'amber'
-  return ''
+type CheckpointTone = 'red' | 'green' | 'amber' | 'blue' | 'neutral'
+type CheckpointBadge = { label: string; tone: CheckpointTone; icon: string }
+
+/**
+ * How each notification event is badged. Keyed by the backend-generated `NotificationEvent`, so
+ * this map is exhaustive: if the backend (services/notifications.py) adds an event, TypeScript
+ * fails here until it is mapped. `icon` is a tabler class, except 'network' → the lucide <Network>.
+ */
+const CHECKPOINT_EVENT_BADGES: Record<NotificationEvent, CheckpointBadge> = {
+  anomaly:             { label: 'Anomaly',        tone: 'red',     icon: 'ti-alert-triangle' },
+  operation_completed: { label: 'Run complete',   tone: 'green',   icon: 'ti-circle-check' },
+  step_completed:      { label: 'Progress',       tone: 'neutral', icon: 'ti-circle-dot' },
+  action_proposed:     { label: 'Action',         tone: 'amber',   icon: 'ti-bolt' },
+  action_created:      { label: 'Action',         tone: 'amber',   icon: 'ti-bolt' },
+  action_executed:     { label: 'Action ran',     tone: 'green',   icon: 'ti-circle-check' },
+  action_blocked:      { label: 'Action blocked', tone: 'red',     icon: 'ti-ban' },
+  action_failed:       { label: 'Action failed',  tone: 'red',     icon: 'ti-alert-circle' },
+  agent_action:        { label: 'Agent action',   tone: 'amber',   icon: 'ti-sparkles' },
+}
+
+/** Fallback badges by the server-computed `kind`, used when there is no notification event. */
+const CHECKPOINT_KIND_BADGES: Record<string, CheckpointBadge> = {
+  operation:  { label: 'Operation',  tone: 'blue',    icon: 'network' },
+  simulation: { label: 'Simulation', tone: 'neutral', icon: 'ti-activity' },
+}
+
+/**
+ * The badge that titles a checkpoint. A rich notification event wins; otherwise we fall back to
+ * the structural `kind` (operation vs one-off simulation).
+ */
+function checkpointBadge(checkpoint: CheckpointItem): CheckpointBadge {
+  const event = checkpoint.notification_data?.event
+  if (event && CHECKPOINT_EVENT_BADGES[event]) return CHECKPOINT_EVENT_BADGES[event]
+  return CHECKPOINT_KIND_BADGES[checkpoint.kind] ?? { label: 'Event', tone: 'neutral', icon: 'ti-point' }
+}
+
+/**
+ * The one-line detail under the header. A real notification message wins (and may be long →
+ * expandable); otherwise we synthesize a concise status descriptor so the row is never the
+ * useless "Event recorded" filler (e.g. "Completed · 10 steps", "Running · step 3/24").
+ */
+function checkpointDetail(checkpoint: CheckpointItem): { text: string; expandable: boolean } {
+  const message = checkpoint.notification_data?.message
+  if (typeof message === 'string' && message.trim()) return { text: message, expandable: true }
+  const status = checkpoint.status || 'recorded'
+  const label = status.charAt(0).toUpperCase() + status.slice(1)
+  if (checkpoint.kind === 'operation' && checkpoint.steps > 0) {
+    return { text: `${label} · step ${checkpoint.current_step ?? 0}/${checkpoint.steps}`, expandable: false }
+  }
+  if (checkpoint.steps > 0) return { text: `${label} · ${checkpoint.steps} steps`, expandable: false }
+  return { text: label, expandable: false }
 }
 
 function operationStatusClass(status: string): string {
@@ -81,6 +127,69 @@ function CheckpointAskAgentBtn({ stateId, message }: { stateId: number; message:
         />
       )}
     </>
+  )
+}
+
+/* ── Checkpoint card ──────────────────────────────────── */
+/**
+ * One checkpoint, rendered as a grouped card: a header (event badge · model · time),
+ * the full message (clamped to 2 lines, expandable via "more"), and the ask-agent action.
+ * Shared by the desktop panel and the mobile modal so both stay in sync.
+ */
+function CheckpointCard({
+  checkpoint,
+  expanded,
+  onToggleExpand,
+  onNavigate,
+}: {
+  checkpoint: CheckpointItem
+  expanded: boolean
+  onToggleExpand: () => void
+  onNavigate: () => void
+}) {
+  const badge = checkpointBadge(checkpoint)
+  const detail = checkpointDetail(checkpoint)
+  const agentPrompt = `I got a "${badge.label}" checkpoint from model "${checkpoint.state_name}": "${detail.text}". Can you suggest next steps?`
+  // Only real notification messages are long enough to clamp; status descriptors are short.
+  // Heuristic: ~45 chars per line in this column, so >90 chars likely overflows the 2-line clamp.
+  const isLong = detail.expandable && detail.text.length > 90
+  const absoluteTime = checkpoint.created_at ? new Date(checkpoint.created_at).toLocaleString() : undefined
+  return (
+    <Link
+      href={`/dashboard/${checkpoint.state_id}`}
+      className="cp-card"
+      style={{ textDecoration: 'none' }}
+      onClick={onNavigate}
+    >
+      <span className={`cp-bar ${badge.tone}`} aria-hidden="true"></span>
+      <div className="cp-body">
+        <div className="cp-top">
+          <span className="cp-model" title={checkpoint.state_name}>{checkpoint.state_name}</span>
+          <span className="cp-time" title={absoluteTime}>{relativeTime(checkpoint.created_at)}</span>
+        </div>
+        <div className={`cp-detail${isLong && !expanded ? ' clamped' : ''}`}>{detail.text}</div>
+        <div className="cp-foot">
+          <span className={`cp-kind ${badge.tone}`}>
+            {badge.icon === 'network'
+              ? <Network size={10} strokeWidth={2} style={{ color: 'var(--blue)' }} aria-hidden="true" />
+              : <i className={`ti ${badge.icon}`} aria-hidden="true"></i>}
+            {badge.label}
+          </span>
+          {isLong && (
+            <button
+              type="button"
+              className="cp-more"
+              onClick={e => { e.preventDefault(); e.stopPropagation(); onToggleExpand() }}
+            >
+              {expanded ? 'less' : 'more'}
+            </button>
+          )}
+          <span style={{ marginLeft: 'auto' }}>
+            <CheckpointAskAgentBtn stateId={checkpoint.state_id} message={agentPrompt} />
+          </span>
+        </div>
+      </div>
+    </Link>
   )
 }
 
@@ -120,6 +229,12 @@ export default function OSPage() {
   const [opsExpanded, setOpsExpanded] = useState(false)
   const [actionsExpanded, setActionsExpanded] = useState(false)
   const [checkpointDateFilter, setCheckpointDateFilter] = useState<'today' | '7d' | '30d' | 'all'>('all')
+  const [expandedCheckpoints, setExpandedCheckpoints] = useState<Set<number>>(new Set())
+  const toggleCheckpointExpand = (id: number) => setExpandedCheckpoints(prev => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
   const [editingState, setEditingState] = useState<StateRead | null>(null)
   const [deletingState, setDeletingState] = useState<StateRead | null>(null)
   const [checkpointsModalOpen, setCheckpointsModalOpen] = useState(false)
@@ -420,18 +535,30 @@ export default function OSPage() {
 .agent-chip{position:absolute;top:-9px;right:10px;background:var(--bg1);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);color:var(--accent);border-radius:6px;padding:2px 7px;font-size:11px;line-height:1.4;cursor:pointer;transition:all 0.12s;z-index:2;box-shadow:0 1px 4px rgba(0,0,0,0.08);}
 .agent-chip:hover{background:color-mix(in srgb,var(--accent) 8%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent);}
 
-/* ── Checkpoints ── */
-.checkpoint-item{display:flex;align-items:flex-start;gap:10px;padding:10px 15px;border-bottom:1px solid var(--line);transition:background 0.1s;cursor:pointer;}
-.checkpoint-item:last-child{border-bottom:none;}
-.checkpoint-item:hover{background:var(--bg2);}
-.checkpoint-dot{width:6px;height:6px;border-radius:50%;background:var(--ink4);flex-shrink:0;margin-top:4px;}
-.checkpoint-dot.green{background:var(--green);box-shadow:0 0 0 2px var(--green-dim);}
-.checkpoint-dot.amber{background:var(--amber);box-shadow:0 0 0 2px var(--amber-bg);}
-.checkpoint-dot.red{background:var(--red);box-shadow:0 0 0 2px var(--red-bg);}
-.checkpoint-content{flex:1;min-width:0;}
-.checkpoint-model{font-family:var(--font-mono);font-size:8.5px;color:var(--ink3);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:2px;}
-.checkpoint-text{font-size:11.5px;color:var(--ink);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
-.checkpoint-time{font-family:var(--font-mono);font-size:9px;color:var(--ink4);flex-shrink:0;margin-top:3px;}
+/* ── Checkpoints (mirrors .action-item: accent bar · title · desc · source meta) ── */
+.cp-card{display:flex;gap:10px;padding:11px 15px;border-bottom:1px solid var(--line);transition:background 0.12s;cursor:pointer;}
+.cp-card:last-child{border-bottom:none;}
+.cp-card:hover{background:var(--bg2);}
+.cp-bar{width:3px;border-radius:2px;flex-shrink:0;align-self:stretch;min-height:18px;background:var(--ink4);}
+.cp-bar.red{background:var(--red);}
+.cp-bar.green{background:var(--green);}
+.cp-bar.amber{background:var(--amber);}
+.cp-bar.blue{background:var(--blue);}
+.cp-body{flex:1;min-width:0;}
+.cp-top{display:flex;align-items:baseline;gap:8px;}
+.cp-model{flex:1;min-width:0;font-size:11.5px;font-weight:600;color:var(--ink);letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.cp-time{font-family:var(--font-mono);font-size:9px;color:var(--ink4);flex-shrink:0;white-space:nowrap;}
+.cp-detail{font-size:11px;color:var(--ink2);line-height:1.45;margin-top:2px;white-space:pre-wrap;word-break:break-word;}
+.cp-detail.clamped{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.cp-foot{display:flex;align-items:center;gap:9px;margin-top:6px;}
+.cp-kind{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:8.5px;letter-spacing:0.07em;text-transform:uppercase;color:var(--ink3);}
+.cp-kind .ti{font-size:10px;color:var(--ink4);}
+.cp-kind.red .ti{color:var(--red);}
+.cp-kind.green .ti{color:var(--green);}
+.cp-kind.amber .ti{color:var(--amber);}
+.cp-kind.blue .ti{color:var(--blue);}
+.cp-more{font-family:var(--font-mono);font-size:9px;letter-spacing:0.04em;color:var(--ink3);background:none;border:none;padding:0;cursor:pointer;transition:color 0.12s;}
+.cp-more:hover{color:var(--accent);}
 
 /* ── Operations ── */
 .op-item{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;padding:9px 15px;border-bottom:1px solid var(--line);transition:background 0.1s;cursor:pointer;}
@@ -897,12 +1024,10 @@ export default function OSPage() {
               </Link>
               <Link href="/dashboard/operations" className="stat-card" style={{ textDecoration: 'none' }}>
                 <div className="stat-header">
-                  <span className="stat-label">Simulations</span>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="stat-icon" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                  <span className="stat-label">Operations</span>
+                  <Network size={13} strokeWidth={1.8} className="stat-icon" aria-hidden="true" />
                 </div>
-                <div className={`stat-value ${runningOperationsCount > 0 ? 'green' : ''}`}>
-                  {runningOperationsCount}
-                </div>
+                <div className="stat-value">{operations.length}</div>
               </Link>
               <Link href="/dashboard/operations" className="stat-card" style={{ textDecoration: 'none' }}>
                 <div className="stat-header">
@@ -921,13 +1046,6 @@ export default function OSPage() {
                 </div>
                 <div className="stat-value">{checkpoints24h.length}</div>
               </div>
-              <Link href="/dashboard/operations" className="stat-card" style={{ textDecoration: 'none' }}>
-                <div className="stat-header">
-                  <span className="stat-label">Total simulations</span>
-                  <Network size={13} strokeWidth={1.8} className="stat-icon" aria-hidden="true" />
-                </div>
-                <div className="stat-value">{operations.length}</div>
-              </Link>
             </div>
 
             {/* THREE COL */}
@@ -956,31 +1074,15 @@ export default function OSPage() {
                 <div style={{ overflowY: 'auto', maxHeight: 340 }}>
                   {!loaded ? <Skeleton rows={5} /> : filteredCheckpoints.length === 0 ? (
                     <div className="empty-state">No checkpoints yet{checkpointDateFilter !== 'all' ? ' in this period' : ' yet'}</div>
-                  ) : filteredCheckpoints.map(checkpoint => {
-                    const notificationData = checkpoint.notification_data as Record<string, unknown> | null
-                    const message = (notificationData?.message as string) ?? checkpoint.name ?? 'Event recorded'
-                    const dotColor = checkpointDotColor(notificationData)
-                    const agentPrompt = `I got a checkpoint from model "${checkpoint.state_name}" (${checkpoint.kind}): "${message}". Can you suggest next steps?`
-                    return (
-                      <Link
-                        key={checkpoint.id}
-                        href={`/dashboard/${checkpoint.state_id}`}
-                        className="checkpoint-item"
-                        style={{ textDecoration: 'none' }}
-                        onClick={() => setSidebarOpen(false)}
-                      >
-                        <div className={`checkpoint-dot ${dotColor}`}></div>
-                        <div className="checkpoint-content">
-                          <div className="checkpoint-model">{checkpoint.state_name} · {checkpoint.kind}</div>
-                          <div className="checkpoint-text">{message}</div>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto', flexShrink: 0 }}>
-                          <div className="checkpoint-time">{relativeTime(checkpoint.created_at)}</div>
-                          <CheckpointAskAgentBtn stateId={checkpoint.state_id} message={agentPrompt} />
-                        </div>
-                      </Link>
-                    )
-                  })}
+                  ) : filteredCheckpoints.map(checkpoint => (
+                    <CheckpointCard
+                      key={checkpoint.id}
+                      checkpoint={checkpoint}
+                      expanded={expandedCheckpoints.has(checkpoint.id)}
+                      onToggleExpand={() => toggleCheckpointExpand(checkpoint.id)}
+                      onNavigate={() => setSidebarOpen(false)}
+                    />
+                  ))}
                 </div>
               </div>
               </div>
@@ -1355,31 +1457,15 @@ export default function OSPage() {
             <div style={{ overflowY: 'auto', flex: 1 }}>
               {filteredCheckpoints.length === 0 ? (
                 <div className="empty-state">No checkpoints{checkpointDateFilter !== 'all' ? ' in this period' : ' yet'}</div>
-              ) : filteredCheckpoints.map(checkpoint => {
-                const notificationData = checkpoint.notification_data as Record<string, unknown> | null
-                const message = (notificationData?.message as string) ?? checkpoint.name ?? 'Event recorded'
-                const dotColor = checkpointDotColor(notificationData)
-                const agentPrompt = `I got a checkpoint from model "${checkpoint.state_name}" (${checkpoint.kind}): "${message}". Can you suggest next steps?`
-                return (
-                  <Link
-                    key={checkpoint.id}
-                    href={`/dashboard/${checkpoint.state_id}`}
-                    className="checkpoint-item"
-                    style={{ textDecoration: 'none' }}
-                    onClick={() => setCheckpointsModalOpen(false)}
-                  >
-                    <div className={`checkpoint-dot ${dotColor}`}></div>
-                    <div className="checkpoint-content">
-                      <div className="checkpoint-model">{checkpoint.state_name} · {checkpoint.kind}</div>
-                      <div className="checkpoint-text">{message}</div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto', flexShrink: 0 }}>
-                      <div className="checkpoint-time">{relativeTime(checkpoint.created_at)}</div>
-                      <CheckpointAskAgentBtn stateId={checkpoint.state_id} message={agentPrompt} />
-                    </div>
-                  </Link>
-                )
-              })}
+              ) : filteredCheckpoints.map(checkpoint => (
+                <CheckpointCard
+                  key={checkpoint.id}
+                  checkpoint={checkpoint}
+                  expanded={expandedCheckpoints.has(checkpoint.id)}
+                  onToggleExpand={() => toggleCheckpointExpand(checkpoint.id)}
+                  onNavigate={() => setCheckpointsModalOpen(false)}
+                />
+              ))}
             </div>
           </div>
         </div>,

@@ -32,7 +32,11 @@ export function AskAgentPopup({ stateId, sessionId, message, onClose, zIndex = 6
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    <>
+    // React portals bubble *synthetic* events through the React tree, not the DOM tree — so without
+    // this guard a click inside the popup (e.g. the backdrop that closes it) bubbles up to whatever
+    // clickable ancestor rendered the trigger (e.g. a checkpoint <Link> card) and navigates away.
+    // Stopping propagation here contains every click to the overlay.
+    <div onClick={e => e.stopPropagation()}>
       <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex }} />
       <AIChatWidget
         stateId={stateId}
@@ -44,7 +48,7 @@ export function AskAgentPopup({ stateId, sessionId, message, onClose, zIndex = 6
         onActionSaved={onActionSaved}
         onClose={onClose}
       />
-    </>,
+    </div>,
     document.body,
   );
 }

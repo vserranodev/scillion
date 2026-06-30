@@ -723,12 +723,7 @@ export type CheckpointItem = {
      */
     kind: string;
     time_config?: TimeConfig | null;
-    /**
-     * Notification Data
-     */
-    notification_data?: {
-        [key: string]: unknown;
-    } | null;
+    notification_data?: NotificationData | null;
     /**
      * Created At
      */
@@ -972,6 +967,26 @@ export type McpTokenResponse = {
      */
     mcp_url: string;
 };
+
+/**
+ * NotificationData
+ *
+ * Payload stored under a notification checkpoint. The typed fields are common to every event;
+ * extra event-specific keys (e.g. action_id) are preserved via extra='allow'.
+ */
+export type NotificationData = {
+    event: NotificationEvent;
+    /**
+     * Message
+     */
+    message: string;
+    [key: string]: unknown;
+};
+
+/**
+ * NotificationEvent
+ */
+export type NotificationEvent = 'anomaly' | 'operation_completed' | 'step_completed' | 'action_proposed' | 'action_created' | 'action_executed' | 'action_blocked' | 'action_failed' | 'agent_action';
 
 /**
  * ObservedPoint
@@ -2881,20 +2896,6 @@ export type ApplyBlueprintResponses = {
      * Successful Response
      */
     201: unknown;
-};
-
-export type GetCommandSchemasData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/commands/schema';
-};
-
-export type GetCommandSchemasResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
 };
 
 export type GetStatesData = {

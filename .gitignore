@@ -38,8 +38,6 @@ build/
 # Local modelling / validation (datasets + scripts, not for deployment)
 backend/tests/modelling/
 
-# Prometheus v2 — experimental, kept local
-backend/services/agent/prometheus/
 
 # Cursor
 claude.md

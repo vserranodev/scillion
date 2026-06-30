@@ -2,6 +2,8 @@ from datetime import datetime
 from typing import Literal, TypeAlias
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from services.notifications import NotificationData
+
 
 class TimeConfig(BaseModel):
     start_time: datetime
@@ -88,7 +90,7 @@ class CheckpointItem(BaseModel):
     current_step: int = 0
     kind: str  # "operation" | "simulation" | "notification"
     time_config: TimeConfig | None = None
-    notification_data: dict | None = None
+    notification_data: NotificationData | None = None
     created_at: datetime | None = None
     finished_at: datetime | None = None
 
