@@ -84,6 +84,7 @@ scillion/
 │   │       └── testing.py
 │   ├── services/
 │   │   ├── agent/agent.py              # LangGraph agent graph + all tools
+│   │   ├── agent/prometheus/           # world-model embedding (m.py) — see prometheus/README.md
 │   │   └── operations/                 # Celery worker + scheduled operation executor
 │   ├── backend/
 │   │   ├── engine.py                   # autograd + simulation runtime
