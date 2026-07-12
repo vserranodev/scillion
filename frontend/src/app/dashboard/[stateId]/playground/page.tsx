@@ -2,12 +2,13 @@
 
 import { useEffect, useState, useCallback, useRef, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   getState,
   getStates,
   getParameters,
+  getSimulation,
   getSimulations,
   getBulkSimulationGroup,
   loadExternalValues,
@@ -1065,6 +1066,21 @@ export default function PlaygroundPage() {
   const [showSimResultsModal, setShowSimResultsModal] = useState(false);
   const [selectedSimulation, setSelectedSimulation] = useState<SimulationRead | null>(null);
   const [simHistMinimized, setSimHistMinimized] = useState(false);
+
+  // Deep-link: /playground?simulation=ID opens that finished simulation's results modal (e.g. arriving
+  // from a checkpoint). Fetch it once, then strip the param so it doesn't retrigger.
+  const searchParams = useSearchParams();
+  const openedSimParamRef = useRef(false);
+  useEffect(() => {
+    if (openedSimParamRef.current || !getAccessToken()) return;
+    const simId = Number(searchParams.get("simulation"));
+    if (!Number.isFinite(simId) || simId <= 0) return;
+    openedSimParamRef.current = true;
+    getSimulation({ path: { simulation_id: simId } }).then((res) => {
+      if (res.data) { setSelectedSimulation(res.data); setSelectedSimRun(null); setShowSimResultsModal(true); }
+    });
+    router.replace(`/dashboard/${stateId}/playground`, { scroll: false });
+  }, [searchParams, stateId, router]);
   const [simHistPos, setSimHistPos] = useState<{ x: number; y: number } | null>(null);
   const [simHistInteracting, setSimHistInteracting] = useState(false);
   const simHistDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);

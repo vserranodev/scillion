@@ -32,14 +32,11 @@ async def _validate_operation_references(
     db_session: AsyncSession,
     operation: str,
     state_id: int,
-    exclude_parameter_id: int | None = None,
 ) -> None:
-    """Raise HTTP 422 if the operation references any name that is not a parameter in this state."""
+    """Raise HTTP 422 if the operation references any name that is not a parameter in this state.
+    All parameters count — a stateful may reference itself (value model: stock = stock + net_flow*dt)."""
     result = await db_session.execute(
-        select(Parameter.name).join(State).where(
-            Parameter.state_id == state_id,
-            Parameter.id != exclude_parameter_id if exclude_parameter_id else True,
-        )
+        select(Parameter.name).where(Parameter.state_id == state_id)
     )
     existing_names = {row[0] for row in result.fetchall()}
     referenced_names = _parse_operation_referenced_names(operation, existing_names)
@@ -140,7 +137,7 @@ async def update_parameter(
         )
 
     if "operation" in update_data and update_data["operation"]:
-        await _validate_operation_references(db_session, update_data["operation"], db_parameter.state_id, exclude_parameter_id=parameter_id)
+        await _validate_operation_references(db_session, update_data["operation"], db_parameter.state_id)
 
     if "data_source" in update_data and update_data["data_source"]:
         _encrypt_data_source_credentials(update_data["data_source"])

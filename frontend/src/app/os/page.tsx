@@ -20,7 +20,7 @@ import {
   rejectAction,
   deleteState,
 } from '@/lib/api'
-import { getAccessToken, clearAccessToken } from '@/lib/utils'
+import { getAccessToken, clearAccessToken, useUnitSymbols, unitSymbol } from '@/lib/utils'
 import type {
   ActionRead,
   CheckpointItem,
@@ -95,6 +95,17 @@ function checkpointDetail(checkpoint: CheckpointItem): { text: string; expandabl
   return { text: label, expandable: false }
 }
 
+/** Route a checkpoint to exactly its source: an operation event (has operation_id) or an operation
+ *  row → the operation page; a finished one-off simulation → its results modal on the playground;
+ *  otherwise the model. */
+function checkpointHref(checkpoint: CheckpointItem): string {
+  const operationId = checkpoint.notification_data?.operation_id
+  if (typeof operationId === 'number') return `/dashboard/operations/${operationId}`
+  if (checkpoint.kind === 'operation') return `/dashboard/operations/${checkpoint.id}`
+  if (checkpoint.kind === 'simulation') return `/dashboard/${checkpoint.state_id}/playground?simulation=${checkpoint.id}`
+  return `/dashboard/${checkpoint.state_id}`
+}
+
 function operationStatusClass(status: string): string {
   if (status === 'running') return 'running'
   if (status === 'completed') return 'ran'
@@ -130,6 +141,81 @@ function CheckpointAskAgentBtn({ stateId, message }: { stateId: number; message:
   )
 }
 
+/* ── Checkpoint outcome visuals ───────────────────────── */
+
+/** Compact human number: 110418916.67 → "110.4M", 135.8 → "135.8", 0.0034 → "3.4e-3". */
+function formatValue(v: number): string {
+  if (!Number.isFinite(v)) return String(v)
+  const abs = Math.abs(v)
+  const trim = (s: string) => s.replace(/\.?0+$/, '')
+  if (abs >= 1e12) return trim((v / 1e12).toFixed(2)) + 'T'
+  if (abs >= 1e9)  return trim((v / 1e9).toFixed(2)) + 'B'
+  if (abs >= 1e6)  return trim((v / 1e6).toFixed(2)) + 'M'
+  if (abs >= 1e3)  return trim((v / 1e3).toFixed(2)) + 'K'
+  if (abs === 0)   return '0'
+  if (abs < 0.01)  return v.toExponential(1)
+  return trim(v.toFixed(2))
+}
+
+/** One outcome parameter as a little card. Scalars show the value directly; arrays (n-dimensional
+ *  models) collapse to a shape chip and expand on click to the actual values, each labeled by its
+ *  dimension / axis name (1D → list, 2D → matrix). No summary — the real values. */
+function ParameterCard({ name, value, labels, symbol }: { name: string; value: number | unknown[]; labels?: unknown; symbol?: string }) {
+  const [open, setOpen] = useState(false)
+  const format = (v: unknown) => (typeof v === 'number' ? formatValue(v) : String(v))
+
+  if (!Array.isArray(value)) {
+    return (
+      <div className="cp-param">
+        <div className="cp-param-name" title={name}>{name}{symbol ? <span className="cp-param-unit"> ({symbol})</span> : null}</div>
+        <div className="cp-param-value">{format(value)}</div>
+      </div>
+    )
+  }
+
+  const rows = value
+  const is2D = rows.length > 0 && Array.isArray(rows[0])
+  // labels: string[] for 1D (name per index) · string[][] = [rowLabels, colLabels] for 2D
+  const nested = Array.isArray(labels) && Array.isArray((labels as unknown[])[0])
+  const flat = Array.isArray(labels) && !nested ? (labels as string[]) : null
+  const rowLabels = nested ? (labels as string[][])[0] : null
+  const colLabels = nested ? (labels as string[][])[1] : null
+
+  return (
+    <div className={`cp-param expandable${open ? ' open' : ''}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(o => !o) }}>
+      <div className="cp-param-head">
+        <span className="cp-param-name" title={name}>{name}{symbol ? <span className="cp-param-unit"> ({symbol})</span> : null}</span>
+        <i className={`ti ti-chevron-${open ? 'up' : 'down'} cp-param-caret`} aria-hidden="true"></i>
+      </div>
+      {open && (is2D ? (
+        <table className="cp-param-matrix">
+          <tbody>
+            <tr>
+              <th></th>
+              {(rows[0] as unknown[]).map((_, c) => <th key={c}>{colLabels?.[c] ?? `${c + 1}`}</th>)}
+            </tr>
+            {rows.map((row, r) => (
+              <tr key={r}>
+                <th title={rowLabels?.[r]}>{rowLabels?.[r] ?? `${r + 1}`}</th>
+                {(row as unknown[]).map((v, c) => <td key={c}>{format(v)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <div className="cp-param-list">
+          {rows.map((v, i) => (
+            <div key={i} className="cp-param-item">
+              <span className="cp-param-dim" title={flat?.[i] ?? `dim ${i + 1}`}>{flat?.[i] ?? `dim ${i + 1}`}</span>
+              <span className="cp-param-cellv">{format(v)}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /* ── Checkpoint card ──────────────────────────────────── */
 /**
  * One checkpoint, rendered as a grouped card: a header (event badge · model · time),
@@ -149,14 +235,36 @@ function CheckpointCard({
 }) {
   const badge = checkpointBadge(checkpoint)
   const detail = checkpointDetail(checkpoint)
+  // Real models can carry 60-120 parameters — preview a handful and let the user expand the rest so a
+  // single checkpoint never floods the feed.
+  const [showAllParameters, setShowAllParameters] = useState(false)
+  const parameterPreviewCount = 8
+  // Structured outcome values (scalars, or per-dimension arrays for n-dimensional models) — rendered
+  // as visual cards, so we strip the raw "name = [...]" dump out of the text detail when present.
+  const rawParameters = checkpoint.parameters as Record<string, unknown> | undefined
+  const dimensionLabels = checkpoint.labels
+  const parameterUnits = checkpoint.units as Record<string, string> | undefined
+  const unitSymbols = useUnitSymbols()
+  const parameters: [string, number | unknown[]][] = rawParameters
+    ? (Object.entries(rawParameters).filter(([, v]) =>
+        typeof v === 'number' || Array.isArray(v)
+      ) as [string, number | unknown[]][])
+    : []
+  let detailText = detail.text
+  if (parameters.length > 0) {
+    const cut = Math.min(...parameters.map(([name]) => {
+      const index = detailText.indexOf(`${name} =`)
+      return index < 0 ? Infinity : index
+    }))
+    if (Number.isFinite(cut) && cut > 0) detailText = detailText.slice(0, cut).replace(/[\s.,]+$/, '').trim()
+  }
   const agentPrompt = `I got a "${badge.label}" checkpoint from model "${checkpoint.state_name}": "${detail.text}". Can you suggest next steps?`
   // Only real notification messages are long enough to clamp; status descriptors are short.
-  // Heuristic: ~45 chars per line in this column, so >90 chars likely overflows the 2-line clamp.
-  const isLong = detail.expandable && detail.text.length > 90
+  const isLong = detail.expandable && detailText.length > 90
   const absoluteTime = checkpoint.created_at ? new Date(checkpoint.created_at).toLocaleString() : undefined
   return (
     <Link
-      href={`/dashboard/${checkpoint.state_id}`}
+      href={checkpointHref(checkpoint)}
       className="cp-card"
       style={{ textDecoration: 'none' }}
       onClick={onNavigate}
@@ -167,7 +275,22 @@ function CheckpointCard({
           <span className="cp-model" title={checkpoint.state_name}>{checkpoint.state_name}</span>
           <span className="cp-time" title={absoluteTime}>{relativeTime(checkpoint.created_at)}</span>
         </div>
-        <div className={`cp-detail${isLong && !expanded ? ' clamped' : ''}`}>{detail.text}</div>
+        {detailText && <div className={`cp-detail${isLong && !expanded ? ' clamped' : ''}`}>{detailText}</div>}
+        {parameters.length > 0 && (
+          <div className="cp-params">
+            {(showAllParameters ? parameters : parameters.slice(0, parameterPreviewCount)).map(([name, value]) =>
+              <ParameterCard key={name} name={name} value={value} labels={dimensionLabels} symbol={unitSymbol(parameterUnits?.[name], unitSymbols)} />)}
+            {parameters.length > parameterPreviewCount && (
+              <button
+                type="button"
+                className="cp-params-more"
+                onClick={e => { e.preventDefault(); e.stopPropagation(); setShowAllParameters(v => !v) }}
+              >
+                {showAllParameters ? 'Show less' : `+${parameters.length - parameterPreviewCount} more`}
+              </button>
+            )}
+          </div>
+        )}
         <div className="cp-foot">
           <span className={`cp-kind ${badge.tone}`}>
             {badge.icon === 'network'
@@ -550,6 +673,34 @@ export default function OSPage() {
 .cp-time{font-family:var(--font-mono);font-size:9px;color:var(--ink4);flex-shrink:0;white-space:nowrap;}
 .cp-detail{font-size:11px;color:var(--ink2);line-height:1.45;margin-top:2px;white-space:pre-wrap;word-break:break-word;}
 .cp-detail.clamped{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+/* outcome parameter cards */
+.cp-params{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+.cp-params-more{align-self:center;background:transparent;border:1px dashed var(--line2);border-radius:8px;padding:5px 10px;font-family:var(--font-mono);font-size:8px;text-transform:uppercase;letter-spacing:0.05em;color:var(--ink3);cursor:pointer;transition:color 0.12s,border-color 0.12s;}
+.cp-params-more:hover{color:var(--accent);border-color:var(--accent);}
+.cp-param{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:5px 9px;min-width:70px;}
+.cp-param.expandable{cursor:pointer;transition:border-color 0.12s,background 0.12s;}
+.cp-param.expandable:hover{border-color:var(--line2);background:var(--bg3);}
+.cp-param-name{font-family:var(--font-mono);font-size:8px;color:var(--ink3);text-transform:uppercase;letter-spacing:0.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px;}
+.cp-param-value{font-size:13px;font-weight:600;color:var(--ink);letter-spacing:-0.01em;margin-top:1px;}
+.cp-param-unit{color:var(--ink3);font-weight:400;}
+.cp-param-head{display:flex;align-items:center;gap:5px;}
+.cp-param-caret{font-size:12px;color:var(--ink3);flex-shrink:0;margin-left:auto;}
+.cp-param.expandable:hover .cp-param-caret{color:var(--accent);}
+.cp-param.open .cp-param-name{white-space:normal;overflow:visible;max-width:none;}
+/* 1D → labeled list */
+.cp-param-list{display:flex;flex-direction:column;gap:2px;margin-top:6px;min-width:110px;max-height:160px;overflow-y:auto;scroll-behavior:smooth;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px;}
+.cp-param-item{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+.cp-param-dim{font-family:var(--font-mono);font-size:8.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px;}
+.cp-param-cellv{font-family:var(--font-mono);font-size:9.5px;font-weight:600;color:var(--ink);white-space:nowrap;}
+/* 2D → labeled matrix */
+.cp-param-matrix{margin-top:6px;border-collapse:collapse;font-family:var(--font-mono);font-size:8.5px;display:block;max-height:160px;overflow:auto;scroll-behavior:smooth;overscroll-behavior:contain;scrollbar-width:thin;}
+.cp-param-matrix th{color:var(--ink3);font-weight:500;padding:1px 5px;text-align:right;white-space:nowrap;}
+.cp-param-matrix td{color:var(--ink);padding:1px 5px;text-align:right;white-space:nowrap;}
+/* thin, subtle scrollbars for the expanded value dropdowns */
+.cp-param-list::-webkit-scrollbar,.cp-param-matrix::-webkit-scrollbar{width:5px;height:5px;}
+.cp-param-list::-webkit-scrollbar-track,.cp-param-matrix::-webkit-scrollbar-track{background:transparent;}
+.cp-param-list::-webkit-scrollbar-thumb,.cp-param-matrix::-webkit-scrollbar-thumb{background:var(--line2);border-radius:4px;}
+.cp-param-list::-webkit-scrollbar-thumb:hover,.cp-param-matrix::-webkit-scrollbar-thumb:hover{background:var(--ink3);}
 .cp-foot{display:flex;align-items:center;gap:9px;margin-top:6px;}
 .cp-kind{display:inline-flex;align-items:center;gap:4px;font-family:var(--font-mono);font-size:8.5px;letter-spacing:0.07em;text-transform:uppercase;color:var(--ink3);}
 .cp-kind .ti{font-size:10px;color:var(--ink4);}

@@ -11,7 +11,7 @@ from models.crud.parameter import (
     update_parameter,
 )
 from models.user import User
-from schemas.parameter import ParameterCreate, ParameterKind, ParameterRead, ParameterUpdate
+from schemas.parameter import ParameterCreate, ParameterKind, ParameterRead, ParameterUnitInfo, ParameterUpdate
 
 router = APIRouter(prefix="/parameters", tags=["parameters"])
 
@@ -46,6 +46,17 @@ async def get_parameters_endpoint(
     current_user: User = Depends(current_active_user),
 ):
     return await get_parameters_by_state(db_session, state_id, user_id=current_user.id, kind=kind)
+
+
+@router.get(
+    "/units",
+    response_model=list[ParameterUnitInfo],
+    summary="get_parameter_units",
+    operation_id="get_parameter_units",
+)
+async def get_parameter_units_endpoint():
+    """Concrete display units (value + symbol) derived from the ParameterUnit enum."""
+    return ParameterUnitInfo.registry()
 
 
 @router.get(

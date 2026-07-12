@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Literal, TypeAlias
+from typing_extensions import TypeAliasType
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from services.notifications import NotificationData
@@ -10,7 +11,11 @@ class TimeConfig(BaseModel):
     timestep_unit: Literal["hour", "day", "week", "month", "quarter", "year"]
     delta_t: int = Field(default=1, ge=1)
 
-ParameterValue: TypeAlias = float | list[float] | list[list[float]]
+# A parameter value: a scalar, or nested arrays for n-dimensional models (1D, 2D, … nD).
+# Recursive, so declared with TypeAliasType (a plain TypeAlias would inline-recurse forever).
+ParameterValue = TypeAliasType("ParameterValue", "float | list[ParameterValue]")
+# Dimension labels: names along a single axis (1D), or one name-list per axis (2D … nD).
+DimensionLabels: TypeAlias = list[str] | list[list[str]]
 
 
 class ValueConstraints(BaseModel):
@@ -91,6 +96,9 @@ class CheckpointItem(BaseModel):
     kind: str  # "operation" | "simulation" | "notification"
     time_config: TimeConfig | None = None
     notification_data: NotificationData | None = None
+    parameters: dict[str, ParameterValue] | None = None
+    labels: DimensionLabels | None = None
+    units: dict[str, str] | None = None  # parameter name → unit tag, for rendering values with symbols
     created_at: datetime | None = None
     finished_at: datetime | None = None
 

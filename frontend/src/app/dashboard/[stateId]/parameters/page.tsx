@@ -6,7 +6,7 @@ import {
   getState, getParameters, deleteParameter,
   type StateRead, type ParameterRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeOperation } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, compactNumber, tokenizeOperation, useUnitSymbols, unitSymbol } from "@/lib/utils";
 import { Shell, EditVariableModal, ConfirmModal, InfoButton, AIChatWidget } from "@/lib/components";
 
 export default function ParametersPage() {
@@ -20,6 +20,7 @@ export default function ParametersPage() {
   const [creating, setCreating] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [query, setQuery] = useState("");
+  const unitSymbols = useUnitSymbols();
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -166,6 +167,9 @@ export default function ParametersPage() {
                         </svg>
                       )}
                       <span className="truncate">{parameter.name}</span>
+                      {unitSymbol(parameter.unit, unitSymbols) && (
+                        <span className="text-[10px] font-normal text-white/30 shrink-0">({unitSymbol(parameter.unit, unitSymbols)})</span>
+                      )}
                     </p>
                     {parameter.description && (
                       <p className="text-[10px] truncate mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{parameter.description}</p>
@@ -203,7 +207,7 @@ export default function ParametersPage() {
                         </div>
                       </div>
                     ) : (
-                      <span className="text-[13px] font-mono font-semibold tabular-nums" style={{ color: "rgba(var(--c-blue-rgb),0.85)" }}>{formatNumber(scalarValue(parameter))}</span>
+                      <span className="text-[13px] font-mono font-semibold tabular-nums" style={{ color: "rgba(var(--c-blue-rgb),0.85)" }}>{compactNumber(scalarValue(parameter))}</span>
                     )}
                   </div>
 

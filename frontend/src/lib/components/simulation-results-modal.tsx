@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { SimulationRead, ParameterRead } from "@/lib/api";
 import { LineChart, type Series } from "./line-chart";
-import { formatNumber } from "@/lib/utils";
+import { formatNumber, useUnitSymbols, unitSymbol } from "@/lib/utils";
 import { InfoButton } from "./ui";
 import { ModelInfluenceGraph } from "./simulation-influence-graph";
 import { AIChatWidget } from "./ai-chat-widget";
@@ -410,6 +410,7 @@ function ComparisonBody({ bulk, varNames, statefulNames, heroScores, heroWinnerI
 
 export function SimulationResultsModal({ simulation, simRun, onClose, onBack, parameters = [] }: SimulationResultsModalProps) {
   const isComparison = !!simRun?.bulk && simRun.bulk.runs.length > 1;
+  const unitSymbols = useUnitSymbols();
   const [showChartInfo, setShowChartInfo] = useState(false);
   const [selectedVarIdx, setSelectedVarIdx] = useState(0);
   const [scalar1DPage, setScalar1DPage] = useState<number>(-1); // -1 = all vars, 0..n-1 = per variable
@@ -505,6 +506,9 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
   const descriptionOf = (name: string): string | null | undefined => {
     return parameters.find(p => p.name === name)?.description;
   };
+
+  const unitSymbolOf = (name: string): string =>
+    unitSymbol(parameters.find(p => p.name === name)?.unit, unitSymbols);
 
   useEffect(() => { setSelectedVarIdx(0); setScalar1DPage(-1); setAxis0Filter(0); setAxis1Filter(-1); }, [simulation?.id, simRun?.simulationId]);
 
@@ -1109,7 +1113,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
                                   style={{ color: typeColor(s.type) }}
                                   title={s.name}
                                   onClick={(e) => { e.stopPropagation(); setOpenDescId(openDescId === `bar-${s.name}` ? null : `bar-${s.name}`); }}
-                                >{s.name}</span>
+                                >{s.name}{unitSymbolOf(s.name) && <span className="font-normal text-white/25"> ({unitSymbolOf(s.name)})</span>}</span>
                                 {desc && openDescId === `bar-${s.name}` && (
                                   <div className="absolute right-full top-1/2 -translate-y-1/2 mr-2 z-30 w-64 rounded-lg p-2.5 text-[10px] leading-relaxed shadow-xl"
                                     style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.7)" }}>
@@ -1195,7 +1199,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
                                           <span
                                             className="cursor-pointer"
                                             onClick={(e) => { e.stopPropagation(); setOpenDescId(openDescId === `tbl-${s.name}` ? null : `tbl-${s.name}`); }}
-                                          >{s.name.length > 20 ? s.name.slice(0, 18) + "…" : s.name}</span>
+                                          >{s.name.length > 20 ? s.name.slice(0, 18) + "…" : s.name}{unitSymbolOf(s.name) && <span className="font-normal text-white/25"> ({unitSymbolOf(s.name)})</span>}</span>
                                           {desc && openDescId === `tbl-${s.name}` && (
                                             <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 z-30 w-72 rounded-lg p-3 text-[10px] leading-relaxed shadow-xl"
                                               style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.7)" }}>

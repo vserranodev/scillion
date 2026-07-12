@@ -46,7 +46,7 @@ export default function AuthPage() {
 
   return (
     <main
-      className="flex min-h-screen items-center justify-center px-4 overflow-y-auto py-8"
+      className="fixed inset-0 overflow-y-auto"
       style={{ background: "var(--bg-base)" }}
     >
       {/* Ambient glow */}
@@ -55,6 +55,7 @@ export default function AuthPage() {
         style={{ background: "radial-gradient(circle, var(--accent), transparent 70%)" }}
       />
 
+      <div className="min-h-full flex items-center justify-center px-4 py-8">
       <div className="relative w-full max-w-[400px]">
         {/* Brand lockup */}
         <div className="mb-8 flex justify-center">
@@ -193,6 +194,7 @@ export default function AuthPage() {
             </button>
           </form>
         </div>
+      </div>
       </div>
     </main>
   );

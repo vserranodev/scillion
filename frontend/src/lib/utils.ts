@@ -1,5 +1,8 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { client } from "./api/client.gen";
-import { login, logout, registerUser } from "./api";
+import { login, logout, registerUser, getParameterUnits } from "./api";
 
 const ACCESS_TOKEN_KEY = "scillion_access_token";
 
@@ -14,10 +17,46 @@ export function formatNumber(value: number): string {
 export function compactNumber(value: number): string {
   const abs = Math.abs(value);
   const sign = value < 0 ? "-" : "";
-  if (abs >= 1_000_000_000) return `${sign}${(abs / 1_000_000_000).toFixed(1)}B`;
-  if (abs >= 1_000_000)     return `${sign}${(abs / 1_000_000).toFixed(1)}M`;
-  if (abs >= 10_000)        return `${sign}${(abs / 1_000).toFixed(1)}K`;
+  // Accurate to 2 decimals, trailing zeros trimmed (1_000_000 → "1M", 1_234_000 → "1.23M").
+  const trim = (s: string) => s.replace(/\.?0+$/, "");
+  if (abs >= 1_000_000_000) return `${sign}${trim((abs / 1_000_000_000).toFixed(2))}B`;
+  if (abs >= 1_000_000)     return `${sign}${trim((abs / 1_000_000).toFixed(2))}M`;
+  if (abs >= 10_000)        return `${sign}${trim((abs / 1_000).toFixed(2))}K`;
   return formatNumber(value);
+}
+
+// value -> symbol lookup, fetched once from the backend registry (single source of truth) and cached
+// across the app so every display site shares it.
+let unitSymbolCache: Record<string, string> | null = null;
+let unitSymbolInflight: Promise<Record<string, string>> | null = null;
+
+function loadUnitSymbols(): Promise<Record<string, string>> {
+  if (unitSymbolCache) return Promise.resolve(unitSymbolCache);
+  if (!unitSymbolInflight) {
+    unitSymbolInflight = getParameterUnits().then((res) => {
+      unitSymbolCache = Object.fromEntries((res.data ?? []).map((u) => [u.value, u.symbol]));
+      return unitSymbolCache;
+    });
+  }
+  return unitSymbolInflight;
+}
+
+/** Shared registry of unit symbols (value → symbol), loaded once from the backend. */
+export function useUnitSymbols(): Record<string, string> {
+  const [symbols, setSymbols] = useState<Record<string, string>>(unitSymbolCache ?? {});
+  useEffect(() => { loadUnitSymbols().then(setSymbols); }, []);
+  return symbols;
+}
+
+/** A parameter unit's symbol, or "" when unset or symbol-less (e.g. quantity). */
+export function unitSymbol(unit: string | null | undefined, symbols: Record<string, string>): string {
+  return unit ? (symbols[unit] ?? "") : "";
+}
+
+/** Append a unit symbol (suffix) to a formatted value string: "110.4M" → "110.4M $". */
+export function withUnit(text: string, unit: string | null | undefined, symbols: Record<string, string>): string {
+  const symbol = unitSymbol(unit, symbols);
+  return symbol ? `${text} ${symbol}` : text;
 }
 
 export function parseInputNumber(input: string): number | undefined {

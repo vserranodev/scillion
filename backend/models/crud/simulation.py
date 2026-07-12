@@ -272,6 +272,20 @@ async def get_all_checkpoints(
                 cast(Simulation.results["current_step"].as_string(), Integer), 0
             ).label("current_step"),
             Simulation.results["notification"].label("notification_data"),
+            # Unified outcome data: from the notification payload (notification checkpoints) or the
+            # operation/simulation results otherwise — so every kind can render the same cards.
+            func.coalesce(
+                Simulation.results["notification"]["parameters"],
+                Simulation.results["parameters"],
+            ).label("parameters"),
+            func.coalesce(
+                Simulation.results["notification"]["labels"],
+                Simulation.results["labels"],
+            ).label("labels"),
+            func.coalesce(
+                Simulation.results["notification"]["units"],
+                Simulation.results["units"],
+            ).label("units"),
             Simulation.created_at,
             Simulation.finished_at,
         )

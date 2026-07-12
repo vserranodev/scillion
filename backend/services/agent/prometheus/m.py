@@ -191,6 +191,37 @@ class Embeddings:
                         adjacency[row, column] = 1.0
             return adjacency
 
+        @staticmethod
+        def _moments(values, num_moments=6):
+            """The unified invariant reducer — every vara is read through this one operator: the
+            signed-log moments of a spectrum or distribution, mₖ = signed-log((1/n)·Σ vᵏ). Fixed
+            length, order-invariant, and scale-tamed by the log."""
+            v = np.asarray(values, dtype=np.float64)
+            if v.size == 0:
+                v = np.zeros(1)
+            m = np.array([(v ** k).mean() for k in range(1, num_moments + 1)])
+            return np.sign(m) * np.log1p(np.abs(m))
+
+        @classmethod
+        def _spectral_moments(cls, symmetric_matrix, num_moments=6):
+            """Moments of the eigenvalue spectrum of a symmetric matrix — permutation-invariant."""
+            eigenvalues = np.linalg.eigvalsh(symmetric_matrix) if symmetric_matrix.size else np.zeros(1)
+            return cls._moments(eigenvalues, num_moments)
+
+        @staticmethod
+        def _dmd_spectrum(state, steps=30):
+            """|eigenvalues| of the data-driven one-step operator A (X(t+1) ≈ X(t)·A, least squares) —
+            the Koopman/DMD dynamics modes: the growth/decay/oscillation rates that generate the
+            system's behaviour. Value-based, no autograd."""
+            history = state.simulate(steps=steps, dt=1.0, attach_graph=False)
+            series = [np.array([float(np.ravel(v)[0]) for v in vals], dtype=np.float64) for vals in history.values()]
+            trajectory = np.column_stack(series) if series else np.zeros((2, 1))
+            trajectory = np.clip(np.nan_to_num(trajectory, posinf=1e6, neginf=-1e6), -1e6, 1e6)
+            if trajectory.shape[0] < 3 or trajectory.shape[1] < 1:
+                return np.zeros(1)
+            operator = np.linalg.pinv(trajectory[:-1]) @ trajectory[1:]   # one-step map (N×N)
+            return np.abs(np.linalg.eigvals(operator))                    # |dynamics modes|
+
         @classmethod
         def _descriptor(cls, state, num_moments=6):
             """Moments of the normalized-Laplacian spectrum of the coupling graph — the canonical,
@@ -204,9 +235,7 @@ class Embeddings:
             degree = symmetric.sum(axis=1)
             inverse_sqrt = np.divide(1.0, np.sqrt(degree), out=np.zeros(n), where=degree > 0)
             laplacian = np.eye(n) - (inverse_sqrt[:, None] * symmetric * inverse_sqrt[None, :])
-            eigenvalues = np.linalg.eigvalsh(laplacian)
-            moments = np.array([(eigenvalues ** k).mean() for k in range(1, num_moments + 1)])
-            return np.sign(moments) * np.log1p(np.abs(moments))
+            return cls._spectral_moments(laplacian, num_moments)
 
         @staticmethod
         def _operation(coefficients, product=False):
@@ -265,32 +294,70 @@ class Embeddings:
                     for _ in range(n_systems)]
 
         @classmethod
-        def _features(cls, state, num_moments=6):
-            """The raw high-dimensional representation M compresses: the complementary candidate varas
-            concatenated — the structural adjacency spectrum and the Koopman-lifted correlation."""
+        def _features(cls, state, num_moments=6, hessian=False, dmd=False):
+            """The rich invariant representation M compresses — a coherent catalogue of canonical
+            invariants, each a distinct, complementary, permutation- and size-invariant view of the
+            system, all read through the same `_moments` operator:
+
+              structural (declared graph A):
+                · symmetric adjacency spectrum   — undirected coupling
+                · normalized-Laplacian spectrum  — connectivity / modularity
+                · directed singular values       — directed coupling magnitude
+                · out- / in-degree distributions — fan-out / fan-in hierarchy
+              behavioural (trajectory):
+                · Koopman-lifted correlation spectrum — nonlinear co-movement
+              dynamical (optional, `hessian=True`):
+                · Hessian spectrum — the dynamics operator (growth/decay, stability); the view that
+                  predicts *behaviour*, at the cost of an autograd pass.
+            """
             adjacency = cls._adjacency_matrix_(state)
             symmetric = ((adjacency + adjacency.T) > 0).astype(np.float64)
-            spectrum = np.linalg.eigvalsh(symmetric) if symmetric.size else np.zeros(1)
-            structural = np.array([(spectrum ** k).mean() for k in range(1, num_moments + 1)])
-            structural = np.sign(structural) * np.log1p(np.abs(structural))
-            behavioural = Embeddings._embedding(state, lift=True).moments(num_moments).detach().numpy()
-            return np.concatenate([structural, behavioural])
+            singular = np.linalg.svd(adjacency, compute_uv=False) if adjacency.size else np.zeros(1)
+            blocks = [
+                cls._spectral_moments(symmetric, num_moments),        # undirected coupling
+                cls._descriptor(state, num_moments),                  # modularity (normalized Laplacian)
+                cls._moments(singular, num_moments),                  # directed coupling
+                cls._moments(adjacency.sum(axis=1), num_moments),     # out-degree (fan-out)
+                cls._moments(adjacency.sum(axis=0), num_moments),     # in-degree  (fan-in)
+                Embeddings._embedding(state, lift=True).moments(num_moments).detach().numpy(),  # nonlinear co-movement
+            ]
+            if dmd:
+                blocks.append(cls._moments(cls._dmd_spectrum(state), num_moments))   # dynamics operator (Koopman/DMD)
+            if hessian:
+                try:
+                    spectrum = Embeddings.embed(state).moments(num_moments).detach().numpy()
+                except Exception:
+                    spectrum = np.zeros(num_moments)
+                blocks.append(np.nan_to_num(spectrum))                # output curvature (autograd)
+            return np.concatenate(blocks)
 
         @classmethod
-        def _battery(cls, state, num_moments=6):
-            """A diverse battery of descriptors — several independent views of the system. A good
-            embedding is one from which a fixed-size z reconstructs *all* of them: structural
-            (Laplacian + adjacency spectra, degrees) and behavioural (co-movement). z never has to
-            choose structure vs behaviour — it must be sufficient for everything."""
-            adjacency = cls._adjacency_matrix_(state)
-            symmetric = ((adjacency + adjacency.T) > 0).astype(np.float64)
-            degree = symmetric.sum(axis=1)
-            spectrum = np.linalg.eigvalsh(symmetric) if symmetric.size else np.zeros(1)
-            adjacency_view = np.array([(spectrum ** k).mean() for k in range(1, num_moments + 1)])
-            adjacency_view = np.sign(adjacency_view) * np.log1p(np.abs(adjacency_view))
-            degree_view = np.array([degree.mean(), degree.std(), degree.max()]) if degree.size else np.zeros(3)
-            behaviour_view = Embeddings._embedding(state).moments(num_moments).detach().numpy()
-            return np.concatenate([cls._descriptor(state, num_moments), adjacency_view, degree_view, behaviour_view])
+        def _battery(cls, state, num_moments=6, steps=30):
+            """Objective battery — the system's *dynamical* behaviour, deliberately **disjoint** from
+            the (mostly structural) features M compresses, so reconstructing it is a genuine
+            sufficiency test rather than a tautology. From a trajectory: per-variable volatility (how
+            active), net drift (stability / direction) and lag-1 autocorrelation (temporal memory),
+            each reduced by the shared `_moments` operator. These are *what the system does*, which
+            the static structural fingerprint must be sufficient to predict."""
+            history = state.simulate(steps=steps, dt=1.0, attach_graph=False)
+            series = [np.array([float(np.ravel(v)[0]) for v in vals], dtype=np.float64) for vals in history.values()]
+            trajectory = np.column_stack(series) if series else np.zeros((2, 1))
+            if trajectory.shape[0] < 3 or trajectory.shape[1] < 1:
+                return np.zeros(3 * num_moments)
+            # unstable systems blow up over the horizon; clip so the (unbounded) stats stay finite —
+            # the signed-log in `_moments` then tames the remaining scale.
+            trajectory = np.clip(np.nan_to_num(trajectory, nan=0.0, posinf=1e6, neginf=-1e6), -1e6, 1e6)
+            volatility = trajectory.std(axis=0)                              # how much each variable moves
+            drift = trajectory[-1] - trajectory[0]                          # net change / stability
+            lag1 = np.array([                                               # temporal memory (bounded [-1, 1])
+                np.corrcoef(column[:-1], column[1:])[0, 1] if column.std() > 1e-9 else 0.0
+                for column in trajectory.T
+            ])
+            return np.nan_to_num(np.concatenate([
+                cls._moments(volatility, num_moments),
+                cls._moments(drift, num_moments),
+                cls._moments(lag1, num_moments),
+            ]))
 
         @classmethod
         def _score(cls, embedding, battery=None, states=None, n_systems=300, n=8, density=0.3, nonlinearity=0.5, ridge=1e-2, seed=0):
@@ -341,6 +408,33 @@ class Embeddings:
             _, eigenvectors = np.linalg.eigh(ols.T @ gram @ ols)                                     # ŶᵀŶ (q×q)
             encoder = ols @ eigenvectors[:, ::-1][:, :k]                                             # M = B·V (p×k)
             return encoder, feature_mean
+
+        @classmethod
+        def _improve(cls, rounds=6, batch=50, k=6, holdout=200, real_states=None, seed=0):
+            """The automatic improvement loop — measure · generate · improve, iterated. Each round:
+            (1) generates a fresh, diverse batch of valid synthetic systems (widening the coverage of
+            the sample space — its 'truthfulness'), (2) refits the operator M on the accumulated pool,
+            (3) measures how much of the battery a fixed, unseen, diverse held-out set reconstructs.
+            The embedding self-improves as coverage grows and plateaus once the space is sufficiently
+            covered — the curve tells you how much data that takes. If `real_states` is passed,
+            transfer to real systems is reported each round (the truthfulness anchor). Returns
+            (M, μ, history)."""
+            rng = np.random.default_rng(seed)
+            def diverse():
+                return cls._generate(n=int(rng.integers(6, 15)), density=float(rng.uniform(0.2, 0.5)),
+                                     nonlinearity=float(rng.uniform(0.0, 1.0)), seed=int(rng.integers(1 << 32)))
+            holdout = [diverse() for _ in range(holdout)]        # fixed, unseen, diverse — the yardstick
+            pool, history, encoder, mean = [], [], None, None
+            for r in range(rounds):
+                pool += [diverse() for _ in range(batch)]
+                encoder, mean = cls._learn(states=pool, k=k)
+                embedding = lambda state, encoder=encoder, mean=mean: (cls._features(state) - mean) @ encoder
+                row = {"round": r + 1, "pool": len(pool),
+                       "R2_synthetic": round(cls._score(embedding, states=holdout), 3)}
+                if real_states is not None:
+                    row["R2_real"] = round(cls._score(embedding, states=list(real_states)), 3)
+                history.append(row)
+            return encoder, mean, history
         
 
 

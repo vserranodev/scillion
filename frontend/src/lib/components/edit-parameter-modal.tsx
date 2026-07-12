@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import type { ParameterRead } from "@/lib/api";
-import { createParameter, updateParameter } from "@/lib/api";
+import { useEffect, useState } from "react";
+import type { ParameterRead, ParameterUnitInfo } from "@/lib/api";
+import { createParameter, updateParameter, getParameterUnits } from "@/lib/api";
 import type { Operand } from "./ui";
 import { Input, GoldBtn, Hint, M, InfoButton } from "./ui";
 import { OperandPicker } from "./operand-picker";
@@ -50,6 +50,10 @@ export function EditVariableModal(props: Props) {
   const [operation, setOperation] = useState(isCreate ? (suggestedOp ?? "") : (suggestedOp ?? (props as {variable: ParameterRead}).variable.operation ?? ""));
   const [description, setDescription] = useState(isCreate ? (suggestedDescription ?? "") : (suggestedDescription ?? (props as {variable: ParameterRead}).variable.description ?? ""));
   const [operands, setOperands] = useState<Operand[]>([]);
+  const existingUnit = isCreate ? "" : ((props as { variable: ParameterRead }).variable.unit ?? "");
+  const [unit, setUnit] = useState<string>(existingUnit);
+  const [units, setUnits] = useState<ParameterUnitInfo[]>([]);
+  useEffect(() => { getParameterUnits().then((res) => { if (res.data) setUnits(res.data); }); }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [opFocused, setOpFocused] = useState(false);
@@ -72,6 +76,7 @@ export function EditVariableModal(props: Props) {
           deviation: dev,
           operation: trimmedOperation,
           description: description.trim() || null,
+          unit: (unit || null) as ParameterRead["unit"],
         },
       });
       if (createRes.error) {
@@ -88,6 +93,7 @@ export function EditVariableModal(props: Props) {
           deviation: dev,
           operation: trimmedOperation,
           description: description.trim() || null,
+          unit: (unit || null) as ParameterRead["unit"],
         },
       });
       if (patchRes.error) {
@@ -193,6 +199,25 @@ export function EditVariableModal(props: Props) {
             Reference any parameter by name. Use <M>+</M> <M>-</M> <M>*</M> <M>/</M> between names and numbers.
             {kind === "stateful" && <> Result is added to the current value each step (<M>v += result × dt</M>).</>}
           </Hint>
+
+          <div>
+            <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "var(--fg)", opacity: 0.5 }}>
+              Unit <span style={{ fontWeight: 400, opacity: 0.5 }}>(optional)</span>
+            </label>
+            <select
+              value={unit}
+              onChange={(e) => setUnit(e.target.value)}
+              className="w-full rounded-lg px-3 h-10 text-[12px] transition-all"
+              style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(var(--fg-rgb),0.85)", outline: "none" }}
+            >
+              <option value="">None (plain number)</option>
+              {units.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.value.toUpperCase()}{u.symbol ? ` (${u.symbol})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div>
             <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-widest" style={{ color: "var(--fg)", opacity: 0.5 }}>

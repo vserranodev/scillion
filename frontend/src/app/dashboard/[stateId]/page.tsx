@@ -11,7 +11,7 @@ import {
   type StateRead,
   type ParameterRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession, formatNumber, compactNumber } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, formatNumber, compactNumber, useUnitSymbols, unitSymbol } from "@/lib/utils";
 import {
   Shell,
   Card,
@@ -35,6 +35,7 @@ export default function StateDetailPage() {
 
   const [state, setState] = useState<StateRead | null>(null);
   const [parameters, setParameters] = useState<ParameterRead[]>([]);
+  const unitSymbols = useUnitSymbols();
   const [error, setError] = useState<string | null>(null);
 
   const [editingParameter, setEditingParameter] = useState<ParameterRead | null>(null);
@@ -288,7 +289,7 @@ export default function StateDetailPage() {
                               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                             </svg>
                           )}
-                          <span className="text-[13px] font-medium truncate leading-none" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>{p.name}</span>
+                          <span className="text-[13px] font-medium truncate leading-none" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>{p.name}</span>{unitSymbol(p.unit, unitSymbols) && <span className="text-[10px] font-normal shrink-0" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>({unitSymbol(p.unit, unitSymbols)})</span>}
                         </div>
                         <div className="flex items-center gap-1.5">
                           <div className="flex-1 h-[2px] rounded-full overflow-hidden" style={{ background: "rgba(var(--fg-rgb),0.06)" }}>
@@ -341,7 +342,7 @@ export default function StateDetailPage() {
                               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                             </svg>
                           )}
-                          <span className="text-[13px] font-medium truncate leading-none" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>{p.name}</span>
+                          <span className="text-[13px] font-medium truncate leading-none" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>{p.name}</span>{unitSymbol(p.unit, unitSymbols) && <span className="text-[10px] font-normal shrink-0" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>({unitSymbol(p.unit, unitSymbols)})</span>}
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {p.operation

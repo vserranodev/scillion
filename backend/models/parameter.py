@@ -18,6 +18,7 @@ class Parameter(Base):
     deviation   = Column(JSONB, nullable=True)
     operation   = Column(String(500), nullable=True)
     data_source = Column(JSONB, nullable=True)
+    unit        = Column(String(20), nullable=True)   # display unit tag: currency | percent | bps | count | ratio
     created_at  = Column(DateTime(timezone=True), server_default=func.now())
 
     state              = relationship("State", back_populates="parameters")

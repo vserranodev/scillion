@@ -4,10 +4,10 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  getState, getParameters, deleteParameter, updateParameter, getSimulations, loadExternalValues,
+  getState, getParameters, deleteParameter, updateParameter, getSimulations, loadExternalValues, simulateState,
   type StateRead, type ParameterRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession, formatNumber, tokenizeOperation } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, formatNumber, compactNumber, tokenizeOperation, useUnitSymbols, unitSymbol } from "@/lib/utils";
 import { Shell, EditVariableModal, ConnectSourceModal, NoticeToast, InfoButton, AIChatWidget } from "@/lib/components";
 
 function Sparkline({ name, values, color }: { name: string; values: number[]; color: string }) {
@@ -51,8 +51,8 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
           <line x1={PL} y1={py((mx + mn) / 2)} x2={PL + iW} y2={py((mx + mn) / 2)} stroke="rgba(var(--fg-rgb),0.05)" strokeWidth="0.5" />
           <line x1={PL} y1={PT} x2={PL} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.10)" strokeWidth="0.8" />
           <line x1={PL} y1={PT + iH} x2={PL + iW} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.10)" strokeWidth="0.8" />
-          <text x={PL} y={H - 3} textAnchor="start" fontSize="6" fill="rgba(var(--fg-rgb),0.55)">t0</text>
-          <text x={PL + iW} y={H - 3} textAnchor="end" fontSize="6" fill="rgba(var(--fg-rgb),0.55)">t{n - 1}</text>
+          <text x={PL} y={H - 3} textAnchor="start" fontSize="6" fill="rgba(var(--fg-rgb),0.55)">step 0</text>
+          <text x={PL + iW} y={H - 3} textAnchor="end" fontSize="6" fill="rgba(var(--fg-rgb),0.55)">step {n - 1}</text>
           <path d={`M${px(0).toFixed(1)},${PT + iH} ${pts.join(" ")} L${px(n - 1).toFixed(1)},${PT + iH} Z`} fill={`url(#${gradId})`} />
           <path d={`M${pts.join("L")}`} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           {hover !== null && (
@@ -65,7 +65,7 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
         </svg>
         {hover !== null && (
           <div className="absolute top-0 right-0 pointer-events-none flex items-baseline gap-1">
-            <span className="text-[8px] font-mono text-white/25">t={hover}</span>
+            <span className="text-[8px] font-mono text-white/25">step {hover}</span>
             <span className="text-[9px] font-mono font-semibold tabular-nums" style={{ color }}>{formatNumber(values[hover])}</span>
           </div>
         )}
@@ -83,6 +83,7 @@ export default function ParameterDetailPage() {
   const [state, setState] = useState<StateRead | null>(null);
   const [variable, setVariable] = useState<ParameterRead | null>(null);
   const [allParameters, setAllParameters] = useState<ParameterRead[]>([]);
+  const unitSymbols = useUnitSymbols();
   const [simHistory, setSimHistory] = useState<Record<string, unknown[]> | null>(null);
   const [editing, setEditing] = useState(false);
   const [connectingSource, setConnectingSource] = useState(false);
@@ -94,6 +95,8 @@ export default function ParameterDetailPage() {
   const [dimValues, setDimValues] = useState<(string | undefined)[]>([]);
   const [dimValuesBusy, setDimValuesBusy] = useState(false);
   const [dimValuesOpen, setDimValuesOpen] = useState(false);
+  const [trajectory, setTrajectory] = useState<number[] | null>(null);
+  const [trajectoryError, setTrajectoryError] = useState<string | null>(null);
 
   const handleAuthError = useCallback(async () => {
     clearAccessToken();
@@ -121,6 +124,32 @@ export default function ParameterDetailPage() {
   }, [stateId, variableId, handleAuthError]);
 
   useEffect(() => { void load(); }, [load]);
+
+  // Trajectory for the mini-chart: reuse this parameter's history from the latest run if present,
+  // otherwise a default 21-step projection (ephemeral — not persisted). n-dim values collapse to a mean.
+  useEffect(() => {
+    const name = variable?.name;
+    if (!name) return;
+    let cancelled = false;
+    const toScalars = (arr: unknown[]): number[] =>
+      arr.map(v => Array.isArray(v)
+        ? (v as number[]).reduce((a, b) => a + Number(b), 0) / ((v as number[]).length || 1)
+        : Number(v));
+    (async () => {
+      if (!cancelled) setTrajectoryError(null);
+      const existing = simHistory?.[name];
+      if (existing && existing.length >= 2) { if (!cancelled) setTrajectory(toScalars(existing)); return; }
+      try {
+        const res = await simulateState({ body: { state_id: stateId, steps: 21, save: false } });
+        if (cancelled) return;
+        if (res.error) { setTrajectory(null); setTrajectoryError((res.error as { detail?: string })?.detail ?? "the model couldn't simulate"); return; }
+        const projected = res.data?.history?.[name] as unknown[] | undefined;
+        if (projected && projected.length >= 2) { setTrajectory(toScalars(projected)); }
+        else { setTrajectory(null); setTrajectoryError("no trajectory returned"); }
+      } catch { if (!cancelled) { setTrajectory(null); setTrajectoryError("the model couldn't simulate"); } }
+    })();
+    return () => { cancelled = true; };
+  }, [variable?.name, simHistory, stateId]);
 
   if (!state || !variable) return (
     <Shell><div className="py-20 text-center text-white/40 text-sm">Loading…</div></Shell>
@@ -170,7 +199,12 @@ export default function ParameterDetailPage() {
                   {isComputed ? "Function" : "Constant"}
                 </span>
               </div>
-              <h1 className="text-2xl font-bold text-white tracking-tight">{variable.name}</h1>
+              <h1 className="text-2xl font-bold text-white tracking-tight">
+                {variable.name}
+                {unitSymbol(variable.unit, unitSymbols) && (
+                  <span className="ml-1.5 text-base font-normal text-white/30">({unitSymbol(variable.unit, unitSymbols)})</span>
+                )}
+              </h1>
             </div>
             <div className="flex items-center gap-1.5 shrink-0 mt-1">
               {!isComputed && flatDim === 1 && (
@@ -209,7 +243,7 @@ export default function ParameterDetailPage() {
             <div className="flex items-center gap-6 mb-6 pb-6 border-b border-white/[0.06]">
               <div>
                 <p className="text-[8px] font-bold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}>{flatDim > 1 ? "Default" : "Value"}</p>
-                <p className="text-[18px] font-bold font-mono tabular-nums" style={{ color: "rgba(var(--c-blue-rgb),1)" }}>{formatNumber(Number(scalarValue))}</p>
+                <p className="text-[18px] font-bold font-mono tabular-nums" style={{ color: "rgba(var(--c-blue-rgb),1)" }}>{compactNumber(Number(scalarValue))}</p>
                 {hasAnyDataSource && flatDim === 1 && (
                   <div className="relative inline-flex items-center gap-1.5 mt-1">
                     {showSourceInfo && scalarDataSource && (
@@ -285,6 +319,23 @@ export default function ParameterDetailPage() {
               </div>
             </div>
           )}
+
+          {/* Projection — how this parameter evolves over a default 21-step run */}
+          {trajectory && trajectory.length >= 2 ? (
+            <div className="mb-6 pb-6 border-b border-white/[0.06]">
+              <p className="text-[8px] font-bold uppercase tracking-widest mb-2 ml-8" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>
+                Projection <span className="font-normal opacity-60">· {trajectory.length - 1} steps</span>
+              </p>
+              <div className="max-w-[300px] ml-8">
+                <Sparkline name={variable.name} values={trajectory} color={variable.kind === "stateful" ? "rgba(var(--c-amber-rgb),0.9)" : "rgba(var(--c-blue-rgb),0.9)"} />
+              </div>
+            </div>
+          ) : trajectoryError ? (
+            <div className="mb-6 pb-6 border-b border-white/[0.06]">
+              <p className="text-[8px] font-bold uppercase tracking-widest mb-1" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>Projection</p>
+              <p className="text-[10px] font-mono" style={{ color: "rgba(var(--c-neg-rgb),0.7)" }}>Unavailable — {trajectoryError}</p>
+            </div>
+          ) : null}
 
           {/* Per-dimension initial values */}
           {flatDim > 1 && !isComputed && (() => {
@@ -512,7 +563,7 @@ export default function ParameterDetailPage() {
           {/* References */}
           {referencedParameters.length > 0 && (
             <div>
-              <p className="text-[9px] font-bold uppercase tracking-widest text-white/45 mb-2">References in operation</p>
+              <p className="text-[9px] font-bold uppercase tracking-widest text-white/45 mb-2">References</p>
               <div className="rounded-xl border border-white/[0.06]">
                 {referencedParameters.map((p, index) => {
                   const isStateful = p.kind === "stateful";

@@ -725,6 +725,22 @@ export type CheckpointItem = {
     time_config?: TimeConfig | null;
     notification_data?: NotificationData | null;
     /**
+     * Parameters
+     */
+    parameters?: {
+        [key: string]: ParameterValueOutput;
+    } | null;
+    /**
+     * Labels
+     */
+    labels?: Array<string> | Array<Array<string>> | null;
+    /**
+     * Units
+     */
+    units?: {
+        [key: string]: string;
+    } | null;
+    /**
      * Created At
      */
     created_at?: string | null;
@@ -1060,21 +1076,18 @@ export type OptimizationExecutionResponse = {
      * Target Parameter Name
      */
     target_parameter_name: string;
-    /**
-     * Target Value
-     */
-    target_value: number | Array<number> | Array<Array<number>>;
+    target_value: ParameterValueOutput;
     /**
      * Optimized Parameters
      */
     optimized_parameters: {
-        [key: string]: number | Array<number> | Array<Array<number>>;
+        [key: string]: ParameterValueOutput;
     };
     /**
      * Epoch History
      */
     epoch_history: {
-        [key: string]: Array<number | Array<number> | Array<Array<number>>>;
+        [key: string]: Array<ParameterValueOutput>;
     };
     /**
      * Agent Suggestion
@@ -1177,6 +1190,7 @@ export type ParameterCreate = {
      * Data Source
      */
     data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
+    unit?: ParameterUnit | null;
 };
 
 /**
@@ -1221,10 +1235,36 @@ export type ParameterRead = {
      * Data Source
      */
     data_source: DataSourceConfig | Array<DataSourceConfig> | null;
+    unit?: ParameterUnit | null;
     /**
      * Created At
      */
     created_at: string;
+};
+
+/**
+ * ParameterUnit
+ *
+ * Concrete display units — each carries its symbol, always rendered as a suffix
+ * (110.4M $, 12.4%, 35 bps). None (unset) renders a plain number.
+ */
+export type ParameterUnit = 'usd' | 'eur' | 'chf' | 'percent' | 'bps' | 'multiple' | 'quantity' | 'unit';
+
+/**
+ * ParameterUnitInfo
+ *
+ * One unit's display metadata, derived from the ParameterUnit enum — the single source of truth
+ * the frontend consumes (no duplicated symbol map).
+ */
+export type ParameterUnitInfo = {
+    /**
+     * Value
+     */
+    value: string;
+    /**
+     * Symbol
+     */
+    symbol: string;
 };
 
 /**
@@ -1255,7 +1295,12 @@ export type ParameterUpdate = {
      * Data Source
      */
     data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
+    unit?: ParameterUnit | null;
 };
+
+export type ParameterValueInput = number | Array<ParameterValueInput>;
+
+export type ParameterValueOutput = number | Array<ParameterValueOutput>;
 
 /**
  * PatternsRequest
@@ -1689,7 +1734,7 @@ export type SimulationExecutionRequest = {
      * Temporary value overrides keyed by parameter DB id. Scalar or N-dim list. Not persisted.
      */
     parameter_overrides?: {
-        [key: string]: number | Array<number> | Array<Array<number>>;
+        [key: string]: ParameterValueInput;
     } | null;
 };
 
@@ -1705,19 +1750,19 @@ export type SimulationExecutionResponse = {
      * Parameters
      */
     parameters?: {
-        [key: string]: number | Array<number> | Array<Array<number>>;
+        [key: string]: ParameterValueOutput;
     };
     /**
      * History
      */
     history: {
-        [key: string]: Array<number | Array<number> | Array<Array<number>>>;
+        [key: string]: Array<ParameterValueOutput>;
     };
     /**
      * Gradients
      */
     gradients: {
-        [key: string]: number | Array<number> | Array<Array<number>>;
+        [key: string]: ParameterValueOutput;
     };
     /**
      * Gradient Matrix
@@ -3183,6 +3228,24 @@ export type CreateParameterResponses = {
 };
 
 export type CreateParameterResponse = CreateParameterResponses[keyof CreateParameterResponses];
+
+export type GetParameterUnitsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/parameters/units';
+};
+
+export type GetParameterUnitsResponses = {
+    /**
+     * Response Get Parameter Units
+     *
+     * Successful Response
+     */
+    200: Array<ParameterUnitInfo>;
+};
+
+export type GetParameterUnitsResponse = GetParameterUnitsResponses[keyof GetParameterUnitsResponses];
 
 export type DeleteParameterData = {
     body?: never;

@@ -13,6 +13,7 @@ from celery.signals import worker_ready
 import models  # registers all ORM models in SQLAlchemy's mapper registry
 from backend.database import Session as db_session_factory
 from models.crud.simulation import get_running_operations, get_simulation_by_id
+from models.crud.parameter import get_parameters_by_state
 from services.operations.celery_app import celery
 
 logger = logging.getLogger(__name__)
@@ -288,6 +289,9 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                 **{p.name: display_value(p.value.value) for p in stateful_by_id.values()},
                 **{p.name: display_value(p.value.value) for p in stateless_by_id.values() if "_coefficient_" not in p.name},
             }
+            # Per-parameter display units (name → unit tag) so values can render with their symbols.
+            state_parameters = await get_parameters_by_state(db, sim.state_id, user_id=user_id)
+            parameter_units = {p.name: p.unit for p in state_parameters if p.unit}
 
             results = {
                 "current_step": new_step,
@@ -296,6 +300,7 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                 "gradients": {},
                 "gradient_matrix": {},
                 "labels": simulation_state.labels,
+                "units": parameter_units,
                 # Heartbeat for the reconcile safety net: marks that this chain is alive so a
                 # concurrent reconcile won't spawn a duplicate one.
                 "last_run_at": datetime.now(timezone.utc).isoformat(),
@@ -329,7 +334,7 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                         db, sim.state_id,
                         event="operation_completed",
                         message=f"{label} completed at step {new_step}. {top_str}.",
-                        data={"operation_id": simulation_id, "step": new_step, "parameters": {k: v for k, v in top}},
+                        data={"operation_id": simulation_id, "step": new_step, "parameters": curr_parameters, "labels": simulation_state.labels, "units": parameter_units},
                     )
 
                 return {"simulation_id": simulation_id, "step": new_step, "status": "completed"}
@@ -341,7 +346,8 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                     db, sim.state_id,
                     event="step_completed",
                     message=f"{label} — step {new_step}/{sim.steps} done.",
-                    data={"operation_id": simulation_id, "step": new_step, "total_steps": sim.steps},
+                    data={"operation_id": simulation_id, "step": new_step, "total_steps": sim.steps,
+                          "parameters": curr_parameters, "labels": simulation_state.labels, "units": parameter_units},
                 )
 
             # Anomaly detection on each operation step (skip first step — no baseline yet)
@@ -355,7 +361,8 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                         db, sim.state_id,
                         event="anomaly",
                         message=f"Anomaly detected in {label} at step {new_step}: {top_a['variable']} changed {direction}{abs(top_a['change_pct'])}%.",
-                        data={"operation_id": simulation_id, "step": new_step, "anomalies": anomalies},
+                        data={"operation_id": simulation_id, "step": new_step, "anomalies": anomalies,
+                              "parameters": curr_parameters, "labels": simulation_state.labels, "units": parameter_units},
                     )
 
             # Operation not yet complete — stay running and signal next fire time.
