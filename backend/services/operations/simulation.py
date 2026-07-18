@@ -238,7 +238,11 @@ async def _write_notification(
 
 async def _run_simulation_step(simulation_id: int) -> dict:
     from services.state_builder import build_state_from_db, display_value
+    from services.data.data_sources import fetch_data_sources
+    from models.crud.state import get_state
+    from types import SimpleNamespace
     import numpy as np
+    import math
 
     async with db_session_factory() as db:
         sim, user_id = await get_simulation_by_id(db, simulation_id)
@@ -263,11 +267,42 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                 db, sim.state_id, user_id
             )
 
+            # Latest parameter metadata (units + which sources are live). One fetch, reused below.
+            state_parameters = await get_parameters_by_state(db, sim.state_id, user_id=user_id)
+
+            # Live sources flagged `refresh` are re-fetched at the start of every operation step. The
+            # fresh value overrides the parameter's value for this step (for a stateful it becomes the
+            # resumed value the formula builds on). Not persisted — only used for this step.
+            refreshed_values: dict = {}
+            if is_operation:
+                refresh_targets = [
+                    (parameter, config)
+                    for parameter in state_parameters
+                    for config in (parameter.data_source if isinstance(parameter.data_source, list) else [parameter.data_source])
+                    if config and config.get("refresh")
+                ]
+                if refresh_targets:
+                    state_object = await get_state(db, sim.state_id, user_id)
+                    raw_dimensionality = (state_object.dimensionality if state_object else None) or 1
+                    flat_dimensionality = math.prod(raw_dimensionality) if isinstance(raw_dimensionality, list) else raw_dimensionality
+                    for parameter, config in refresh_targets:
+                        probe = SimpleNamespace(name=parameter.name, value=prev_parameters.get(parameter.name, parameter.value))
+                        fetched = await fetch_data_sources(probe, parameter.kind, config, flat_dimensionality)
+                        if fetched.status == "ok":
+                            refreshed_values[parameter.name] = probe.value
+
             # For subsequent steps: resume stateful parameters from where the previous step ended.
             if is_operation and current_step > 0 and prev_parameters:
                 for stateful_parameter in stateful_by_id.values():
                     if stateful_parameter.name in prev_parameters:
                         stateful_parameter.value.value = np.asarray(prev_parameters[stateful_parameter.name], dtype=np.float64)
+
+            # Freshly-refreshed source values override the current value for this step (stateful and
+            # stateless alike) — a stateful then computes `refreshed + operation` on top of it.
+            if refreshed_values:
+                for engine_parameter in (*stateful_by_id.values(), *stateless_by_id.values()):
+                    if engine_parameter.name in refreshed_values:
+                        engine_parameter.value.value = np.asarray(refreshed_values[engine_parameter.name], dtype=np.float64)
 
             steps_to_run = 1 if is_operation else sim.steps
             history_batch = simulation_state.simulate(
@@ -290,7 +325,6 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                 **{p.name: display_value(p.value.value) for p in stateless_by_id.values() if "_coefficient_" not in p.name},
             }
             # Per-parameter display units (name → unit tag) so values can render with their symbols.
-            state_parameters = await get_parameters_by_state(db, sim.state_id, user_id=user_id)
             parameter_units = {p.name: p.unit for p in state_parameters if p.unit}
 
             results = {

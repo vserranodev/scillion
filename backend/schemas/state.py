@@ -44,6 +44,7 @@ class DataSourceConfig(BaseModel):
     json_path: str | None = None
     dimension_index: int | None = None
     headers: dict[str, str] | None = None
+    refresh: bool = False  # when true, re-fetched at the start of every operation step (live source)
 
 
 

@@ -146,6 +146,7 @@ export function ConnectSourceModal({
   // Step 2 state
   const [jsonPath, setJsonPath] = useState(currentSource?.json_path ?? "");
   const [previewValue, setPreviewValue] = useState<number | null>(null);
+  const [refresh, setRefresh] = useState(currentSource?.refresh ?? false);
 
   // Save state
   const [saving, setSaving] = useState(false);
@@ -206,6 +207,7 @@ export function ConnectSourceModal({
       ...(jsonPath.trim() ? { json_path: jsonPath.trim() } : {}),
       ...(dimensionIndex !== undefined ? { dimension_index: dimensionIndex } : {}),
       ...(Object.keys(activeHeaders).length > 0 ? { headers: activeHeaders } : {}),
+      ...(refresh ? { refresh: true } : {}),
     };
 
     const dataSourcePayload: DataSourceConfig | DataSourceConfig[] =
@@ -561,6 +563,22 @@ export function ConnectSourceModal({
                   </p>
                 </div>
               )}
+
+              {/* Live refresh — re-fetch this source at the start of every operation step */}
+              <button
+                type="button"
+                onClick={() => setRefresh(r => !r)}
+                className="w-full flex items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors"
+                style={{ background: refresh ? "rgba(var(--accent-rgb),0.08)" : "var(--bg-surface)", border: `1px solid ${refresh ? "rgba(var(--accent-rgb),0.4)" : "var(--border-subtle)"}` }}
+              >
+                <div className="h-4 w-4 rounded flex items-center justify-center shrink-0" style={{ border: `1.5px solid ${refresh ? "rgba(var(--accent-rgb),0.9)" : "rgba(var(--fg-rgb),0.3)"}`, background: refresh ? "rgba(var(--accent-rgb),0.9)" : "transparent" }}>
+                  {refresh && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
+                </div>
+                <div>
+                  <p className="text-[12px] font-medium" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>Refresh every step</p>
+                  <p className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>Re-fetch this source at the start of each operation step (live). Off = fetch once at the start.</p>
+                </div>
+              </button>
 
               {saveError && <p className="text-[12px]" style={{ color: "var(--error)" }}>{saveError}</p>}
             </div>

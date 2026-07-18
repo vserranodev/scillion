@@ -41,6 +41,10 @@ export type ActionConfig = {
         [key: string]: string;
     } | null;
     /**
+     * Refresh
+     */
+    refresh?: boolean;
+    /**
      * Method
      */
     method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -810,6 +814,10 @@ export type DataSourceConfig = {
     headers?: {
         [key: string]: string;
     } | null;
+    /**
+     * Refresh
+     */
+    refresh?: boolean;
 };
 
 /**
