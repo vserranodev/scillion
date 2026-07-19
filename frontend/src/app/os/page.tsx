@@ -16,6 +16,7 @@ import {
   getCheckpoints,
   getOperations,
   getParameters,
+  getSimulation,
   getStates,
   rejectAction,
   deleteState,
@@ -324,6 +325,87 @@ function Skeleton({ rows = 4 }: { rows?: number }) {
       {Array.from({ length: rows }).map((_, index) => (
         <div key={index} className="skeleton-row" style={{ width: `${72 + (index % 3) * 9}%` }} />
       ))}
+    </div>
+  )
+}
+
+/* ── Operation row — expands inline to show current values (fetched on demand) ── */
+
+function OperationRow({ operation }: { operation: SimulationSummary }) {
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const [details, setDetails] = useState<{ parameters: [string, number | unknown[]][]; labels: unknown; units?: Record<string, string> } | null>(null)
+  const unitSymbols = useUnitSymbols()
+
+  const statusClass = operationStatusClass(operation.status)
+  const statusLabel = operationStatusLabel(operation.status)
+  const dotColor = statusClass === 'running' ? 'green' : 'dim'
+  const previewCount = 6
+  const progressPct = operation.steps > 0 ? Math.min(100, ((operation.current_step ?? 0) / operation.steps) * 100) : 0
+
+  async function toggle() {
+    const next = !open
+    setOpen(next)
+    if (next && !details && !loading) {
+      setLoading(true)
+      try {
+        const res = await getSimulation({ path: { simulation_id: operation.id } })
+        const results = (res.data?.results ?? {}) as { parameters?: Record<string, unknown>; labels?: unknown; units?: Record<string, string> }
+        const parameters = Object.entries(results.parameters ?? {}).filter(([, v]) => typeof v === 'number' || Array.isArray(v)) as [string, number | unknown[]][]
+        setDetails({ parameters, labels: results.labels, units: results.units })
+      } catch {
+        setDetails({ parameters: [], labels: undefined })
+      } finally {
+        setLoading(false)
+      }
+    }
+  }
+
+  return (
+    <div className="op-row">
+      <div className="op-item" onClick={toggle} role="button" tabIndex={0}>
+        <div className="op-name">
+          <i className={`ti ti-chevron-${open ? 'up' : 'down'} op-caret`} aria-hidden="true"></i>
+          <Network size={11} strokeWidth={1.8} aria-hidden="true" />
+          {operation.name ?? `Run #${operation.id}`}
+        </div>
+        <div className="op-schedule">{relativeTime(operation.created_at)}</div>
+        <div className={`op-status ${statusClass}`}>
+          <span className={`dot ${dotColor}`} style={{ width: '4px', height: '4px' }}></span>
+          {statusLabel}
+        </div>
+      </div>
+      {open && (
+        <div className="op-detail">
+          {operation.steps > 0 && (
+            <div className="op-progress">
+              <span className="op-progress-label">step {operation.current_step ?? 0}/{operation.steps}</span>
+              <div className="op-progress-bar"><div className="op-progress-fill" style={{ width: `${progressPct}%` }} /></div>
+            </div>
+          )}
+          {loading ? (
+            <div className="empty-state">Loading values…</div>
+          ) : !details || details.parameters.length === 0 ? (
+            <div className="empty-state">No values yet</div>
+          ) : (
+            <div className="cp-params">
+              {(showAll ? details.parameters : details.parameters.slice(0, previewCount)).map(([name, value]) => (
+                <ParameterCard key={name} name={name} value={value} labels={details.labels} symbol={unitSymbol(details.units?.[name], unitSymbols)} />
+              ))}
+              {details.parameters.length > previewCount && (
+                <button type="button" className="cp-params-more" onClick={(e) => { e.stopPropagation(); setShowAll(v => !v) }}>
+                  {showAll ? 'Show less' : `+${details.parameters.length - previewCount} more`}
+                </button>
+              )}
+            </div>
+          )}
+          <Link href={`/dashboard/operations/${operation.id}`} className="op-open" onClick={(e) => e.stopPropagation()}>
+            <i className="ti ti-external-link" aria-hidden="true"></i>
+            Open operation
+          </Link>
+        </div>
+      )}
     </div>
   )
 }
@@ -712,9 +794,19 @@ export default function OSPage() {
 .cp-more:hover{color:var(--accent);}
 
 /* ── Operations ── */
-.op-item{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;padding:9px 15px;border-bottom:1px solid var(--line);transition:background 0.1s;cursor:pointer;}
-.op-item:last-child{border-bottom:none;}
+.op-row{border-bottom:1px solid var(--line);}
+.op-row:last-child{border-bottom:none;}
+.op-item{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;padding:9px 15px;transition:background 0.1s;cursor:pointer;}
 .op-item:hover{background:var(--bg2);}
+.op-caret{color:var(--ink3);}
+.op-detail{padding:2px 15px 12px;background:var(--bg2);}
+.op-progress{display:flex;align-items:center;gap:8px;margin:4px 0 9px;}
+.op-progress-label{font-family:var(--font-mono);font-size:9px;color:var(--ink3);white-space:nowrap;}
+.op-progress-bar{flex:1;height:3px;border-radius:3px;background:var(--line2);overflow:hidden;}
+.op-progress-fill{height:100%;background:var(--green);border-radius:3px;transition:width 0.25s;}
+.op-open{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--ink3);text-decoration:none;margin-top:10px;transition:color 0.12s;}
+.op-open:hover{color:var(--accent);}
+.op-open .ti{font-size:11px;}
 .op-name{font-size:11.5px;color:var(--ink);display:flex;align-items:center;gap:7px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .op-name .ti{font-size:12px;color:var(--ink3);flex-shrink:0;}
 .op-schedule{font-family:var(--font-mono);font-size:9px;color:var(--ink3);white-space:nowrap;}
@@ -1250,7 +1342,7 @@ export default function OSPage() {
                       Operations
                     </Link>
                   </div>
-                  <div style={{ overflowY: 'auto', maxHeight: 160 }}>
+                  <div style={{ overflowY: 'auto', maxHeight: 360 }}>
                     {!loaded ? <Skeleton rows={3} /> : operations.length === 0 ? (
                       <>
                         <div className="empty-state">No operations yet</div>
@@ -1262,29 +1354,9 @@ export default function OSPage() {
                           </button>
                         </div>
                       </>
-                    ) : operations.map(operation => {
-                      const statusClass = operationStatusClass(operation.status)
-                      const statusLabel = operationStatusLabel(operation.status)
-                      const dotColor = statusClass === 'running' ? 'green' : 'dim'
-                      return (
-                        <Link
-                          key={operation.id}
-                          href={`/dashboard/operations/${operation.id}`}
-                          className="op-item"
-                          style={{ textDecoration: 'none' }}
-                        >
-                          <div className="op-name">
-                            <Network size={11} strokeWidth={1.8} aria-hidden="true" />
-                            {operation.name ?? `Run #${operation.id}`}
-                          </div>
-                          <div className="op-schedule">{relativeTime(operation.created_at)}</div>
-                          <div className={`op-status ${statusClass}`}>
-                            <span className={`dot ${dotColor}`} style={{ width: '4px', height: '4px' }}></span>
-                            {statusLabel}
-                          </div>
-                        </Link>
-                      )
-                    })}
+                    ) : operations.map(operation => (
+                      <OperationRow key={operation.id} operation={operation} />
+                    ))}
                   </div>
                 </div>
                 </div>
