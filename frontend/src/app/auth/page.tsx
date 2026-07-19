@@ -1,9 +1,10 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { loginWithPassword, registerWithPassword } from "@/lib/utils";
+import { updateUserSettings } from "@/lib/api";
 import { ScillionLockup } from "@/lib/components/scillion-mark";
 
 export default function AuthPage() {
@@ -17,6 +18,11 @@ export default function AuthPage() {
   const [organization, setOrganization] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Hidden SDG flag — revealed by pressing the logo for 3s on the register form.
+  const [sdg, setSdg] = useState(false);
+  const [sdgRevealed, setSdgRevealed] = useState(false);
+  const sdgHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearSdgHold = () => { if (sdgHoldTimer.current) { clearTimeout(sdgHoldTimer.current); sdgHoldTimer.current = null; } };
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -27,6 +33,9 @@ export default function AuthPage() {
         await registerWithPassword(email, password, name, accessCode, isOrganization, organization);
       }
       await loginWithPassword(email, password);
+      if (mode === "register" && sdg) {
+        try { await updateUserSettings({ body: { sdg: true } }); } catch {}
+      }
       await new Promise(resolve => setTimeout(resolve, 1000));
       window.location.href = "/dashboard";
 
@@ -57,10 +66,37 @@ export default function AuthPage() {
 
       <div className="min-h-full flex items-center justify-center px-4 py-8">
       <div className="relative w-full max-w-[400px]">
-        {/* Brand lockup */}
+        {/* Brand lockup — hold 3s on register to reveal the SDG flag */}
         <div className="mb-8 flex justify-center">
-          <ScillionLockup width={150} />
+          <div
+            className="cursor-pointer select-none"
+            onPointerDown={() => {
+              if (mode !== "register") return;
+              clearSdgHold();
+              sdgHoldTimer.current = setTimeout(() => { setSdgRevealed(true); setSdg(true); }, 3000);
+            }}
+            onPointerUp={clearSdgHold}
+            onPointerLeave={clearSdgHold}
+          >
+            <ScillionLockup width={150} />
+          </div>
         </div>
+
+        {mode === "register" && sdgRevealed && (
+          <button
+            type="button"
+            onClick={() => setSdg(v => !v)}
+            role="switch"
+            aria-checked={sdg}
+            className="mb-5 w-full flex items-center justify-between rounded-lg px-3 py-2.5 transition-colors"
+            style={{ background: sdg ? "rgba(var(--accent-rgb),0.08)" : "transparent", border: `1px solid ${sdg ? "rgba(var(--accent-rgb),0.4)" : "var(--border-subtle)"}` }}
+          >
+            <span className="text-[12px] font-semibold uppercase tracking-wide transition-colors" style={{ color: sdg ? "rgba(var(--accent-rgb),0.95)" : "rgba(var(--fg-rgb),0.5)" }}>SDG</span>
+            <span className="relative inline-block h-4 w-7 rounded-full transition-colors shrink-0" style={{ background: sdg ? "rgba(var(--accent-rgb),0.9)" : "rgba(var(--fg-rgb),0.2)" }}>
+              <span className="absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all" style={{ left: sdg ? "14px" : "2px" }} />
+            </span>
+          </button>
+        )}
 
         <Link
           href="/"

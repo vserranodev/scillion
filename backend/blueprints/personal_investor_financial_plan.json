@@ -2,7 +2,7 @@
   "id": "personal_investor_financial_plan",
   "name": "Personal Investor & Financial Plan",
   "description": "Four-layer individual wealth model: (1) Human Capital \u2014 career level, skill level, and professional network with decay and obsolescence treadmill dynamics; (2) Income Engine \u2014 salary, scalable side income potential with saturation, and passive income; (3) Balance Sheet \u2014 savings, investments, retirement, real estate equity, and debt; (4) Behavioural Finance \u2014 financial stress as a feedback loop impairing career advancement and side income growth. Investment transfer rate dynamically scales with emergency fund adequacy. Key outputs: financial_independence_ratio (FIRE metric), fire_years_remaining (headline KPI), fire_portfolio_gap (concrete dollar target), down_payment_readiness, savings_rate.",
-  "category": "general",
+  "category": "finance",
   "dimensionality": 1,
   "deviation": 0.0,
   "parameters": [

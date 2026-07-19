@@ -48,3 +48,4 @@ class UserSettings(BaseModel):
     agent_memory: str = Field(default="", max_length=8000)
     
     block_action_execution: bool = Field(default=False)
+    sdg: bool = Field(default=False)  # internal flag (set at register) — not shown in the settings UI

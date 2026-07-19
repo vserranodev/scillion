@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { listBlueprints, applyBlueprint, type BlueprintSummary } from "@/lib/api";
+import { listBlueprints, applyBlueprint, getUserSettings, type BlueprintSummary } from "@/lib/api";
 import { GoldBtn, ExpandableText } from "./ui";
 
 type Props = {
@@ -31,12 +31,15 @@ export function BlueprintPickerModal({ onClose, onSuccess, showUseButton = true 
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    listBlueprints()
-      .then((res) => {
+    Promise.all([listBlueprints(), getUserSettings()])
+      .then(([res, settingsRes]) => {
         // Handle both direct array response and wrapped data property
         const data = (Array.isArray(res) ? res : res?.data) as BlueprintSummary[];
-        if (data && data.length > 0) {
-          setBlueprints(data);
+        // SDG users only see financial-model blueprints (category finance / finance_psychology).
+        const sdg = settingsRes?.data?.sdg ?? false;
+        const visible = sdg ? (data ?? []).filter((bp) => bp.category === "finance") : data;
+        if (visible && visible.length > 0) {
+          setBlueprints(visible);
         } else {
           setError("No blueprints available.");
         }

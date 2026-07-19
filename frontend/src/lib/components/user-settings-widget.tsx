@@ -195,6 +195,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
           preferred_domain: s.data.preferred_domain ?? "",
           ...(s.data.agent_memory !== undefined ? { agent_memory: s.data.agent_memory } : {}),
           block_action_execution: s.data.block_action_execution ?? false,
+          sdg: s.data.sdg ?? false,  // preserved (not shown) so saving other settings doesn't clear it
         } as any);
         if (mcp.data) { setMcpToken(mcp.data.mcp_token); setMcpUrl(mcp.data.mcp_url); }
       })

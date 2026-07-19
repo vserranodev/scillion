@@ -2,7 +2,7 @@
   "id": "ecommerce_marketplace",
   "name": "E-Commerce Marketplace Engine",
   "description": "Three-loop marketplace model: buyer acquisition & retention, seller supply dynamics, and platform revenue & reinvestment. Feedback between supply quality and buyer satisfaction drives long-term growth.",
-  "category": "finance",
+  "category": "business",
   "parameters": [
     {
       "name": "active_buyers",

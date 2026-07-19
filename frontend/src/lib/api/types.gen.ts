@@ -2185,6 +2185,10 @@ export type UserSettings = {
      * Block Action Execution
      */
     block_action_execution?: boolean;
+    /**
+     * Sdg
+     */
+    sdg?: boolean;
 };
 
 /**

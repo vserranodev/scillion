@@ -2,7 +2,7 @@
   "id": "regional_operating_company",
   "name": "Regional Operating Company",
   "description": "Full-stack simulation of a mid-market industrial operating company (\u20ac50M\u2013\u20ac1B revenue) with three causally-coupled layers: (1) MACRO LAYER \u2014 interest rates, FX, commodity prices, demand cycles; (2) OPERATIONS LAYER \u2014 production capacity, inventory, supply chain lead times, workforce, working capital; (3) FINANCIAL LAYER \u2014 P&L, balance sheet, cash flow, debt covenants, and CapEx allocation. Designed for CFOs of established companies with multi-product lines, import/export exposure, fixed assets, and institutional debt. The central insight the model reveals: working capital, FX translation, and debt covenant constraints interact non-linearly \u2014 a company can be growing revenue and EBITDA while simultaneously running out of cash and breaching covenants, a failure mode invisible to any static spreadsheet.",
-  "category": "finance",
+  "category": "business",
   "dimensionality": 14,
   "stochastic_processes": {
     "_comment": "Drop this block at the root level of any blueprint JSON, alongside 'stocks', 'flows', 'auxiliary_variables'. The simulation engine reads it before each Monte Carlo run and replaces the static aux value with a dynamic trajectory. Variables NOT listed here remain static constants (scenario dials). Each variable's trajectory is: x[t+1] = x[t] * exp((mu - 0.5*sigma^2)*dt + sigma*sqrt(dt)*Z[t]) * reversion_pull[t] + jump[t], where Z[t] ~ N(0,1) correlated via the Cholesky decomposition of 'correlation_matrix'.",
