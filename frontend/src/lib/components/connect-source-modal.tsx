@@ -8,8 +8,44 @@ import {
   type DataSourceConfig,
   type DataSourceTestResult,
 } from "@/lib/api";
+import { InfoButton } from "./ui";
 
 type AuthMethod = "none" | "api_key" | "bearer";
+
+const InfoSection = ({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) => (
+  <div>
+    <p className="text-[9px] font-bold uppercase tracking-widest text-white/30 mb-0.5">
+      {title}{note && <span className="normal-case font-normal opacity-60"> {note}</span>}
+    </p>
+    <p className="text-[11px] leading-relaxed text-white/55">{children}</p>
+  </div>
+);
+
+const ConnectSourceInfo = (
+  <div className="px-3.5 py-3.5 space-y-2.5 max-h-[60vh] overflow-y-auto">
+    <InfoSection title="What this does">
+      Connects this parameter to live data from an external service (a bank, a market-data API, a spreadsheet…), so the model reads the number automatically instead of you typing it.
+    </InfoSection>
+    <InfoSection title="Endpoint URL">
+      The web address the service gives you to read this value — found in its API docs.
+    </InfoSection>
+    <InfoSection title="Authentication">
+      How you prove who you are: <span className="text-white/80">None</span> (public), <span className="text-white/80">API key</span> (a secret code), or <span className="text-white/80">Bearer token</span> (modern APIs like Notion/Stripe). Stored encrypted.
+    </InfoSection>
+    <InfoSection title="Headers" note="(optional)">
+      Extra request info some APIs need (e.g. a version). Add only if the docs ask.
+    </InfoSection>
+    <InfoSection title="JSON path">
+      Which field of the response holds the number. Leave empty if it&apos;s already a plain number — or just Test and click the numeric field.
+    </InfoSection>
+    <InfoSection title="Refetch" note="(top-right)">
+      <span className="text-white/80">Off</span>: fetched once as the starting value. <span className="text-white/80">On</span>: re-fetched every operation step so the model tracks real data — the refetched value <span className="text-white/80">overrides the value of the previous time step</span>.
+    </InfoSection>
+    <p className="text-[10px] text-white/35 pt-2 border-t border-white/10">
+      See the <a href="/usage" target="_blank" rel="noopener noreferrer" className="text-white/60 underline hover:text-white/90">user&apos;s guide</a> for more.
+    </p>
+  </div>
+);
 
 interface ConnectSourceModalProps {
   kind: "parameter";
@@ -262,6 +298,7 @@ export function ConnectSourceModal({
               <h3 className="text-[14px] font-semibold" style={{ color: "var(--fg)" }}>
                 Connect data source
               </h3>
+              <InfoButton align="left" panelWidth="w-80">{ConnectSourceInfo}</InfoButton>
               {dimensionLabel && (
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(var(--fg-rgb),0.06)", color: "rgba(var(--fg-rgb),0.5)" }}>
                   {dimensionLabel}
@@ -272,16 +309,33 @@ export function ConnectSourceModal({
               {step === 1 ? "Configure the endpoint and test the connection." : "Select a field from the response to use as the value."}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-[18px] leading-none ml-4 mt-0.5 shrink-0 transition-opacity"
-            style={{ color: "var(--fg)", opacity: 0.35 }}
-            onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.8")}
-            onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.35")}
-          >
-            ×
-          </button>
+          <div className="flex items-center gap-2 ml-4 shrink-0">
+            {/* Live source — re-fetched at the start of every operation step. Persistent across both
+                steps and independent of the connection test succeeding. */}
+            <button
+              type="button"
+              onClick={() => setRefresh(r => !r)}
+              title="Refetch — re-fetch this source at the start of every operation step. Off = fetch once at the start."
+              className="inline-flex items-center gap-2"
+              role="switch"
+              aria-checked={refresh}
+            >
+              <span className="text-[10px] font-semibold uppercase tracking-wide transition-colors" style={{ color: refresh ? "rgba(var(--accent-rgb),0.95)" : "rgba(var(--fg-rgb),0.4)" }}>Refetch</span>
+              <span className="relative inline-block h-4 w-7 rounded-full transition-colors" style={{ background: refresh ? "rgba(var(--accent-rgb),0.9)" : "rgba(var(--fg-rgb),0.2)" }}>
+                <span className="absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all" style={{ left: refresh ? "14px" : "2px" }} />
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-[18px] leading-none mt-0.5 transition-opacity"
+              style={{ color: "var(--fg)", opacity: 0.35 }}
+              onMouseEnter={(e) => (e.currentTarget.style.opacity = "0.8")}
+              onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.35")}
+            >
+              ×
+            </button>
+          </div>
         </div>
 
         {/* Body */}
@@ -563,22 +617,6 @@ export function ConnectSourceModal({
                   </p>
                 </div>
               )}
-
-              {/* Live refresh — re-fetch this source at the start of every operation step */}
-              <button
-                type="button"
-                onClick={() => setRefresh(r => !r)}
-                className="w-full flex items-center gap-3 rounded-xl px-4 py-3 text-left transition-colors"
-                style={{ background: refresh ? "rgba(var(--accent-rgb),0.08)" : "var(--bg-surface)", border: `1px solid ${refresh ? "rgba(var(--accent-rgb),0.4)" : "var(--border-subtle)"}` }}
-              >
-                <div className="h-4 w-4 rounded flex items-center justify-center shrink-0" style={{ border: `1.5px solid ${refresh ? "rgba(var(--accent-rgb),0.9)" : "rgba(var(--fg-rgb),0.3)"}`, background: refresh ? "rgba(var(--accent-rgb),0.9)" : "transparent" }}>
-                  {refresh && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>}
-                </div>
-                <div>
-                  <p className="text-[12px] font-medium" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>Refresh every step</p>
-                  <p className="text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>Re-fetch this source at the start of each operation step (live). Off = fetch once at the start.</p>
-                </div>
-              </button>
 
               {saveError && <p className="text-[12px]" style={{ color: "var(--error)" }}>{saveError}</p>}
             </div>
