@@ -274,6 +274,7 @@ async def _run_simulation_step(simulation_id: int) -> dict:
             # fresh value overrides the parameter's value for this step (for a stateful it becomes the
             # resumed value the formula builds on). Not persisted — only used for this step.
             refreshed_values: dict = {}
+            stale_sources: list = []
             if is_operation:
                 refresh_targets = [
                     (parameter, config)
@@ -290,6 +291,8 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                         fetched = await fetch_data_sources(probe, parameter.kind, config, flat_dimensionality)
                         if fetched.status == "ok":
                             refreshed_values[parameter.name] = probe.value
+                        else:
+                            stale_sources.append({"name": parameter.name, "error": fetched.error or "fetch failed"})
 
             # For subsequent steps: resume stateful parameters from where the previous step ended.
             if is_operation and current_step > 0 and prev_parameters:
@@ -353,6 +356,19 @@ async def _run_simulation_step(simulation_id: int) -> dict:
             # Evaluate trigger conditions on draft actions for this operation
             if is_operation:
                 await _evaluate_action_triggers(db, simulation_id, sim.state_id, curr_parameters)
+
+            # A live data source failed to refresh this step → surface as an anomaly checkpoint so the
+            # stale (carried-forward) value is visible. The operation keeps running with the last value.
+            if is_operation and stale_sources:
+                stale_names = ", ".join(s["name"] for s in stale_sources)
+                label = sim.name or f"operation #{simulation_id}"
+                await _write_notification(
+                    db, sim.state_id,
+                    event="anomaly",
+                    message=f"{label} — data source(s) unavailable at step {new_step}: {stale_names}. Using previous value.",
+                    data={"operation_id": simulation_id, "step": new_step, "stale_sources": stale_sources,
+                          "parameters": curr_parameters, "labels": simulation_state.labels, "units": parameter_units},
+                )
 
             if new_step >= sim.steps:
                 sim.status = "completed"
