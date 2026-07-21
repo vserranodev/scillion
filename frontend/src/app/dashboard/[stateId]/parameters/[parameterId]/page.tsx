@@ -287,7 +287,7 @@ export default function ParameterDetailPage() {
                       onClick={async () => {
                         setSyncBusy(true); setSyncToast(null);
                         const { data } = await loadExternalValues({ path: { state_id: stateId } });
-                        const hit = data?.find(r => r.kind === "parameter" && r.name === variable.name);
+                        const hit = data?.find(r => r.name === variable.name);
                         if (hit?.status === "error") {
                           setSyncToast({ tone: "error", message: hit.error ?? "Fetch failed" });
                         } else if (hit?.status === "ok" && hit.value != null) {
