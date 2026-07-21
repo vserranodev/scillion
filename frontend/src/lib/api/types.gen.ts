@@ -1010,7 +1010,7 @@ export type NotificationData = {
 /**
  * NotificationEvent
  */
-export type NotificationEvent = 'anomaly' | 'operation_completed' | 'step_completed' | 'action_proposed' | 'action_created' | 'action_executed' | 'action_blocked' | 'action_failed' | 'agent_action';
+export type NotificationEvent = 'anomaly' | 'operation_completed' | 'step_completed' | 'action_proposed' | 'action_created' | 'action_executed' | 'action_blocked' | 'action_failed' | 'agent_action' | 'source_synced';
 
 /**
  * ObservedPoint

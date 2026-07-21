@@ -22,6 +22,7 @@ class NotificationEvent(str, Enum):
     ACTION_BLOCKED = "action_blocked"
     ACTION_FAILED = "action_failed"
     AGENT_ACTION = "agent_action"
+    SOURCE_SYNCED = "source_synced"
 
 
 class NotificationData(BaseModel):

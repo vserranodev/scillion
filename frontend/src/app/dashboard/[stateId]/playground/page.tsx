@@ -1266,7 +1266,7 @@ export default function PlaygroundPage() {
       <NoticeToast message={notice} onClose={() => setNotice(null)} tone="success" autoCloseMs={5000} />
 
       {/* Source sync toasts — success + per-variable errors */}
-      <div className="fixed right-5 top-[72px] z-[140] flex flex-col gap-2 w-[min(420px,calc(100vw-2rem))]">
+      <div className="fixed right-5 top-[72px] z-[140] flex flex-col gap-2 w-[min(420px,calc(100vw-2rem))] max-h-[calc(100vh-6rem)] overflow-y-auto overscroll-contain pr-1">
         {syncSuccessItems && (
           <NoticeToast
             tone="success"

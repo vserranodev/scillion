@@ -61,6 +61,7 @@ const CHECKPOINT_EVENT_BADGES: Record<NotificationEvent, CheckpointBadge> = {
   action_blocked:      { label: 'Action blocked', tone: 'red',     icon: 'ti-ban' },
   action_failed:       { label: 'Action failed',  tone: 'red',     icon: 'ti-alert-circle' },
   agent_action:        { label: 'Agent action',   tone: 'amber',   icon: 'ti-sparkles' },
+  source_synced:       { label: 'Data synced',    tone: 'blue',    icon: 'ti-refresh' },
 }
 
 /** Fallback badges by the server-computed `kind`, used when there is no notification event. */
@@ -434,6 +435,8 @@ export default function OSPage() {
   const [opsExpanded, setOpsExpanded] = useState(false)
   const [actionsExpanded, setActionsExpanded] = useState(false)
   const [checkpointDateFilter, setCheckpointDateFilter] = useState<'today' | '7d' | '30d' | 'all'>('all')
+  const [checkpointSearch, setCheckpointSearch] = useState('')
+  const [checkpointModelFilter, setCheckpointModelFilter] = useState<string>('all')
   const [expandedCheckpoints, setExpandedCheckpoints] = useState<Set<number>>(new Set())
   const toggleCheckpointExpand = (id: number) => setExpandedCheckpoints(prev => {
     const next = new Set(prev)
@@ -539,13 +542,25 @@ export default function OSPage() {
     if (!c.created_at) return false
     return Date.now() - new Date(c.created_at).getTime() < 86_400_000
   })
+  const checkpointModels = Array.from(new Set(checkpoints.map(c => c.state_name).filter(Boolean))).sort()
+  const checkpointQuery = checkpointSearch.trim().toLowerCase()
   const filteredCheckpoints = checkpoints.filter(c => {
-    if (checkpointDateFilter === 'all') return true
-    if (!c.created_at) return false
-    const ageMs = Date.now() - new Date(c.created_at).getTime()
-    if (checkpointDateFilter === 'today') return ageMs < 86_400_000
-    if (checkpointDateFilter === '7d') return ageMs < 7 * 86_400_000
-    if (checkpointDateFilter === '30d') return ageMs < 30 * 86_400_000
+    // date
+    if (checkpointDateFilter !== 'all') {
+      if (!c.created_at) return false
+      const ageMs = Date.now() - new Date(c.created_at).getTime()
+      if (checkpointDateFilter === 'today' && ageMs >= 86_400_000) return false
+      if (checkpointDateFilter === '7d' && ageMs >= 7 * 86_400_000) return false
+      if (checkpointDateFilter === '30d' && ageMs >= 30 * 86_400_000) return false
+    }
+    // model
+    if (checkpointModelFilter !== 'all' && c.state_name !== checkpointModelFilter) return false
+    // text search — model name, operation name, or notification message
+    if (checkpointQuery) {
+      const message = (c.notification_data as { message?: string } | null | undefined)?.message ?? ''
+      const haystack = `${c.state_name ?? ''} ${c.name ?? ''} ${message}`.toLowerCase()
+      if (!haystack.includes(checkpointQuery)) return false
+    }
     return true
   })
 
@@ -1314,6 +1329,23 @@ export default function OSPage() {
                     <option value="all">All time</option>
                   </select>
                 </div>
+                <div style={{ display: 'flex', gap: 6, padding: '6px 12px 4px' }}>
+                  <input
+                    type="text"
+                    value={checkpointSearch}
+                    onChange={e => setCheckpointSearch(e.target.value)}
+                    placeholder="Search checkpoints…"
+                    style={{ flex: 1, minWidth: 0, fontSize: 10, color: 'var(--ink)', background: 'var(--bg2)', border: '1px solid var(--line2)', borderRadius: 'var(--radius)', padding: '3px 8px', outline: 'none' }}
+                  />
+                  <select
+                    value={checkpointModelFilter}
+                    onChange={e => setCheckpointModelFilter(e.target.value)}
+                    style={{ fontFamily: 'var(--font-mono)', fontSize: 9.5, color: 'var(--ink3)', background: 'var(--bg2)', border: '1px solid var(--line2)', borderRadius: 'var(--radius)', padding: '2px 6px', cursor: 'pointer', outline: 'none', maxWidth: 130 }}
+                  >
+                    <option value="all">All models</option>
+                    {checkpointModels.map(m => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
                 <div style={{ overflowY: 'auto', maxHeight: 340 }}>
                   {!loaded ? <Skeleton rows={5} /> : filteredCheckpoints.length === 0 ? (
                     <div className="empty-state">No checkpoints yet{checkpointDateFilter !== 'all' ? ' in this period' : ' yet'}</div>
@@ -1676,6 +1708,23 @@ export default function OSPage() {
                   <i className="ti ti-x" style={{ fontSize: 13 }} aria-hidden="true"></i>
                 </button>
               </div>
+            </div>
+            <div style={{ display: 'flex', gap: 6, padding: '8px 16px' }}>
+              <input
+                type="text"
+                value={checkpointSearch}
+                onChange={e => setCheckpointSearch(e.target.value)}
+                placeholder="Search checkpoints…"
+                style={{ flex: 1, minWidth: 0, fontSize: 11, color: 'var(--ink)', background: 'var(--bg2)', border: '1px solid var(--line2)', borderRadius: 'var(--radius)', padding: '4px 9px', outline: 'none' }}
+              />
+              <select
+                value={checkpointModelFilter}
+                onChange={e => setCheckpointModelFilter(e.target.value)}
+                style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--ink3)', background: 'var(--bg2)', border: '1px solid var(--line2)', borderRadius: 'var(--radius)', padding: '3px 7px', cursor: 'pointer', outline: 'none', maxWidth: 140 }}
+              >
+                <option value="all">All models</option>
+                {checkpointModels.map(m => <option key={m} value={m}>{m}</option>)}
+              </select>
             </div>
             <div style={{ overflowY: 'auto', flex: 1 }}>
               {filteredCheckpoints.length === 0 ? (

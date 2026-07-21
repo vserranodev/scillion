@@ -99,6 +99,21 @@ async def load_external_values_endpoint(state_id: int, db_session: AsyncSession 
     results = await load_external_values_service(db_session, state_id, user_id=current_user.id)
     if results is None:
         raise HTTPException(status_code=404, detail="Model not found")
+    # Record the manual sync as a checkpoint — a trace of when data was pulled for this model.
+    if results:
+        from services.operations.simulation import _write_notification
+        ok = [r for r in results if r.status == "ok"]
+        failed = [r for r in results if r.status != "ok"]
+        summary = f"{len(ok)} synced" + (f", {len(failed)} failed" if failed else "")
+        await _write_notification(
+            db_session, state_id,
+            event="source_synced",
+            message=f"Data sources refreshed — {summary}.",
+            data={
+                "parameters": {r.name: r.value for r in ok if r.value is not None},
+                "synced": [{"name": r.name, "status": r.status, "value": r.value, "error": r.error} for r in results],
+            },
+        )
     return results
 
 
