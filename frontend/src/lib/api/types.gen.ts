@@ -1911,6 +1911,98 @@ export type SimulationUpdate = {
 };
 
 /**
+ * SpotlightAttention
+ */
+export type SpotlightAttention = {
+    /**
+     * Minimum
+     */
+    minimum?: number | null;
+    /**
+     * Maximum
+     */
+    maximum?: number | null;
+};
+
+/**
+ * SpotlightConfig
+ */
+export type SpotlightConfig = {
+    /**
+     * Tiles
+     */
+    tiles?: Array<SpotlightTile>;
+    /**
+     * Group By
+     */
+    group_by?: string;
+    /**
+     * Attention Only
+     */
+    attention_only?: boolean;
+};
+
+/**
+ * SpotlightSource
+ *
+ * Where a tile's value-per-step series comes from, plus which step(s) of it to show.
+ *
+ * A source produces a series; the step selection reads either one step (a single value) or a
+ * window (a trajectory) out of it. Fully generic — a run of an apple model or a wealth model
+ * binds identically.
+ */
+export type SpotlightSource = {
+    /**
+     * Kind
+     */
+    kind?: string;
+    /**
+     * Run Id
+     */
+    run_id?: number | null;
+    /**
+     * Horizon
+     */
+    horizon?: number | null;
+    /**
+     * Step From
+     */
+    step_from?: number | null;
+    /**
+     * Step To
+     */
+    step_to?: number | null;
+    /**
+     * Value Step
+     */
+    value_step?: number | null;
+};
+
+/**
+ * SpotlightTile
+ */
+export type SpotlightTile = {
+    /**
+     * State Id
+     */
+    state_id: number;
+    /**
+     * Parameter Id
+     */
+    parameter_id: number;
+    /**
+     * Parameter
+     */
+    parameter?: string | null;
+    source?: SpotlightSource | null;
+    /**
+     * Chart
+     */
+    chart?: boolean;
+    attention?: SpotlightAttention | null;
+};
+
+/**
  * StateCreate
  */
 export type StateCreate = {
@@ -2189,6 +2281,7 @@ export type UserSettings = {
      * Sdg
      */
     sdg?: boolean;
+    spotlight?: SpotlightConfig | null;
 };
 
 /**

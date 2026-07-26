@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Clock, LayoutTemplate, Network } from 'lucide-react'
 import { ThemeToggle } from '@/lib/components/theme-toggle'
-import { AIChatWidget, ActionModal, AskAgentButton, AskAgentPopup, BlueprintPickerModal, ConfirmModal, CreateOperationModal, EditStateModal, useAskAgent, UserSettingsWidget } from '@/lib/components'
+import { AIChatWidget, ActionModal, AskAgentButton, AskAgentPopup, BlueprintPickerModal, ConfirmModal, CreateOperationModal, EditStateModal, SpotlightWidget, SpotlightCodePrompt, useSpotlightReveal, useAskAgent, UserSettingsWidget } from '@/lib/components'
 import { ScillionMark } from '@/lib/components/scillion-mark'
 import { CausalField } from '@/lib/components/causal-field'
 import {
@@ -415,6 +415,7 @@ function OperationRow({ operation }: { operation: SimulationSummary }) {
 
 export default function OSPage() {
   const router = useRouter()
+  const spotlight = useSpotlightReveal()
   const [loaded, setLoaded] = useState(false)
   const [states, setStates] = useState<StateRead[]>([])
   const [checkpoints, setCheckpoints] = useState<CheckpointItem[]>([])
@@ -1187,7 +1188,7 @@ export default function OSPage() {
               </button>
             )}
 
-            <span className="topbar-title">Master panel</span>
+            <span className="topbar-title" {...spotlight.holdHandlers}>Master panel</span>
             <span className="topbar-slash">/</span>
             <span className="topbar-sub">
               {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
@@ -1305,6 +1306,13 @@ export default function OSPage() {
                 <div className="stat-value">{checkpoints24h.length}</div>
               </div>
             </div>
+
+            {/* SPOTLIGHT — pinned parameters at a glance (hidden reveal; 3s press on "Master panel") */}
+            {spotlight.revealed && (
+              <div style={{ marginTop: 14 }}>
+                <SpotlightWidget states={states} />
+              </div>
+            )}
 
             {/* THREE COL */}
             <div className="three-col">
@@ -1776,6 +1784,11 @@ export default function OSPage() {
         zIndex={500}
       />
       <UserSettingsWidget />
+      <SpotlightCodePrompt
+        open={spotlight.promptOpen}
+        onClose={() => spotlight.setPromptOpen(false)}
+        onSubmit={spotlight.submitCode}
+      />
       {blueprintsOpen && typeof document !== 'undefined' && createPortal(
         <BlueprintPickerModal
           onClose={() => setBlueprintsOpen(false)}

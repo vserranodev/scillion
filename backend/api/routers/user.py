@@ -80,6 +80,7 @@ async def get_user_settings(
         agent_memory=s.get("agent_memory", ""),
         block_action_execution=s.get("block_action_execution", False),
         sdg=s.get("sdg", False),
+        spotlight=s.get("spotlight"),
     )
 
 
@@ -94,9 +95,10 @@ async def update_user_settings(
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
-    # Merge with existing settings to preserve agent_memory and other fields
+    # Merge with existing settings so a partial update (only the fields the client
+    # actually sent) never wipes untouched fields like sdg / spotlight / agent_memory.
     existing = dict(current_user.settings or {})
-    existing.update(payload.model_dump())
+    existing.update(payload.model_dump(exclude_unset=True))
     await db_session.execute(
         _sql_update(User)
         .where(User.id == current_user.id)

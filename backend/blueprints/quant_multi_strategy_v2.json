@@ -150,70 +150,35 @@
       "kind": "stateless",
       "value": 78.5,
       "description": "RAW L3 COMMODITIES \u2014 WTI crude oil spot price (USD/barrel). Most influential commodity for inflation pass-through and real asset returns. Normalized around $80/barrel (oil_normalized = oil_price_wti_usd / 80): when oil > $80, it adds a direct tailwind to real_assets_monthly_return via real_oil_sensitivity and increases commodity_inflation_pressure. Source: Alpha Vantage WTI monthly.",
-      "deviation": 0.0,
-      "data_source": {
-        "url": "https://www.alphavantage.co/query?function=WTI&interval=monthly",
-        "api_key": "${ALPHAVANTAGE_API_KEY}",
-        "api_key_param": "apikey",
-        "json_path": "$.data[0].value",
-        "refresh": true
-      }
+      "deviation": 0.0
     },
     {
       "name": "natural_gas_price_mmbtu",
       "kind": "stateless",
       "value": 2.1,
       "description": "RAW L3 COMMODITIES \u2014 Henry Hub Natural Gas spot price (USD/MMBtu). Key input to commodity_inflation_pressure: gas prices above $3/MMBtu signal energy inflation that erodes fixed income real returns and boosts real assets. Normalized around $3/MMBtu baseline. Also signals utility sector stress when elevated, which affects infrastructure allocations in real_assets_aum. Source: Alpha Vantage NATURAL_GAS monthly.",
-      "deviation": 0.0,
-      "data_source": {
-        "url": "https://www.alphavantage.co/query?function=NATURAL_GAS&interval=monthly",
-        "api_key": "${ALPHAVANTAGE_API_KEY}",
-        "api_key_param": "apikey",
-        "json_path": "$.data[0].value",
-        "refresh": true
-      }
+      "deviation": 0.0
     },
     {
       "name": "copper_price_usd_lb",
       "kind": "stateless",
       "value": 4.35,
       "description": "RAW L3 COMMODITIES \u2014 Copper spot price (USD/lb), often called 'Dr. Copper' for its reliability as a global economic health indicator. Normalized around $4.0/lb: above-baseline copper signals global manufacturing expansion (positive for equities and alternatives) and supply chain pressure when combined with shipping stress. Feeds supply_chain_disruption signal. Source: Alpha Vantage COPPER monthly.",
-      "deviation": 0.0,
-      "data_source": {
-        "url": "https://www.alphavantage.co/query?function=COPPER&interval=monthly",
-        "api_key": "${ALPHAVANTAGE_API_KEY}",
-        "api_key_param": "apikey",
-        "json_path": "$.data[0].value",
-        "refresh": true
-      }
+      "deviation": 0.0
     },
     {
       "name": "wheat_price_usd_bu",
       "kind": "stateless",
       "value": 5.85,
       "description": "RAW L3 COMMODITIES \u2014 CBOT Wheat futures price (USD/bushel). Agricultural commodity that feeds directly into food CPI and commodity_inflation_pressure. Normalized around $6.0/bu baseline. Wheat price spikes (e.g., 2022 Ukraine war: >$12/bu) generate food inflation that amplifies CPI, erodes fixed income real yield, and boosts real assets via the inflation hedge mechanism. Source: Alpha Vantage WHEAT monthly.",
-      "deviation": 0.0,
-      "data_source": {
-        "url": "https://www.alphavantage.co/query?function=WHEAT&interval=monthly",
-        "api_key": "${ALPHAVANTAGE_API_KEY}",
-        "api_key_param": "apikey",
-        "json_path": "$.data[0].value",
-        "refresh": true
-      }
+      "deviation": 0.0
     },
     {
       "name": "corn_planted_acres_m",
       "kind": "stateless",
       "value": 90.0,
       "description": "RAW L3 AGRICULTURE \u2014 U.S. corn planted area (millions of acres) from USDA NASS. The crop seeding signal: below-baseline planting (< 88M acres) predicts future food supply constraints and inflationary pressure on agricultural commodities 6-12 months forward. Above-baseline planting (> 93M acres) signals future supply abundance and commodity price softening. Feeds agricultural_supply_signal. Source: USDA NASS Quickstats API.",
-      "deviation": 0.0,
-      "data_source": {
-        "url": "https://quickstats.nass.usda.gov/api/api_GET/?source_desc=SURVEY&commodity_desc=CORN&statisticcat_desc=AREA PLANTED&unit_desc=ACRES&agg_level_desc=NATIONAL&format=JSON",
-        "api_key": "${USDA_API_KEY}",
-        "api_key_param": "key",
-        "json_path": "$.data[0].Value",
-        "refresh": true
-      }
+      "deviation": 0.0
     },
     {
       "name": "vix_index",
@@ -304,14 +269,7 @@
       "kind": "stateless",
       "value": 0.1,
       "description": "RAW L5 GLOBAL \u2014 NY Fed Global Supply Chain Pressure Index (GSCPI, standard deviations from historical mean). Zero = historically normal supply chain conditions; +2 = severe stress (2021-2022 COVID disruption peak was +4.3). Feeds supply_chain_disruption: elevated GSCPI is simultaneously inflationary (boosts real assets via supply_chain_beta) and a margin headwind for equities via cost-push pressure. Source: FRED GSCPI.",
-      "deviation": 0.0,
-      "data_source": {
-        "url": "https://api.stlouisfed.org/fred/series/observations?series_id=GSCPI&file_type=json&sort_order=desc&limit=1",
-        "api_key": "${FRED_API_KEY}",
-        "refresh": true,
-        "api_key_param": "api_key",
-        "json_path": "$.observations[0].value"
-      }
+      "deviation": 0.0
     },
     {
       "name": "em_composite_pmi",
