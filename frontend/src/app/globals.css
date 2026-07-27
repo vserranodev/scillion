@@ -534,3 +534,91 @@ input[type="time"]::-webkit-calendar-picker-indicator {
     color: var(--fg);
   }
 }
+
+/* ── Cinematic maximal landing — extra layers ──────────────────────────── */
+
+/* slow-drifting aurora mesh: two conic-ish colour fields behind the hero */
+@keyframes lp-mesh-drift {
+  0%   { transform: translate3d(0,0,0) rotate(0deg) scale(1.1); }
+  50%  { transform: translate3d(3%, -2%, 0) rotate(8deg) scale(1.25); }
+  100% { transform: translate3d(0,0,0) rotate(0deg) scale(1.1); }
+}
+.lp-mesh {
+  background:
+    radial-gradient(40% 55% at 22% 30%, rgba(var(--accent-rgb),0.5), transparent 60%),
+    radial-gradient(35% 45% at 78% 25%, rgba(129,140,248,0.45), transparent 62%),
+    radial-gradient(45% 50% at 60% 80%, rgba(var(--accent-rgb),0.28), transparent 65%);
+  filter: blur(60px);
+  animation: lp-mesh-drift 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* faint technical grid, fades toward edges via mask */
+.lp-grid {
+  background-image:
+    linear-gradient(rgba(var(--fg-rgb),0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--fg-rgb),0.05) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 0%, transparent 78%);
+}
+
+/* sweeping shine across a primary button on hover */
+@keyframes lp-shine-sweep {
+  0%   { transform: translateX(-140%) skewX(-18deg); }
+  100% { transform: translateX(240%) skewX(-18deg); }
+}
+.lp-shine { position: relative; overflow: hidden; }
+.lp-shine::after {
+  content: "";
+  position: absolute; top: 0; bottom: 0; left: 0; width: 55%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+  transform: translateX(-140%) skewX(-18deg);
+  pointer-events: none;
+}
+.lp-shine:hover::after { animation: lp-shine-sweep 0.9s cubic-bezier(0.16,1,0.3,1); }
+
+/* product-window ambient glow + entrance */
+@keyframes lp-window-rise {
+  from { opacity: 0; transform: translate3d(0, 40px, 0) scale(0.97); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.lp-window { animation: lp-window-rise 1.1s cubic-bezier(0.16,1,0.3,1) 0.15s both; }
+
+/* travelling dash on the product-frame mini-graph edges */
+@keyframes lp-dash { to { stroke-dashoffset: -32; } }
+.lp-dash { stroke-dasharray: 3 5; animation: lp-dash 1.6s linear infinite; }
+
+/* live pulse dot */
+@keyframes lp-live-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.35; transform: scale(0.7); }
+}
+.lp-live { animation: lp-live-pulse 1.8s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-mesh, .lp-window, .lp-dash, .lp-live { animation: none !important; }
+  .lp-shine:hover::after { animation: none !important; }
+}
+
+/* editorial display face — landing headlines only */
+.lp-display {
+  font-family: var(--font-display), "Iowan Old Style", Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+
+/* film grain — a fine matte texture over the whole backdrop */
+.lp-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  opacity: 0.06;
+  mix-blend-mode: overlay;
+}
+
+/* cinematic vignette — darkens the edges to pull focus to centre */
+.lp-vignette {
+  background: radial-gradient(ellipse 100% 85% at 50% 40%, transparent 42%, rgba(0,0,0,0.55) 100%);
+}
+[data-theme="light"] .lp-vignette {
+  background: radial-gradient(ellipse 100% 85% at 50% 40%, transparent 45%, rgba(60,45,15,0.14) 100%);
+}

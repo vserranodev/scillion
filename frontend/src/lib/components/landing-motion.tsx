@@ -233,6 +233,107 @@ export function HeroScroll({
   );
 }
 
+/* ── Counter ─────────────────────────────────────────────────────────────
+ * Counts up to `to` once it scrolls into view. Eased, GPU-cheap (text only).
+ */
+export function Counter({
+  to,
+  duration = 1600,
+  decimals = 0,
+  prefix = "",
+  suffix = "",
+  className = "",
+}: {
+  to: number;
+  duration?: number;
+  decimals?: number;
+  prefix?: string;
+  suffix?: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const [value, setValue] = useState(0);
+  const reduced = usePrefersReducedMotion();
+
+  useEffect(() => {
+    if (reduced) { setValue(to); return; }
+    const node = ref.current;
+    if (!node) return;
+    let frame = 0;
+    let start = 0;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          observer.unobserve(entry.target);
+          const tick = (now: number) => {
+            if (!start) start = now;
+            const progress = Math.min((now - start) / duration, 1);
+            const eased = 1 - Math.pow(1 - progress, 3); // easeOutCubic
+            setValue(to * eased);
+            if (progress < 1) frame = requestAnimationFrame(tick);
+          };
+          frame = requestAnimationFrame(tick);
+        });
+      },
+      { threshold: 0.4 },
+    );
+    observer.observe(node);
+    return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); };
+  }, [to, duration, reduced]);
+
+  const formatted = value.toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+  return <span ref={ref} className={className}>{prefix}{formatted}{suffix}</span>;
+}
+
+/* ── Tilt ────────────────────────────────────────────────────────────────
+ * Subtle mouse-driven 3D tilt for a showcase element (e.g. the product frame).
+ * Recenters on leave; disabled under reduced motion / touch.
+ */
+export function Tilt({
+  children,
+  max = 6,
+  className = "",
+  style,
+}: {
+  children: ReactNode;
+  max?: number;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const reduced = usePrefersReducedMotion();
+
+  const onMove = (e: React.PointerEvent) => {
+    if (reduced || e.pointerType !== "mouse") return;
+    const node = ref.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width - 0.5;
+    const py = (e.clientY - rect.top) / rect.height - 0.5;
+    node.style.transform = `perspective(1400px) rotateX(${(-py * max).toFixed(2)}deg) rotateY(${(px * max).toFixed(2)}deg)`;
+  };
+  const reset = () => {
+    const node = ref.current;
+    if (node) node.style.transform = "perspective(1400px) rotateX(0deg) rotateY(0deg)";
+  };
+
+  return (
+    <div
+      ref={ref}
+      className={className}
+      style={{ transition: "transform 0.4s cubic-bezier(0.16,1,0.3,1)", transformStyle: "preserve-3d", willChange: "transform", ...style }}
+      onPointerMove={onMove}
+      onPointerLeave={reset}
+    >
+      {children}
+    </div>
+  );
+}
+
 /* ── ScrollProgress ──────────────────────────────────────────────────────
  * Thin gold progress bar pinned to the top of the page.
  */
