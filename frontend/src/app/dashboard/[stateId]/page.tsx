@@ -43,6 +43,8 @@ export default function StateDetailPage() {
   const [editingState, setEditingState] = useState(false);
   const [creating, setCreating] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState("");
 
   /* ── model graph ── */
   const [showModelGraph, setShowModelGraph] = useState(false);
@@ -123,8 +125,12 @@ export default function StateDetailPage() {
     window.addEventListener("mouseup", onUp);
   };
 
-  const stateful = parameters.filter(p => p.kind === "stateful");
-  const stateless = parameters.filter(p => p.kind === "stateless");
+  // Simple text filter over name + description — a model can carry hundreds of params.
+  const query = search.trim().toLowerCase();
+  const matchesSearch = (p: ParameterRead) =>
+    !query || p.name.toLowerCase().includes(query) || (p.description ?? "").toLowerCase().includes(query);
+  const stateful = parameters.filter(p => p.kind === "stateful" && matchesSearch(p));
+  const stateless = parameters.filter(p => p.kind === "stateless" && matchesSearch(p));
   const maxStatefulValue = stateful.length ? Math.max(...stateful.map(p => Math.abs(Array.isArray(p.value) ? Number(p.value[0] ?? 0) : Number(p.value ?? 0))), 1) : 1;
 
   return (
@@ -270,6 +276,49 @@ export default function StateDetailPage() {
             <button onClick={() => setError(null)} className="text-[12px] font-medium underline" style={{ color: "var(--error)", opacity: 0.8 }}>dismiss</button>
           </div>
         )}
+
+        {/* Parameter filter — a lupa that expands inline into a search field */}
+        <div className="mb-3 flex items-center justify-end">
+          {searchOpen ? (
+            <div className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 dv-slide-right" style={{ border: "1px solid rgba(var(--fg-rgb),0.12)", background: "rgba(var(--fg-rgb),0.03)" }}>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--fg)", opacity: 0.5, flexShrink: 0 }}>
+                <circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                autoFocus
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Escape") { setSearch(""); setSearchOpen(false); } }}
+                placeholder="Filter parameters…"
+                className="bg-transparent outline-none text-[12px] w-44 sm:w-56"
+                style={{ color: "var(--fg)" }}
+              />
+              <span className="text-[10px] tabular-nums" style={{ color: "var(--fg)", opacity: 0.4 }}>{stateful.length + stateless.length}</span>
+              <button
+                type="button"
+                onClick={() => { setSearch(""); setSearchOpen(false); }}
+                aria-label="Close filter"
+                className="text-[12px] leading-none"
+                style={{ color: "var(--fg)", opacity: 0.5, flexShrink: 0 }}
+              >
+                ✕
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Filter parameters"
+              title="Filter parameters"
+              className="grid place-items-center rounded-lg transition-colors hover:bg-white/[0.05]"
+              style={{ width: 32, height: 32, border: "1px solid rgba(var(--fg-rgb),0.1)", color: "var(--fg)" }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.6 }}>
+                <circle cx="11" cy="11" r="7" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </button>
+          )}
+        </div>
 
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
 

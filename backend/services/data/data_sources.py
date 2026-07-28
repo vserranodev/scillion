@@ -2,7 +2,7 @@ import asyncio
 import logging
 import math
 import os
-from datetime import date as _date
+from datetime import date as _date, datetime, timezone
 
 import httpx
 
@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 from jsonpath_ng.ext import parse as jsonpath_parse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from models.parameter import Parameter
 from models.crud.state import get_state
@@ -135,18 +136,22 @@ async def fetch_data_sources(obj, kind: str, cfg: dict, flat_dimensionality: int
         return ExternalLoadRequest(name=obj.name, kind=kind, value=None, status="error", error=str(exc), dimension_index=dimension_index)
 
 
-async def load_data_sources(db_session: AsyncSession, state_id: int, user_id: int) -> list[ExternalLoadRequest] | None:
+async def load_data_sources(
+    db_session: AsyncSession,
+    state_id: int,
+    user_id: int,
+    parameter_id: int | None = None,
+) -> list[ExternalLoadRequest] | None:
     state = await get_state(db_session, state_id, user_id=user_id)
     if not state:
         return None
 
+    conditions = [Parameter.state_id == state_id, Parameter.data_source.isnot(None)]
+    if parameter_id is not None:
+        # Sync a single parameter's source(s) instead of the whole model.
+        conditions.append(Parameter.id == parameter_id)
     parameters = (
-        await db_session.execute(
-            select(Parameter).where(
-                Parameter.state_id == state_id,
-                Parameter.data_source.isnot(None),
-            )
-        )
+        await db_session.execute(select(Parameter).where(*conditions))
     ).scalars().all()
 
     raw_dimensionality = state.dimensionality or 1
@@ -160,5 +165,11 @@ async def load_data_sources(db_session: AsyncSession, state_id: int, user_id: in
                 targets.append((parameter, parameter.kind, cfg))
 
     results = await asyncio.gather(*[fetch_data_sources(obj, kind, cfg, flat_dimensionality) for obj, kind, cfg in targets])
+    # Stamp the last successful fetch time onto each source config (JSONB) so tiles/UI can show it.
+    now_iso = datetime.now(timezone.utc).isoformat()
+    for (parameter, _kind, cfg), result in zip(targets, results):
+        if result.status == "ok":
+            cfg["last_synced"] = now_iso
+            flag_modified(parameter, "data_source")
     await db_session.commit()
     return list(results)

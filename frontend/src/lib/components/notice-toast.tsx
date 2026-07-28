@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { useAskAgent, AskAgentButton, AskAgentPopup } from "./ask-agent";
 
 export function NoticeToast({
   message,
@@ -8,6 +9,8 @@ export function NoticeToast({
   tone = "warning",
   autoCloseMs = 150000,
   action,
+  details,
+  askAgent,
   contained = false,
 }: {
   message: string | React.ReactNode | null;
@@ -15,15 +18,23 @@ export function NoticeToast({
   tone?: "warning" | "error" | "info" | "success" | "loading";
   autoCloseMs?: number;
   action?: { label: string; onClick: () => void };
+  /** Optional collapsible content — the toast owns the expand/collapse state, so callers just pass a node. */
+  details?: React.ReactNode;
+  /** When set, shows the mini "Ask agent" (crest) button. Pass it only on errors/anomalies. */
+  askAgent?: { stateId: number; message: string; sessionId?: string };
   contained?: boolean;
 }) {
   const isLoading = tone === "loading";
+  const [expanded, setExpanded] = useState(false);
+  const agent = useAskAgent();
 
   useEffect(() => {
-    if (!message || isLoading) return;
+    // Never auto-close while the Ask-agent chat is open (it lives inside this toast — closing the toast
+    // would unmount the chat mid-conversation), nor when autoCloseMs <= 0 (caller wants it persistent).
+    if (!message || isLoading || agent.open || autoCloseMs <= 0) return;
     const timer = window.setTimeout(onClose, autoCloseMs);
     return () => window.clearTimeout(timer);
-  }, [message, onClose, autoCloseMs, isLoading]);
+  }, [message, onClose, autoCloseMs, isLoading, agent.open]);
 
   if (!message) return null;
 
@@ -63,6 +74,22 @@ export function NoticeToast({
             <div className="mt-0.5 text-[12px] leading-relaxed" style={{ color: "var(--fg)" }}>
               {message}
             </div>
+            {details && !isLoading && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setExpanded((v) => !v)}
+                  className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-semibold tracking-wide"
+                  style={{ color: "var(--fg)", opacity: 0.7 }}
+                >
+                  {expanded ? "Hide details" : "Details"}
+                  <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ transform: expanded ? "rotate(180deg)" : "rotate(0deg)", transition: "transform 0.2s" }}>
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+                {expanded && <div className="mt-1.5">{details}</div>}
+              </div>
+            )}
             {action && !isLoading && (
               <button
                 type="button"
@@ -74,6 +101,19 @@ export function NoticeToast({
               >
                 {action.label} →
               </button>
+            )}
+            {askAgent && !isLoading && (
+              <div className="mt-2">
+                <AskAgentButton onClick={agent.activate} title="Ask the agent about this" />
+              </div>
+            )}
+            {askAgent && agent.open && (
+              <AskAgentPopup
+                stateId={askAgent.stateId}
+                sessionId={askAgent.sessionId ?? `toast-${askAgent.stateId}`}
+                message={askAgent.message}
+                onClose={agent.deactivate}
+              />
             )}
           </div>
           {!isLoading && (

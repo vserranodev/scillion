@@ -45,6 +45,10 @@ export type ActionConfig = {
      */
     refresh?: boolean;
     /**
+     * Last Synced
+     */
+    last_synced?: string | null;
+    /**
      * Method
      */
     method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -818,6 +822,10 @@ export type DataSourceConfig = {
      * Refresh
      */
     refresh?: boolean;
+    /**
+     * Last Synced
+     */
+    last_synced?: string | null;
 };
 
 /**
@@ -3219,7 +3227,12 @@ export type LoadExternalValuesData = {
          */
         state_id: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * Parameter Id
+         */
+        parameter_id?: number | null;
+    };
     url: '/api/v1/states/{state_id}/load_external_values';
 };
 

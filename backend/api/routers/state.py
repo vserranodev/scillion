@@ -95,8 +95,8 @@ async def duplicate_state_endpoint(state_id: int, db_session: AsyncSession = Dep
 
 
 @router.post("/{state_id}/load_external_values", response_model=list[ExternalLoadRequest], summary="load_external_values", operation_id="load_external_values")
-async def load_external_values_endpoint(state_id: int, db_session: AsyncSession = Depends(get_db), current_user: User = Depends(current_active_user)):
-    results = await load_external_values_service(db_session, state_id, user_id=current_user.id)
+async def load_external_values_endpoint(state_id: int, parameter_id: int | None = None, db_session: AsyncSession = Depends(get_db), current_user: User = Depends(current_active_user)):
+    results = await load_external_values_service(db_session, state_id, user_id=current_user.id, parameter_id=parameter_id)
     if results is None:
         raise HTTPException(status_code=404, detail="Model not found")
     # Record the manual sync as a checkpoint — a trace of when data was pulled for this model.

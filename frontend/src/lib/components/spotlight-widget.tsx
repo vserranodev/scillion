@@ -8,12 +8,14 @@ import {
   getSimulations,
   getSimulation,
   simulateState,
+  loadExternalValues,
 } from "@/lib/api";
-import type { ParameterRead, StateRead, SimulationSummary, SpotlightConfig, SpotlightTile, SpotlightSource } from "@/lib/api";
+import type { ParameterRead, StateRead, SimulationSummary, SpotlightConfig as Config, SpotlightTile as Tile, SpotlightSource as Source } from "@/lib/api";
 import { compactNumber, useUnitSymbols, unitSymbol } from "@/lib/utils";
+import { NoticeToast } from "./notice-toast";
 
 /**
- * Spotlight — a curated, at-a-glance board of pinned parameters on the master panel.
+ *  — a curated, at-a-glance board of pinned parameters on the master panel.
  *
  * A parameter is, redundantly, a named value that evolves over steps. Each tile renders exactly that
  * primitive — name · unit · value · trajectory — and nothing domain-specific. Finance, apples, or a
@@ -28,8 +30,8 @@ import { compactNumber, useUnitSymbols, unitSymbol } from "@/lib/utils";
  *   - projection  → a forward projection of N steps (t+1 … t+N)
  * The step selection then reads one step (a single value at t+X) or a window (a trajectory A→B).
  *
- * Config types come straight from the generated SDK (`SpotlightConfig`/`SpotlightTile`/`SpotlightSource`)
- * — the single source of truth mirrored from the backend Pydantic. `SpotlightTileData` below is
+ * Config types come straight from the generated SDK (`Config`/`Tile`/`Source`)
+ * — the single source of truth mirrored from the backend Pydantic. `TileData` below is
  * internal, derived display data (not persisted), so it is intentionally not an SDK type.
  */
 
@@ -37,16 +39,43 @@ import { compactNumber, useUnitSymbols, unitSymbol } from "@/lib/utils";
 // The board is never shown by default. A 3-second press on the master-panel title opens a small
 // code prompt; the right code reveals it for the browser session only (sessionStorage — no backend).
 // A 3-second press while shown hides it again. CHANGE THIS CODE to whatever you want to hand clients.
-const SPOTLIGHT_CODE = "scillion";
-const REVEAL_KEY = "scillion_spotlight_revealed";
+const _CODE = "scillion";
+const REVEAL_KEY = "scillion__revealed";
 
-type SpotlightTileData = { name: string; value: number | null; trajectory: number[]; delta: number | null; unit?: string; sourceText?: string; error?: boolean };
+type TileData = { name: string; value: number | null; trajectory: number[]; delta: number | null; unit?: string; sourceText?: string; lastSynced?: string; hasSource?: boolean; error?: boolean };
+
+/** Does the parameter have at least one external data source configured? */
+function hasDataSource(param?: ParameterRead): boolean {
+  const ds = param?.data_source;
+  return Array.isArray(ds) ? ds.length > 0 : !!ds;
+}
+
+/** Compact "Xm ago" for a last-sync ISO timestamp. */
+function relativeTime(iso?: string): string | null {
+  if (!iso) return null;
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return null;
+  const seconds = Math.floor((Date.now() - then) / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+
+/** The most recent `last_synced` across a parameter's data source(s), if any. */
+function lastSyncedOf(param?: ParameterRead): string | undefined {
+  const ds = param?.data_source;
+  const configs = Array.isArray(ds) ? ds : ds ? [ds] : [];
+  return configs.map((c) => c?.last_synced ?? undefined).filter(Boolean).sort().at(-1) as string | undefined;
+}
 
 // A tile is identified by model + parameter + source, so the SAME parameter can be pinned more than
 // once with different sources (e.g. "current value" and "30-step projection" side by side).
-const sourceKey = (s?: SpotlightSource | null) =>
+const sourceKey = (s?: Source | null) =>
   s ? `${s.kind ?? "auto"}|${s.run_id ?? ""}|${s.horizon ?? ""}|${s.step_from ?? ""}|${s.step_to ?? ""}|${s.value_step ?? ""}` : "auto";
-const tileKey = (tile: SpotlightTile) => `${tile.state_id}:${tile.parameter_id}:${sourceKey(tile.source)}`;
+const tileKey = (tile: Tile) => `${tile.state_id}:${tile.parameter_id}:${sourceKey(tile.source)}`;
 
 /** Collapse any scalar / n-dimensional value to a single number (mean of leaves). */
 function scalarOf(value: unknown): number | null {
@@ -61,7 +90,7 @@ function scalarOf(value: unknown): number | null {
 const toNums = (series?: unknown[]): number[] => (series ?? []).map(scalarOf).filter((n): n is number => n !== null);
 
 /** Apply a tile's step selection to a raw series → the visible trajectory, its headline value, and delta. */
-function applyStepSelection(series: number[], source?: SpotlightSource | null): { trajectory: number[]; value: number | null; delta: number | null } {
+function applyStepSelection(series: number[], source?: Source | null): { trajectory: number[]; value: number | null; delta: number | null } {
   if (series.length === 0) return { trajectory: [], value: null, delta: null };
   const n = series.length;
   const clamp = (i: number) => Math.max(0, Math.min(n - 1, i));
@@ -147,17 +176,17 @@ function describeRun(run?: SimulationSummary): string {
   return `${kind} · ${name}`;
 }
 
-function stepLabel(source?: SpotlightSource | null): string | null {
+function stepLabel(source?: Source | null): string | null {
   if (!source) return null;
   if (source.value_step != null && source.step_from === source.step_to && source.step_from != null) return `@ step ${source.value_step}`;
   if (source.step_from != null || source.step_to != null) return `steps ${source.step_from ?? 0}–${source.step_to ?? "end"}`;
   return null;
 }
 
-function SpotlightTileCard({
-  tile, data, modelName, editing, onRemove,
+function TileCard({
+  tile, data, modelName, editing, onRemove, onSync, syncing,
 }: {
-  tile: SpotlightTile; data?: SpotlightTileData; modelName: string; editing: boolean; onRemove: () => void;
+  tile: Tile; data?: TileData; modelName: string; editing: boolean; onRemove: () => void; onSync: () => void; syncing: boolean;
 }) {
   const unitSymbols = useUnitSymbols();
   const symbol = unitSymbol(data?.unit, unitSymbols);
@@ -168,26 +197,77 @@ function SpotlightTileCard({
   const hasDelta = delta !== null && delta !== undefined && Number.isFinite(delta);
   const deltaPct = hasDelta ? delta * 100 : 0;
   const meta = data?.sourceText;
+
+  // Name wraps to 2 lines; a more/less toggle reveals the full name (growing the tile) when it overflows.
+  const nameRef = useRef<HTMLDivElement | null>(null);
+  const [nameExpanded, setNameExpanded] = useState(false);
+  const [nameOverflows, setNameOverflows] = useState(false);
+  useEffect(() => {
+    const el = nameRef.current;
+    if (!el || nameExpanded) return; // only measure against the 2-line clamp
+    const measure = () => setNameOverflows(el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [label, nameExpanded]);
+
   return (
     <div
       className="relative rounded-lg px-2.5 py-2 min-w-0"
       style={{ border: "1px solid rgba(var(--fg-rgb),0.08)", background: "rgba(var(--fg-rgb),0.02)" }}
     >
+      {/* Sync — only on "current" tiles (the one dynamic source). Sits LEFT. */}
+      {tile.source?.kind === "current" && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onSync(); }}
+          disabled={syncing}
+          aria-label={`Sync ${label}`}
+          title="Sync data source"
+          className="absolute left-1 top-1 grid place-items-center rounded-md hover:brightness-125"
+          style={{ width: 17, height: 17, color: "var(--fg)", opacity: syncing ? 1 : 0.75, background: "var(--bg-raised)", border: "1px solid rgba(var(--fg-rgb),0.16)" }}
+        >
+          <i className={`ti ti-refresh text-[10px] leading-none ${syncing ? "animate-spin" : ""}`} aria-hidden="true"></i>
+        </button>
+      )}
+      {/* Unpin — RIGHT, only while editing. */}
       {editing && (
         <button
           type="button"
           onClick={onRemove}
           aria-label={`Unpin ${label}`}
-          className="absolute right-1 top-1 text-[9px] leading-none rounded px-1 py-0.5"
-          style={{ color: "var(--fg)", opacity: 0.5, background: "rgba(var(--fg-rgb),0.08)" }}
+          title="Remove from spotlight"
+          className="absolute right-1 top-1 grid place-items-center rounded-md text-[10px] leading-none hover:brightness-125"
+          style={{ width: 17, height: 17, color: "var(--fg)", opacity: 0.75, background: "var(--bg-raised)", border: "1px solid rgba(var(--fg-rgb),0.16)" }}
         >
           ✕
         </button>
       )}
-      <div className="text-[10px] font-medium truncate" style={{ color: "var(--fg)", opacity: 0.6 }} title={`${label} · ${modelName}`}>
+      <div
+        ref={nameRef}
+        className={`text-[10px] font-medium break-words ${nameExpanded ? "" : "line-clamp-2"}`}
+        style={{
+          color: "var(--fg)", opacity: 0.6,
+          // keep the name clear of the corner buttons (sync left · unpin right)
+          paddingLeft: tile.source?.kind === "current" ? 16 : undefined,
+          paddingRight: editing ? 16 : undefined,
+        }}
+        title={`${label} · ${modelName}`}
+      >
         {label}
         {symbol ? <span style={{ opacity: 0.7 }}> ({symbol})</span> : null}
       </div>
+      {nameOverflows && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setNameExpanded((v) => !v); }}
+          className="mt-0.5 text-[8.5px] font-semibold uppercase tracking-wide hover:opacity-100"
+          style={{ color: "var(--fg)", opacity: 0.45 }}
+        >
+          {nameExpanded ? "less" : "more"}
+        </button>
+      )}
       <div className="mt-0.5 flex items-baseline gap-1.5">
         <span className="text-[17px] font-semibold tabular-nums leading-none" style={{ color: "var(--fg)" }}>
           {value !== null && value !== undefined ? compactNumber(value) : "—"}
@@ -206,15 +286,26 @@ function SpotlightTileCard({
       {meta && (
         <div className="mt-1 text-[8.5px] uppercase tracking-wide truncate" style={{ color: "var(--fg)", opacity: 0.35 }} title={meta}>{meta}</div>
       )}
+      {tile.source?.kind === "current" && data?.lastSynced && (
+        <div className="mt-1 flex items-center gap-1 text-[8.5px]" style={{ color: "var(--fg)", opacity: 0.4 }} title={`Last synced ${new Date(data.lastSynced).toLocaleString()}`}>
+          <i className="ti ti-refresh text-[8px]" aria-hidden="true"></i>
+          synced {relativeTime(data.lastSynced)}
+        </div>
+      )}
     </div>
   );
 }
 
-export function SpotlightWidget({ states }: { states: StateRead[] }) {
-  const [config, setConfig] = useState<SpotlightConfig | null>(null);
-  const [tileData, setTileData] = useState<Record<string, SpotlightTileData>>({});
+export function Widget({ states }: { states: StateRead[] }) {
+  const [config, setConfig] = useState<Config | null>(null);
+  const [tileData, setTileData] = useState<Record<string, TileData>>({});
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [syncingParams, setSyncingParams] = useState<Record<string, boolean>>({});
+  const [syncingAll, setSyncingAll] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [toast, setToast] = useState<{ tone: "success" | "warning" | "error" | "info"; message: string; failed: { name: string; error: string }[]; stateId: number | null } | null>(null);
+  const unitSymbols = useUnitSymbols();
 
   // Add-tile picker state.
   const [addModel, setAddModel] = useState<number | "">("");
@@ -258,7 +349,7 @@ export function SpotlightWidget({ states }: { states: StateRead[] }) {
     let live = true;
     (async () => {
       const modelIds = [...new Set(configTiles.map((t) => t.state_id))];
-      const next: Record<string, SpotlightTileData> = {};
+      const next: Record<string, TileData> = {};
       await Promise.all(modelIds.map(async (stateId) => {
         const tiles = configTiles.filter((t) => t.state_id === stateId);
         try {
@@ -330,7 +421,7 @@ export function SpotlightWidget({ states }: { states: StateRead[] }) {
             if (step) sourceText += ` · ${step}`;
 
             const { trajectory, value, delta } = applyStepSelection(series, tile.source);
-            next[tileKey(tile)] = { name, value, trajectory, delta, unit: param?.unit ?? undefined, sourceText };
+            next[tileKey(tile)] = { name, value, trajectory, delta, unit: param?.unit ?? undefined, sourceText, lastSynced: lastSyncedOf(param), hasSource: hasDataSource(param) };
           }
         } catch {
           for (const tile of tiles) next[tileKey(tile)] = { name: tile.parameter ?? `#${tile.parameter_id}`, value: null, trajectory: [], delta: null, error: true };
@@ -339,24 +430,92 @@ export function SpotlightWidget({ states }: { states: StateRead[] }) {
       if (live) setTileData(next);
     })();
     return () => { live = false; };
-  }, [tilesSignature]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tilesSignature, reloadNonce]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Persist tiles. Send ONLY spotlight — the backend merges partial updates, so sdg / other settings survive.
-  const persist = useCallback(async (nextConfig: SpotlightConfig) => {
+  // Persist tiles. Send ONLY  — the backend merges partial updates, so sdg / other settings survive.
+  const persist = useCallback(async (nextConfig: Config) => {
     setConfig(nextConfig);
     try {
       await updateUserSettings({ body: { spotlight: nextConfig } });
     } catch { /* keep optimistic state; a reload re-reads the server */ }
   }, []);
 
-  const removeTile = (tile: SpotlightTile) => {
+  const removeTile = (tile: Tile) => {
     if (!config) return;
     persist({ ...config, tiles: (config.tiles ?? []).filter((t) => tileKey(t) !== tileKey(tile)) });
   };
 
+  // Refresh the given sync targets, then report synced/failed in a toast and reload. A target is a
+  // whole model (parameterId omitted) or a single parameter (parameterId set → syncs only that source).
+  const runSync = useCallback(async (targets: { stateId: number; parameterId?: number }[]) => {
+    const perModel = await Promise.all(targets.map(async ({ stateId, parameterId }) => {
+      const id = stateId;
+      try {
+        const { data, error } = await loadExternalValues({
+          path: { state_id: stateId },
+          query: parameterId != null ? { parameter_id: parameterId } : undefined,
+        });
+        if (error || !data) return { id, ok: 0, failed: [] as { name: string; error: string }[], unreachable: true };
+        return {
+          id,
+          ok: data.filter((r) => r.status === "ok").length,
+          failed: data.filter((r) => r.status === "error").map((r) => ({ name: r.name ?? "source", error: r.error ?? "Fetch failed" })),
+          unreachable: false,
+        };
+      } catch {
+        return { id, ok: 0, failed: [] as { name: string; error: string }[], unreachable: true };
+      }
+    }));
+    const ok = perModel.reduce((sum, r) => sum + r.ok, 0);
+    const failed = perModel.flatMap((r) => r.failed);
+    const unreachable = perModel.some((r) => r.unreachable);
+    // For "Ask agent", point at the first model that had trouble.
+    const stateId = perModel.find((r) => r.failed.length > 0 || r.unreachable)?.id ?? targets[0]?.stateId ?? null;
+
+    let message: string;
+    let tone: "success" | "warning" | "error" | "info";
+    if (unreachable && ok === 0 && failed.length === 0) {
+      message = "Couldn't reach the sync endpoint.";
+      tone = "error";
+    } else if (failed.length === 0) {
+      if (ok === 0) {
+        message = "No data source to sync.";
+        tone = "info";
+      } else {
+        message = `Synced ${ok} source${ok !== 1 ? "s" : ""}.`;
+        tone = "success";
+      }
+    } else if (ok === 0) {
+      message = `Sync failed — ${failed.length} source${failed.length !== 1 ? "s" : ""} errored.`;
+      tone = "error";
+    } else {
+      message = `Synced ${ok}, ${failed.length} failed.`;
+      tone = "warning";
+    }
+    setToast({ tone, message, failed, stateId });
+    setReloadNonce((n) => n + 1);
+  }, []);
+
+  // Sync a single parameter's source(s) (per-tile button) — not the whole model.
+  const syncParam = useCallback(async (stateId: number, parameterId: number) => {
+    const key = `${stateId}:${parameterId}`;
+    setSyncingParams((m) => ({ ...m, [key]: true }));
+    try { await runSync([{ stateId, parameterId }]); }
+    finally { setSyncingParams((m) => ({ ...m, [key]: false })); }
+  }, [runSync]);
+
+  // Sync every model that has a pinned tile, whole-model each (sync-all button).
+  const syncAll = useCallback(async () => {
+    const ids = [...new Set((config?.tiles ?? []).map((t) => t.state_id))];
+    if (ids.length === 0) return;
+    setSyncingAll(true);
+    try { await runSync(ids.map((stateId) => ({ stateId }))); }
+    finally { setSyncingAll(false); }
+  }, [config, runSync]);
+
   // Assemble a source spec from the add-picker state (undefined = "auto", the default).
-  const buildSource = (): SpotlightSource | undefined => {
-    const stepFields: Partial<SpotlightSource> =
+  const buildSource = (): Source | undefined => {
+    const stepFields: Partial<Source> =
       addStepMode === "single" && addStep !== "" ? { value_step: Number(addStep), step_from: Number(addStep), step_to: Number(addStep) }
       : addStepMode === "range" ? { step_from: addFrom !== "" ? Number(addFrom) : null, step_to: addTo !== "" ? Number(addTo) : null }
       : {};
@@ -371,7 +530,7 @@ export function SpotlightWidget({ states }: { states: StateRead[] }) {
     if (addKind === "run" && addRunId === "") return; // a run source needs a run chosen
     const param = addParams.find((p) => String(p.id) === addParamId);
     if (!param) return;
-    const tile: SpotlightTile = { state_id: Number(addModel), parameter_id: param.id, parameter: param.name, source: buildSource(), chart: true };
+    const tile: Tile = { state_id: Number(addModel), parameter_id: param.id, parameter: param.name, source: buildSource(), chart: true };
     if ((config.tiles ?? []).some((t) => tileKey(t) === tileKey(tile))) return;
     persist({ ...config, tiles: [...(config.tiles ?? []), tile] });
     // Reset the per-tile bits; keep the model selected for quick multi-pinning.
@@ -402,14 +561,33 @@ export function SpotlightWidget({ states }: { states: StateRead[] }) {
   if (loading || !config) return null;
 
   const tiles = config.tiles ?? [];
-  // Group tiles by model, preserving the pin order of first appearance.
-  const groups: { id: number; tiles: SpotlightTile[] }[] = [];
+  const groupBy = config.group_by ?? "model";
+
+  // Group tiles along the chosen dimension, preserving first-appearance order. A parameter is a
+  // value-per-step regardless of domain, so these dimensions are all generic — no finance semantics.
+  const sourceKindLabel = (k?: string) =>
+    k === "current" ? "Current value" : k === "run" ? "Specific run" : k === "projection" ? "Projection" : "Latest run";
+  const groupOf = (tile: Tile): { key: string; label: string } => {
+    if (groupBy === "unit") {
+      const unit = tileData[tileKey(tile)]?.unit;
+      const sym = unitSymbol(unit, unitSymbols);
+      return { key: unit ?? "∅", label: unit ? (sym ? `${unit} (${sym})` : unit) : "Unitless" };
+    }
+    if (groupBy === "source") {
+      const kind = tile.source?.kind ?? "auto";
+      return { key: kind, label: sourceKindLabel(kind) };
+    }
+    if (groupBy === "none") return { key: "all", label: "" };
+    return { key: `m${tile.state_id}`, label: modelName(tile.state_id) };
+  };
+  const groups: { key: string; label: string; tiles: Tile[] }[] = [];
   for (const tile of tiles) {
-    let group = groups.find((g) => g.id === tile.state_id);
-    if (!group) { group = { id: tile.state_id, tiles: [] }; groups.push(group); }
+    const { key, label } = groupOf(tile);
+    let group = groups.find((g) => g.key === key);
+    if (!group) { group = { key, label, tiles: [] }; groups.push(group); }
     group.tiles.push(tile);
   }
-  const grouped = (config.group_by ?? "model") !== "none";
+  const grouped = groupBy !== "none";
 
   const runLabel = (r: SimulationSummary) => {
     const date = r.created_at ? new Date(r.created_at).toLocaleDateString() : "";
@@ -428,23 +606,78 @@ export function SpotlightWidget({ states }: { states: StateRead[] }) {
       className="rounded-xl p-4"
       style={{ border: "1px solid rgba(var(--fg-rgb),0.08)", background: "var(--bg-raised)" }}
     >
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.12em]" style={{ color: "var(--fg)", opacity: 0.85 }}>
-          Spotlight
+      {toast && (
+        <div className="fixed right-5 top-[72px] z-[140] w-[min(420px,calc(100vw-2rem))] max-h-[calc(100vh-6rem)] overflow-y-auto overscroll-contain pr-1">
+          <NoticeToast
+            contained
+            tone={toast.tone}
+            message={toast.message}
+            onClose={() => setToast(null)}
+            autoCloseMs={toast.tone === "error" || toast.tone === "warning" ? 0 : 5000}
+            details={toast.failed.length > 0 ? (
+              <div className="space-y-1.5 border-t border-white/[0.08] pt-2">
+                {toast.failed.map((f, i) => (
+                  <div key={`${f.name}-${i}`} className="flex flex-col gap-0.5">
+                    <span className="text-[11px] font-semibold truncate" style={{ color: "var(--fg)" }}>{f.name}</span>
+                    <span className="text-[10px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>{f.error}</span>
+                  </div>
+                ))}
+              </div>
+            ) : undefined}
+            askAgent={(toast.tone === "error" || toast.tone === "warning") && toast.stateId != null ? {
+              stateId: toast.stateId,
+              message: `Syncing data sources failed for ${toast.failed.length} source${toast.failed.length !== 1 ? "s" : ""}: ${toast.failed.slice(0, 20).map((f) => `${f.name} (${f.error})`).join("; ")}. What's likely wrong and how do I fix it?`,
+            } : undefined}
+          />
         </div>
-        <button
-          type="button"
-          onClick={() => setEditing((e) => !e)}
-          className="inline-flex items-center gap-1 text-[11px] font-medium rounded-md px-2 py-1 transition-colors"
-          style={{
-            color: "var(--fg)",
-            opacity: editing ? 1 : 0.7,
-            background: editing ? "rgba(var(--c-blue-rgb),0.14)" : "rgba(var(--fg-rgb),0.05)",
-          }}
-        >
-          <i className={`ti ti-${editing ? "check" : "pencil"}`} aria-hidden="true"></i>
-          {editing ? "Done" : "Edit"}
-        </button>
+      )}
+      <div className="flex items-center justify-between mb-3 gap-2">
+        {/* Grouping control — lives here in the header, apart from the add/edit row */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] font-medium uppercase tracking-wider" style={{ color: "var(--fg)", opacity: 0.4 }}>GROUP BY</span>
+          <select
+            value={groupBy}
+            onChange={(e) => persist({ ...config, group_by: e.target.value })}
+            className="text-[11px] rounded-md px-1.5 py-1 outline-none"
+            style={selectStyle}
+            title="Group tiles by…"
+          >
+            <option value="model">Model</option>
+            <option value="unit">Unit</option>
+            <option value="source">Source</option>
+            <option value="none">None</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {/* Sync all — loop-arrows, to the LEFT of Edit */}
+          <button
+            type="button"
+            onClick={syncAll}
+            disabled={syncingAll || tiles.length === 0}
+            aria-label="Sync all data sources"
+            title="Sync all data sources"
+            className="inline-flex items-center justify-center rounded-md transition-colors disabled:opacity-40"
+            style={{ width: 28, height: 28, color: "var(--fg)", background: "rgba(var(--fg-rgb),0.05)" }}
+          >
+            <i className={`ti ti-refresh text-[13px] ${syncingAll ? "animate-spin" : ""}`} aria-hidden="true"></i>
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditing((e) => !e)}
+            aria-label={editing ? "Done editing" : "Edit board"}
+            title={editing ? "Done" : "Edit"}
+            className="inline-flex items-center justify-center rounded-md transition-colors"
+            style={{
+              width: 28, height: 28,
+              color: "var(--fg)",
+              opacity: editing ? 1 : 0.7,
+              background: editing ? "rgba(var(--c-blue-rgb),0.14)" : "rgba(var(--fg-rgb),0.05)",
+            }}
+          >
+            <i className={`ti ti-${editing ? "check" : "pencil"} text-[13px]`} aria-hidden="true"></i>
+          </button>
+        </div>
       </div>
 
       {tiles.length === 0 && !editing ? (
@@ -464,21 +697,23 @@ export function SpotlightWidget({ states }: { states: StateRead[] }) {
       ) : (
         <div className="flex flex-col gap-3.5">
           {groups.map((group) => (
-            <div key={group.id}>
+            <div key={group.key}>
               {grouped && (
-                <div className="text-[10px] font-semibold uppercase tracking-[0.1em] mb-1.5 truncate" style={{ color: "var(--fg)", opacity: 0.45 }} title={modelName(group.id)}>
-                  {modelName(group.id)}
+                <div className="text-[10px] font-semibold uppercase tracking-[0.1em] mb-1.5 truncate" style={{ color: "var(--fg)", opacity: 0.45 }} title={group.label}>
+                  {group.label}
                 </div>
               )}
               <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(128px, 1fr))" }}>
                 {group.tiles.map((tile) => (
-                  <SpotlightTileCard
+                  <TileCard
                     key={tileKey(tile)}
                     tile={tile}
                     data={tileData[tileKey(tile)]}
-                    modelName={modelName(group.id)}
+                    modelName={modelName(tile.state_id)}
                     editing={editing}
                     onRemove={() => removeTile(tile)}
+                    onSync={() => syncParam(tile.state_id, tile.parameter_id)}
+                    syncing={!!syncingParams[`${tile.state_id}:${tile.parameter_id}`] || syncingAll}
                   />
                 ))}
               </div>
@@ -577,11 +812,11 @@ export function SpotlightWidget({ states }: { states: StateRead[] }) {
 // ── Reveal hook + code prompt ──────────────────────────────────────────────────────────────────
 
 /**
- * Session-only, code-gated reveal for the Spotlight board. Attach `holdHandlers` to the master-panel
+ * Session-only, code-gated reveal for the  board. Attach `holdHandlers` to the master-panel
  * title: a 3-second press opens the code prompt (when hidden) or hides the board (when shown). The
  * right code reveals it for the browser session (sessionStorage) — nothing is persisted to the backend.
  */
-export function useSpotlightReveal() {
+export function useReveal() {
   const [revealed, setRevealed] = useState(false);
   const [promptOpen, setPromptOpen] = useState(false);
   const timer = useRef<number | null>(null);
@@ -612,7 +847,7 @@ export function useSpotlightReveal() {
   };
 
   const submitCode = useCallback((code: string): boolean => {
-    if (code.trim() === SPOTLIGHT_CODE) { setReveal(true); setPromptOpen(false); return true; }
+    if (code.trim() === _CODE) { setReveal(true); setPromptOpen(false); return true; }
     return false;
   }, [setReveal]);
 
@@ -620,7 +855,7 @@ export function useSpotlightReveal() {
 }
 
 /** The little code-entry popup shown after the 3-second press. */
-export function SpotlightCodePrompt({
+export function CodePrompt({
   open, onClose, onSubmit,
 }: {
   open: boolean; onClose: () => void; onSubmit: (code: string) => boolean;

@@ -45,6 +45,7 @@ class DataSourceConfig(BaseModel):
     dimension_index: int | None = None
     headers: dict[str, str] | None = None
     refresh: bool = False  # when true, re-fetched at the start of every operation step (live source)
+    last_synced: str | None = None  # ISO timestamp of the last successful fetch — stamped on sync
 
 
 

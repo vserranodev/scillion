@@ -51,4 +51,4 @@ export { CheckpointPanel } from "./checkpoint-panel";
 export { ActionModal } from "./action-modal";
 export { ActionApprovalModal } from "./action-approval-modal";
 export { useAskAgent, AskAgentButton, AskAgentPopup } from "./ask-agent";
-export { SpotlightWidget, useSpotlightReveal, SpotlightCodePrompt } from "./spotlight-widget";
+export { Widget as SpotlightWidget, useReveal as useSpotlightReveal, CodePrompt as SpotlightCodePrompt } from "./spotlight-widget";
