@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     HERMES_URL: str = "http://hermes_hermes_1:8642"
     HERMES_API_KEY: str | None = None
 
+    # Source files (Prometheus "Source mode"): where uploaded model files are stored, and the max
+    # number of CURRENT (non-superseded) files a user may keep. Bytes live on disk under this dir.
+    # Repo-root-anchored so it's writable both in local dev (scillion/source_files_directory) and in
+    # Docker (ROOT resolves to "/", i.e. /source_files_directory — which the Dockerfile mkdir creates).
+    SOURCE_FILES_DIRECTORY: str = str(ROOT / "source_files_directory")
+    MAX_ACTIVE_SOURCE_FILES: int = 3
+
     # Read the single .env file from the repository root.
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,

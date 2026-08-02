@@ -34,6 +34,7 @@ langgraph
 # ── Simulation engine + patterns ─────────────────────────────────────────────
 numpy
 pandas
+openpyxl
 networkx
 pysindy==2.0
 

@@ -24,6 +24,7 @@ import {
   AIChatWidget,
   ExpandableText,
   InfoButton,
+  FileSourcesModal,
 } from "@/lib/components";
 import { ModelStructureGraph } from "@/lib/components/model-structure-graph";
 
@@ -44,6 +45,10 @@ export default function StateDetailPage() {
   const [creating, setCreating] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [fileSourcesOpen, setFileSourcesOpen] = useState(false);
+  const [agentTrigger, setAgentTrigger] = useState(0);
+  const [agentMessage, setAgentMessage] = useState("");
+  const [agentAttachFileIds, setAgentAttachFileIds] = useState<number[]>([]);
   const [search, setSearch] = useState("");
 
   /* ── model graph ── */
@@ -211,6 +216,19 @@ export default function StateDetailPage() {
                 <line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/>
               </svg>
             </Link>
+            <button
+              type="button"
+              title="File sources"
+              onClick={() => setFileSourcesOpen(true)}
+              className="inline-flex items-center justify-center p-2.5 rounded-xl transition-all"
+              style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "rgba(var(--fg-rgb),0.6)" }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.09)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.85)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.05)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.6)"; }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+              </svg>
+            </button>
             </div>
           </div>
         </header>
@@ -470,6 +488,22 @@ export default function StateDetailPage() {
           onSaved={() => { setEditingState(false); void load(); }}
         />
       )}
+      {fileSourcesOpen && (
+        <FileSourcesModal
+          stateId={stateId}
+          onClose={() => setFileSourcesOpen(false)}
+          onChanged={() => void load()}
+          onBuild={(file) => {
+            setAgentAttachFileIds([file.id]);
+            setAgentMessage(
+              `Build this model from the attached file source "${file.filename}". Read it, map any cell ` +
+              `formulas to operations, and where a column has only values infer the operation from the data ` +
+              `itself. Create the parameters, then summarise what you built.`
+            );
+            setAgentTrigger((n) => n + 1);
+          }}
+        />
+      )}
       <ConfirmModal
         open={confirmDeleteId !== null}
         title="Delete this parameter?"
@@ -488,6 +522,9 @@ export default function StateDetailPage() {
         stateId={stateId}
         sessionId={agentSessionId}
         onDataChanged={load}
+        openTrigger={agentTrigger}
+        openMessage={agentMessage}
+        openAttachFileIds={agentAttachFileIds}
       />
     </Shell>
   );

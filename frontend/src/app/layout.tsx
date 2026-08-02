@@ -58,6 +58,9 @@ export default function RootLayout({
   return (
     <html lang="en" data-theme="light" suppressHydrationWarning className="overflow-x-hidden">
       <head>
+        {/* Tabler icon webfont — global so `ti ti-*` classes resolve on every page
+            (dashboard, widgets, modals), not just /os. */}
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" />
         {/* eslint-disable-next-line @next/next/no-before-interactive-script-outside-document */}
         <script dangerouslySetInnerHTML={{ __html: `(function(){var t=localStorage.getItem('scillion_theme')||'light';document.documentElement.setAttribute('data-theme',t);})();` }} />
       </head>

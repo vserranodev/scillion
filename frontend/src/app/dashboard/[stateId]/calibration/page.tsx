@@ -1437,7 +1437,7 @@ export default function CalibrationPage() {
       <AIChatWidget
         stateId={stateIdNum}
         sessionId={agentSessionId}
-        onDataChanged={() => {}}
+        onDataChanged={load}
       />
     </Shell>
   );

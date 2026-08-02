@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import hashlib
 import json
 import logging
 from typing import Any
@@ -266,9 +267,24 @@ def _msg_text(resp: "AIMessage") -> str:
     return ""
 
 
-def _action(tool_name: str, write_action: bool, parameters: dict[str, Any]) -> AgentAction:
+def _stable_action_id(index: int, tool_name: str, parameters: dict[str, Any]) -> str:
+    """A stable id derived from the proposal's position + content.
+
+    Critical for human-in-the-loop: when the user confirms, LangGraph RESUMES the interrupted
+    `propose_changes` node, which re-runs `_get_write_action_proposals` and rebuilds these
+    AgentAction objects from scratch. A random id (uuid4) would differ on that replay, so the
+    ids the frontend confirmed would never match — every action would be cancelled and nothing
+    applied. Deriving the id from the (index, tool, parameters) makes it identical across the
+    original proposal and the replay, so confirmations line up. Not trace_id-based on purpose:
+    the confirm turn has a different trace_id than the propose turn.
+    """
+    fingerprint = f"{index}|{tool_name}|{json.dumps(parameters, sort_keys=True, default=str)}"
+    return hashlib.sha1(fingerprint.encode()).hexdigest()[:12]
+
+
+def _action(tool_name: str, write_action: bool, parameters: dict[str, Any], action_id: str | None = None) -> AgentAction:
     return AgentAction(
-        action_id=uuid4().hex[:10],
+        action_id=action_id or uuid4().hex[:10],
         tool_name=tool_name,
         write_action=write_action,
         parameters=parameters,
@@ -841,6 +857,8 @@ All three batches will be shown to the user for confirmation together. Never try
 
 The platform shows the user a confirmation UI after you call `propose_changes`. You do not need to list actions verbally or ask "shall I proceed?" — the tool call IS the proposal. Explain what you built and any defaults you chose.
 
+**A model change happens ONLY through `propose_changes` — never claim, imply, or describe otherwise.** Writing a new parameter, a changed formula, or any create/update/delete in prose does NOT make it happen: nothing exists until you call `propose_changes` and the user confirms. If you intend to change the model, you MUST call `propose_changes` in that same turn — no exceptions, no "I'll do it next". Words like "Done", "added", "created", "updated", "I've set up", or any past-tense description of a change, WITHOUT a corresponding `propose_changes` call in that same turn, are a hard failure: the user reads a confident claim while the model is untouched. Never narrate a change you did not propose, never present a planned or hypothetical change as already applied, and speak of a change as done ONLY after — and because — you called `propose_changes` for it. If you catch yourself about to describe an edit, stop and call `propose_changes` instead. When in doubt, propose.
+
 **Operations reference by name — no operand wiring needed.** Just write the formula using exact parameter names. The engine resolves them at runtime. `customers * churn_rate` works as long as both parameters exist in the model.
 
 Maximum {_MAX_PLANNED_ACTIONS} actions per proposal. For large models, build the core structure first and extend in follow-up turns.
@@ -955,7 +973,7 @@ Key patterns: yield-defect feedback loop (higher throughput pressure → yield d
 def _get_write_action_proposals(actions: list, trace_id: str) -> tuple[list[AgentAction], list[str]]:
     action_proposals: list[AgentAction] = []
     validation_errors: list[str] = []
-    for action in actions[:_MAX_PLANNED_ACTIONS]:
+    for index, action in enumerate(actions[:_MAX_PLANNED_ACTIONS]):
         if not isinstance(action, dict):
             continue
         tool_name = str(action.get("tool_name", "")).strip()
@@ -972,7 +990,11 @@ def _get_write_action_proposals(actions: list, trace_id: str) -> tuple[list[Agen
         if not isinstance(parameters, dict):
             continue
         try:
-            action_proposals.append(_action(tool_name, True, _validate_action_parameters(tool_name, parameters)))
+            action_proposals.append(_action(
+                tool_name, True,
+                _validate_action_parameters(tool_name, parameters),
+                action_id=_stable_action_id(index, tool_name, parameters),
+            ))
             logger.info("agent: react_write_proposal trace_id=%s tool=%s params=%s",
                         trace_id, tool_name, json.dumps(parameters))
         except ValueError as exc:
@@ -1390,6 +1412,27 @@ async def _tool_propose_changes(actions: list, config: RunnableConfig = None) ->
     if not action_objects and errors:
         return json.dumps({"error": f"Validation failed: {'; '.join(errors)}"})
 
+    # Enrich id-referencing proposals (update/delete parameter) with the target's name + current
+    # state. The user-facing card must always show names — never raw ids — and needs the current
+    # value/formula to render an accurate before→after, even when the target lives in a model that
+    # isn't open in the UI (so the frontend can't resolve it locally).
+    from models.crud.parameter import get_parameter as _get_parameter_by_id
+    for action_obj in action_objects:
+        parameter_id = (action_obj.parameters or {}).get("parameter_id")
+        if action_obj.tool_name in ("update_parameter", "delete_parameter") and isinstance(parameter_id, int):
+            try:
+                db_parameter = await _get_parameter_by_id(cfg["db_session"], parameter_id, cfg["user_id"])
+            except Exception:
+                db_parameter = None
+            if db_parameter is not None:
+                action_obj.payload = {
+                    "target_name": db_parameter.name,
+                    "target_kind": db_parameter.kind,
+                    "target_operation": db_parameter.operation,
+                    "target_value": db_parameter.value,
+                    "target_description": db_parameter.description,
+                }
+
     # Interrupt: present proposed actions to the user; receive back the confirmed IDs
     confirmed_ids: list[str] = interrupt({
         "proposed_actions": [a.model_dump() for a in action_objects],
@@ -1451,9 +1494,44 @@ async def _tool_propose_changes(actions: list, config: RunnableConfig = None) ->
 # ReAct graph wiring
 # ---------------------------------------------------------------------------
 
+@_lc_tool("list_file_sources")
+async def _tool_list_file_sources(state_id: int = None, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """List the CURRENT uploaded source files (Excel/CSV) attached to the model — id, filename, kind, status.
+    Use read_spreadsheet(file_source_id) to read one."""
+    cfg = _cfg_from_config(config)
+    from models.crud.source_file import get_source_files_by_state
+    sid = state_id or cfg.get("state_id")
+    if sid is None:
+        return json.dumps({"error": "No model in context."})
+    files = await get_source_files_by_state(cfg["db_session"], sid, include_superseded=False)
+    return _jdumps([{"id": f.id, "filename": f.filename, "kind": f.kind, "status": f.status} for f in files])
+
+
+@_lc_tool("read_spreadsheet")
+async def _tool_read_spreadsheet(file_source_id: int, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Read an uploaded source file by id → structured dump of its VALUES (data tables) AND FORMULAS (per
+    cell). Map formulas → operations where they exist; where a column is only values, INFER the operation
+    from the data itself (no formula needed). Then build/modify the model with the create/update tools."""
+    cfg = _cfg_from_config(config)
+    from models.crud.source_file import get_source_file
+    from services.data.spreadsheet import read_spreadsheet_structured
+    record = await get_source_file(cfg["db_session"], file_source_id, cfg["user_id"])
+    if not record:
+        return json.dumps({"error": "File source not found."})
+    if not record.storage_path:
+        return json.dumps({"error": "This file's bytes were purged (superseded); only its metadata remains."})
+    try:
+        data = read_spreadsheet_structured(record.storage_path, record.kind)
+    except Exception as exc:
+        return json.dumps({"error": f"Could not read the file: {exc}"})
+    return _jdumps({"filename": record.filename, "kind": record.kind, **data})
+
+
 _checkpointer = MemorySaver()
 
 _ALL_REACT_TOOLS = [
+    _tool_list_file_sources,
+    _tool_read_spreadsheet,
     _tool_get_state_snapshot,
     _tool_get_parameters,
     _tool_get_parameter,
@@ -2074,7 +2152,7 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
     """Generate a human-readable one-liner for any executed write action."""
     p = parameters
     state_name = enriched.get("state_name", "")
-    in_model = f" · {state_name}" if state_name else ""
+    in_model = f" in {state_name}" if state_name else ""
 
     def fmtval(v: Any) -> str:
         if v is None:
@@ -2093,44 +2171,53 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
 
     name_from_pl = enriched.get("name") or p.get("name")
 
-    # Unified parameter tools
+    def kind_word(kind: str) -> str:
+        return "stateful" if kind == "stateful" else "stateless"
+
+    # Plain, human-readable one-liners — no internal notation (`§kind:name`), no markdown, and
+    # never a raw id. These render both in the chat log and the side panel as-is.
     if tool_name == "create_parameter":
-        kind = p.get("kind", "stateless")
-        tag = "stateful" if kind == "stateful" else "stateless"
-        val = (f" — `{p.get('operation')}`" if p.get("operation")
-               else (f" = `{fmtval(p.get('value'))}`" if p.get("value") is not None else ""))
-        return f"Created `§{tag}:{name_from_pl or '?'}`{val}{in_model}"
+        kind = kind_word(p.get("kind", "stateless"))
+        if p.get("operation"):
+            detail = f" with formula {p.get('operation')}"
+        elif p.get("value") is not None:
+            detail = f" = {fmtval(p.get('value'))}"
+        else:
+            detail = ""
+        return f'Created {kind} parameter "{name_from_pl or "?"}"{detail}{in_model}'
 
     if tool_name == "update_parameter":
-        kind = enriched.get("kind", "stateless")
-        tag = "stateful" if kind == "stateful" else "stateless"
-        val = (f" → `{p.get('operation')}`" if p.get("operation")
-               else (f" → `{fmtval(p.get('value'))}`" if p.get("value") is not None else ""))
-        return f"Updated `§{tag}:{name_from_pl or '?'}`{val}{in_model}"
+        kind = kind_word(enriched.get("kind", "stateless"))
+        if p.get("operation"):
+            detail = f" — formula set to {p.get('operation')}"
+        elif p.get("value") is not None:
+            detail = f" — value set to {fmtval(p.get('value'))}"
+        else:
+            detail = ""
+        return f'Updated {kind} parameter "{name_from_pl or "?"}"{detail}{in_model}'
 
     if tool_name == "create_state":
         desc = f" — {p.get('description')}" if p.get("description") else ""
-        return f"Created model **{name_from_pl or '?'}**{desc}"
+        return f'Created model "{name_from_pl or "?"}"{desc}'
 
     if tool_name == "update_state":
-        name_part = f" **{p.get('name')}**" if p.get("name") else ""
+        name_part = f' "{p.get("name")}"' if p.get("name") else ""
         return f"Updated model{name_part}"
 
     if tool_name == "delete_state":
-        return f"Deleted model (id {p.get('state_id')})"
+        return f'Deleted model "{state_name}"' if state_name else "Deleted model"
 
     if tool_name == "delete_parameter":
         name_from_pl2 = enriched.get("name", "")
-        kind = enriched.get("kind", "stateless")
-        tag = "stateful" if kind == "stateful" else "stateless"
-        return f"Deleted `§{tag}:{name_from_pl2 or p.get('parameter_id')}`"
+        kind = kind_word(enriched.get("kind", "stateless"))
+        return f'Deleted {kind} parameter "{name_from_pl2}"' if name_from_pl2 else "Deleted parameter"
 
     if tool_name == "schedule_operation":
-        op_name = f" **{p.get('name')}**" if p.get("name") else ""
+        op_name = f' "{p.get("name")}"' if p.get("name") else ""
         steps = f"{p.get('steps')} steps" if p.get("steps") is not None else ""
         unit = f"· {p.get('timestep_unit')}" if p.get("timestep_unit") else ""
         start = f" · starts {fmtdate(p['start_time'])}" if p.get("start_time") else ""
-        model = f" · on **{state_name}**" if state_name else ""
+        model = f" in {state_name}" if state_name else ""
         return f"Scheduled operation{op_name} — {steps} {unit}{start}{model}"
 
     if tool_name == "apply_calibration":
@@ -2141,7 +2228,7 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
 
     # Generic fallback for future tools
     label = tool_name.replace("_", " ").title()
-    name_part = f" `{name_from_pl}`" if name_from_pl else ""
+    name_part = f' "{name_from_pl}"' if name_from_pl else ""
     return f"{label}{name_part}{in_model}"
 
 

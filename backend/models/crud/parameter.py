@@ -135,6 +135,16 @@ async def update_parameter(
             exclude_id=parameter_id,
             entity_label="parameter"
         )
+        # Cascade the rename into other parameters' operations that reference the OLD name, so a
+        # rename never orphans a formula (which would otherwise fail to build later).
+        old_name, new_name = db_parameter.name, update_data["name"]
+        reference_pattern = re.compile(r"(?<![a-zA-Z0-9_])" + re.escape(old_name) + r"(?![a-zA-Z0-9_])")
+        for other_parameter in await get_parameters_by_state(db_session, db_parameter.state_id, user_id):
+            if other_parameter.id == parameter_id or not other_parameter.operation:
+                continue
+            if reference_pattern.search(other_parameter.operation):
+                other_parameter.operation = reference_pattern.sub(new_name, other_parameter.operation)
+                db_session.add(other_parameter)
 
     if "operation" in update_data and update_data["operation"]:
         await _validate_operation_references(db_session, update_data["operation"], db_parameter.state_id)

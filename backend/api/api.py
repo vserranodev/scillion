@@ -14,6 +14,7 @@ from api.routers.patterns import router as patterns_router
 from api.routers.playground import router as playground_router
 from api.routers.testing import router as testing_router
 from api.routers.state import router as state_router
+from api.routers.source_file import router as source_file_router
 from api.routers.user import router as user_router
 from services.deck.deck import router as deck_router
 from api.routers.user import rename_user_routes
@@ -44,6 +45,7 @@ app.include_router(user_router, prefix="/api/v1")
 app.include_router(agent_router, prefix="/api/v1")
 app.include_router(blueprints_router, prefix="/api/v1")
 app.include_router(state_router, prefix="/api/v1")
+app.include_router(source_file_router, prefix="/api/v1")
 app.include_router(parameter_router, prefix="/api/v1")
 app.include_router(simulation_router, prefix="/api/v1")
 app.include_router(patterns_router, prefix="/api/v1")

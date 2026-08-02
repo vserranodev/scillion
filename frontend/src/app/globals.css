@@ -43,6 +43,7 @@
   --c-teal-rgb: 45, 212, 191;
   --c-amber-rgb: 212, 168, 67;
   --c-blue-rgb: 96, 165, 250;
+  --c-bulk-rgb: 139, 92, 246;
 
   /* ── @assistant-ui CSS variables ── */
   --aui-primary: 40 70% 55%;        /* amber accent */
@@ -191,6 +192,7 @@
   --c-teal-rgb: 13, 148, 136;
   --c-amber-rgb: 146, 64, 14;
   --c-blue-rgb: 30, 64, 175;
+  --c-bulk-rgb: 91, 33, 182;
   --success: #047857;
 
   /* ── Tailwind emerald / teal / green → dark readable values ── */

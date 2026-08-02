@@ -24,11 +24,13 @@ import {
   getCurrentUser,
   getParameters,
   getAgentChat,
+  getSourceFiles,
   type AgentAction,
   type ParameterRead,
   type StateRead,
   type ChatRead,
   type ActionRead,
+  type SourceFileRead,
   type ReasoningStep as ApiReasoningStep,
   type HermesDialogueRecord,
 } from "@/lib/api";
@@ -69,7 +71,7 @@ type ChatMessage = {
   hermesDialogue?: HermesDialogue; // Hermes subagent exchange for this response
 };
 
-type ActionLocalStatus = "pending" | "accepted" | "rejected";
+type ActionLocalStatus = "pending" | "accepted" | "rejected" | "applying" | "applied" | "failed";
 
 const ENTITY_LABELS: Record<string, string> = {
   create_state: "Model",
@@ -82,91 +84,187 @@ const ENTITY_LABELS: Record<string, string> = {
 
 const EDITABLE_TOOLS = new Set(["create_parameter", "update_parameter", "create_action"]);
 
-function getActionParams(
-  action: AgentAction,
-  parameters: Array<{id: number; name: string}>,
-  _allPendingActions?: AgentAction[],
-): Array<{label: string; value: string; code?: boolean}> {
+// One line of a proposal card: a labelled change, with an optional `before` value so the
+// user sees exactly what turns into what (e.g. formula: old → new).
+type ActionRow = { label: string; before?: string; after: string; code?: boolean };
+type ActionKnownParam = { id: number; name: string; kind?: string; value?: unknown; operation?: string | null; description?: string | null };
+
+function formatActionValue(value: unknown): string {
+  if (value == null) return "—";
+  if (Array.isArray(value)) return `[${value.map(item => (typeof item === "number" || typeof item === "string" ? item : JSON.stringify(item))).join(", ")}]`;
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+// What an update/delete acts on — enough to title the card and render the "before" state.
+type ActionTarget = { name?: string; kind?: string; value?: unknown; operation?: string | null; description?: string | null };
+
+// The file-context preamble is prepended to the message the AGENT receives (so Prometheus knows
+// which files to read), but it must never be shown to the user — the live bubble already hides it,
+// and this strips it from persisted user messages on reload. It also carried a raw file id, which
+// we never surface to the user.
+const FILE_CONTEXT_PREAMBLE = /^\[File sources attached to this conversation[^\]]*\]\s*/;
+function stripFileContextPreamble(content: unknown): string {
+  return typeof content === "string" ? content.replace(FILE_CONTEXT_PREAMBLE, "") : "";
+}
+
+// Resolve which parameter an action targets — update/delete identify it by `parameter_id`
+// (not `name`). First try the loaded params (current model); otherwise fall back to the
+// backend-enriched `payload` (target_*), which works even for a model not open in the UI.
+// Either way the card shows names, never ids.
+function resolveTargetParameter(action: AgentAction, parameters: ActionKnownParam[]): ActionTarget | null {
   const p = action.parameters ?? {};
-  const result: Array<{label: string; value: string; code?: boolean}> = [];
+  let found: ActionKnownParam | undefined;
+  if (typeof p.parameter_id === "number") found = parameters.find(x => x.id === p.parameter_id);
+  else if (typeof p.name === "string") found = parameters.find(x => x.name === p.name);
+  if (found) return found;
+
+  const payload = (action.payload && !Array.isArray(action.payload) ? action.payload : {}) as Record<string, unknown>;
+  if (payload.target_name != null || payload.target_kind != null || "target_operation" in payload) {
+    return {
+      name: typeof payload.target_name === "string" ? payload.target_name : undefined,
+      kind: typeof payload.target_kind === "string" ? payload.target_kind : undefined,
+      operation: (payload.target_operation ?? null) as string | null,
+      value: payload.target_value,
+      description: (payload.target_description ?? null) as string | null,
+    };
+  }
+  return null;
+}
+
+// The human-readable name the card titles with. For create_* it's the proposed name;
+// for update_*/delete_* it's the resolved target's name (never the raw tool name).
+function resolveActionName(action: AgentAction, parameters: ActionKnownParam[]): string | null {
+  const p = action.parameters ?? {};
+  if (typeof p.name === "string" && p.name.trim()) return p.name;
+  const target = resolveTargetParameter(action, parameters);
+  return target?.name ?? null;
+}
+
+// Build the labelled before→after rows for a proposal, per tool type.
+function getActionRows(action: AgentAction, parameters: ActionKnownParam[]): ActionRow[] {
+  const p = action.parameters ?? {};
   const t = action.tool_name;
+  const rows: ActionRow[] = [];
 
   if (t === "create_action") {
-    if (p.method) result.push({ label: "method", value: String(p.method) });
-    if (p.url) result.push({ label: "url", value: String(p.url) });
+    if (p.method) rows.push({ label: "method", after: String(p.method) });
+    if (p.url) rows.push({ label: "url", after: String(p.url) });
     if (p.trigger_condition && typeof p.trigger_condition === "object") {
       const tc = p.trigger_condition as Record<string, unknown>;
-      result.push({ label: "trigger", value: `${tc.parameter} ${tc.operator} ${tc.value}` });
+      rows.push({ label: "trigger", after: `${tc.parameter} ${tc.operator} ${tc.value}` });
     }
-    if (p.description) result.push({ label: "description", value: String(p.description) });
-    return result;
-  }
-  if (p.kind) result.push({ label: "kind", value: String(p.kind) });
-  const displayValue = p.value;
-  if (displayValue != null) result.push({ label: "value", value: String(displayValue) });
-  if (p.operation) result.push({ label: "operation", value: String(p.operation), code: true });
-  if (p.description) result.push({ label: "description", value: String(p.description) });
-
-  // Show target parameter
-  if (p.parameter_id) {
-    const param = parameters.find(p2 => p2.id === p.parameter_id);
-    if (param) result.push({ label: "parameter", value: param.name });
+    if (p.description) rows.push({ label: "description", after: String(p.description) });
+    return rows;
   }
 
-  void t; // tool_name used for ENTITY_LABELS lookup, not needed here
-  return result;
+  if (t === "delete_parameter") {
+    return rows; // verb + name ("Delete X") already says everything
+  }
+
+  const isUpdate = t === "update_parameter" || t === "update_state";
+  const target = isUpdate ? resolveTargetParameter(action, parameters) : null;
+
+  if (isUpdate && target && typeof p.name === "string" && p.name !== target.name) {
+    rows.push({ label: "rename", before: target.name, after: p.name });
+  }
+  if (typeof p.kind === "string" && (!target || p.kind !== target.kind)) {
+    rows.push({ label: "kind", before: isUpdate ? (target?.kind ?? "—") : undefined, after: String(p.kind) });
+  }
+  const hasFormula = "operation" in p && p.operation != null;
+  if (hasFormula) {
+    rows.push({ label: "formula", before: isUpdate ? (target?.operation ?? "constant") : undefined, after: String(p.operation), code: true });
+  }
+  // A parameter's `value` only applies when it isn't computed by a formula — a stateless with a
+  // formula derives its value, so showing "value 0" is misleading (blank instead). A stateful keeps
+  // its value as the initial condition even with a formula, so it's still shown.
+  const effectiveKind = (typeof p.kind === "string" ? p.kind : undefined) ?? target?.kind;
+  const valueApplies = !hasFormula || effectiveKind === "stateful";
+  if ("value" in p && p.value != null && valueApplies) {
+    rows.push({ label: effectiveKind === "stateful" && hasFormula ? "initial value" : "value", before: isUpdate ? formatActionValue(target?.value) : undefined, after: formatActionValue(p.value) });
+  }
+  if ("description" in p && p.description != null && (!target || p.description !== target.description)) {
+    rows.push({ label: "description", before: isUpdate ? (target?.description ?? "—") : undefined, after: String(p.description) });
+  }
+
+  // Generic fallback for tools we don't special-case (e.g. schedule_operation): surface the
+  // non-id fields so nothing important is hidden.
+  if (rows.length === 0) {
+    for (const [key, val] of Object.entries(p)) {
+      if (val == null || key === "name" || key === "parameter_id" || key.endsWith("_id")) continue;
+      rows.push({ label: key.replace(/_/g, " "), after: formatActionValue(val) });
+    }
+  }
+
+  return rows;
 }
 
 function ActionCard({
   action,
   localStatus,
   parameters,
+  errorMessage,
   onAccept,
   onReject,
   onEdit,
-  allPendingActions,
 }: {
   action: AgentAction;
-  localStatus: "pending" | "accepted" | "rejected";
-  parameters: Array<{id: number; name: string}>;
+  localStatus: ActionLocalStatus;
+  parameters: ActionKnownParam[];
+  errorMessage?: string;
   onAccept: () => void;
   onReject: () => void;
   onEdit: () => void;
-  allPendingActions?: AgentAction[];
 }) {
   const isCreate = action.tool_name.startsWith("create_");
+  const isDelete = action.tool_name.startsWith("delete_");
   const entityLabel = ENTITY_LABELS[action.tool_name] ?? action.tool_name.replace(/_/g, " ");
-  const name = typeof action.parameters?.name === "string" ? action.parameters.name : null;
-  const params = getActionParams(action, parameters, allPendingActions);
+  const name = resolveActionName(action, parameters);
+  const rows = getActionRows(action, parameters);
   const canEdit = EDITABLE_TOOLS.has(action.tool_name);
 
   const isRejected = localStatus === "rejected";
+  const isApplying = localStatus === "applying";
+  const isApplied = localStatus === "applied";
+  const isFailed = localStatus === "failed";
+  const isTerminal = isApplying || isApplied || isFailed;
+  const isDimmed = isRejected;
 
   const statusStripe =
-    localStatus === "accepted" ? "rgba(var(--c-pos-rgb),0.65)" :
-    localStatus === "rejected" ? "rgba(var(--fg-rgb),0.07)" :
+    localStatus === "accepted" || isApplied ? "rgba(var(--c-pos-rgb),0.65)" :
+    isFailed ? "rgba(255,80,80,0.6)" :
+    isApplying ? "linear-gradient(90deg,rgba(var(--accent-rgb),0.7),rgba(var(--accent-rgb),0.2))" :
+    isRejected ? "rgba(var(--fg-rgb),0.07)" :
+    isDelete ? "linear-gradient(90deg,rgba(255,80,80,0.6),rgba(255,80,80,0.15))" :
     "linear-gradient(90deg,rgba(var(--accent-rgb),0.7),rgba(var(--accent-rgb),0.2))";
 
-  // For update actions show current → new value inline if value param exists
-  const valueParam = params.find(p => p.label.toLowerCase() === "value" || p.label.toLowerCase() === "initial value");
-  const otherParams = params.filter(p => p !== valueParam);
+  const renderValue = (text: string, code: boolean | undefined, muted: boolean) =>
+    code ? (
+      <code className="text-[10px] font-mono rounded-md px-2 py-0.5 leading-snug min-w-0 break-all"
+        style={{ background: muted ? "rgba(var(--fg-rgb),0.05)" : "rgba(var(--c-amber-rgb),0.08)", color: muted ? "rgba(var(--fg-rgb),0.45)" : "rgba(var(--c-amber-rgb),0.95)", border: `1px solid ${muted ? "rgba(var(--fg-rgb),0.07)" : "rgba(var(--c-amber-rgb),0.16)"}`, textDecoration: muted ? "line-through" : "none" }}>
+        {text}
+      </code>
+    ) : (
+      <span className="text-[11px] leading-snug font-mono break-all" style={{ color: muted ? "rgba(var(--fg-rgb),0.4)" : "rgba(var(--fg-rgb),0.78)", textDecoration: muted ? "line-through" : "none" }}>
+        {text}
+      </span>
+    );
 
   return (
     <div
       className="rounded-xl overflow-hidden transition-all"
       style={{
-        background: localStatus === "accepted"
-          ? "rgba(var(--c-pos-rgb),0.035)"
-          : localStatus === "rejected"
-            ? "rgba(var(--fg-rgb),0.02)"
-            : "rgba(var(--fg-rgb),0.025)",
+        background:
+          localStatus === "accepted" || isApplied ? "rgba(var(--c-pos-rgb),0.035)" :
+          isFailed ? "rgba(255,80,80,0.04)" :
+          isRejected ? "rgba(var(--fg-rgb),0.02)" :
+          "rgba(var(--fg-rgb),0.025)",
         border: `1px solid ${
-          localStatus === "accepted"
-            ? "rgba(var(--c-pos-rgb),0.14)"
-            : localStatus === "rejected"
-              ? "rgba(var(--fg-rgb),0.04)"
-              : "rgba(var(--fg-rgb),0.07)"}`,
-        opacity: isRejected ? 0.35 : 1,
+          localStatus === "accepted" || isApplied ? "rgba(var(--c-pos-rgb),0.14)" :
+          isFailed ? "rgba(255,80,80,0.2)" :
+          isRejected ? "rgba(var(--fg-rgb),0.04)" :
+          "rgba(var(--fg-rgb),0.07)"}`,
+        opacity: isDimmed ? 0.35 : 1,
         transition: "opacity 0.2s, border-color 0.2s, background 0.2s",
       }}
     >
@@ -180,18 +278,19 @@ function ActionCard({
           <div className="flex items-start justify-between gap-2 mb-2">
             <div className="min-w-0 flex-1">
               <div className="text-[8px] font-semibold uppercase tracking-[0.13em] mb-1"
-                style={{ color: isCreate ? "rgba(var(--accent-rgb),0.6)" : "rgba(var(--fg-rgb),0.38)" }}>
-                {isCreate ? "+" : "↗"} {entityLabel}
+                style={{ color: isDelete ? "rgba(255,80,80,0.6)" : isCreate ? "rgba(var(--c-amber-rgb),0.8)" : "rgba(var(--fg-rgb),0.5)" }}>
+                {isDelete ? "✕" : isCreate ? "+" : "↗"} {isDelete ? "Delete " : isCreate ? "Create " : "Update "}{entityLabel}
               </div>
               <div className="text-[13px] font-semibold leading-tight truncate font-mono"
                 style={{
-                  color: isRejected ? "rgba(var(--fg-rgb),0.4)" : "rgba(var(--fg-rgb),0.88)",
+                  color: isDimmed ? "rgba(var(--fg-rgb),0.4)" : "rgba(var(--fg-rgb),0.88)",
                   textDecoration: isRejected ? "line-through" : "none",
                 }}>
                 {name ?? action.tool_name.replace(/_/g, " ")}
               </div>
             </div>
-            {localStatus === "accepted" && (
+            {/* Lifecycle badge */}
+            {(localStatus === "accepted" || isApplied) && (
               <div className="flex-shrink-0 h-5 w-5 rounded-full flex items-center justify-center"
                 style={{ background: "rgba(var(--c-pos-rgb),0.12)", color: "rgba(var(--c-pos-rgb),0.9)" }}>
                 <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
@@ -199,44 +298,57 @@ function ActionCard({
                 </svg>
               </div>
             )}
+            {isApplying && (
+              <div className="flex-shrink-0 h-4 w-4" style={{ border: "1.5px solid rgba(var(--accent-rgb),0.2)", borderTop: "1.5px solid var(--accent)", borderRadius: "50%", animation: "spin 0.7s linear infinite" }} />
+            )}
+            {isFailed && (
+              <div className="flex-shrink-0 h-5 w-5 rounded-full flex items-center justify-center"
+                style={{ background: "rgba(255,80,80,0.12)", color: "rgba(255,80,80,0.9)" }}>
+                <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                  <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </div>
+            )}
           </div>
 
-          {/* Value highlight for updates */}
-          {!isRejected && valueParam && !isCreate && (
-            <div className="flex items-center gap-1.5 mb-2.5 px-2.5 py-1.5 rounded-lg"
-              style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.05)" }}>
-              <span className="text-[11px] font-mono" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
-                {/* show old value if available, else just new */}
-                {valueParam.value}
-              </span>
-            </div>
-          )}
-
-          {/* Other parameters */}
-          {!isRejected && otherParams.length > 0 && (
+          {/* Change rows — before → after */}
+          {!isRejected && rows.length > 0 && (
             <div className="space-y-1.5 mb-2.5">
-              {otherParams.map((param, i) => (
+              {rows.map((row, i) => (
                 <div key={i} className="flex items-start gap-2">
-                  <span className="text-[8px] font-semibold uppercase tracking-[0.1em] flex-shrink-0 pt-0.5 min-w-[48px]"
+                  <span className="text-[8px] font-semibold uppercase tracking-[0.1em] flex-shrink-0 pt-1 min-w-[48px]"
                     style={{ color: "rgba(var(--fg-rgb),0.38)" }}>
-                    {param.label}
+                    {row.label}
                   </span>
-                  {param.code ? (
-                    <code className="text-[10px] font-mono rounded-md px-2 py-0.5 leading-snug flex-1 min-w-0 break-all"
-                      style={{ background: "rgba(var(--accent-rgb),0.07)", color: "rgba(var(--accent-rgb),0.85)", border: "1px solid rgba(var(--accent-rgb),0.12)" }}>
-                      {param.value}
-                    </code>
-                  ) : (
-                    <span className="text-[11px] leading-snug flex-1 font-mono" style={{ color: "rgba(var(--fg-rgb),0.72)" }}>
-                      {param.value}
-                    </span>
-                  )}
+                  <div className="flex-1 min-w-0 flex items-center gap-1.5 flex-wrap">
+                    {row.before !== undefined && (
+                      <>
+                        {renderValue(row.before, row.code, true)}
+                        <span className="text-[11px] flex-shrink-0" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>→</span>
+                      </>
+                    )}
+                    {renderValue(row.after, row.code, false)}
+                  </div>
                 </div>
               ))}
             </div>
           )}
 
-          {/* Action buttons */}
+          {/* Failure reason */}
+          {isFailed && errorMessage && (
+            <div className="mb-2.5 px-2.5 py-1.5 rounded-lg text-[10px] leading-snug"
+              style={{ background: "rgba(255,80,80,0.06)", border: "1px solid rgba(255,80,80,0.15)", color: "rgba(255,80,80,0.85)" }}>
+              {errorMessage}
+            </div>
+          )}
+
+          {/* Footer: terminal status line, or interactive buttons */}
+          {isTerminal ? (
+            <div className="flex items-center h-[22px] text-[10px] font-medium"
+              style={{ color: isFailed ? "rgba(255,80,80,0.8)" : isApplied ? "rgba(var(--c-pos-rgb),0.85)" : "rgba(var(--fg-rgb),0.5)" }}>
+              {isApplying ? "Applying…" : isApplied ? "Applied" : "Failed — not applied"}
+            </div>
+          ) : (
           <div className="flex items-center gap-1.5">
             {localStatus !== "rejected" ? (
               <>
@@ -282,6 +394,7 @@ function ActionCard({
               </button>
             )}
           </div>
+          )}
         </div>
       </div>
     </div>
@@ -318,6 +431,8 @@ export type AIChatWidgetProps = {
   forceExpanded?: boolean;
   openTrigger?: number;
   openMessage?: string;
+  /** File source id(s) to pre-attach as context when the widget opens (e.g. the modal's Build shortcut). */
+  openAttachFileIds?: number[];
 };
 
 function UserFriendlyChatError(rawError: unknown): string {
@@ -1078,6 +1193,7 @@ function AssistantMessageInner() {
 function ProposalPanel({
   pendingActions,
   actionStatuses,
+  actionErrors,
   parameters,
   busy,
   onAcceptAll,
@@ -1086,10 +1202,12 @@ function ProposalPanel({
   onEdit,
   onExecute,
   onCancel,
+  onDismiss,
 }: {
   pendingActions: AgentAction[];
   actionStatuses: Record<string, ActionLocalStatus>;
-  parameters: Array<{ id: number; name: string }>;
+  actionErrors: Record<string, string>;
+  parameters: ActionKnownParam[];
   busy: boolean;
   onAcceptAll: () => void;
   onToggleAccept: (id: string) => void;
@@ -1097,6 +1215,7 @@ function ProposalPanel({
   onEdit: (a: AgentAction) => void;
   onExecute: () => void;
   onCancel: () => void;
+  onDismiss: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [revealed, setRevealed] = useState(false);
@@ -1105,9 +1224,15 @@ function ProposalPanel({
     return () => clearTimeout(t);
   }, []);
   const visibleActions = pendingActions;
-  const acceptedCount = pendingActions.filter(a => actionStatuses[a.action_id] === "accepted").length;
-  const allAccepted = visibleActions.every(a => actionStatuses[a.action_id] === "accepted");
-  const hasNonRejected = pendingActions.some(a => actionStatuses[a.action_id] !== "rejected");
+  const statusOf = (a: AgentAction) => actionStatuses[a.action_id] ?? "pending";
+  const acceptedCount = pendingActions.filter(a => statusOf(a) === "accepted").length;
+  const hasNonRejected = pendingActions.some(a => statusOf(a) !== "rejected");
+  // Lifecycle of the batch: in-flight vs settled (every non-rejected card reached a terminal state).
+  const applyingCount = pendingActions.filter(a => statusOf(a) === "applying").length;
+  const appliedCount = pendingActions.filter(a => statusOf(a) === "applied").length;
+  const failedCount = pendingActions.filter(a => statusOf(a) === "failed").length;
+  const isApplying = applyingCount > 0;
+  const isSettled = !isApplying && (appliedCount > 0 || failedCount > 0);
 
   if (!revealed) {
     return (
@@ -1158,8 +1283,8 @@ function ProposalPanel({
           )}
         </div>
 
-        {/* Accept all */}
-        {!collapsed && !allAccepted && visibleActions.length > 1 && (
+        {/* Accept all — only while there are still undecided proposals (hidden once applying/settled) */}
+        {!collapsed && !isApplying && !isSettled && pendingActions.some(a => statusOf(a) === "pending") && visibleActions.length > 1 && (
           <button
             type="button"
             onClick={onAcceptAll}
@@ -1200,9 +1325,9 @@ function ProposalPanel({
                 <div key={action.action_id} className="mb-1.5 last:mb-0">
                   <ActionCard
                     action={action}
-                    localStatus={actionStatuses[action.action_id] ?? "pending"}
+                    localStatus={statusOf(action)}
                     parameters={parameters}
-                    allPendingActions={pendingActions}
+                    errorMessage={actionErrors[action.action_id]}
                     onAccept={() => onToggleAccept(action.action_id)}
                     onReject={() => onReject(action.action_id)}
                     onEdit={() => onEdit(action)}
@@ -1212,8 +1337,27 @@ function ProposalPanel({
             </div>
           </div>
 
-          {/* Footer */}
-          {hasNonRejected && (
+          {/* Footer — settled outcome, in-flight, or the interactive accept/apply controls */}
+          {isSettled ? (
+            <div className="flex items-center gap-2 px-2.5 py-2" style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.05)" }}>
+              <span className="flex-1 text-[10px] font-medium"
+                style={{ color: failedCount > 0 ? "rgba(255,80,80,0.8)" : "rgba(var(--c-pos-rgb),0.85)" }}>
+                {failedCount === 0
+                  ? `${appliedCount} change${appliedCount === 1 ? "" : "s"} applied`
+                  : `${appliedCount} applied · ${failedCount} failed`}
+              </span>
+              <button
+                type="button"
+                onClick={onDismiss}
+                className="h-7 px-4 rounded-lg text-[10px] font-medium transition-colors duration-150 flex-shrink-0"
+                style={{ color: "rgba(var(--fg-rgb),0.7)", border: "1px solid rgba(var(--fg-rgb),0.12)", background: "rgba(var(--fg-rgb),0.06)" }}
+                onMouseEnter={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.95)"; e.currentTarget.style.background = "rgba(var(--fg-rgb),0.1)"; }}
+                onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.7)"; e.currentTarget.style.background = "rgba(var(--fg-rgb),0.06)"; }}
+              >
+                Done
+              </button>
+            </div>
+          ) : hasNonRejected && (
             <div
               className="flex items-center gap-2 px-2.5 py-2"
               style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.05)" }}
@@ -1221,9 +1365,10 @@ function ProposalPanel({
               <button
                 type="button"
                 onClick={onCancel}
+                disabled={busy || isApplying}
                 className="h-7 px-3 rounded-lg text-[10px] transition-colors duration-150 flex-shrink-0"
-                style={{ color: "rgba(var(--fg-rgb),0.3)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}
-                onMouseEnter={e => { e.currentTarget.style.color = "rgba(255,80,80,0.65)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.18)"; }}
+                style={{ color: "rgba(var(--fg-rgb),0.3)", border: "1px solid rgba(var(--fg-rgb),0.07)", cursor: busy || isApplying ? "not-allowed" : "pointer" }}
+                onMouseEnter={e => { if (!busy && !isApplying) { e.currentTarget.style.color = "rgba(255,80,80,0.65)"; e.currentTarget.style.borderColor = "rgba(255,80,80,0.18)"; } }}
                 onMouseLeave={e => { e.currentTarget.style.color = "rgba(var(--fg-rgb),0.3)"; e.currentTarget.style.borderColor = "rgba(var(--fg-rgb),0.07)"; }}
               >
                 Reject all
@@ -1232,19 +1377,22 @@ function ProposalPanel({
               <button
                 type="button"
                 onClick={onExecute}
-                disabled={busy || acceptedCount === 0}
-                className="flex-1 h-7 rounded-lg text-[10px] font-medium transition-all duration-150"
+                disabled={busy || isApplying || acceptedCount === 0}
+                className="flex-1 h-7 rounded-lg text-[10px] font-medium transition-all duration-150 flex items-center justify-center gap-1.5"
                 style={{
                   background: acceptedCount > 0 && !busy ? "rgba(var(--fg-rgb),0.08)" : "rgba(var(--fg-rgb),0.03)",
                   color: acceptedCount > 0 && !busy ? "rgba(var(--fg-rgb),0.75)" : "rgba(var(--fg-rgb),0.25)",
                   border: `1px solid ${acceptedCount > 0 && !busy ? "rgba(var(--fg-rgb),0.12)" : "rgba(var(--fg-rgb),0.06)"}`,
-                  cursor: acceptedCount === 0 || busy ? "not-allowed" : "pointer",
+                  cursor: acceptedCount === 0 || busy || isApplying ? "not-allowed" : "pointer",
                 }}
-                onMouseEnter={e => { if (acceptedCount > 0 && !busy) { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.13)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.9)"; } }}
-                onMouseLeave={e => { if (acceptedCount > 0 && !busy) { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.08)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.75)"; } }}
+                onMouseEnter={e => { if (acceptedCount > 0 && !busy && !isApplying) { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.13)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.9)"; } }}
+                onMouseLeave={e => { if (acceptedCount > 0 && !busy && !isApplying) { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.08)"; e.currentTarget.style.color = "rgba(var(--fg-rgb),0.75)"; } }}
               >
-                {busy
-                  ? "Applying…"
+                {isApplying && (
+                  <span style={{ width: 11, height: 11, border: "1.5px solid rgba(var(--fg-rgb),0.2)", borderTop: "1.5px solid rgba(var(--fg-rgb),0.7)", borderRadius: "50%", animation: "spin 0.7s linear infinite" }} />
+                )}
+                {isApplying
+                  ? `Applying ${applyingCount}…`
                   : acceptedCount === 0
                     ? "Accept to apply"
                     : `Apply ${acceptedCount === visibleActions.length ? "all" : acceptedCount} change${acceptedCount !== 1 ? "s" : ""}`}
@@ -1581,6 +1729,43 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   };
   const { chatId, chatName, stateId, sessionId } = props;
   const [input, setInput] = useState("");
+  // File sources attached as context for this chat (Prometheus reads them via its file tools).
+  const [attachedFiles, setAttachedFiles] = useState<SourceFileRead[]>([]);
+  const [fileSources, setFileSources] = useState<SourceFileRead[] | null>(null); // model's current files (lazy)
+  const [filePickerOpen, setFilePickerOpen] = useState(false);
+  const filePickerRef = useRef<HTMLDivElement | null>(null);
+
+  // Close the file-context picker when clicking outside it.
+  useEffect(() => {
+    if (!filePickerOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (filePickerRef.current && !filePickerRef.current.contains(e.target as Node)) setFilePickerOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [filePickerOpen]);
+
+  const loadFileSources = async (): Promise<SourceFileRead[]> => {
+    if (stateId == null) return [];
+    if (fileSources) return fileSources;
+    try {
+      const res = await getSourceFiles({ path: { state_id: stateId }, query: { include_history: false } });
+      const list = (res.data ?? []) as SourceFileRead[];
+      setFileSources(list);
+      return list;
+    } catch { setFileSources([]); return []; }
+  };
+
+  // Pre-attach files when the widget is opened via the Build shortcut.
+  useEffect(() => {
+    const ids = props.openAttachFileIds;
+    if (!props.openTrigger || !ids || ids.length === 0) return;
+    (async () => {
+      const list = await loadFileSources();
+      setAttachedFiles(list.filter((f) => ids.includes(f.id)));
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.openTrigger]);
   const [busy, setBusy] = useState(false);
 
   // Seed from ?ask= query param or initialMessage prop — open widget and pre-fill
@@ -1610,6 +1795,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   const [noticeAction, setNoticeAction] = useState<{ label: string; onClick: () => void } | undefined>(undefined);
   const [pendingActions, setPendingActions] = useState<AgentAction[]>([]);
   const [actionStatuses, setActionStatuses] = useState<Record<string, ActionLocalStatus>>({});
+  const [actionErrors, setActionErrors] = useState<Record<string, string>>({});
   const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>([]);
   const [showLogPanel, setShowLogPanel] = useState(false);
   const [unreadLogCount, setUnreadLogCount] = useState(0);
@@ -1710,7 +1896,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
           );
           setMessages(filtered.map((m: any) => ({
             role: m.role,
-            content: m.content,
+            content: m.role === "user" ? stripFileContextPreamble(m.content) : m.content,
             createdAt: new Date().toISOString(),
             blocks: Array.isArray(m.blocks) && m.blocks.length > 0 ? (m.blocks as RichBlock[]) : undefined,
             appliedActions: Array.isArray(m.executed_actions) && m.executed_actions.length > 0 ? (m.executed_actions as AgentAction[]) : undefined,
@@ -1725,8 +1911,20 @@ export function AIChatWidget(props: AIChatWidgetProps) {
               : undefined,
             hermesDialogue: (m.hermes_dialogue as HermesDialogueRecord | null | undefined) ?? undefined,
           })));
+          // Rebuild the session log (left panel) from persisted executed actions so the running
+          // list of applied changes survives a reload — it's otherwise client-only state.
+          const restoredLog: SessionLogEntry[] = [];
+          for (const m of filtered) {
+            if (!Array.isArray(m.executed_actions)) continue;
+            for (const a of m.executed_actions as AgentAction[]) {
+              if (a.write_action && a.status !== "cancelled") restoredLog.push({ action: a, timestamp: new Date().toISOString() });
+            }
+          }
+          restoredLog.reverse(); // newest first, matching the live prepend order
+          setSessionLog(restoredLog);
         } else {
           setMessages([]);
+          setSessionLog([]);
         }
       })
       .catch(console.error);
@@ -1885,6 +2083,15 @@ export function AIChatWidget(props: AIChatWidgetProps) {
     setInput("");
     setBusy(true);
 
+    // If file sources are attached, tell Prometheus which ones (it reads them via read_spreadsheet).
+    // The user's bubble shows the clean message; only the agent gets the context preamble.
+    const contextPreamble = attachedFiles.length > 0
+      ? `[File sources attached to this conversation — read them with read_spreadsheet(id): `
+        + attachedFiles.map((f) => `"${f.filename}" (file_source_id ${f.id})`).join(", ")
+        + `.]\n\n`
+      : "";
+    const agentMessage = contextPreamble + trimmed;
+
     // Insert empty assistant bubble with structured content parts
     setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), parts: [] }]);
 
@@ -1895,7 +2102,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
 
     try {
       const res = await agentChatStream({
-        body: { chat_id: selectedChatId ?? undefined, state_id: props.stateId, session_id: props.sessionId, message: trimmed },
+        body: { chat_id: selectedChatId ?? undefined, state_id: props.stateId, session_id: props.sessionId, message: agentMessage },
         parseAs: "stream",
         signal: abortCtrl.signal,
       });
@@ -2002,6 +2209,7 @@ export function AIChatWidget(props: AIChatWidgetProps) {
             const initStatuses: Record<string, ActionLocalStatus> = {};
             newActions.forEach((a) => { initStatuses[a.action_id] = "pending"; });
             setActionStatuses(initStatuses);
+            setActionErrors({});
             // If create_state was just executed, persist the new state id so the next
             // chat turn (and the dashboard page) automatically targets the right model
             const executedActions = Array.isArray(data.executed_actions) ? (data.executed_actions as AgentAction[]) : [];
@@ -2048,12 +2256,27 @@ export function AIChatWidget(props: AIChatWidgetProps) {
   }
 
   async function submitControlAction(kind: "execute" | "cancel") {
+    const acceptedIds = pendingActions
+      .filter((a) => actionStatuses[a.action_id] === "accepted")
+      .map((a) => a.action_id);
+    if (kind === "execute" && acceptedIds.length === 0) return;
+
+    // Context guard: if the user switches chat/model mid-apply, don't write outcomes into the
+    // new context.
+    const chatIdAtApply = selectedChatId;
+    const stateIdAtApply = props.stateId;
+    const contextChanged = () => selectedChatId !== chatIdAtApply || props.stateId !== stateIdAtApply;
+
+    // Flip the accepted cards to "applying" so the user immediately sees per-card spinners.
+    if (kind === "execute") {
+      setActionStatuses(prev => {
+        const next = { ...prev };
+        acceptedIds.forEach(id => { next[id] = "applying"; });
+        return next;
+      });
+    }
     setBusy(true);
     try {
-      const acceptedIds = pendingActions
-        .filter((a) => actionStatuses[a.action_id] === "accepted")
-        .map((a) => a.action_id);
-
       const res = await agentChatApi({
         chat_id: selectedChatId,
         state_id: props.stateId,
@@ -2063,36 +2286,94 @@ export function AIChatWidget(props: AIChatWidgetProps) {
         cancel_pending: kind === "cancel",
       });
 
+      if (kind === "cancel") {
+        setPendingActions([]); setActionStatuses({}); setActionErrors({});
+        if (!res.error) setMessages((prev) => [...prev, { role: "assistant", content: "Changes cancelled.", createdAt: new Date().toISOString() }]);
+        else setNotice(UserFriendlyChatError(new Error("Could not cancel. Please try again.")));
+        return;
+      }
+
       if (res.error) {
+        // Whole batch failed to reach the server — mark every applying card failed with the reason.
         const errAny = res.error as unknown as { detail?: unknown };
-        throw new Error(typeof errAny?.detail === "string" ? errAny.detail : "Action failed.");
+        const reason = typeof errAny?.detail === "string" ? errAny.detail : "Request failed.";
+        setActionStatuses(prev => { const next = { ...prev }; acceptedIds.forEach(id => { next[id] = "failed"; }); return next; });
+        setActionErrors(prev => { const next = { ...prev }; acceptedIds.forEach(id => { next[id] = reason; }); return next; });
+        setNotice(UserFriendlyChatError(new Error(reason)));
+        return;
       }
 
       const payload = res.data;
       const executed = Array.isArray(payload?.executed_actions) ? (payload.executed_actions as AgentAction[]) : [];
+      const executedById = new Map(executed.map(a => [a.action_id, a]));
+      const reProposing = !!payload?.pending_confirmation && Array.isArray(payload?.proposed_actions) && payload.proposed_actions.length > 0;
+
+      // Resolve each approved card to applied ✓ / failed ✗ (in place). Only mark "applied" when the
+      // backend actually reports the action as executed — never assume success from a missing entry
+      // (a resume that re-proposes returns executed=0, which is NOT an apply).
+      if (!reProposing) {
+        setActionStatuses(prev => {
+          const next = { ...prev };
+          acceptedIds.forEach(id => {
+            const ex = executedById.get(id);
+            next[id] = ex?.status === "executed" ? "applied" : "failed";
+          });
+          return next;
+        });
+        setActionErrors(prev => {
+          const next = { ...prev };
+          acceptedIds.forEach(id => {
+            const ex = executedById.get(id);
+            if (ex?.status === "executed") return;
+            next[id] = ex?.result_message ?? "The agent didn't apply this change. Please try again.";
+          });
+          return next;
+        });
+      }
+
       const writeConfirmed = executed.filter(a => a.write_action && a.status !== "cancelled");
       if (writeConfirmed.length) {
         const ts = new Date().toISOString();
         setSessionLog(prev => [...writeConfirmed.map(a => ({ action: a, timestamp: ts })), ...prev]);
       }
 
+      // Permanent record in the transcript.
       const writeActions = executed.filter((a) => a.write_action);
-      if (kind === "cancel") {
-        setMessages((prev) => [...prev, { role: "assistant", content: "Changes cancelled.", createdAt: new Date().toISOString() }]);
-      } else if (writeActions.length > 0) {
-        setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), appliedActions: writeActions }]);
-        if (!showLogPanel) setUnreadLogCount(c => c + writeActions.length);
-      } else {
-        setMessages((prev) => [...prev, { role: "assistant", content: payload?.answer ?? "No response.", createdAt: new Date().toISOString() }]);
+      if (!contextChanged()) {
+        if (writeActions.length > 0) {
+          setMessages((prev) => [...prev, { role: "assistant", content: "", createdAt: new Date().toISOString(), appliedActions: writeActions }]);
+          if (!showLogPanel) setUnreadLogCount(c => c + writeActions.length);
+        } else if (payload?.answer) {
+          setMessages((prev) => [...prev, { role: "assistant", content: payload.answer, createdAt: new Date().toISOString() }]);
+        }
       }
-      const remaining = kind === "cancel" ? [] : Array.isArray(payload?.proposed_actions) ? (payload.proposed_actions as AgentAction[]) : [];
-      setPendingActions(remaining);
-      const initStatuses: Record<string, ActionLocalStatus> = {};
-      remaining.forEach((a) => { initStatuses[a.action_id] = "pending"; });
-      setActionStatuses(initStatuses);
-      if (kind === "execute") props.onDataChanged?.();
+
+      // If the agent came back with a fresh round of proposals, swap the panel to those; otherwise
+      // leave the applied/failed cards on screen so the user sees the outcome (they dismiss via Done).
+      const remaining = Array.isArray(payload?.proposed_actions) ? (payload.proposed_actions as AgentAction[]) : [];
+      if (payload?.pending_confirmation && remaining.length > 0) {
+        setPendingActions(remaining);
+        const initStatuses: Record<string, ActionLocalStatus> = {};
+        remaining.forEach((a) => { initStatuses[a.action_id] = "pending"; });
+        setActionStatuses(initStatuses);
+        setActionErrors({});
+      }
+
+      // Refresh the model view and wait for it, so the parameter table is provably up to date.
+      if (!contextChanged()) await props.onDataChanged?.();
+
+      // Auto-close on a clean apply: the transcript log ("N changes applied") is the permanent
+      // record, so leaving the panel with a "Done" button is redundant. Keep it open only when
+      // something failed (so the user can see what) or the agent re-proposed a fresh round.
+      const anyFailed = acceptedIds.some(id => executedById.get(id)?.status !== "executed");
+      if (!reProposing && !anyFailed) {
+        setPendingActions([]); setActionStatuses({}); setActionErrors({});
+      }
     } catch (err) {
-      setNotice(UserFriendlyChatError(err));
+      const reason = UserFriendlyChatError(err);
+      setActionStatuses(prev => { const next = { ...prev }; acceptedIds.forEach(id => { if (next[id] === "applying") next[id] = "failed"; }); return next; });
+      setActionErrors(prev => { const next = { ...prev }; acceptedIds.forEach(id => { if (!next[id]) next[id] = reason; }); return next; });
+      setNotice(reason);
     } finally {
       setBusy(false);
     }
@@ -2523,18 +2804,24 @@ return (
                   <ProposalPanel
                     pendingActions={pendingActions}
                     actionStatuses={actionStatuses}
+                    actionErrors={actionErrors}
                     parameters={parameters}
                     busy={busy}
                     onAcceptAll={() => {
-                      const all: Record<string, ActionLocalStatus> = {};
-                      pendingActions.forEach(a => { all[a.action_id] = "accepted"; });
-                      setActionStatuses(all);
+                      setActionStatuses(prev => {
+                        const next = { ...prev };
+                        // Only flip proposals that are still awaiting a decision — never revive
+                        // rejected/applied/failed cards.
+                        pendingActions.forEach(a => { if ((next[a.action_id] ?? "pending") === "pending" || next[a.action_id] === "accepted") next[a.action_id] = "accepted"; });
+                        return next;
+                      });
                     }}
                     onToggleAccept={(id) => setActionStatuses(prev => ({ ...prev, [id]: prev[id] === "accepted" ? "pending" : "accepted" }))}
                     onReject={(id) => setActionStatuses(prev => ({ ...prev, [id]: "rejected" }))}
                     onEdit={handleEditAction}
                     onExecute={() => { void submitControlAction("execute"); }}
                     onCancel={() => { void submitControlAction("cancel"); }}
+                    onDismiss={() => { setPendingActions([]); setActionStatuses({}); setActionErrors({}); }}
                   />
                 )}
 
@@ -2598,6 +2885,48 @@ return (
                 <form onSubmit={onSend} className="px-3 pb-3 pt-1.5 flex-shrink-0" style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.05)", display: minimized ? "none" : undefined }}>
                   {/* Quick chips — always visible above the input */}
                   {!busy && <QuickChips onAction={handleQuickAction} />}
+                  {/* File-source context — attach 1..N of the model's current files; Prometheus reads them via tools */}
+                  {stateId != null && (
+                    <div ref={filePickerRef} className="relative mb-1.5 flex items-center gap-1.5 flex-wrap">
+                      {attachedFiles.map((f) => (
+                        <span key={f.id} className="inline-flex items-center gap-1 text-[10px] rounded-md px-1.5 py-0.5" style={{ background: "rgba(var(--c-blue-rgb),0.12)", color: "var(--fg)" }}>
+                          <i className={`ti ${f.kind === "excel" ? "ti-file-spreadsheet" : "ti-file-text"} text-[10px]`} aria-hidden="true" />
+                          <span className="truncate max-w-[120px]" title={f.filename}>{f.filename}</span>
+                          <button type="button" onClick={() => setAttachedFiles((prev) => prev.filter((x) => x.id !== f.id))} className="opacity-60 hover:opacity-100" aria-label="Remove from context">✕</button>
+                        </span>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={async () => { await loadFileSources(); setFilePickerOpen((v) => !v); }}
+                        title="Attach file sources as context"
+                        aria-label="Attach file sources as context"
+                        className="inline-flex items-center justify-center rounded-md"
+                        style={{ width: 24, height: 22, border: "1px dashed rgba(var(--fg-rgb),0.2)", color: "rgba(var(--fg-rgb),0.6)" }}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                        </svg>
+                      </button>
+                      {filePickerOpen && (
+                        <div className="absolute bottom-full left-0 mb-1 z-10 w-[240px] rounded-lg p-1.5" style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--fg-rgb),0.12)", boxShadow: "0 8px 30px rgba(0,0,0,0.35)" }}>
+                          <div className="text-[9px] uppercase tracking-wide px-1.5 py-1" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>File sources</div>
+                          {(fileSources ?? []).length === 0 ? (
+                            <div className="px-1.5 py-2 text-[10.5px]" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>No files yet — add them from “File sources”.</div>
+                          ) : (fileSources ?? []).map((f) => {
+                            const on = attachedFiles.some((x) => x.id === f.id);
+                            return (
+                              <button key={f.id} type="button" onClick={() => setAttachedFiles((prev) => on ? prev.filter((x) => x.id !== f.id) : [...prev, f])}
+                                className="w-full flex items-center gap-1.5 text-[11px] rounded px-1.5 py-1 hover:bg-white/[0.05]" style={{ color: "var(--fg)" }}>
+                                <i className={`ti ${on ? "ti-checkbox" : "ti-square"} text-[11px]`} style={{ color: on ? "var(--accent)" : "rgba(var(--fg-rgb),0.4)" }} aria-hidden="true" />
+                                <i className={`ti ${f.kind === "excel" ? "ti-file-spreadsheet" : "ti-file-text"} text-[10px]`} aria-hidden="true" />
+                                <span className="truncate">{f.filename}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <ComposerBox
                     input={input}
                     busy={busy}

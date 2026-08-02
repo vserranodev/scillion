@@ -52,3 +52,4 @@ export { ActionModal } from "./action-modal";
 export { ActionApprovalModal } from "./action-approval-modal";
 export { useAskAgent, AskAgentButton, AskAgentPopup } from "./ask-agent";
 export { Widget as SpotlightWidget, useReveal as useSpotlightReveal, CodePrompt as SpotlightCodePrompt } from "./spotlight-widget";
+export { FileSourcesModal } from "./file-sources-modal";

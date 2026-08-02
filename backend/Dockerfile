@@ -12,6 +12,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# Source-mode uploads live here (settings.SOURCE_FILES_DIRECTORY). Ephemeral without a volume — fine for v1.
+RUN mkdir -p /source_files_directory
+
 EXPOSE 8000
 
 CMD ["uvicorn", "api.api:app", "--host", "0.0.0.0", "--port", "8000"]

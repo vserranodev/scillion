@@ -26,6 +26,7 @@ class State(Base):
     optimizations     = relationship("Optimization", back_populates="state", cascade="all, delete-orphan")
     predictive_models = relationship("PredictiveModel", back_populates="state", cascade="all, delete-orphan")
     calibrations      = relationship("Calibration", back_populates="state", cascade="all, delete-orphan")
+    source_files      = relationship("SourceFile", back_populates="state", cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<State(id={self.id}, name='{self.name}', description='{self.description}', created_at='{self.created_at}')>"

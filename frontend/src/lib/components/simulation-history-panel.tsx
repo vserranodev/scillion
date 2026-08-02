@@ -511,8 +511,13 @@ export function SimulationHistoryPanel({
               {/* Main row — same layout as SoloRow */}
               <div className="flex items-center gap-2 px-3 py-2.5">
 
-                {/* Info area — not clickable for now */}
-                <div className="flex-1 text-left min-w-0">
+                {/* Info area — click to open the side-by-side comparison of all models in the group */}
+                <button
+                  onClick={() => !isRenaming && onSelectBulkGroup(bulkId)}
+                  disabled={isRenaming}
+                  title="Compare models side by side"
+                  className="flex-1 text-left min-w-0 cursor-pointer disabled:cursor-default"
+                >
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="flex flex-col gap-0.5 min-w-0 flex-1">
                       {isRenaming ? (
@@ -533,7 +538,7 @@ export function SimulationHistoryPanel({
                       ) : (
                         <span className="text-[11px] font-medium truncate flex items-center gap-1.5" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>
                           {displayName}
-                          <span className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded flex-shrink-0" style={{ background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>
+                          <span className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded flex-shrink-0" style={{ background: "rgba(var(--c-bulk-rgb),0.14)", color: "rgba(var(--c-bulk-rgb),0.95)" }}>
                             bulk
                           </span>
                         </span>
@@ -549,7 +554,7 @@ export function SimulationHistoryPanel({
                       </span>
                     </div>
                   </div>
-                </div>
+                </button>
 
                 {/* Expand chevron */}
                 <ActionBtn onClick={e => toggleBulkExpand(e, bulkId)} title={isExpanded ? "Collapse models" : "Expand models"}>

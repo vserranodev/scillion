@@ -470,7 +470,7 @@ export function SimulationEngineCard({
           <div className="mb-6">
             <div className="flex items-center justify-between mb-3">
               <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest">Models</label>
-              <span className="text-[9px] font-mono tabular-nums" style={{ color: bulkSelected.length > 0 ? "rgba(139,92,246,0.65)" : "rgba(var(--fg-rgb),0.2)" }}>
+              <span className="text-[9px] font-mono tabular-nums" style={{ color: bulkSelected.length > 0 ? "rgba(var(--c-bulk-rgb),0.75)" : "rgba(var(--fg-rgb),0.2)" }}>
                 {allBulkIds.length}/5
               </span>
             </div>
@@ -549,9 +549,9 @@ export function SimulationEngineCard({
                         title={isOpen ? "Close constraints" : "Add constraints"}
                         className="flex-shrink-0 flex items-center gap-1 px-1.5 h-6 rounded transition-all"
                         style={{
-                          background: isOpen || nConstraints > 0 ? "rgba(139,92,246,0.12)" : "transparent",
-                          color: isOpen || nConstraints > 0 ? "#a78bfa" : "rgba(var(--fg-rgb),0.25)",
-                          border: `1px solid ${isOpen || nConstraints > 0 ? "rgba(139,92,246,0.25)" : "transparent"}`,
+                          background: isOpen || nConstraints > 0 ? "rgba(var(--c-bulk-rgb),0.12)" : "transparent",
+                          color: isOpen || nConstraints > 0 ? "rgba(var(--c-bulk-rgb),0.95)" : "rgba(var(--fg-rgb),0.25)",
+                          border: `1px solid ${isOpen || nConstraints > 0 ? "rgba(var(--c-bulk-rgb),0.28)" : "transparent"}`,
                         }}
                         onMouseEnter={e => { if (!isOpen && nConstraints === 0) e.currentTarget.style.color = "rgba(var(--fg-rgb),0.6)"; }}
                         onMouseLeave={e => { if (!isOpen && nConstraints === 0) e.currentTarget.style.color = "rgba(var(--fg-rgb),0.25)"; }}
@@ -769,7 +769,7 @@ export function SimulationEngineCard({
               className="w-full flex items-center justify-between py-3 border-b transition-all"
               style={{ borderColor: "rgba(var(--fg-rgb),0.05)" }}
             >
-              <span className="flex items-center gap-2 text-[11px] font-medium" style={{ color: isBulkMode ? "#a78bfa" : `rgba(var(--compare-toggle-fg-rgb),0.6)` }}>
+              <span className="flex items-center gap-2 text-[11px] font-medium" style={{ color: isBulkMode ? "rgba(var(--c-bulk-rgb),0.95)" : `rgba(var(--compare-toggle-fg-rgb),0.6)` }}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <polygon points="12 2 2 7 12 12 22 7 12 2"/>
                   <polyline points="2 17 12 22 22 17"/>
@@ -780,7 +780,7 @@ export function SimulationEngineCard({
               {/* Pill toggle */}
               <div
                 className="w-8 h-[18px] rounded-full relative flex-shrink-0 transition-all duration-200"
-                style={{ background: isBulkMode ? "rgba(139,92,246,0.55)" : `rgba(var(--compare-toggle-fg-rgb),0.18)` }}
+                style={{ background: isBulkMode ? "rgba(var(--c-bulk-rgb),0.6)" : `rgba(var(--compare-toggle-fg-rgb),0.18)` }}
               >
                 <div
                   className="absolute top-[3px] h-3 w-3 rounded-full transition-all duration-200"

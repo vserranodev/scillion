@@ -59,6 +59,14 @@ async def agent_chat(
         cancel_pending=body.cancel_pending,
     )
 
+    # Mirror messages into Chat.messages (the canonical store the UI reads on reload) — the same
+    # thing the streaming endpoint does. Without this, a confirm turn's "applied changes" message
+    # lives only in AgentMemory and vanishes from the chat when the user reopens it.
+    if body.chat_id is not None:
+        chat = await get_chat(db_session=db_session, chat_id=body.chat_id, user_id=user.id)
+        if chat is not None:
+            chat.messages = memory_record.messages
+
     await db_session.commit()
     response.chat_id = body.chat_id
     return response

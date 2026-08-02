@@ -1058,6 +1058,7 @@ export default function PlaygroundPage() {
   const [selectedSimRun, setSelectedSimRun] = useState<SimRun | null>(null);
   const [syncSuccessItems, setSyncSuccessItems] = useState<{ name: string; kind: string; value: number; domain?: string }[] | null>(null);
   const [sourceErrors, setSourceErrors] = useState<{ name: string; kind: string; id: number; error: string }[]>([]);
+  const [bulkErrors, setBulkErrors] = useState<string[]>([]);
   const [predictModelsVersion, setPredictModelsVersion] = useState(0);
   const [benchmarkModels, setBenchmarkModels] = useState<PlaygroundModelRead[] | null>(null);
   const [simHistory, setSimHistory] = useState<SimRun[]>([]);
@@ -1164,6 +1165,11 @@ export default function PlaygroundPage() {
   function handleSimulateBulkResult(run: SimRun) {
     setSimHistory(prev => [run, ...prev].slice(0, 5));
     setShowSimHistoryModal(true);
+    // Per-model failures (e.g. an operation referencing an undefined parameter) → a toast that stays
+    // ABOVE the history modal (toasts are z-[140], the modal z-50), so they coexist and don't get hidden.
+    const names = run.bulk?.state_names ?? {};
+    const entries = Object.entries(run.bulk?.errors ?? {});
+    setBulkErrors(entries.map(([id, msg]) => `${names[Number(id)] ?? `Model ${id}`}: ${msg}`));
   }
 
   async function handleSelectBulkGroup(bulkSimulationId: number) {
@@ -1267,6 +1273,17 @@ export default function PlaygroundPage() {
 
       {/* Source sync toasts — success + per-variable errors */}
       <div className="fixed right-5 top-[72px] z-[140] flex flex-col gap-2 w-[min(420px,calc(100vw-2rem))] max-h-[calc(100vh-6rem)] overflow-y-auto overscroll-contain pr-1">
+        {bulkErrors.map((msg, i) => (
+          <NoticeToast
+            key={`bulk-error-${i}`}
+            tone="error"
+            contained
+            autoCloseMs={0}
+            onClose={() => setBulkErrors(prev => prev.filter((_, j) => j !== i))}
+            message={msg}
+            askAgent={{ stateId, message: `A simulation failed: ${msg}. Fix the model so it builds.` }}
+          />
+        ))}
         {syncSuccessItems && (
           <NoticeToast
             tone="success"

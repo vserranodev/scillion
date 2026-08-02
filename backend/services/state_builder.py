@@ -105,6 +105,27 @@ async def build_state_from_db(db_session: AsyncSession, state_id: int, user_id: 
         all_parameters = db_state.parameters
         known_parameter_names = {parameter.name for parameter in all_parameters}
 
+        # Guard: every identifier in an operation must resolve to a defined parameter — otherwise the
+        # engine hits a NameError at eval time. Surface it as a clear, user-facing error up front
+        # instead of a silent failure buried in a traceback. Allow the same reserved names (math
+        # functions, dt/t/step, pi/e) and keywords that create/update-time validation allows.
+        from models.crud.parameter import RESERVED_PARAMETER_NAMES
+        _allowed_non_params = RESERVED_PARAMETER_NAMES | {"True", "False", "None", "and", "or", "not", "if", "else"}
+        dangling_references: dict[str, list[str]] = {}
+        for parameter in all_parameters:
+            if not parameter.operation:
+                continue
+            identifiers = set(re.findall(r"\b[a-zA-Z_][a-zA-Z0-9_]*\b", parameter.operation))
+            missing = identifiers - known_parameter_names - _allowed_non_params
+            if missing:
+                dangling_references[parameter.name] = sorted(missing)
+        if dangling_references:
+            detail = "; ".join(f"'{name}' → {', '.join(refs)}" for name, refs in dangling_references.items())
+            raise ValueError(
+                f"Model has operation(s) referencing undefined parameter(s): {detail}. "
+                f"Create those parameters or fix the operation(s)."
+            )
+
         stateful_db_parameters = [parameter for parameter in all_parameters if parameter.kind == "stateful"]
         stateless_db_parameters = [parameter for parameter in all_parameters if parameter.kind == "stateless"]
 

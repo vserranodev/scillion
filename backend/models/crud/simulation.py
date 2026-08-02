@@ -174,6 +174,7 @@ async def get_simulations_by_state(db_session: AsyncSession, state_id: int, user
         .where(
             Simulation.state_id == state_id,
             State.user_id == user_id,
+            Simulation.steps > 0,  # exclude notification checkpoints (slim Simulation rows with steps=0)
             or_(
                 Simulation.time_config.is_(None),
                 cast(Simulation.time_config, String) == "null",

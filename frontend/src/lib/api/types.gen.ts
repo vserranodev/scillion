@@ -422,6 +422,16 @@ export type BlueprintSummary = {
 };
 
 /**
+ * Body_upload_source_file
+ */
+export type BodyUploadSourceFile = {
+    /**
+     * File
+     */
+    file: Blob | File;
+};
+
+/**
  * BulkSimulationRequest
  */
 export type BulkSimulationRequest = {
@@ -1018,7 +1028,7 @@ export type NotificationData = {
 /**
  * NotificationEvent
  */
-export type NotificationEvent = 'anomaly' | 'operation_completed' | 'step_completed' | 'action_proposed' | 'action_created' | 'action_executed' | 'action_blocked' | 'action_failed' | 'agent_action' | 'source_synced';
+export type NotificationEvent = 'anomaly' | 'operation_completed' | 'step_completed' | 'action_proposed' | 'action_created' | 'action_executed' | 'action_blocked' | 'action_failed' | 'agent_action' | 'source_synced' | 'source_file_added';
 
 /**
  * ObservedPoint
@@ -1916,6 +1926,68 @@ export type SimulationUpdate = {
      * Name
      */
     name?: string | null;
+};
+
+/**
+ * SourceFileRead
+ *
+ * What the Sources panel shows. `storage_path` is internal and never exposed.
+ */
+export type SourceFileRead = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * State Id
+     */
+    state_id: number;
+    /**
+     * Filename
+     */
+    filename: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Checksum
+     */
+    checksum: string;
+    /**
+     * Size Bytes
+     */
+    size_bytes?: number | null;
+    /**
+     * Status
+     */
+    status: string;
+    /**
+     * Is Reference
+     */
+    is_reference: boolean;
+    /**
+     * Superseded At
+     */
+    superseded_at?: string | null;
+    /**
+     * Built At
+     */
+    built_at?: string | null;
+    /**
+     * Verification
+     */
+    verification?: {
+        [key: string]: unknown;
+    } | null;
+    /**
+     * Error
+     */
+    error?: string | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
 };
 
 /**
@@ -3285,6 +3357,112 @@ export type TestDataSourceResponses = {
 };
 
 export type TestDataSourceResponse = TestDataSourceResponses[keyof TestDataSourceResponses];
+
+export type GetSourceFilesData = {
+    body?: never;
+    path: {
+        /**
+         * State Id
+         */
+        state_id: number;
+    };
+    query?: {
+        /**
+         * Include History
+         *
+         * Include superseded files (the timeline).
+         */
+        include_history?: boolean;
+    };
+    url: '/api/v1/states/{state_id}/source-files';
+};
+
+export type GetSourceFilesErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetSourceFilesError = GetSourceFilesErrors[keyof GetSourceFilesErrors];
+
+export type GetSourceFilesResponses = {
+    /**
+     * Response Get Source Files
+     *
+     * Successful Response
+     */
+    200: Array<SourceFileRead>;
+};
+
+export type GetSourceFilesResponse = GetSourceFilesResponses[keyof GetSourceFilesResponses];
+
+export type UploadSourceFileData = {
+    body: BodyUploadSourceFile;
+    path: {
+        /**
+         * State Id
+         */
+        state_id: number;
+    };
+    query?: {
+        /**
+         * Replace Id
+         *
+         * Supersede this current file instead of adding a new slot.
+         */
+        replace_id?: number | null;
+    };
+    url: '/api/v1/states/{state_id}/source-files';
+};
+
+export type UploadSourceFileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UploadSourceFileError = UploadSourceFileErrors[keyof UploadSourceFileErrors];
+
+export type UploadSourceFileResponses = {
+    /**
+     * Successful Response
+     */
+    201: SourceFileRead;
+};
+
+export type UploadSourceFileResponse = UploadSourceFileResponses[keyof UploadSourceFileResponses];
+
+export type DetachSourceFileData = {
+    body?: never;
+    path: {
+        /**
+         * File Id
+         */
+        file_id: number;
+    };
+    query?: never;
+    url: '/api/v1/source-files/{file_id}';
+};
+
+export type DetachSourceFileErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DetachSourceFileError = DetachSourceFileErrors[keyof DetachSourceFileErrors];
+
+export type DetachSourceFileResponses = {
+    /**
+     * Successful Response
+     */
+    200: SourceFileRead;
+};
+
+export type DetachSourceFileResponse = DetachSourceFileResponses[keyof DetachSourceFileResponses];
 
 export type GetParametersData = {
     body?: never;

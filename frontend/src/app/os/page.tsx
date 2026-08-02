@@ -62,6 +62,7 @@ const CHECKPOINT_EVENT_BADGES: Record<NotificationEvent, CheckpointBadge> = {
   action_failed:       { label: 'Action failed',  tone: 'red',     icon: 'ti-alert-circle' },
   agent_action:        { label: 'Agent action',   tone: 'amber',   icon: 'ti-sparkles' },
   source_synced:       { label: 'Data synced',    tone: 'blue',    icon: 'ti-refresh' },
+  source_file_added:   { label: 'Source file attached',  tone: 'neutral',    icon: 'ti-paperclip' },
 }
 
 /** Fallback badges by the server-computed `kind`, used when there is no notification event. */

@@ -32,6 +32,7 @@ import models.simulation  # noqa: F401
 import models.agent  # noqa: F401
 import models.predictive_model  # noqa: F401
 import models.calibration  # noqa: F401
+import models.source_file  # noqa: F401
 
 # Use app settings from the shared root .env and expose metadata for autogenerate.
 config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)

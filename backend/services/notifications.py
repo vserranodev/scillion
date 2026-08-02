@@ -23,6 +23,7 @@ class NotificationEvent(str, Enum):
     ACTION_FAILED = "action_failed"
     AGENT_ACTION = "agent_action"
     SOURCE_SYNCED = "source_synced"
+    SOURCE_FILE_ADDED = "source_file_added"
 
 
 class NotificationData(BaseModel):
