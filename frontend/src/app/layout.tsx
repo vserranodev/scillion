@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import "@assistant-ui/react-ui/styles/markdown.css";
@@ -21,6 +21,14 @@ const displaySerif = Instrument_Serif({
   weight: "400",
   style: ["normal", "italic"],
 });
+
+// maximumScale: 1 stops iOS Safari from auto-zooming into inputs (< 16px font) on tap — keeps the
+// compact 12px text without the view jumping. Trade-off: disables pinch-to-zoom app-wide.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+};
 
 export const metadata: Metadata = {
   title: "Scillion — Causal Dynamics Engine",

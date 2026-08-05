@@ -148,6 +148,11 @@ export function ActionModal({
     (existingConfig?.method as HttpMethod) ?? (suggestedMethod as HttpMethod) ?? "POST"
   );
   const [url, setUrl] = useState((existingConfig?.url as string) ?? suggestedUrl ?? "");
+  // Action kind: "standard" = outbound HTTP call; "prometheus" = a plain-text prompt run by the agent.
+  const [actionKind, setActionKind] = useState<"standard" | "prometheus">(
+    existingConfig?.kind === "standard" ? "standard" : "prometheus"
+  );
+  const [prompt, setPrompt] = useState((existingConfig?.prompt as string) ?? "");
   const [authMethod, setAuthMethod] = useState<AuthMethod>(
     existingConfig?.token ? "bearer" : existingConfig?.api_key ? "api_key" : "none"
   );
@@ -229,6 +234,11 @@ export function ActionModal({
     (e.currentTarget.style.borderColor = "var(--border-subtle)");
 
   function buildActionConfig(): ActionConfig {
+    if (actionKind === "prometheus") {
+      // url is required by the type but unused for this kind — the backend ignores it.
+      return { kind: "prometheus", prompt: prompt.trim(), url: "" };
+    }
+
     const parsedHeaders = headerRows
       .filter((row) => row.key.trim())
       .reduce<Record<string, string>>((accumulator, row) => {
@@ -305,11 +315,12 @@ export function ActionModal({
 
   async function handleSave() {
     if (!actionName.trim()) return;
-    if (!url.trim()) {
-      setSaveError("URL is required");
-      return;
+    if (actionKind === "prometheus") {
+      if (!prompt.trim()) { setSaveError("A prompt is required"); return; }
+    } else {
+      if (!url.trim()) { setSaveError("URL is required"); return; }
+      if (!validateBodyTemplate()) return;
     }
-    if (!validateBodyTemplate()) return;
 
     setSaving(true);
     setSaveError(null);
@@ -407,9 +418,11 @@ export function ActionModal({
               </InfoButton>
             </div>
             <p className="text-[11px] mt-0.5" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
-              {step === 1
-                ? "Configure the outbound HTTP call for this operation."
-                : "Review the test result before saving."}
+              {step === 2
+                ? "Review the test result before saving."
+                : actionKind === "prometheus"
+                  ? "Tell Prometheus what to do."
+                  : "Configure the outbound HTTP call for this operation."}
             </p>
           </div>
           <button
@@ -428,6 +441,28 @@ export function ActionModal({
         <div className="overflow-y-auto flex-1 px-6 py-5 space-y-4">
           {step === 1 && (
             <>
+              {/* Action kind tabs */}
+              <div className="flex gap-1 p-0.5 rounded-lg" style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.06)" }}>
+                {([["prometheus", "Prometheus"], ["standard", "HTTP call"]] as const).map(([k, label]) => {
+                  const active = actionKind === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => { setActionKind(k); setSaveError(null); setStep(1); }}
+                      className="flex-1 h-7 rounded-md text-[11px] font-semibold transition-all"
+                      style={{
+                        background: active ? "rgba(var(--accent-rgb),0.14)" : "transparent",
+                        color: active ? "rgba(var(--accent-rgb),0.95)" : "rgba(var(--fg-rgb),0.5)",
+                        border: `1px solid ${active ? "rgba(var(--accent-rgb),0.3)" : "transparent"}`,
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* Name */}
               <div className="space-y-1.5">
                 <label
@@ -554,6 +589,26 @@ export function ActionModal({
                 )}
               </div>
 
+              {/* Prometheus prompt */}
+              {actionKind === "prometheus" && (
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: "rgba(var(--fg-rgb),0.45)" }}>
+                    Prompt <span className="normal-case font-normal opacity-70">*</span>
+                  </label>
+                  <textarea
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    placeholder="What should Prometheus do? e.g. Analyse why cash dropped and summarise the top drivers."
+                    rows={5}
+                    className="w-full rounded-lg px-3 py-2 text-[12px] font-mono outline-none transition-colors resize-none"
+                    style={inputStyle}
+                    onFocus={onInputFocus}
+                    onBlur={onInputBlur}
+                  />
+                </div>
+              )}
+
+              {actionKind === "standard" && (<>
               {/* Method + URL */}
               <div className="space-y-2">
                 <label
@@ -859,6 +914,7 @@ export function ActionModal({
                   )}
                 </div>
               )}
+              </>)}
 
               {testError && (
                 <p className="text-[12px]" style={{ color: "var(--error)" }}>
@@ -966,8 +1022,10 @@ export function ActionModal({
             {step === 1 && (
               <button
                 type="button"
-                onClick={runTest}
-                disabled={testing || !url.trim() || !actionName.trim()}
+                onClick={actionKind === "prometheus" ? handleSave : runTest}
+                disabled={actionKind === "prometheus"
+                  ? (saving || !prompt.trim() || !actionName.trim())
+                  : (testing || !url.trim() || !actionName.trim())}
                 className="h-8 rounded-lg px-4 text-[12px] font-semibold transition-all disabled:opacity-40"
                 style={{
                   background: "rgba(var(--accent-rgb),0.12)",
@@ -975,13 +1033,15 @@ export function ActionModal({
                   color: "rgba(var(--accent-rgb),0.9)",
                 }}
                 onMouseEnter={(e) => {
-                  if (!testing) e.currentTarget.style.background = "rgba(var(--accent-rgb),0.22)";
+                  if (!testing && !saving) e.currentTarget.style.background = "rgba(var(--accent-rgb),0.22)";
                 }}
                 onMouseLeave={(e) =>
                   (e.currentTarget.style.background = "rgba(var(--accent-rgb),0.12)")
                 }
               >
-                {testing ? "Testing…" : "Test connection"}
+                {actionKind === "prometheus"
+                  ? (saving ? "Saving…" : "Save action")
+                  : (testing ? "Testing…" : "Test connection")}
               </button>
             )}
 

@@ -1433,11 +1433,16 @@ async def _tool_propose_changes(actions: list, config: RunnableConfig = None) ->
                     "target_description": db_parameter.description,
                 }
 
-    # Interrupt: present proposed actions to the user; receive back the confirmed IDs
-    confirmed_ids: list[str] = interrupt({
-        "proposed_actions": [a.model_dump() for a in action_objects],
-        "validation_errors": errors,
-    })
+    if cfg.get("autonomous"):
+        # Autonomous action run — no human is present to confirm. The user already approved
+        # *launching* this run, so apply every proposed change directly (skip the interrupt).
+        confirmed_ids: list[str] = [a.action_id for a in action_objects]
+    else:
+        # Chat: present proposed actions to the user; receive back the confirmed IDs.
+        confirmed_ids = interrupt({
+            "proposed_actions": [a.model_dump() for a in action_objects],
+            "validation_errors": errors,
+        })
 
     if confirmed_ids is None:
         confirmed_ids = []
@@ -1566,6 +1571,54 @@ def _build_react_graph():
 
 
 _react_graph = _build_react_graph()
+
+
+# ── Autonomous action agent ────────────────────────────────────────────────
+# A "prometheus" action runs the agent on a plain-text prompt with NO human present (a trigger
+# fired and the user approved launching the run). It reuses ALL of Prometheus's own tools — the
+# same objects — with no checkpointer: nothing interrupts here because `propose_changes` applies
+# directly in autonomous mode (see `cfg.get("autonomous")`). What the action can actually do is
+# bounded only by the tools Prometheus has.
+def _build_action_graph():
+    if not _llm_available():
+        return None
+    return create_react_agent(model=_llm(temperature=0.1), tools=_ALL_REACT_TOOLS)
+
+
+_action_graph = _build_action_graph()
+
+_ACTION_SYSTEM_PROMPT = (
+    "You are Prometheus running an automated action — no human is present, so you cannot ask "
+    "questions or request confirmation. Your only capabilities are the tools available to you: use "
+    "them to carry out the instruction, then reply with a concise, plain-language result of what you "
+    "did or found."
+)
+
+
+async def run_agent_action(db_session: AsyncSession, user_id: int, state_id: int | None, prompt: str) -> str:
+    """Run Prometheus once, autonomously, on a plain-text prompt using its full tool set. Returns its
+    final text. Reuses the same tool implementations as the chat agent — they read
+    (db_session, user_id, state_id) from the RunnableConfig `configurable`, like run_agent_stream sets.
+    `autonomous=True` makes `propose_changes` apply directly instead of interrupting."""
+    if _action_graph is None:
+        return "AI is not available (missing API key)."
+    trace_id = uuid4().hex[:12]
+    config = {
+        "configurable": {
+            "thread_id":         f"action:{trace_id}",
+            "db_session":        db_session,
+            "user_id":           user_id,
+            "state_id":          state_id,
+            "trace_id":          trace_id,
+            "autonomous":        True,
+            "_executed_actions": [],
+        },
+        "recursion_limit": 30,
+    }
+    lc_msgs: list[BaseMessage] = [SystemMessage(content=_ACTION_SYSTEM_PROMPT), HumanMessage(content=prompt)]
+    result = await _action_graph.ainvoke({"messages": lc_msgs}, config)
+    final = (result.get("messages") or [])[-1] if isinstance(result, dict) else None
+    return _msg_text(final) if final is not None else ""
 
 
 # ---------------------------------------------------------------------------

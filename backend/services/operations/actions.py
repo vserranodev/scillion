@@ -77,6 +77,11 @@ async def _execute_action_async(action_id: int) -> dict:
         await db.commit()
 
         config   = get_decrypted_config(action)
+
+        # kind="prometheus": the effect is a plain-text prompt run through the agent, not an HTTP call.
+        if config.get("kind") == "prometheus":
+            return await _execute_prometheus_action(db, action, state_id, config)
+
         method   = config.get("method", "POST").upper()
         url      = config.get("url", "")
         headers  = dict(config.get("headers") or {})
@@ -160,3 +165,52 @@ async def _block_action_execution(db, state_id: int) -> bool:
     )
     settings = result.scalar_one_or_none() or {}
     return bool(settings.get("block_action_execution", False))
+
+
+async def _get_owner_user_id(db, state_id: int) -> int:
+    from sqlalchemy import select
+    from models.state import State
+    result = await db.execute(select(State.user_id).where(State.id == state_id))
+    return result.scalar_one_or_none() or 0
+
+
+async def _execute_prometheus_action(db, action, state_id: int, config: dict) -> dict:
+    """kind='prometheus' action: run the agent on the (placeholder-substituted) prompt and record the
+    result. Reuses run_agent_action — the agent acts autonomously with its own tools."""
+
+    def _substitute_text(text: str, snapshot: dict) -> str:
+        """Replace {{parameter_name}} in a plain-text prompt with live values from the trigger snapshot."""
+        import re
+        def replacer(match: "re.Match") -> str:
+            value = snapshot.get(match.group(1).strip())
+            return str(value) if value is not None else match.group(0)
+        return re.sub(r"\{\{([^}]+)\}\}", replacer, text or "")
+
+
+    from services.agent.agent import run_agent_action
+    user_id = await _get_owner_user_id(db, state_id)
+    prompt = _substitute_text(config.get("prompt") or "", dict(action.trigger_snapshot or {}))
+    try:
+        answer = await run_agent_action(db, user_id, state_id, prompt)
+        action.status = "executed"
+        action.executed_at = datetime.now(timezone.utc)
+        action.response_status = 200
+        action.response_body = {"result": answer}
+        await db.commit()
+        await _write_notification(
+            db, state_id=state_id, event="action_executed",
+            message=f"Action '{action.name}' ran: {(answer or '').strip()[:200]}",
+            data={"action_id": action.id, "operation_id": action.operation_id},
+        )
+        return {"status": "executed"}
+    except Exception as exc:
+        action.status = "failed"
+        action.executed_at = datetime.now(timezone.utc)
+        action.response_body = {"error": str(exc)}
+        await db.commit()
+        await _write_notification(
+            db, state_id=state_id, event="action_failed",
+            message=f"Action '{action.name}' failed: {exc}",
+            data={"action_id": action.id, "operation_id": action.operation_id},
+        )
+        return {"status": "failed", "message": str(exc)}

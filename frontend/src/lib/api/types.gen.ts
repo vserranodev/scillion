@@ -7,7 +7,8 @@ export type ClientOptions = {
 /**
  * ActionConfig
  *
- * HTTP call definition for an action — extends DataSourceConfig with outbound fields.
+ * An action's effect. `kind="standard"` (default) is an outbound HTTP call. `kind="prometheus"`
+ * runs the agent with `prompt` using a restricted, read-only tool set (no human confirmation).
  */
 export type ActionConfig = {
     /**
@@ -49,6 +50,10 @@ export type ActionConfig = {
      */
     last_synced?: string | null;
     /**
+     * Kind
+     */
+    kind?: 'standard' | 'prometheus';
+    /**
      * Method
      */
     method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -58,6 +63,10 @@ export type ActionConfig = {
     body_template?: {
         [key: string]: unknown;
     } | null;
+    /**
+     * Prompt
+     */
+    prompt?: string | null;
 };
 
 /**

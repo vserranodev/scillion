@@ -6,10 +6,13 @@ from schemas.state import DataSourceConfig
 
 
 class ActionConfig(DataSourceConfig):
-    """HTTP call definition for an action — extends DataSourceConfig with outbound fields."""
+    """An action's effect. `kind="standard"` (default) is an outbound HTTP call. `kind="prometheus"`
+    runs the agent with `prompt` using a restricted, read-only tool set (no human confirmation)."""
+    kind: Literal["standard", "prometheus"] = "standard"
     method: Literal["GET", "POST", "PATCH", "PUT", "DELETE"] = "POST"
     headers: dict[str, str] | None = None      # custom request headers
     body_template: dict | None = None           # JSON body sent on execution
+    prompt: str | None = None                   # kind="prometheus": the instruction given to the agent
 
 
 class TriggerCondition(BaseModel):

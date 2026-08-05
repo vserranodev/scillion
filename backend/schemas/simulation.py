@@ -13,7 +13,9 @@ class TimeConfig(BaseModel):
 
 # A parameter value: a scalar, or nested arrays for n-dimensional models (1D, 2D, … nD).
 # Recursive, so declared with TypeAliasType (a plain TypeAlias would inline-recurse forever).
-ParameterValue = TypeAliasType("ParameterValue", "float | list[ParameterValue]")
+# Pylance can't link the self-reference inside the string form and flags it, but this is the
+# correct recursive-alias construct for Python 3.11 (PEP 695 `type` would need 3.12+).
+ParameterValue = TypeAliasType("ParameterValue", "float | list[ParameterValue]")  # pyright: ignore[reportInvalidTypeForm]
 # Dimension labels: names along a single axis (1D), or one name-list per axis (2D … nD).
 DimensionLabels: TypeAlias = list[str] | list[list[str]]
 
