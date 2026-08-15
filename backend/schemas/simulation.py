@@ -4,6 +4,7 @@ from typing_extensions import TypeAliasType
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from services.notifications import NotificationData
+from schemas.graph import ModelGraph
 
 
 class TimeConfig(BaseModel):
@@ -180,6 +181,8 @@ class SimulationExecutionResponse(BaseModel):
     constraints: dict[str, ValueConstraints] | None = None
     scheduled_at: str | None = None
     labels: list[str] | list[list[str]] | None = None
+    # The canonical model graph (services/graph.py) — populated when `attach_graph` is requested.
+    graph: ModelGraph | None = None
 
 
 class BulkSimulationRequest(BaseModel):

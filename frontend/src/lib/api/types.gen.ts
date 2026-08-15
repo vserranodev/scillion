@@ -1020,6 +1020,118 @@ export type McpTokenResponse = {
 };
 
 /**
+ * ModelGraph
+ */
+export type ModelGraph = {
+    /**
+     * State Id
+     */
+    state_id: number;
+    /**
+     * Names
+     *
+     * The shared basis: every matrix below is indexed by this order.
+     */
+    names: Array<string>;
+    /**
+     * Levers
+     *
+     * The subset of names that can be moved directly — constants and stateful initial values.
+     */
+    levers: Array<string>;
+    /**
+     * History
+     *
+     * Trajectories per parameter. Omitted when the caller already carries them (the simulate response does).
+     */
+    history?: {
+        [key: string]: Array<unknown>;
+    } | null;
+    /**
+     * Base History
+     *
+     * Override-free trajectories, when trajectories are included and overrides were applied.
+     */
+    base_history?: {
+        [key: string]: Array<unknown>;
+    } | null;
+    /**
+     * Jacobian
+     *
+     * J[target][source] = ∂target/∂source at the final step, from the engine's reverse-mode autodiff. Every node is an output.
+     */
+    jacobian: Array<Array<number>>;
+    /**
+     * Jacobian Midpoint
+     *
+     * The same partial derivatives at the run's midpoint — influence shift over time. Model-level, so omitted on what-if runs.
+     */
+    jacobian_midpoint?: Array<Array<number>> | null;
+    /**
+     * Jacobian Components
+     *
+     * Un-collapsed per-component derivatives for n-dimensional entries, when reduce='components'.
+     */
+    jacobian_components?: {
+        [key: string]: {
+            [key: string]: unknown;
+        };
+    } | null;
+    /**
+     * Jacobian Gram
+     *
+     * G = JᵀJ over the levers — the Gram matrix of the Jacobian (Gauss-Newton), NOT a Hessian. Output-agnostic first-order alignment between levers.
+     */
+    jacobian_gram: {
+        [key: string]: unknown;
+    };
+    /**
+     * Hessian
+     *
+     * The Hessian tensor H[output][i][j] = ∂²output/∂θᵢ∂θⱼ: Frobenius-contracted views plus the per-output Hessians, or a declared pending/skipped status.
+     */
+    hessian: {
+        [key: string]: unknown;
+    };
+    /**
+     * Edges
+     *
+     * Declared structure: source appears in target's operation, each edge carrying its partial derivative and Pearson correlation.
+     */
+    edges: Array<{
+        [key: string]: unknown;
+    }>;
+    /**
+     * Nodes
+     *
+     * Per-parameter behaviour: final, mean, trend, volatility, what-if delta.
+     */
+    nodes: {
+        [key: string]: {
+            [key: string]: unknown;
+        };
+    };
+    /**
+     * Rankings
+     *
+     * Every lens ranked: sensitivity_out/in, degree, volatility, what_if_delta, curvature, alignment.
+     */
+    rankings: {
+        [key: string]: Array<{
+            [key: string]: unknown;
+        }>;
+    };
+    /**
+     * Meta
+     *
+     * Run parameters and honest declarations: Hessian status and output coverage, what was omitted and why.
+     */
+    meta: {
+        [key: string]: unknown;
+    };
+};
+
+/**
  * NotificationData
  *
  * Payload stored under a notification checkpoint. The typed fields are common to every event;
@@ -1827,6 +1939,7 @@ export type SimulationExecutionResponse = {
      * Labels
      */
     labels?: Array<string> | Array<Array<string>> | null;
+    graph?: ModelGraph | null;
 };
 
 /**

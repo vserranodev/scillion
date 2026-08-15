@@ -24,6 +24,8 @@ from backend.engine import (
 )
 
 from services.state_builder import build_state_from_db as _build_state_from_db_service
+from services.graph import build_model_graph
+from schemas.graph import ModelGraph
 from models.crud.simulation import (
     create_optimization,
     create_optimization_parameter,
@@ -172,7 +174,11 @@ async def simulate_endpoint(
 
         logger.info(f"Running simulation for {request.steps} steps with dt={request.dt}")
         try:
-            history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=request.attach_graph, constraints=_serialize_constraints(request.constraints))
+            # `request.attach_graph` means "attach the canonical model graph to the RESPONSE" — it
+            # must never keep the full-horizon autodiff graph in engine memory (cost grows with
+            # steps × parameters and grinds large models to a halt). Gradients come from the single
+            # graph-attached extra step below; the structure service computes its own Jacobian.
+            history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=False, constraints=_serialize_constraints(request.constraints))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         logger.info(f"Simulation completed successfully")
@@ -217,6 +223,27 @@ async def simulate_endpoint(
             constraints=request.constraints,
             labels=simulation_state.labels,
         )
+
+        # The canonical structure object — assembled by services/graph.py (the one place that
+        # owns model structure), reusing the run just computed instead of simulating again.
+        if request.attach_graph:
+            try:
+                simulation_response.graph = ModelGraph.model_validate(
+                    await build_model_graph(
+                        db_session,
+                        request.state_id,
+                        current_user.id,
+                        steps=request.steps,
+                        dt=request.dt,
+                        parameter_overrides=request.parameter_overrides,
+                        # This response already carries the trajectories in `history` — the graph
+                        # would only duplicate them, doubling the payload for nothing.
+                        include_trajectories=False,
+                        active_run=(history, gradient_matrix, simulation_state),
+                    )
+                )
+            except Exception:
+                logger.exception("model graph assembly failed; returning simulation without graph")
 
         if request.with_agent:
             context = SimulationContext(

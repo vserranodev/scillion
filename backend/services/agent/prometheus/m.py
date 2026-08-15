@@ -124,11 +124,15 @@ class Embeddings:
         return np.nan_to_num(np.corrcoef(trajectory, rowvar=False), nan=0.0)
 
     @staticmethod
-    def to_torch(state, steps=5, dt=1.0):
+    def to_torch(state, steps=5, dt=1.0, output=None):
         """Turn a built State into a torch-differentiable forward pass — read its own operations and
         operands and run the simulation with torch tensors. Returns (forward, theta0): forward(theta)
         injects theta into the leaves (stateful initial values + stateless constants), runs `steps` at
-        timestep `dt`, and returns the scale-normalised sum of the final stateful values."""
+        timestep `dt`, and returns the scale-normalised sum of the final stateful values.
+
+        With `output` named, forward returns that single quantity instead of the aggregate — the same
+        unrolled simulation differentiated against one variable, so second-order structure can be
+        read with respect to any node rather than one privileged sum."""
         statefuls = state.stateful_parameters
         constants = [s for s in state.stateless_parameters if s.operation is None]
         leaves = list(statefuls) + constants
@@ -154,6 +158,8 @@ class Embeddings:
                 for stateful in statefuls:                      # accumulate increment × dt
                     if stateful.operation is not None:
                         value[stateful.name] = value[stateful.name] + evaluate(stateful, value) * dt
+            if output is not None:
+                return value[output]
             return sum(value[s.name] / scale for s, scale in zip(statefuls, scales))
 
         return forward, theta0

@@ -191,10 +191,16 @@ def rename_user_routes(app: FastAPI, api_prefix: str = "/api/v1") -> None:
         ("DELETE", f"{api_prefix}/users/{{id}}"): "delete_user_by_id",
     }
 
-    for route in app.routes:
-        if not isinstance(route, APIRoute):
-            continue
-        for method in route.methods or set():
-            operation_id = operation_id_map.get((method, route.path))
-            if operation_id:
-                route.operation_id = operation_id
+    # FastAPI ≥ 0.141 includes routers lazily (`_IncludedRouter`), so the APIRoute objects are
+    # not reachable (nor prefixed) when this runs — rename in the generated schema instead.
+    original_openapi = app.openapi
+
+    def openapi_with_renamed_operations() -> dict:
+        schema = original_openapi()
+        for (method, path), operation_id in operation_id_map.items():
+            operation = schema.get("paths", {}).get(path, {}).get(method.lower())
+            if operation is not None:
+                operation["operationId"] = operation_id
+        return schema
+
+    app.openapi = openapi_with_renamed_operations

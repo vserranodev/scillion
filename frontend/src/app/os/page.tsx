@@ -9,6 +9,7 @@ import { ThemeToggle } from '@/lib/components/theme-toggle'
 import { AIChatWidget, ActionModal, AskAgentButton, AskAgentPopup, BlueprintPickerModal, ConfirmModal, CreateOperationModal, EditStateModal, SpotlightWidget, SpotlightCodePrompt, useSpotlightReveal, useAskAgent, UserSettingsWidget } from '@/lib/components'
 import { ScillionMark } from '@/lib/components/scillion-mark'
 import { CausalField } from '@/lib/components/causal-field'
+import { MasterModelGraph } from '@/lib/components/master-model-graph'
 import {
   approveAction,
   duplicateState,
@@ -1314,6 +1315,11 @@ export default function OSPage() {
                 <SpotlightWidget states={states} />
               </div>
             )}
+
+            {/* MASTER MODEL GRAPH — the canonical structure view, computed server-side (attach_graph) */}
+            <div style={{ marginTop: 14 }}>
+              <MasterModelGraph states={states} />
+            </div>
 
             {/* THREE COL */}
             <div className="three-col">
