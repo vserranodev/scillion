@@ -19,6 +19,12 @@ export function compactNumber(value: number): string {
   const sign = value < 0 ? "-" : "";
   // Accurate to 2 decimals, trailing zeros trimmed (1_000_000 → "1M", 1_234_000 → "1.23M").
   const trim = (s: string) => s.replace(/\.?0+$/, "");
+  if (!Number.isFinite(value))  return "—";
+  // Past the suffix table there is no readable short form, so say it in the notation that exists
+  // for the purpose. Without this a trillion-scale value printed its full integer with a "B"
+  // stuck on the end — the longest possible way to write an unreadable number.
+  if (abs >= 1_000_000_000_000) return `${sign}${(abs).toExponential(2).replace("e+", "e")}`;
+  if (abs > 0 && abs < 0.001)   return `${sign}${(abs).toExponential(2).replace("e-", "e-")}`;
   if (abs >= 1_000_000_000) return `${sign}${trim((abs / 1_000_000_000).toFixed(2))}B`;
   if (abs >= 1_000_000)     return `${sign}${trim((abs / 1_000_000).toFixed(2))}M`;
   if (abs >= 10_000)        return `${sign}${trim((abs / 1_000).toFixed(2))}K`;

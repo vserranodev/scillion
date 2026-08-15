@@ -25,6 +25,10 @@ interface GNode extends SimulationNodeDatum {
   id: string;
   name: string;
   kind: NodeKind;
+  // A setting that feeds exactly one formula and nothing else. It has no behaviour to plot — it is
+  // constant — so it is drawn as a small chip beside the quantity it feeds instead of taking a full
+  // node in the input column, where it would only add a long edge across the canvas.
+  satellite?: boolean;
 }
 
 interface RawLink extends SimulationLinkDatum<GNode> {
@@ -148,6 +152,10 @@ function MasterGraphCore({
   // quantity sits, and which arrows run backwards (feedback). "organic" is the force layout,
   // kept for exploring dense clusters where columns get tall.
   const [layoutMode, setLayoutMode] = useState<"structure" | "organic">("structure");
+  // Which way causality runs on screen. Vertical by default: a model is usually deep rather than
+  // wide, and putting its long axis where the natural scroll gesture already lives means following
+  // a chain costs no thought. Horizontal stays one click away for shallow, wide models.
+  const [flowAxis, setFlowAxis] = useState<"vertical" | "horizontal">("vertical");
   // Receding planes: a mild vertical skew per column, so the levels read as depth rather than
   // as a flat wall of boxes. Purely presentational — geometry and hit-testing are untouched.
   const [depthView, setDepthView] = useState(true);
@@ -660,67 +668,123 @@ function MasterGraphCore({
    * tall levels wrap into sub-columns so the canvas keeps a readable proportion.
    */
   const structure = useMemo(() => {
-    const LAYER_GAP = 300, ROW_GAP = 96, SUBCOLUMN_GAP = 136, MAX_ROWS = 12;
-    const STAIR = depthView ? 26 : 0; // receding planes: each level sits slightly lower than the last
-    const ids = gnodes.map(n => n.id);
-    const outgoing = new Map<string, string[]>(ids.map(id => [id, [] as string[]]));
-    const incoming = new Map<string, string[]>(ids.map(id => [id, [] as string[]]));
+    const vertical = flowAxis === "vertical";
+    const LAYER_GAP = vertical ? 190 : 300;   // between levels, along the flow
+    const ROW_GAP = vertical ? 150 : 96;      // between siblings, across the flow
+    const WRAP_GAP = vertical ? 96 : 136;     // between wrapped sub-lines of a crowded level
+    const MAX_PER_LINE = 12;
+    const STAIR = depthView ? 26 : 0; // receding planes: each level steps slightly across the flow
+    const allIds = gnodes.map(n => n.id);
+    const outgoingAll = new Map<string, string[]>(allIds.map(id => [id, [] as string[]]));
+    const incomingAll = new Map<string, string[]>(allIds.map(id => [id, [] as string[]]));
     for (const link of glinks) {
       const source = link.source as string, target = link.target as string;
-      if (!outgoing.has(source) || !incoming.has(target)) continue;
-      outgoing.get(source)!.push(target);
-      incoming.get(target)!.push(source);
+      if (!outgoingAll.has(source) || !incomingAll.has(target)) continue;
+      outgoingAll.get(source)!.push(target);
+      incomingAll.get(target)!.push(source);
     }
 
-    // Back edges (the ones closing a cycle) — iterative DFS colouring: white 0, grey 1, black 2.
-    const colour = new Map<string, 0 | 1 | 2>();
-    const backEdges = new Set<string>();
-    for (const root of ids) {
-      if (colour.get(root)) continue;
-      colour.set(root, 1);
-      const stack: Array<{ id: string; next: number }> = [{ id: root, next: 0 }];
-      while (stack.length) {
-        const frame = stack[stack.length - 1];
-        const children = outgoing.get(frame.id)!;
-        if (frame.next < children.length) {
-          const child = children[frame.next++];
-          const childColour = colour.get(child) ?? 0;
-          if (childColour === 1) backEdges.add(`${frame.id}→${child}`);
-          else if (childColour === 0) { colour.set(child, 1); stack.push({ id: child, next: 0 }); }
-        } else { colour.set(frame.id, 2); stack.pop(); }
+    // Satellites: settings that nothing feeds and that feed exactly one formula. They carry no
+    // behaviour — a constant does not move — so putting them in the input column only buys a long
+    // edge across the canvas. Lifted out of the levels entirely and parked beside their consumer,
+    // which is where a reader looks for them anyway.
+    const satelliteOf = new Map<string, string>();
+    for (const id of allIds) {
+      if (incomingAll.get(id)!.length === 0 && outgoingAll.get(id)!.length === 1) {
+        satelliteOf.set(id, outgoingAll.get(id)![0]);
       }
     }
-    const isBackEdge = (source: string, target: string) => backEdges.has(`${source}→${target}`);
+    const ids = allIds.filter(id => !satelliteOf.has(id));
+    const outgoing = new Map<string, string[]>(ids.map(id => [id, (outgoingAll.get(id) ?? []).filter(t => !satelliteOf.has(t))]));
+    const incoming = new Map<string, string[]>(ids.map(id => [id, (incomingAll.get(id) ?? []).filter(s => !satelliteOf.has(s))]));
 
-    // Longest-path depth over the acyclic remainder.
-    const remainingParents = new Map<string, number>(ids.map(id => [id, 0]));
-    for (const link of glinks) {
-      const source = link.source as string, target = link.target as string;
-      if (!remainingParents.has(target) || isBackEdge(source, target)) continue;
-      remainingParents.set(target, remainingParents.get(target)! + 1);
-    }
-    const depthOf = new Map<string, number>(ids.map(id => [id, 0]));
-    const queue = ids.filter(id => remainingParents.get(id) === 0);
-    for (let cursor = 0; cursor < queue.length; cursor++) {
-      const id = queue[cursor];
-      for (const child of outgoing.get(id) ?? []) {
-        if (isBackEdge(id, child)) continue;
-        depthOf.set(child, Math.max(depthOf.get(child) ?? 0, (depthOf.get(id) ?? 0) + 1));
-        remainingParents.set(child, (remainingParents.get(child) ?? 1) - 1);
-        if (remainingParents.get(child) === 0) queue.push(child);
+    // Strongly connected components — the model's actual cyclic subsystems. Condensing them turns
+    // the graph into a true DAG, with no back-edge removal anywhere: a cycle lives INSIDE a
+    // component, never between them. Every multi-node component is then drawn as a closed ring,
+    // because that is precisely what it is — a part of the system that circulates instead of
+    // flowing. Feedback stops being an exception drawn as a long return arc and becomes geometry.
+    // Tarjan's algorithm, iterative: recursion would overflow the stack on a large model.
+    const componentOf = new Map<string, number>();
+    const components: string[][] = [];
+    {
+      const index = new Map<string, number>(), lowLink = new Map<string, number>();
+      const onStack = new Set<string>(), pending: string[] = [];
+      let counter = 0;
+      for (const root of ids) {
+        if (index.has(root)) continue;
+        const work: Array<{ id: string; next: number }> = [{ id: root, next: 0 }];
+        while (work.length) {
+          const frame = work[work.length - 1];
+          if (frame.next === 0) {
+            index.set(frame.id, counter); lowLink.set(frame.id, counter); counter++;
+            pending.push(frame.id); onStack.add(frame.id);
+          }
+          const children = outgoing.get(frame.id)!;
+          let descended = false;
+          while (frame.next < children.length) {
+            const child = children[frame.next++];
+            if (!index.has(child)) { work.push({ id: child, next: 0 }); descended = true; break; }
+            if (onStack.has(child)) lowLink.set(frame.id, Math.min(lowLink.get(frame.id)!, index.get(child)!));
+          }
+          if (descended) continue;
+          if (lowLink.get(frame.id) === index.get(frame.id)) {
+            const component: string[] = [];
+            for (;;) {
+              const member = pending.pop()!;
+              onStack.delete(member);
+              component.push(member);
+              if (member === frame.id) break;
+            }
+            for (const member of component) componentOf.set(member, components.length);
+            components.push(component);
+          }
+          work.pop();
+          if (work.length) {
+            const parent = work[work.length - 1];
+            lowLink.set(parent.id, Math.min(lowLink.get(parent.id)!, lowLink.get(frame.id)!));
+          }
+        }
       }
     }
+    const componentSize = (id: string) => components[componentOf.get(id) ?? -1]?.length ?? 1;
+    const inSameCycle = (source: string, target: string) =>
+      componentOf.get(source) != null && componentOf.get(source) === componentOf.get(target)
+      && componentSize(source) > 1;
 
-    const levels: string[][] = [];
+    // The condensation: one node per component, and it is acyclic by construction.
+    const componentOutgoing = components.map(() => new Set<number>());
+    const componentIncoming = components.map(() => new Set<number>());
     for (const id of ids) {
-      const depth = depthOf.get(id) ?? 0;
-      (levels[depth] ??= []).push(id);
+      const from = componentOf.get(id)!;
+      for (const child of outgoing.get(id) ?? []) {
+        const to = componentOf.get(child);
+        if (to == null || to === from) continue;
+        componentOutgoing[from].add(to);
+        componentIncoming[to].add(from);
+      }
     }
-    for (const level of levels) if (level) level.sort();
 
-    // Barycentre sweeps — order each level by where its neighbours sit, alternating direction.
-    const positionInLevel = new Map<string, number>();
-    const reindex = () => { for (const level of levels) level?.forEach((id, index) => positionInLevel.set(id, index)); };
+    // Longest-path depth over the condensation — no cycles to guard against.
+    const componentDepth = components.map(() => 0);
+    const parentsLeft = components.map((_, component) => componentIncoming[component].size);
+    const queue = components.map((_, component) => component).filter(component => parentsLeft[component] === 0);
+    for (let cursor = 0; cursor < queue.length; cursor++) {
+      const current = queue[cursor];
+      for (const child of componentOutgoing[current]) {
+        componentDepth[child] = Math.max(componentDepth[child], componentDepth[current] + 1);
+        if (--parentsLeft[child] === 0) queue.push(child);
+      }
+    }
+    const depthOf = new Map<string, number>(ids.map(id => [id, componentDepth[componentOf.get(id)!] ?? 0]));
+    const isBackEdge = (source: string, target: string) =>
+      !inSameCycle(source, target) && (depthOf.get(target) ?? 0) <= (depthOf.get(source) ?? 0);
+
+    const levels: number[][] = [];
+    components.forEach((_, component) => { (levels[componentDepth[component]] ??= []).push(component); });
+
+    // Barycentre sweeps over the condensation — order each level by where its neighbours sit.
+    const seatOf = new Map<number, number>();
+    const reindex = () => { for (const level of levels) level?.forEach((component, seat) => seatOf.set(component, seat)); };
     reindex();
     for (let sweep = 0; sweep < 8; sweep++) {
       const downstream = sweep % 2 === 0;
@@ -728,48 +792,119 @@ function MasterGraphCore({
       for (const levelIndex of order) {
         const level = levels[levelIndex];
         if (!level || level.length < 2) continue;
-        const neighbours = downstream ? incoming : outgoing;
-        const barycentre = new Map<string, number>();
-        for (const id of level) {
-          const heights = (neighbours.get(id) ?? [])
-            .filter(other => !(downstream ? isBackEdge(other, id) : isBackEdge(id, other)))
-            .map(other => positionInLevel.get(other))
-            .filter((value): value is number => value != null);
-          barycentre.set(id, heights.length
-            ? heights.reduce((sum, value) => sum + value, 0) / heights.length
-            : positionInLevel.get(id) ?? 0);
+        const neighbours = downstream ? componentIncoming : componentOutgoing;
+        const barycentre = new Map<number, number>();
+        for (const component of level) {
+          const seats = [...neighbours[component]].map(other => seatOf.get(other)).filter((seat): seat is number => seat != null);
+          barycentre.set(component, seats.length
+            ? seats.reduce((sum, seat) => sum + seat, 0) / seats.length
+            : seatOf.get(component) ?? 0);
         }
         level.sort((a, b) => barycentre.get(a)! - barycentre.get(b)!);
         reindex();
       }
     }
 
-    // Positions — one column per level, wrapping into sub-columns when a level runs tall.
+    // Going around a ring should follow the loop's own direction, so members are ordered by
+    // walking the cycle from wherever the rest of the model enters it.
+    const ringOrder = (members: string[]): string[] => {
+      const inside = new Set(members);
+      const entry = members.reduce((best, id) => {
+        const external = (incoming.get(id) ?? []).filter(source => !inside.has(source)).length;
+        const bestExternal = (incoming.get(best) ?? []).filter(source => !inside.has(source)).length;
+        return external > bestExternal ? id : best;
+      }, members[0]);
+      const ordered: string[] = [], seen = new Set<string>();
+      let current: string | undefined = entry;
+      while (current && !seen.has(current)) {
+        ordered.push(current); seen.add(current);
+        current = (outgoing.get(current) ?? []).find(next => inside.has(next) && !seen.has(next));
+      }
+      for (const member of members) if (!seen.has(member)) ordered.push(member);
+      return ordered;
+    };
+    const RING_SPACING = 104;
+    const ringRadius = (size: number) => Math.max(120, (size * RING_SPACING) / (2 * Math.PI));
+
+    // Positions. One line per level along the flow axis; a crowded level wraps into parallel
+    // sub-lines so the canvas keeps a readable proportion. `along` runs with the flow, `across`
+    // runs perpendicular to it — the vertical and horizontal arrangements are the same geometry
+    // with the two swapped, so nothing below has to be written twice.
     const placed = new Map<string, { x: number; y: number }>();
     const bands: Array<{ level: number; x0: number; x1: number; y0: number; y1: number; count: number }> = [];
-    let cursorX = 0;
+    const rings: Array<{ id: number; cx: number; cy: number; radius: number; size: number }> = [];
+    const toPoint = (along: number, across: number) => (vertical ? { x: across, y: along } : { x: along, y: across });
+    let cursorAlong = 0;
     levels.forEach((level, levelIndex) => {
       if (!level?.length) return;
-      const columns = Math.max(1, Math.ceil(level.length / MAX_ROWS));
-      const rows = Math.ceil(level.length / columns);
       const stair = levelIndex * STAIR;
+      // Each component claims room across the level: a lone node one seat, a cycle its diameter.
+      const footprint = level.map(component =>
+        components[component].length > 1 ? 2 * ringRadius(components[component].length) + ROW_GAP : ROW_GAP);
+      const spread = footprint.reduce((sum, size) => sum + size, 0);
+      let thickness = 0, acrossCursor = -spread / 2;
       let lowest = Infinity, highest = -Infinity;
-      level.forEach((id, index) => {
-        const column = Math.floor(index / rows), row = index % rows;
-        const rowsHere = Math.min(rows, level.length - column * rows);
-        const x = cursorX + column * SUBCOLUMN_GAP;
-        const y = (row - (rowsHere - 1) / 2) * ROW_GAP + stair;
-        placed.set(id, { x, y });
-        lowest = Math.min(lowest, y); highest = Math.max(highest, y);
+
+      level.forEach((component, seat) => {
+        const members = components[component];
+        const centreAcross = acrossCursor + footprint[seat] / 2 + stair;
+        acrossCursor += footprint[seat];
+        if (members.length === 1) {
+          placed.set(members[0], toPoint(cursorAlong, centreAcross));
+          lowest = Math.min(lowest, centreAcross); highest = Math.max(highest, centreAcross);
+          return;
+        }
+        // A cycle: its members sit on a closed ring, walked in the loop's own direction.
+        const radius = ringRadius(members.length);
+        const ordered = ringOrder(members);
+        ordered.forEach((id, position) => {
+          const angle = (position / ordered.length) * 2 * Math.PI - Math.PI / 2;
+          const along = cursorAlong + radius + Math.sin(angle) * radius;
+          const across = centreAcross + Math.cos(angle) * radius;
+          placed.set(id, toPoint(along, across));
+          lowest = Math.min(lowest, across); highest = Math.max(highest, across);
+        });
+        const centre = toPoint(cursorAlong + radius, centreAcross);
+        rings.push({ id: component, cx: centre.x, cy: centre.y, radius, size: members.length });
+        thickness = Math.max(thickness, 2 * radius);
       });
-      const width = (columns - 1) * SUBCOLUMN_GAP;
-      bands.push({ level: levelIndex, x0: cursorX, x1: cursorX + width, y0: lowest, y1: highest, count: level.length });
-      cursorX += width + LAYER_GAP;
+
+      const start = toPoint(cursorAlong, lowest), end = toPoint(cursorAlong + thickness, highest);
+      bands.push({
+        level: levelIndex,
+        x0: Math.min(start.x, end.x), x1: Math.max(start.x, end.x),
+        y0: Math.min(start.y, end.y), y1: Math.max(start.y, end.y),
+        count: level.reduce((sum, component) => sum + components[component].length, 0),
+      });
+      cursorAlong += thickness + LAYER_GAP;
     });
 
-    const nodes: GNode[] = gnodes.map(node => ({ ...node, ...(placed.get(node.id) ?? { x: 0, y: 0 }) }));
-    return { nodes, depthOf, bands, isBackEdge };
-  }, [gnodes, glinks, depthView]);
+    // Satellites park just upstream of their consumer, stacked so several settings on one formula
+    // stay tidy.
+    const satellitesByHost = new Map<string, string[]>();
+    for (const [id, host] of satelliteOf) (satellitesByHost.get(host) ?? satellitesByHost.set(host, []).get(host)!).push(id);
+    for (const [host, attached] of satellitesByHost) {
+      const anchor = placed.get(host);
+      if (!anchor) continue;
+      attached.forEach((id, index) => {
+        const offset = (index - (attached.length - 1) / 2) * (vertical ? 118 : 26);
+        placed.set(id, vertical
+          ? { x: anchor.x + offset, y: anchor.y - 78 }
+          : { x: anchor.x - 128, y: anchor.y + offset });
+      });
+    }
+
+    const nodes: GNode[] = gnodes.map(node => ({
+      ...node,
+      satellite: satelliteOf.has(node.id),
+      ...(placed.get(node.id) ?? { x: 0, y: 0 }),
+    }));
+    return {
+      nodes, depthOf, bands, rings, isBackEdge, inSameCycle, vertical,
+      satelliteCount: satelliteOf.size,
+      cycleNodeCount: components.reduce((sum, members) => sum + (members.length > 1 ? members.length : 0), 0),
+    };
+  }, [gnodes, glinks, depthView, flowAxis]);
 
   /* Organic (force) layout — kept for dense clusters, run synchronously to convergence. */
   const organicNodes = useMemo<GNode[]>(() => {
@@ -877,7 +1012,42 @@ function MasterGraphCore({
     const sourceHalf = nodeWidth(source.name) / 2, targetHalf = nodeWidth(target.name) / 2;
     const sourceX = source.x!, sourceY = source.y!, targetX = target.x!, targetY = target.y!;
     if (layoutMode === "structure") {
+      // A satellite sits right beside the formula it feeds: a short straight stub, because a curve
+      // over that distance would only be decoration.
+      if (source.satellite) {
+        return { d: `M${sourceX},${sourceY} L${targetX},${targetY}`, feedback: false, stub: true };
+      }
+      // Inside a cycle the two nodes are neighbours on a ring, so the edge is a short chord that
+      // bows with the ring — travel around the loop, not across the canvas.
+      if (structure.inSameCycle(source.id, target.id)) {
+        const dx = targetX - sourceX, dy = targetY - sourceY;
+        const distance = Math.hypot(dx, dy) || 1;
+        const bow = Math.min(distance * 0.16, 26);
+        return {
+          d: `M${sourceX},${sourceY} Q${(sourceX + targetX) / 2 - (dy / distance) * bow},${(sourceY + targetY) / 2 + (dx / distance) * bow} ${targetX},${targetY}`,
+          feedback: false,
+          ring: true,
+        };
+      }
       const forward = (structure.depthOf.get(target.id) ?? 0) > (structure.depthOf.get(source.id) ?? 0);
+      if (structure.vertical) {
+        if (forward) {
+          const startY = sourceY + NODE_H / 2, endY = targetY - NODE_H / 2 - 9;
+          const reach = Math.max(38, (endY - startY) * 0.45);
+          return {
+            d: `M${sourceX},${startY} C${sourceX},${startY + reach} ${targetX},${endY - reach} ${targetX},${endY}`,
+            feedback: false,
+          };
+        }
+        // Feedback runs against the flow, so it swings out to the side and comes back — the only
+        // upstream travel on the canvas.
+        const startX = sourceX + sourceHalf, endX = targetX + targetHalf + 9;
+        const swing = 70 + Math.min(130, Math.abs(sourceY - targetY) * 0.14);
+        return {
+          d: `M${startX},${sourceY} C${startX + swing},${sourceY} ${endX + swing},${targetY} ${endX},${targetY}`,
+          feedback: true,
+        };
+      }
       if (forward) {
         const startX = sourceX + sourceHalf, endX = targetX - targetHalf - 9;
         const reach = Math.max(46, (endX - startX) * 0.45);
@@ -1019,7 +1189,7 @@ function MasterGraphCore({
   };
 
   // The ranking lens — what "top" MEANS is the analyst's choice, and the chips re-rank live.
-  const [rankLens, setRankLens] = useState<"influence-out" | "influence-in" | "connections" | "volatility" | "whatif" | "curvature">("influence-out");
+  const [rankLens, setRankLens] = useState<"influence-out" | "influence-in" | "connections" | "volatility" | "whatif" | "curvature" | "alignment">("influence-out");
   const nameToNodeId = useMemo(() => {
     const byName = new Map<string, string>();
     for (const parameter of stateful_parameters) byName.set(parameter.name, `s-${parameter.id}`);
@@ -1056,21 +1226,42 @@ function MasterGraphCore({
   };
 
   const fmtPct = (v: number) => `${Math.abs(v * 100) >= 1000 ? compactNumber(Math.abs(v * 100)) : Math.abs(v * 100).toFixed(1)}%`;
-  const rankedChips: { id: string; metric: string; tone?: "up" | "down" }[] = (() => {
+  const rankedChips: { id: string; metric: string; tone?: "up" | "down"; share?: number; hint?: string }[] = (() => {
     // Backend-canonical rankings first — the structure service already ranked every lens.
     const canonical = backendRanking(rankLens);
     if (canonical) {
-      const chips: { id: string; metric: string; tone?: "up" | "down" }[] = [];
+      const chips: { id: string; metric: string; tone?: "up" | "down"; share?: number; hint?: string }[] = [];
+      // Sensitivity and curvature sum derivatives taken against DIFFERENT targets, each in its own
+      // units — the absolute total is dimensionally meaningless and, on a compounding model, runs
+      // to 1e27. What is meaningful is the comparison between parameters, so these lenses report
+      // each one's share of the strongest. Lenses that are already dimensionless (percentages,
+      // link counts) keep their own units.
+      const strongest = Math.max(...canonical.map(entry => Math.abs(entry.value)), 1e-12);
+      const leader = canonical[0]?.name;
       for (const { name, value } of canonical) {
         const id = nameToNodeId.get(name);
         if (!id) continue;
+        const share = Math.abs(value) / strongest;
+        // A bare "100%" beside a parameter reads as its VALUE. It is not: it is how this one
+        // compares to the strongest of them. So the leader says so in words, and the rest are
+        // stated as a fraction OF it — the comparison is the whole point of a ranking.
+        const relative = name === leader ? "strongest" : `${fmtPct(share)} of top`;
         const metric =
           rankLens === "connections" ? `${value} link${value === 1 ? "" : "s"}`
           : rankLens === "volatility" ? `±${fmtPct(value / 2)}`
           : rankLens === "whatif" ? `${value > 0 ? "▲" : "▼"}${fmtPct(value)}`
-          : rankLens === "curvature" ? `∂² ${compactNumber(value)}`
-          : `β ${compactNumber(value)}`;
-        chips.push({ id, metric, ...(rankLens === "whatif" ? { tone: (value > 0 ? "up" : "down") as "up" | "down" } : {}) });
+          : relative;
+        const hint =
+          rankLens === "connections" ? `${name} is wired to ${value} other parameter${value === 1 ? "" : "s"}`
+          : rankLens === "volatility" ? `${name} swings ±${fmtPct(value / 2)} around its own average over the run`
+          : rankLens === "whatif" ? `${name} moved ${fmtPct(value)} ${value > 0 ? "up" : "down"} versus the baseline run`
+          : rankLens === "curvature" ? `${name}'s effect bends ${name === leader ? "more than any other lever's" : `${fmtPct(share)} as much as ${leader}'s`} — second-order (∂²)`
+          : rankLens === "alignment" ? `${name} moves the system ${name === leader ? "along more directions than any other lever" : `${fmtPct(share)} as much as ${leader}`} — first-order (JᵀJ)`
+          : `${name} ${name === leader ? "exerts the most influence in the model" : `exerts ${fmtPct(share)} of the influence ${leader} does`}`;
+        chips.push({
+          id, metric, share, hint,
+          ...(rankLens === "whatif" ? { tone: (value > 0 ? "up" : "down") as "up" | "down" } : {}),
+        });
       }
       return chips;
     }
@@ -1105,6 +1296,7 @@ function MasterGraphCore({
     : rankLens === "connections" ? "ti-affiliate"
     : rankLens === "volatility" ? "ti-wave-sine"
     : rankLens === "curvature" ? "ti-math-function"
+    : rankLens === "alignment" ? "ti-vector-triangle"
     : "ti-adjustments";
 
   const searchMatches = searchQuery.trim().length > 0
@@ -1132,6 +1324,7 @@ function MasterGraphCore({
           <option value="volatility">Top · most volatile</option>
           <option value="whatif" disabled={!hb}>Top · what-if Δ{hb ? "" : " (move a slider)"}</option>
           <option value="curvature" disabled={!backendRanking("curvature")}>Top · curvature (∂²)</option>
+          <option value="alignment" disabled={!backendRanking("alignment")}>Top · alignment (JᵀJ)</option>
         </select>
         {rankedChips.map(chip => {
           const node = nodeById.get(chip.id);
@@ -1151,13 +1344,22 @@ function MasterGraphCore({
               key={chip.id}
               type="button"
               onClick={() => toggleFocus(chip.id)}
-              className="flex items-center gap-1 h-[22px] px-2 rounded-full text-[9.5px] font-semibold transition-all hover:brightness-115"
+              className="relative flex items-center gap-1 h-[22px] px-2 rounded-full text-[9.5px] font-semibold transition-all hover:brightness-115 overflow-hidden"
               style={toneStyle}
-              title={`${node.name} · click to focus its zone`}
+              title={`${chip.hint ?? node.name} · click to focus its zone`}
             >
-              <i className={`ti ${lensIcon} text-[9px]`} aria-hidden="true"></i>
-              <span className="max-w-[104px] truncate">{node.name}</span>
-              <span className="font-mono text-[8.5px]" style={{ opacity: 0.75 }}>{chip.metric}</span>
+              {/* The rank as a quantity, not just an order: the fill is how this one measures
+                  against the strongest, readable before the number is even parsed. */}
+              {chip.share != null && (
+                <span
+                  className="absolute inset-y-0 left-0 pointer-events-none"
+                  style={{ width: `${Math.max(3, chip.share * 100)}%`, background: "currentColor", opacity: 0.14 }}
+                  aria-hidden="true"
+                />
+              )}
+              <i className={`ti ${lensIcon} text-[9px] relative`} aria-hidden="true"></i>
+              <span className="max-w-[104px] truncate relative">{node.name}</span>
+              <span className="font-mono text-[8.5px] relative" style={{ opacity: 0.75 }}>{chip.metric}</span>
             </button>
           );
         })}
@@ -1181,6 +1383,18 @@ function MasterGraphCore({
               </button>
             ))}
           </div>
+          {layoutMode === "structure" && (
+            <button
+              type="button"
+              onClick={() => setFlowAxis(axis => (axis === "vertical" ? "horizontal" : "vertical"))}
+              title={flowAxis === "vertical" ? "Causality runs downward — switch to left-to-right" : "Causality runs left to right — switch to downward"}
+              className="h-[24px] px-2 rounded-full text-[9px] font-semibold transition-all"
+              style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.55)" }}
+            >
+              <i className={`ti ${flowAxis === "vertical" ? "ti-arrow-down" : "ti-arrow-right"} text-[10px] mr-1 align-middle`} aria-hidden="true"></i>
+              Flow
+            </button>
+          )}
           {layoutMode === "structure" && (
             <button
               type="button"
@@ -1353,10 +1567,10 @@ function MasterGraphCore({
               const src = nodeById.get(link.source as string);
               const tgt = nodeById.get(link.target as string);
               if (!src || !tgt || src.x == null || tgt.x == null) return null;
-              const { d, feedback } = edgeGeometry(src, tgt);
+              const { d, feedback, stub, ring } = edgeGeometry(src, tgt) as { d: string; feedback: boolean; stub?: boolean; ring?: boolean };
               const touches = edgeTouchesFocus(link);
               const dimmed = focusIds.length > 0 && !touches;
-              const width = (1 + (Math.abs(link.influence) / maxInfluence) * 3) * (touches ? 1.4 : 1);
+              const width = stub ? 1 : (1 + (Math.abs(link.influence) / maxInfluence) * 3) * (touches ? 1.4 : 1);
               return (
                 <path
                   key={i}
@@ -1365,15 +1579,42 @@ function MasterGraphCore({
                   stroke={edgeColor(link.direction)}
                   strokeWidth={width}
                   strokeLinecap="round"
-                  markerEnd={`url(#${arrowId(link.direction)})`}
-                  opacity={dimmed ? 0.05 : touches ? 1 : feedback ? 0.5 : 0.75}
+                  markerEnd={stub ? undefined : `url(#${arrowId(link.direction)})`}
+                  opacity={dimmed ? 0.05 : touches ? 1 : stub ? 0.35 : feedback ? 0.5 : 0.75}
                   // Focused edges flow: dashes travel source → target, so causal direction is felt,
                   // not deduced. Everything else stays perfectly still.
-                  strokeDasharray={touches ? "7 7" : feedback ? "5 4" : undefined}
+                  strokeDasharray={touches ? "7 7" : feedback && !ring ? "5 4" : undefined}
                   style={{ transition: "opacity 0.2s", animation: touches ? "mmgFlow 1.1s linear infinite" : undefined }}
                 />
               );
             })}
+            {/* Cycle rings — a subsystem that CIRCULATES rather than flows. Drawn as the closed
+                loop it is, so feedback is visible as shape instead of as arcs doubling back. */}
+            {layoutMode === "structure" && structure.rings.map(ring => (
+              <g key={`ring-${ring.id}`} style={{ pointerEvents: "none" }}>
+                <circle
+                  cx={ring.cx} cy={ring.cy} r={ring.radius}
+                  fill="none"
+                  stroke="rgba(var(--accent-rgb),0.30)"
+                  strokeWidth={1.4}
+                  strokeDasharray="10 8"
+                />
+                <text
+                  x={ring.cx} y={ring.cy - 4} textAnchor="middle"
+                  fontSize="12" fontWeight="700" fontFamily="ui-sans-serif, system-ui, sans-serif"
+                  style={{ fill: "rgba(var(--accent-rgb),0.42)", letterSpacing: "0.1em", textTransform: "uppercase" }}
+                >
+                  Feedback loop
+                </text>
+                <text
+                  x={ring.cx} y={ring.cy + 10} textAnchor="middle"
+                  fontSize="9.5" fontFamily="ui-monospace, monospace"
+                  style={{ fill: "rgba(var(--accent-rgb),0.32)" }}
+                >
+                  {ring.size} nodes circulating
+                </text>
+              </g>
+            ))}
             {/* Interaction layer — how two levers bend TOGETHER. Symmetric, so no arrowheads:
                 these arcs are deliberately unlike the causal curves, because they are not wiring. */}
             {showInteractions && interactionPairs?.pairs.map((pair, index) => {
@@ -1404,9 +1645,53 @@ function MasterGraphCore({
                 </path>
               );
             })}
+            {/* Satellite settings — drawn as compact chips, not full nodes. A constant has no
+                trajectory to plot and no trend to colour, so a full behaviour node would be an
+                empty frame; the chip states its name and value, which is all there is. */}
+            {layoutMode === "structure" && layoutNodes.map(node => {
+              if (!node.satellite || node.x == null || node.y == null) return null;
+              const label = nodeLabel(node.name);
+              const value = valueOf(node.name);
+              const chipWidth = Math.max(58, label.length * 5.6 + 22);
+              const isFocus = focusRingColor(node.id) != null;
+              const inZone = focusNeighbourhood == null || focusNeighbourhood.has(node.id);
+              return (
+                <g
+                  key={node.id}
+                  data-node-id={node.id}
+                  transform={`translate(${node.x - chipWidth / 2},${node.y - 9})`}
+                  style={{ cursor: "pointer", opacity: inZone ? 1 : 0.12, transition: "opacity 0.2s" }}
+                  onClick={e => {
+                    e.stopPropagation();
+                    setFocusIds(prev => (prev.includes(node.id) ? prev.filter(id => id !== node.id) : [...prev, node.id]));
+                  }}
+                >
+                  <title>{`${node.name}${value != null ? ` = ${compactNumber(value)}` : ""} — a setting feeding only ${nodeById.get(glinks.find(l => l.source === node.id)?.target as string ?? "")?.name ?? "one formula"}`}</title>
+                  <rect
+                    width={chipWidth} height={18} rx={9}
+                    style={{
+                      fill: "rgba(var(--fg-rgb),0.06)",
+                      stroke: isFocus ? "rgba(var(--accent-rgb),0.9)" : "rgba(var(--fg-rgb),0.16)",
+                      strokeWidth: isFocus ? 1.6 : 1,
+                    }}
+                  />
+                  <text x={7} y={12.5} fontSize="7.5" fontWeight="600" fontFamily="ui-sans-serif, system-ui, sans-serif"
+                        style={{ fill: "rgba(var(--fg-rgb),0.62)" }}>
+                    {label}
+                  </text>
+                  {value != null && (
+                    <text x={chipWidth - 6} y={12.5} textAnchor="end" fontSize="7" fontFamily="ui-monospace, monospace"
+                          style={{ fill: "rgba(var(--fg-rgb),0.45)" }}>
+                      {compactNumber(value)}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
             {/* nodes */}
             {layoutNodes.map(node => {
               if (node.x == null || node.y == null) return null;
+              if (layoutMode === "structure" && node.satellite) return null;
               const s = trendStyle(trendOf(node.name));
               const isActive = pinned.has(node.id);
               const ringColor = focusRingColor(node.id);
@@ -1836,12 +2121,20 @@ function MasterGraphCore({
         <ArrowDot color="rgba(52,211,153,0.75)" label="positive influence" />
         <ArrowDot color="rgba(248,113,113,0.75)" label="negative influence" />
         <span className="text-[8px] font-medium" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>thicker border = stronger driver</span>
-        {layoutMode === "structure" && (
+        {layoutMode === "structure" && structure.rings.length > 0 && (
           <span className="flex items-center gap-1 text-[8px] font-medium" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
-            <svg width="18" height="8" aria-hidden="true">
-              <path d="M1,7 C1,1 17,1 17,7" fill="none" stroke="rgba(160,160,180,0.7)" strokeWidth="1.4" strokeDasharray="5 4" />
+            <svg width="12" height="12" aria-hidden="true">
+              <circle cx="6" cy="6" r="4.5" fill="none" stroke="rgba(var(--accent-rgb),0.7)" strokeWidth="1.2" strokeDasharray="3 2" />
             </svg>
-            curve back = feedback loop
+            ring = a subsystem that circulates ({structure.rings.length} loops, {structure.cycleNodeCount} of {layoutNodes.length} nodes)
+          </span>
+        )}
+        {layoutMode === "structure" && structure.satelliteCount > 0 && (
+          <span className="flex items-center gap-1 text-[8px] font-medium" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+            <svg width="20" height="8" aria-hidden="true">
+              <rect x="1" y="1" width="18" height="6" rx="3" fill="rgba(160,160,180,0.18)" stroke="rgba(160,160,180,0.5)" strokeWidth="0.8" />
+            </svg>
+            small chip = a setting feeding only that one formula ({structure.satelliteCount} of them)
           </span>
         )}
         {showInteractions && interactionPairs && (
