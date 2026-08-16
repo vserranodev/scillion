@@ -41,3 +41,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# sdk generation — dropped in the project root whenever the generator fails, and one of these
+# reached a commit before anyone noticed
+openapi-ts-error-*.log

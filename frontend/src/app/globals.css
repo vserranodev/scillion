@@ -29,6 +29,13 @@
   /* ── accent ── */
   --accent: #d4a843;
   --accent-rgb: 212, 168, 67;
+
+  /* Scaffolding — the wireframes and grids a 3D view is read against, rather than the data drawn
+     on them. It is the accent here because on the dark canvas that amber carries 8.9:1 and looks
+     right; the light theme overrides it, because the same amber on cream is 1.9:1 and effectively
+     disappears. An accent is chosen for identity, a scaffold for contrast, so they part company as
+     soon as the background changes. */
+  --scaffold-rgb: 212, 168, 67;
   --accent-muted: rgba(212, 168, 67, 0.15);
   --accent-subtle: rgba(212, 168, 67, 0.08);
 
@@ -88,6 +95,11 @@
 /* ── Light theme ───────────────────────────────────── */
 [data-theme="light"] {
   color-scheme: light;
+
+  /* Same family as the accent, taken down until it actually holds against the cream: 5.0:1 rather
+     than 1.9:1. Deliberately not a neutral grey — the wireframe stays recognisably the same object
+     across both themes, it just stops being invisible in one of them. */
+  --scaffold-rgb: 132, 94, 16;
 
   /* ── surfaces ── */
   --bg-base: #f4ede0;

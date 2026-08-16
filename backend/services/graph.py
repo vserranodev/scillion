@@ -11,9 +11,12 @@ semantics.
 Mathematical objects, named as what they are:
 
   jacobian        J[target, source] = ∂target/∂source — exact first-order partial derivatives
-                  from the engine's reverse-mode autodiff, captured at the final step AND at the
-                  run's midpoint (influence shift over time). Every node is an output: one row
-                  each, none privileged.
+                  from the engine's reverse-mode autodiff, at the final step. Every node is an
+                  output: one row each, none privileged.
+  jacobian_midpoint
+                  the same partial derivatives taken halfway through the run, so influence can be
+                  compared against its own earlier self — how the model's sensitivities shift as it
+                  evolves. A property of the base model, so what-if runs omit it.
   jacobian_gram   G = JᵀJ over the model's levers, G[i, j] = Σ over every output of
                   (∂output/∂θᵢ)(∂output/∂θⱼ). Built from first derivatives only — it is NOT a
                   Hessian; it is the Gram matrix of the Jacobian (the Gauss-Newton matrix).
@@ -22,12 +25,27 @@ Mathematical objects, named as what they are:
                   equivalently the gradient of the Jacobian. Contracted along the output axis by
                   Frobenius norm for the output-agnostic view, and kept per output so a node can
                   be asked about its own interactions.
-  correlation     Pearson r of two trajectories over the whole horizon (co-movement).
-  edges           the declared structure (source appears in target's operation), each carrying
-                  its partial derivative and correlation.
+  edges           the declared structure (source appears in target's operation), each carrying its
+                  partial derivative and its Pearson correlation — the co-movement of the two
+                  trajectories over the whole horizon.
   nodes           per-parameter behaviour: final, mean, trend, volatility, what-if delta.
   rankings        every lens ranked here: sensitivity exerted/received, degree, volatility,
                   what-if delta, curvature, alignment.
+
+And the rest of the object, so this list is the whole contract rather than the interesting half:
+
+  names           the shared basis — the model's parameters in a fixed order. Every matrix above
+                  is indexed by it.
+  levers          the subset of names that can be moved directly: constants and stateful initial
+                  values. The Gram matrix and the Hessian tensor are expressed over these.
+  history         trajectories per parameter, and `base_history` the override-free run beside it.
+                  Both omitted when the caller already carries them — the simulate response does.
+  jacobian_components
+                  un-collapsed per-component derivatives for n-dimensional entries, present only
+                  when reduce="components", so dimensionality is never silently averaged away.
+  meta            the run's parameters and its honest declarations: Hessian status and output
+                  coverage, which fields were omitted and why, what the midpoint Jacobian is
+                  measured against.
 
 Representation
 --------------
