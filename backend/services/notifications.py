@@ -18,6 +18,10 @@ class NotificationEvent(str, Enum):
     STEP_COMPLETED = "step_completed"
     ACTION_PROPOSED = "action_proposed"
     ACTION_CREATED = "action_created"
+    # Approved/rejected are written by api/routers/action.py. They were emitted for a long time
+    # without being declared here, because nothing validated a notification on the way out.
+    ACTION_APPROVED = "action_approved"
+    ACTION_REJECTED = "action_rejected"
     ACTION_EXECUTED = "action_executed"
     ACTION_BLOCKED = "action_blocked"
     ACTION_FAILED = "action_failed"

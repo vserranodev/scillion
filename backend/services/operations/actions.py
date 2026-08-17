@@ -11,6 +11,7 @@ import models  # registers all ORM models
 from backend.database import Session as db_session_factory
 from models.crud.action import get_action_by_id_internal, get_decrypted_config
 from services.operations.celery_app import celery
+from services.notifications import NotificationEvent
 from services.operations.simulation import _write_notification
 
 logger = logging.getLogger(__name__)
@@ -66,7 +67,7 @@ async def _execute_action_async(action_id: int) -> dict:
             await _write_notification(
                 db,
                 state_id=state_id,
-                event="action_blocked",
+                event=NotificationEvent.ACTION_BLOCKED,
                 message=f"Action '{action.name}' blocked — action execution is disabled in your AI settings.",
                 data={"action_id": action_id, "operation_id": action.operation_id},
             )
@@ -126,7 +127,7 @@ async def _execute_action_async(action_id: int) -> dict:
             await _write_notification(
                 db,
                 state_id=(await _get_state_id(db, action.operation_id)),
-                event="action_executed",
+                event=NotificationEvent.ACTION_EXECUTED,
                 message=f"Action '{action.name}' executed → HTTP {response.status_code}",
                 data={"action_id": action_id, "operation_id": action.operation_id, "response_status": response.status_code},
             )
@@ -141,7 +142,7 @@ async def _execute_action_async(action_id: int) -> dict:
             await _write_notification(
                 db,
                 state_id=(await _get_state_id(db, action.operation_id)),
-                event="action_failed",
+                event=NotificationEvent.ACTION_FAILED,
                 message=f"Action '{action.name}' failed: {exc}",
                 data={"action_id": action_id, "operation_id": action.operation_id, "error": str(exc)},
             )
@@ -198,7 +199,7 @@ async def _execute_prometheus_action(db, action, state_id: int, config: dict) ->
         action.response_body = {"result": answer}
         await db.commit()
         await _write_notification(
-            db, state_id=state_id, event="action_executed",
+            db, state_id=state_id, event=NotificationEvent.ACTION_EXECUTED,
             message=f"Action '{action.name}' ran: {(answer or '').strip()[:200]}",
             data={"action_id": action.id, "operation_id": action.operation_id},
         )
@@ -209,7 +210,7 @@ async def _execute_prometheus_action(db, action, state_id: int, config: dict) ->
         action.response_body = {"error": str(exc)}
         await db.commit()
         await _write_notification(
-            db, state_id=state_id, event="action_failed",
+            db, state_id=state_id, event=NotificationEvent.ACTION_FAILED,
             message=f"Action '{action.name}' failed: {exc}",
             data={"action_id": action.id, "operation_id": action.operation_id},
         )

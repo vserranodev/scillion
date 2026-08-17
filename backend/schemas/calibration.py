@@ -32,7 +32,7 @@ class ComponentDrift(BaseModel):
     drift_pct: float  # signed percentage
 
 
-class VariableDrift(BaseModel):
+class ParameterDrift(BaseModel):
     name: str
     kind: str
     rms_drift_pct: float  # single number for sorting and colour-coding
@@ -54,7 +54,7 @@ class CalibrationRecord(BaseModel):
     state_id: int
     simulation_id: Optional[int] = None
     overall_drift_pct: float
-    variable_drifts: Optional[list] = None
+    parameter_drifts: Optional[list] = None
     suggestions: Optional[list] = None
     applied_updates: Optional[list] = None
     created_at: datetime
@@ -66,24 +66,24 @@ class CalibrationResponse(BaseModel):
     calibration_id: Optional[int] = None  # DB id of the saved calibration record
     simulation_id: int
     predicted: dict[str, list[float]]   # stored simulation history (or final-iteration history)
-    overall_drift_pct: float            # RMS drift across all observed variables
-    variable_drifts: list[VariableDrift]  # sorted by rms_drift_pct desc
+    overall_drift_pct: float            # RMS drift across all observed parameters
+    parameter_drifts: list[ParameterDrift]  # sorted by rms_drift_pct desc
     suggestions: list[AdjustmentSuggestion]  # sorted by impact_score desc
     missing_equation_hint: Optional[str] = None
     # Drift % at each Gauss-Newton iteration. None when n_iterations=1.
     iteration_history: Optional[list[float]] = None
 
 
-class VariableUpdate(BaseModel):
+class ParameterAdjustment(BaseModel):
     parameter_id: int
     kind: str
     new_value: float
 
 
 class ApplyCalibrationRequest(BaseModel):
-    updates: list[VariableUpdate]
+    updates: list[ParameterAdjustment]
     calibration_id: Optional[int] = None  # link back to the calibration run that produced these
 
 
 class ApplyCalibrationResponse(BaseModel):
-    applied: int  # number of variables successfully updated
+    applied: int  # number of parameters successfully updated

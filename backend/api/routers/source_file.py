@@ -91,7 +91,7 @@ async def upload_source_file(
     await _write_notification(
         db_session,
         state_id,
-        event=NotificationEvent.SOURCE_FILE_ADDED.value,
+        event=NotificationEvent.SOURCE_FILE_ADDED,
         message=f"Source file attached — {record.filename}",
         data={"source_file_id": record.id, "filename": record.filename, "kind": kind},
     )

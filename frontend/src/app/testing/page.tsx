@@ -163,7 +163,7 @@ export default function TestingPage() {
 
       // 3. Build input vector from step-0 of the simulation (initial conditions)
       // history values may be arrays of D realizations per step — take the first realization
-      const step0Row = latestModel.variable_names.map((n) => {
+      const step0Row = latestModel.parameter_names.map((n) => {
         const col = history?.[n];
         const v = col?.[0];
         return Array.isArray(v) ? (v[0] ?? 0) : (v ?? 0);
@@ -230,7 +230,7 @@ export default function TestingPage() {
 
         {model && (
           <div className="text-xs text-white/30 font-mono">
-            model #{model.id} · {model.variable_names.length} vars · {model.steps_trained_on} steps · loss {model.final_loss?.toFixed(6) ?? "—"}
+            model #{model.id} · {model.parameter_names.length} vars · {model.steps_trained_on} steps · loss {model.final_loss?.toFixed(6) ?? "—"}
           </div>
         )}
 
@@ -240,7 +240,7 @@ export default function TestingPage() {
             <p className="text-xs text-white/25">
               Compare these values against the simulation history to verify the model continues the trajectory.
             </p>
-            <ForecastTable forecast={forecast} variableNames={model.variable_names} />
+            <ForecastTable forecast={forecast} variableNames={model.parameter_names} />
           </Panel>
         )}
 
@@ -258,7 +258,7 @@ export default function TestingPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {model.variable_names.map((name) => {
+                  {model.parameter_names.map((name) => {
                     const col = simHistory[name];
                     return (
                       <tr key={name} className="border-t border-white/5">

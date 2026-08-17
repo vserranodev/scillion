@@ -235,7 +235,7 @@ async def train_scillion(
         epochs                   = request.epochs,
         model                    = "serrana",
         embedding_shape          = list(embedding.tensor.shape),
-        variable_names           = embedding.variable_names,
+        parameter_names           = embedding.parameter_names,
         losses                   = [{"epoch": e["epoch"], "loss": e["loss"] if math.isfinite(e["loss"]) else 0.0} for e in result.training_log],
         final_loss               = final_loss,
         predicted_next_state     = prediction,
@@ -256,7 +256,7 @@ async def predict(
 ):
     _guard(current_user)
 
-    n_vars = len(request.variable_names)
+    n_vars = len(request.parameter_names)
     if len(request.input_vector) != n_vars:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -272,7 +272,7 @@ async def predict(
     )
 
     return ScillionPredictResponse(
-        variable_names       = request.variable_names,
+        parameter_names       = request.parameter_names,
         model                = "serrana",
         predicted_next_state = preds[0]["prediction"],
     )

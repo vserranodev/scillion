@@ -10,7 +10,7 @@ async def create_calibration(
     state_id: int,
     simulation_id: int | None,
     overall_drift_pct: float,
-    variable_drifts: list,
+    parameter_drifts: list,
     suggestions: list,
     user_id: int,
 ) -> Calibration:
@@ -18,7 +18,7 @@ async def create_calibration(
         state_id=state_id,
         simulation_id=simulation_id,
         overall_drift_pct=overall_drift_pct,
-        variable_drifts=variable_drifts,
+        parameter_drifts=parameter_drifts,
         suggestions=suggestions,
     )
     db_session.add(record)

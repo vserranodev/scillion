@@ -97,7 +97,7 @@ async def train_predictive_model(
 
     # 3. Build an Embedding from each simulation's stored history
     embeddings: list[Embedding] = []
-    variable_names: list[str] | None = None
+    parameter_names: list[str] | None = None
 
     for sim in simulations:
         if not sim.results or "history" not in sim.results:
@@ -105,36 +105,36 @@ async def train_predictive_model(
             continue
         history = cast(dict, sim.results)["history"]
         sim_vars = list(history.keys())
-        if variable_names is None:
-            variable_names = sim_vars
-        elif set(sim_vars) != set(variable_names):
-            added   = sorted(set(sim_vars) - set(variable_names))
-            removed = sorted(set(variable_names) - set(sim_vars))
+        if parameter_names is None:
+            parameter_names = sim_vars
+        elif set(sim_vars) != set(parameter_names):
+            added   = sorted(set(sim_vars) - set(parameter_names))
+            removed = sorted(set(parameter_names) - set(sim_vars))
             detail  = (
-                f"Simulation {sim.id} was run with a different variable configuration. "
+                f"Simulation {sim.id} was run with a different parameter configuration. "
                 + (f"Added since then: {added}. " if added else "")
                 + (f"Removed since then: {removed}. " if removed else "")
-                + "Only select simulations run with the same model variables."
+                + "Only select simulations run with the same model parameters."
             )
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
-        emb = Embedding.builder(history, variable_names, dimensionality=dimensionality)
+        emb = Embedding.builder(history, parameter_names, dimensionality=dimensionality)
         embeddings.append(emb)
 
-    if not embeddings or not variable_names:
+    if not embeddings or not parameter_names:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Could not extract any usable trajectories from the selected simulations.",
         )
 
-    n_vars      = len(variable_names)
+    n_vars      = len(parameter_names)
     total_steps = sum(emb.steps for emb in embeddings)
     sim_ids     = [sim.id for sim in simulations]
     logger.info(f"[TRAIN] {len(embeddings)} sim(s), {total_steps} steps, {n_vars} vars")
 
-    # 4. Build engine state — needed to classify variables as stateful/stateless for bounds
+    # 4. Build engine state — needed to classify parameters as stateful/stateless for bounds
     engine_state, _, _ = await _build_state_from_db(db_session, request.state_id, current_user.id)
 
-    # 4b. Build variable bounds for prediction-time clipping.
+    # 4b. Build parameter bounds for prediction-time clipping.
     # Stateful parameters default to min=0 — physically non-negative.
     # Stateless parameters without an operation (constants) also default to min=0.
     # Stateless parameters with an operation are unconstrained — derived quantities can go negative.
@@ -154,17 +154,17 @@ async def train_predictive_model(
             if "max" in bounds and bounds["max"] is not None:
                 entry["max"] = max(bounds["max"], entry.get("max", bounds["max"]))
 
-    variable_bounds: list[list[float | None]] = []
-    for name in variable_names:
+    parameter_bounds: list[list[float | None]] = []
+    for name in parameter_names:
         if name in stateful_names or name in fixed_parameter_names:
             c = merged.get(name, {})
-            variable_bounds.append([c.get("min", 0.0), c.get("max", None)])
+            parameter_bounds.append([c.get("min", 0.0), c.get("max", None)])
         else:
-            variable_bounds.append([None, None])
+            parameter_bounds.append([None, None])
 
     logger.info(
-        f"[TRAIN] variable_bounds: "
-        f"{sum(1 for b in variable_bounds if b[0] is not None)}/{n_vars} vars clipped ≥0"
+        f"[TRAIN] parameter_bounds: "
+        f"{sum(1 for b in parameter_bounds if b[0] is not None)}/{n_vars} vars clipped ≥0"
     )
 
     # 5. Train EDMD and persist
@@ -183,14 +183,14 @@ async def train_predictive_model(
             dynamics_jacobian_matrix = result.dynamics_jacobian_matrix.tolist(),
             x_min                    = [0.0] * n_vars,
             x_range                  = result.rms_scale.tolist(),
-            variable_names           = variable_names,
+            parameter_names           = parameter_names,
             n_vars                   = n_vars,
             steps_trained_on         = total_steps,
             epochs                   = 1,
             lr                       = 0.0,
             final_loss               = final_loss,
             simulation_ids           = sim_ids,
-            variable_bounds          = variable_bounds,
+            parameter_bounds          = parameter_bounds,
         ),
     )
 
@@ -236,14 +236,14 @@ async def predict_playground(
         input_vector    = input_tensor,
         n_steps         = request.n_steps,
         x_range         = x_range,
-        variable_bounds = db_object.variable_bounds,
+        parameter_bounds = db_object.parameter_bounds,
     )
 
     logger.info(f"[PREDICT] Done — {len(step_predictions)} steps returned")
     return PlaygroundPredictResponse(
         predictive_model_id = request.predictive_model_id,
         state_id            = db_object.state_id,
-        variable_names      = db_object.variable_names,
+        parameter_names      = db_object.parameter_names,
         n_steps             = request.n_steps,
         sequence            = [PlaygroundStepPrediction(**s) for s in step_predictions],
     )
@@ -266,8 +266,8 @@ async def download_predictive_model(
     bundle = {
         "schema_version":           1,
         "model_weights":            db_object.model_weights,
-        "variable_names":           db_object.variable_names,
-        "variable_bounds":          db_object.variable_bounds,
+        "parameter_names":           db_object.parameter_names,
+        "parameter_bounds":          db_object.parameter_bounds,
         "n_vars":                   db_object.n_vars,
         "x_min":                    db_object.x_min,
         "x_range":                  db_object.x_range,

@@ -260,14 +260,14 @@ function CompareModal({
   useEffect(() => {
     async function run() {
       try {
-        // Build constraints from the first model's variable_bounds (already merged across all
+        // Build constraints from the first model's parameter_bounds (already merged across all
         // training simulations at train time). Mirrors the clamps applied at prediction time
         // so the ground-truth simulation and model predictions operate under the same envelope.
         const constraints: Record<string, { min?: number; max?: number }> = {};
         const refModel = models[0];
-        if (refModel.variable_bounds) {
-          refModel.variable_names.forEach((name, i) => {
-            const b = refModel.variable_bounds![i];
+        if (refModel.parameter_bounds) {
+          refModel.parameter_names.forEach((name, i) => {
+            const b = refModel.parameter_bounds![i];
             if (!b) return;
             const entry: { min?: number; max?: number } = {};
             if (b[0] != null) entry.min = b[0];
@@ -282,14 +282,14 @@ function CompareModal({
         const history = simRes.data.history as Record<string, any>;
 
         const results = await Promise.all(models.map(async (m) => {
-          const row = m.variable_names.map(n => {
+          const row = m.parameter_names.map(n => {
             const col = history[n]; const v = col?.[0];
             return Array.isArray(v) ? (v[0] ?? 0) : (v ?? 0);
           });
           const res = await predictPlayground({ body: { predictive_model_id: m.id, input_vector: [row], n_steps: nSteps } });
           if (res.error || !res.data) throw new Error(`Prediction failed for ${m.name}`);
           const preds: Record<string, number[]> = {};
-          m.variable_names.forEach((name, vi) => {
+          m.parameter_names.forEach((name, vi) => {
             preds[name] = [row[vi], ...res.data!.sequence.map(s => s.prediction[vi])];
           });
           return { id: m.id, row, preds };
@@ -297,7 +297,7 @@ function CompareModal({
 
         // sim series from history
         const sim: Record<string, number[]> = {};
-        models[0].variable_names.forEach(name => {
+        models[0].parameter_names.forEach(name => {
           const col = history[name];
           sim[name] = col ? col.map((v: any) => Array.isArray(v) ? (v[0] ?? 0) : v) : [];
         });
@@ -314,7 +314,7 @@ function CompareModal({
     void run();
   }, []);
 
-  const variableNames = models[0]?.variable_names ?? [];
+  const variableNames = models[0]?.parameter_names ?? [];
   const sampleCount = 6;
 
   function fmtN(v: number | undefined) {
@@ -481,7 +481,7 @@ function DownloadConfirmModal({
             <li><span className="text-white/60">model_weights</span> — base64 PyTorch state_dict</li>
             <li><span className="text-white/60">x_min / x_range</span> — z-score mean and std per variable</li>
             <li><span className="text-white/60">dynamics_jacobian_matrix</span> — VAR(1) transition matrix A [n×n]</li>
-            <li><span className="text-white/60">variable_names / variable_bounds / simulation_ids</span></li>
+            <li><span className="text-white/60">parameter_names / parameter_bounds / simulation_ids</span></li>
           </ul>
           <p className="mt-1">
             Reconstruct in Python with{" "}
@@ -552,7 +552,7 @@ function PredictCard({
   useEffect(() => {
     if (!selectedModel) return;
     const prefilled: Record<string, string> = {};
-    selectedModel.variable_names.forEach((name) => {
+    selectedModel.parameter_names.forEach((name) => {
       const stateful = stateful_parameters.find((s) => s.name === name);
       const param = parameters.find((p) => p.name === name);
       prefilled[name] = stateful
@@ -618,7 +618,7 @@ function PredictCard({
     // The backend bootstraps W warm-up steps internally so the model has velocity context.
     // Sending the full simulation history would use the end-of-simulation (equilibrium)
     // context, which gives flat predictions even when the user enters initial-state values.
-    const row = selectedModel.variable_names.map(n => parseFloat(inputVector[n] ?? "0") || 0);
+    const row = selectedModel.parameter_names.map(n => parseFloat(inputVector[n] ?? "0") || 0);
     const input_vector: number[][] = [row];
 
     const res = await predictPlayground({
@@ -787,8 +787,8 @@ function PredictCard({
               </div>
               {(() => {
                 const statefulNamesSet = new Set(stateful_parameters.map((s) => s.name));
-                const stateful_input_vars = selectedModel.variable_names.filter((n) => statefulNamesSet.has(n));
-                const paramInputVars = selectedModel.variable_names.filter((n) => !statefulNamesSet.has(n));
+                const stateful_input_vars = selectedModel.parameter_names.filter((n) => statefulNamesSet.has(n));
+                const paramInputVars = selectedModel.parameter_names.filter((n) => !statefulNamesSet.has(n));
                 function renderInputField(name: string) {
                   return (
                     <div key={name} className="flex flex-col gap-1">
@@ -887,8 +887,8 @@ function PredictCard({
           {result && (() => {
             const statefulNames = new Set(stateful_parameters.map((s) => s.name));
             const paramNames = new Set(parameters.filter((p) => !p.operation).map((p) => p.name));
-            const stateful_vars = result.variable_names.map((name, i) => ({ name, i })).filter(({ name }) => statefulNames.has(name));
-            const paramVars = result.variable_names.map((name, i) => ({ name, i })).filter(({ name }) => paramNames.has(name));
+            const stateful_vars = result.parameter_names.map((name, i) => ({ name, i })).filter(({ name }) => statefulNames.has(name));
+            const paramVars = result.parameter_names.map((name, i) => ({ name, i })).filter(({ name }) => paramNames.has(name));
 
             function renderVarCard({ name, i }: { name: string; i: number }) {
               const trajectory = result!.sequence.map((s) => s.prediction[i]);

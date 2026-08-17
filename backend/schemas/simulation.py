@@ -24,7 +24,7 @@ DimensionLabels: TypeAlias = list[str] | list[list[str]]
 class ValueConstraints(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    variable_type: Literal["stateful", "stateless"] | None = Field(
+    parameter_kind: Literal["stateful", "stateless"] | None = Field(
         default=None,
         description="Whether the target is a stateful or stateless parameter. Omit to apply to whichever matches by name.",
     )
@@ -50,8 +50,49 @@ class SimulationCreate(BaseModel):
     name: str | None = None
     constraints: dict[str, ValueConstraints] | None = Field(
         default=None,
-        description="Per-variable bounds applied during simulation: {'parameter_name': {'min': 0, 'max': 1000}}"
+        description="Per-parameter bounds applied during simulation: {'parameter_name': {'min': 0, 'max': 1000}}"
     )
+
+
+class SimulationResults(BaseModel):
+    """What a Simulation row keeps in `results`.
+
+    Four writers fill the parts they own, which is why every field is optional: the HTTP simulate
+    endpoint persists its SimulationExecutionResponse, the operation runner accumulates step state
+    across firings, the agent records its what-if runs, and a notification checkpoint carries only
+    `notification`. A failed run carries only `error`. extra='allow' so rows written before this
+    schema existed still read back."""
+    model_config = ConfigDict(extra="allow")
+
+    # ── the run itself ────────────────────────────────────────────────────────
+    parameters: dict[str, ParameterValue] | None = None       # value per parameter at the last step
+    history: dict[str, list[ParameterValue]] | None = None    # trajectory per parameter, step 0..n
+    labels: DimensionLabels | None = None                     # names of the components in those values
+    units: dict[str, str] | None = None                       # parameter name → unit tag
+    constraints: dict[str, ValueConstraints] | None = None
+    gradients: dict[str, ParameterValue] | None = None
+    gradient_matrix: dict[str, dict[str, float]] | None = None
+
+    # ── operation progress, accumulated across firings ────────────────────────
+    current_step: int | None = None
+    timestamps: list[str] | None = None                       # ISO instant per completed step
+    last_run_at: datetime | None = None                       # heartbeat the reconcile safety net reads
+
+    # ── agent what-if runs ────────────────────────────────────────────────────
+    final_parameters: dict[str, ParameterValue] | None = None
+    overrides: dict[str, ParameterValue] | None = None
+
+    # ── checkpoints and failures ──────────────────────────────────────────────
+    notification: NotificationData | None = None
+    error: str | None = None
+
+    def model_dump(self, **kwargs):
+        """Defaults for the JSONB column this lands in: `mode="json"` so a datetime becomes the ISO
+        string the column can hold, and `exclude_none` so a writer's unset fields stay out of the
+        column instead of arriving there as nulls."""
+        kwargs.setdefault("mode", "json")
+        kwargs.setdefault("exclude_none", True)
+        return super().model_dump(**kwargs)
 
 
 class SimulationRead(BaseModel):
@@ -62,7 +103,7 @@ class SimulationRead(BaseModel):
     steps: int
     dt: float
     status: str
-    results: dict | None = None
+    results: SimulationResults | None = None
     time_config: TimeConfig | None = None
     created_at: datetime | None = None
     finished_at: datetime | None = None
@@ -163,7 +204,7 @@ class SimulationExecutionRequest(BaseModel):
     save: bool = Field(default=True, description="Persist the simulation to the database. Pass false for ephemeral runs (e.g. model comparison).")
     constraints: dict[str, ValueConstraints] | None = Field(
         default=None,
-        description="Per-variable bounds applied during simulation: {'parameter_name': {'min': 0, 'max': 1000}}"
+        description="Per-parameter bounds applied during simulation: {'parameter_name': {'min': 0, 'max': 1000}}"
     )
     parameter_overrides: dict[int, ParameterValue] | None = Field(
         default=None,

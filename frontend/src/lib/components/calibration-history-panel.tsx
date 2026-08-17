@@ -45,8 +45,8 @@ function CalibrationDetail({ rec, onBack }: { rec: CalibrationRecord; onBack: ()
     (rec.applied_updates ?? []).map((u) => (u as { parameter_id: number }).parameter_id)
   );
   const drifts: { name: string; rms_drift_pct: number; drift_pct: number }[] =
-    Array.isArray(rec.variable_drifts)
-      ? (rec.variable_drifts as Record<string, unknown>[]).map((d) => ({
+    Array.isArray(rec.parameter_drifts)
+      ? (rec.parameter_drifts as Record<string, unknown>[]).map((d) => ({
           name: String(d.name ?? ""),
           rms_drift_pct: Number(d.rms_drift_pct ?? 0),
           drift_pct: Number((d.components as Record<string, unknown>[])?.[0]?.drift_pct ?? d.rms_drift_pct ?? 0),

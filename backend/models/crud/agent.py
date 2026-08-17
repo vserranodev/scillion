@@ -100,7 +100,7 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
                 for i in range(axis0_length)
             }
 
-        multi_index_variables: dict = {}
+        multi_index_parameters: dict = {}
         for name, vals in history.items():
             if not vals or not isinstance(vals[-1], (list, tuple)):
                 continue
@@ -108,16 +108,16 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
             if len(final_flat) != expected_length:
                 continue
             initial_flat = vals[0] if isinstance(vals[0], (list, tuple)) and len(vals[0]) == expected_length else final_flat
-            multi_index_variables[name] = {
+            multi_index_parameters[name] = {
                 "final": _reshape_to_labeled_matrix(final_flat),
                 "initial": _reshape_to_labeled_matrix(initial_flat),
                 "by_scenario_final": _scenario_means(final_flat),
             }
 
-        variables_section = {
+        parameters_section = {
             name: (
-                {"by_scenario_final": multi_index_variables[name]["by_scenario_final"]}
-                if name in multi_index_variables
+                {"by_scenario_final": multi_index_parameters[name]["by_scenario_final"]}
+                if name in multi_index_parameters
                 else {
                     "initial": _flat(vals[0]),
                     "final":   _flat(vals[-1]),
@@ -129,8 +129,8 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
             if isinstance(vals, list) and vals
         }
     else:
-        multi_index_variables = {}
-        variables_section = {
+        multi_index_parameters = {}
+        parameters_section = {
             name: {
                 "initial": _flat(vals[0]),
                 "final":   _flat(vals[-1]),
@@ -148,7 +148,7 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
         "total_steps": sim.steps,
         "dt": sim.dt,
         "ran_at": sim.created_at.isoformat() if sim.created_at else None,
-        "variables": variables_section,
+        "parameters": parameters_section,
         "history": history,
         "final_parameters": sim.results.get("final_parameters") or {},
     }
@@ -157,7 +157,7 @@ async def get_last_simulation_tool(db_session: AsyncSession, state_id: int, user
             "shape": [axis0_length, axis1_length],
             "axis0_labels": axis0_labels,
             "axis1_labels": axis1_labels,
-            "variables": multi_index_variables,
+            "parameters": multi_index_parameters,
         }
     if sim.results.get("parameters"):
         ret["parameters"] = sim.results["parameters"]

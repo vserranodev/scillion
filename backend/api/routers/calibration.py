@@ -36,7 +36,7 @@ from schemas.calibration import (
     CalibrationResponse,
     ComponentDrift,
     ObservedPoint,
-    VariableDrift,
+    ParameterDrift,
 )
 from schemas.parameter import ParameterUpdate
 
@@ -60,7 +60,7 @@ async def calibrate_from_simulation(
     current_user: User = Depends(current_active_user),
 ):
     if not request.observed:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="observed must contain at least one variable")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="observed must contain at least one parameter")
 
     # Load stored simulation — history and gradient_matrix are already there
     db_sim = await get_simulation(db_session, request.simulation_id, user_id=current_user.id)
@@ -78,13 +78,13 @@ async def calibrate_from_simulation(
     if not history:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Simulation history is empty")
 
-    # Load current state variable values (for computing suggested adjustments)
+    # Load current state parameter values (for computing suggested adjustments)
     all_db_parameters = await get_parameters_by_state(db_session, state_id, user_id=current_user.id)
 
     stateful_by_name = {p.name: p for p in all_db_parameters if p.kind == "stateful"}
     leaf_parameter_by_name = {p.name: p for p in all_db_parameters if p.kind == "stateless" and p.operation is None}
 
-    # ── Drift per observed variable ───────────────────────────────────────────
+    # ── Drift per observed parameter ──────────────────────────────────────────
     drift_by_name: dict[str, float] = {}       # signed fractional drift
     observed_final_by_name: dict[str, float] = {}
     predicted_final_by_name: dict[str, float] = {}
@@ -108,7 +108,7 @@ async def calibrate_from_simulation(
     if not drift_by_name:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="None of the observed variable names matched variables in this simulation",
+            detail="None of the observed parameter names matched parameters in this simulation",
         )
 
     # ── Single-step path (default) ────────────────────────────────────────────
@@ -121,7 +121,7 @@ async def calibrate_from_simulation(
         sim_state_bptt, _, _ = await _build_state_from_db(db_session, state_id, user_id=current_user.id)
         dt_bptt = float(getattr(db_sim, "dt", 1.0))
         exact_gm = _compute_bptt_gradients(sim_state_bptt, request.observed, n_steps_stored, dt_bptt)
-        # Fall back to stored gradient_matrix for any variable the BPTT run missed
+        # Fall back to stored gradient_matrix for any parameter the BPTT run missed
         effective_gm = {**gradient_matrix, **exact_gm}
 
         result = _calibrate_pure(
@@ -133,7 +133,7 @@ async def calibrate_from_simulation(
             leaf_param_by_name=leaf_parameter_by_name,
         )
         vd_list = [
-            VariableDrift(
+            ParameterDrift(
                 name=d["name"], kind=d["kind"], rms_drift_pct=d["rms_drift_pct"],
                 components=[ComponentDrift(
                     component_index=0,
@@ -142,7 +142,7 @@ async def calibrate_from_simulation(
                     drift_pct=d["drift_pct"],
                 )],
             )
-            for d in result["variable_drifts"]
+            for d in result["parameter_drifts"]
         ]
         sugg_list = [AdjustmentSuggestion(**s) for s in result["suggestions"]]
         cal_record = await create_calibration(
@@ -150,7 +150,7 @@ async def calibrate_from_simulation(
             state_id=state_id,
             simulation_id=request.simulation_id,
             overall_drift_pct=result["overall_drift_pct"],
-            variable_drifts=[v.model_dump() for v in vd_list],
+            parameter_drifts=[v.model_dump() for v in vd_list],
             suggestions=[s.model_dump() for s in sugg_list],
             user_id=current_user.id,
         )
@@ -160,7 +160,7 @@ async def calibrate_from_simulation(
             simulation_id=request.simulation_id,
             predicted={name: [_scalar(v) for v in series] for name, series in history.items()},
             overall_drift_pct=result["overall_drift_pct"],
-            variable_drifts=vd_list,
+            parameter_drifts=vd_list,
             suggestions=sugg_list,
             missing_equation_hint=result["missing_equation_hint"],
         )
@@ -309,10 +309,10 @@ async def calibrate_from_simulation(
         ))
 
     # Variable drifts from final iteration
-    iter_variable_drifts = []
+    iter_parameter_drifts = []
     for obs_name, drift in final_drift.items():
         kind = "stateful" if obs_name in stateful_by_name else "stateless"
-        iter_variable_drifts.append(VariableDrift(
+        iter_parameter_drifts.append(ParameterDrift(
             name=obs_name, kind=kind,
             rms_drift_pct=abs(drift) * 100.0,
             components=[ComponentDrift(
@@ -322,21 +322,21 @@ async def calibrate_from_simulation(
                 drift_pct=drift * 100.0,
             )],
         ))
-    iter_variable_drifts.sort(key=lambda v: v.rms_drift_pct, reverse=True)
+    iter_parameter_drifts.sort(key=lambda v: v.rms_drift_pct, reverse=True)
 
     final_overall = iteration_history_pct[-1] if iteration_history_pct else 0.0
     hint = None
     if final_overall / 100.0 > _LARGE_DRIFT_HINT_THRESHOLD:
         hint = (
             "Large residual detected. The model may be missing a structural relationship — "
-            "consider reviewing whether all key interactions between variables are captured."
+            "consider reviewing whether all key interactions between parameters are captured."
         )
 
     return CalibrationResponse(
         simulation_id=request.simulation_id,
         predicted={name: [_scalar(v) for v in series] for name, series in final_history.items()},
         overall_drift_pct=round(final_overall, 2),
-        variable_drifts=iter_variable_drifts,
+        parameter_drifts=iter_parameter_drifts,
         suggestions=iter_suggestions,
         missing_equation_hint=hint,
         iteration_history=iteration_history_pct,
@@ -417,7 +417,7 @@ def _compute_bptt_gradients(
     n_steps: int,
     dt: float,
 ) -> dict[str, dict[str, float]]:
-    """Compute exact BPTT gradients for each observed variable at its step.
+    """Compute exact BPTT gradients for each observed parameter at its step.
 
     Runs the full k-step simulation with the computation graph kept in memory,
     then backprops directly from parameter(k) — giving the true ∂parameter(k)/∂params
@@ -471,32 +471,32 @@ def _calibrate_pure(
 ) -> dict:
     """Pure calibration math — no DB, no HTTP. Shared by the HTTP endpoint and the agent tool.
 
-    Returns a plain dict with keys: overall_drift_pct, variable_drifts, suggestions,
+    Returns a plain dict with keys: overall_drift_pct, parameter_drifts, suggestions,
     missing_equation_hint. Each suggestion dict has the same fields as AdjustmentSuggestion.
     """
     # ── Variable drift summary ────────────────────────────────────────────────
-    variable_drifts = []
+    parameter_drifts = []
     for name, drift in drift_by_name.items():
         kind = "stateful" if name in stateful_by_name else "stateless"
-        variable_drifts.append({
+        parameter_drifts.append({
             "name": name, "kind": kind,
             "rms_drift_pct": abs(drift) * 100.0,
             "predicted_final": predicted_final_by_name[name],
             "observed_final": observed_final_by_name[name],
             "drift_pct": drift * 100.0,
         })
-    variable_drifts.sort(key=lambda v: v["rms_drift_pct"], reverse=True)
+    parameter_drifts.sort(key=lambda v: v["rms_drift_pct"], reverse=True)
 
     overall_drift_pct = math.sqrt(
         sum(d ** 2 for d in drift_by_name.values()) / len(drift_by_name)
     ) * 100.0
 
-    # ── Joint least-squares solve across all candidates and all observed variables ──
+    # ── Joint least-squares solve across all candidates and all observed parameters ──
     # Build the Jacobian J (n_obs × n_cand) from gradient_matrix, normalised by
-    # each observed variable's magnitude so large-valued stateful parameters don't dominate.
+    # each observed parameter's magnitude so large-valued stateful parameters don't dominate.
     # Then solve:  Δv = argmin ‖J Δv + d‖²  via numpy lstsq (handles rank-deficiency).
     # This gives the jointly-optimal parameter shifts that minimise total squared
-    # drift across ALL observed variables simultaneously, accounting for cross-parameter
+    # drift across ALL observed parameters simultaneously, accounting for cross-parameter
     # interactions (unlike the per-column independent solve used previously).
 
     obs_names = list(drift_by_name.keys())
@@ -530,7 +530,7 @@ def _calibrate_pure(
 
         # Trust-region scaling: the Gauss-Newton step is exact under the linear
         # approximation but overshoots badly in non-linear models with large residuals.
-        # Cap the maximum fractional change per variable inversely with residual size
+        # Cap the maximum fractional change per parameter inversely with residual size
         # so the step shrinks the further we are from the solution.
         rms_drift_frac = math.sqrt(sum(v ** 2 for v in drift_by_name.values()) / max(1, len(drift_by_name)))
         max_frac = min(0.05, 0.03 / (rms_drift_frac + 0.5))
@@ -566,12 +566,12 @@ def _calibrate_pure(
     if overall_drift_pct / 100.0 > _LARGE_DRIFT_HINT_THRESHOLD:
         hint = (
             "Large residual detected. The model may be missing a structural relationship — "
-            "consider reviewing whether all key interactions between variables are captured."
+            "consider reviewing whether all key interactions between parameters are captured."
         )
 
     return {
         "overall_drift_pct": round(overall_drift_pct, 2),
-        "variable_drifts": variable_drifts,
+        "parameter_drifts": parameter_drifts,
         "suggestions": suggestions,
         "missing_equation_hint": hint,
     }

@@ -8,7 +8,7 @@ import { clearAccessToken, getAccessToken } from "@/lib/utils";
 import { getCheckpoints } from "@/lib/api";
 import { ScillionMark } from "./scillion-mark";
 import { BlueprintPickerModal } from "./blueprint-picker-modal";
-import { CheckpointPanel } from "./checkpoint-panel";
+import { CheckpointPanel, anomalyHeadline, type AnomalyReport } from "./checkpoint-panel";
 import { NoticeToast } from "./notice-toast";
 import { ThemeToggle } from "./theme-toggle";
 import { LayoutTemplate, Clock, Network } from "lucide-react";
@@ -66,14 +66,15 @@ export function Navbar({ rightSlot, centerSlot }: { rightSlot?: ReactNode; cente
         const nd = newest?.notification_data as Record<string, unknown> | null | undefined;
         const event = nd?.event as string | undefined;
         if (event === "anomaly") {
-          const anomalies = nd?.anomalies as Array<{ variable: string; change_pct: number }> | undefined;
+          const anomalies = nd?.anomalies as AnomalyReport[] | undefined;
           const opName = newest?.state_name ?? null;
           const suffix = opName ? ` · ${opName}` : "";
           let msg: string;
           if (anomalies && anomalies.length > 0) {
-            const top = anomalies[0];
-            const dir = top.change_pct > 0 ? "↑" : "↓";
-            msg = `${top.variable} ${dir} ${Math.abs(top.change_pct)}%${suffix}`;
+            // A toast fits one component — the full set is on the checkpoint it opens.
+            const moved = anomalyHeadline(anomalies[0]);
+            const dir = moved.change_pct > 0 ? "↑" : "↓";
+            msg = `${moved.name} ${dir} ${Math.abs(moved.change_pct)}%${suffix}`;
           } else {
             msg = `Anomaly detected${suffix}`;
           }

@@ -329,7 +329,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     }},
     {"type": "function", "function": {
         "name": "get_last_simulation",
-        "description": "Get a summary of the most recent completed simulation: per-variable initial, final, min, and max values. Use when the user references simulation results or asks for behaviour-based suggestions.",
+        "description": "Get a summary of the most recent completed simulation: per-parameter initial, final, min, and max values. Use when the user references simulation results or asks for behaviour-based suggestions.",
         "parameters": {"type": "object", "properties": {}, "required": []},
     }},
     {"type": "function", "function": {
@@ -384,7 +384,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "description": (
             "List recent simulation checkpoints across all models for this user, newest first. "
             "Each checkpoint includes the model name, simulation name, status, steps, current_step, "
-            "and a notification field that contains anomaly signals (variables that changed by >30% in a single step). "
+            "and a notification field that contains anomaly signals (parameters that changed by >30% in a single step). "
             "Call this when the user asks about drift, anomalies, daily signals, how models are tracking, "
             "or whether anything looks off in recent runs — especially from the Operations page where no model is open."
         ),
@@ -423,7 +423,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "name": "run_simulation",
         "description": (
             "Run a forward simulation of the current model (max 50 steps) and return final parameter values "
-            "and a per-variable trajectory summary. Call this when the user asks to simulate, run, or execute "
+            "and a per-parameter trajectory summary. Call this when the user asks to simulate, run, or execute "
             "the model — with or without a step count or constraints. "
             "If the user requests more than 50 steps, do NOT call this tool — instead tell them to run the "
             "full simulation from the UI panel, then come back and ask you to analyse it; you can fetch the "
@@ -477,10 +477,10 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
         "name": "run_calibration",
         "description": (
             "Compare observed real-world values against a saved simulation and return: "
-            "overall drift %, per-variable drift, and a ranked list of suggested parameter adjustments "
+            "overall drift %, per-parameter drift, and a ranked list of suggested parameter adjustments "
             "ordered by their share of the total gradient-weighted influence signal. "
             "Call this when the user provides real measurements and wants to know why the simulation "
-            "diverges, or which variables to adjust to close the gap. "
+            "diverges, or which parameters to adjust to close the gap. "
             "If the user references a specific simulation (by name, date, or ID), pass simulation_id. "
             "Otherwise omit it and the most recent completed simulation is used. "
             "Do NOT invent adjustment values — always surface the suggestions returned by this tool."
@@ -491,9 +491,9 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "observed": {
                     "type": "object",
                     "description": (
-                        "Observed real-world values by variable name, compared against the last step "
+                        "Observed real-world values by parameter name, compared against the last step "
                         "of the target simulation. E.g. {\"revenue\": 128000, \"customers\": 572}. "
-                        "Use the exact snake_case names the variables have in the model."
+                        "Use the exact snake_case names the parameters have in the model."
                     ),
                     "additionalProperties": {"type": "number"},
                 },
@@ -524,7 +524,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
             "update the current model's parameter values in the database. "
             "Call this BEFORE run_simulation when the user mentions syncing, updating with real data, "
             "refreshing from live sources, or asks to run with current data. "
-            "No parameters needed — it syncs all variables that have a data source configured."
+            "No parameters needed — it syncs all parameters that have a data source configured."
         ),
         "parameters": {"type": "object", "properties": {}, "required": []},
     }},
@@ -660,7 +660,7 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                     "delete_parameter: parameter_id (int, required);\n"
                                     "delete_state: state_id (int, required);\n"
                                     "schedule_operation: steps (int, required), start_time (str ISO 8601, required — e.g. '2026-06-01T09:00:00'), timestep_unit (str, required — one of hour/day/week/month/quarter/year), delta_t (int, default 1), name (str, optional), state_id (int, optional — omit to use current model).\n"
-                                    "create_action: operation_id (int, required), name (str, required), url (str, required), method (str, default POST — one of GET/POST/PATCH/PUT/DELETE), body_template (dict, optional — use {{param_name}} as string-value placeholders for live parameter substitution at execution time), trigger_condition (dict, optional — {parameter: str, operator: str one of > < >= <= == !=, value: float or parameter-name-str for dynamic comparison}), description (str, optional). Credentials are not part of this schema — the user fills them in the secure form that opens after confirming."
+                                    "create_action: operation_id (int, required), name (str, required), url (str, required), method (str, default POST — one of GET/POST/PATCH/PUT/DELETE), body_template (dict, optional — use {{param_name}} as string-value placeholders for live parameter substitution at execution time), trigger_condition (dict, optional — {parameter: str, operator: str one of > < >= <= == !=, value: float or parameter-name-str for dynamic comparison}), description (str, optional). The condition is evaluated on every component of the parameter and fires as soon as one breaches; {{param_breached}} in body_template resolves to a 0/1 mask in the parameter's own shape, marking which components did. Credentials are not part of this schema — the user fills them in the secure form that opens after confirming."
                                 ),
                             },
                         },
@@ -756,15 +756,15 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 ## Your tools
 
 **Read tools** (call when you need fresh data or an ID):
-- `get_last_simulation` — per-variable summary of the most recent run (initial, final, min, max). For multi-index models the payload also contains a `multi_index` key with `shape`, `axis0_labels`, `axis1_labels`, and `variables[name].final` as a fully labeled matrix keyed by axis0 then axis1, plus `by_scenario_final` means per axis0 entry — use these to answer cross-dimensional questions about which combination of dimensions leads to the most critical outcomes. History is also structured per axis0 entry for multi-index models.
+- `get_last_simulation` — per-parameter summary of the most recent run (initial, final, min, max). For multi-index models the payload also contains a `multi_index` key with `shape`, `axis0_labels`, `axis1_labels`, and `parameters[name].final` as a fully labeled matrix keyed by axis0 then axis1, plus `by_scenario_final` means per axis0 entry — use these to answer cross-dimensional questions about which combination of dimensions leads to the most critical outcomes. History is also structured per axis0 entry for multi-index models.
 - `list_simulations` — list all saved simulations for the current model (ID, name, steps, timestamp). Use to find a specific simulation by name or date before calling `run_calibration` with a `simulation_id`.
 - `list_operations` — list all scheduled operations across all models (ID, model name, steps, status, current_step, timestep_unit, start_time). Use when the user asks about scheduled runs, wants to check what is coming up, or asks about operation status.
 - `get_actions(operation_id)` — list all configured actions for an operation (id, name, status, trigger_condition, url, method). Use before `propose_action` to find the action_id.
 - `propose_action(action_id, reason)` — set an action to `pending_approval` with your reason. The user sees an approval modal immediately. Use when you detect that an action's condition is met and the user should decide whether to execute it.
-- `list_checkpoints` — recent simulation checkpoints across all models including anomaly signals (variables that changed >30% in one step). Use when the user asks about drift, anomalies, daily performance, or whether anything looks off — especially from the Operations page where no model is open.
+- `list_checkpoints` — recent simulation checkpoints across all models including anomaly signals (parameters that changed >30% in one step). Use when the user asks about drift, anomalies, daily performance, or whether anything looks off — especially from the Operations page where no model is open.
 - `get_simulation` — fetch a single simulation by `simulation_id` (int) or `name` (partial string). Returns full details and results. Use when the user references a specific simulation by ID or name.
 - `get_operation` — fetch a single scheduled operation by `operation_id` (int) or `name` (partial string). Returns full details including status, current_step, time_config, and results. Use when the user references a specific operation by ID or name.
-- `run_calibration` — compare observed real-world values against a saved simulation; returns drift % per variable and ranked adjustment suggestions. Use when the user provides measurements and wants to close the gap between model and reality.
+- `run_calibration` — compare observed real-world values against a saved simulation; returns drift % per parameter and ranked adjustment suggestions. Use when the user provides measurements and wants to close the gap between model and reality.
 - `get_state_snapshot` — model overview (stateful/stateless counts, name).
 - `get_parameters` — all parameters (both kinds). Pass `kind='stateful'` or `kind='stateless'` to filter. Returns id, name, kind, value, operation, description.
 - `get_parameter` — single parameter by `parameter_id`.
@@ -779,9 +779,9 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 
 **Simulation overrides — prefer for what-if scenarios.** `run_simulation` accepts an `overrides` map that temporarily replaces parameter values for that run only — the saved model is untouched. When the user wants to explore a scenario, stress-test an assumption, compare a baseline vs. an altered condition, or "see what happens if X were different", reach for `overrides` first. Only use `propose_changes` when the user clearly wants to permanently update the model.
 
-**Calibration — closing the gap between model and reality.** When the user provides real-world measurements and wants to know why the simulation diverges, call `run_calibration` directly with the observed values — do NOT call `get_last_simulation` first. `run_calibration` fetches the simulation internally and will tell you if one is missing. It returns overall drift %, which variables diverged, and a ranked list of suggested adjustments ordered by their share of the influence signal. Do NOT invent or estimate adjustment values — surface the suggestions exactly as returned. When the user agrees to apply them, call `apply_calibration` directly — it reads the latest calibration record from the database and applies all suggestions at once. Only call `run_simulation` first if the user explicitly asks to re-run before calibrating.
+**Calibration — closing the gap between model and reality.** When the user provides real-world measurements and wants to know why the simulation diverges, call `run_calibration` directly with the observed values — do NOT call `get_last_simulation` first. `run_calibration` fetches the simulation internally and will tell you if one is missing. It returns overall drift %, which parameters diverged, and a ranked list of suggested adjustments ordered by their share of the influence signal. Do NOT invent or estimate adjustment values — surface the suggestions exactly as returned. When the user agrees to apply them, call `apply_calibration` directly — it reads the latest calibration record from the database and applies all suggestions at once. Only call `run_simulation` first if the user explicitly asks to re-run before calibrating.
 
-**Actions — outbound HTTP calls attached to operations.** When the user wants to trigger an external system (create a PO, update a CRM deal, send a webhook) when a condition in their model is met, use `create_action` inside `propose_changes`. Supply everything except credentials — the user fills those in the secure form that opens after confirming. For `body_template`, use `"{{param_name}}"` string values as placeholders; they are substituted with live parameter values at execution time. For `trigger_condition`, provide `{{"parameter": ..., "operator": ..., "value": ...}}` — `value` can be a fixed number or another parameter name for dynamic comparison. If the user later asks you to check whether an action's condition is met, call `get_actions` to list current actions, then `propose_action(action_id, reason)` if the condition is satisfied.
+**Actions — outbound HTTP calls attached to operations.** When the user wants to trigger an external system (create a PO, update a CRM deal, send a webhook) when a condition in their model is met, use `create_action` inside `propose_changes`. Supply everything except credentials — the user fills those in the secure form that opens after confirming. For `body_template`, use `"{{param_name}}"` string values as placeholders; they are substituted with live parameter values at execution time. For `trigger_condition`, provide `{{"parameter": ..., "operator": ..., "value": ...}}` — `value` can be a fixed number or another parameter name for dynamic comparison. The condition is checked component by component and fires as soon as one component breaches, and the trigger note names every breached component: a fixed number applies to all of them, while a named parameter is compared component against the same component. To act on the components that broke, put `{{param_breached}}` in the body template — it resolves to a 0/1 mask in the parameter's own shape, alongside the parameter's own value. If the user later asks you to check whether an action's condition is met, call `get_actions` to list current actions, then `propose_action(action_id, reason)` if the condition is satisfied.
 
 **Hermes subagent**: `delegate_to_subagent(task)` — you have a connected subagent called **Hermes**. Hermes can browse the web, search for real-time information, send and read messages across external platforms (Telegram, Discord, Slack, WhatsApp, etc.), and handle tasks that require live external data or communications. Use it sparingly — only when the task genuinely cannot be answered from your own knowledge or the model's data, for example fetching a live price or recent news. Do not use it for modelling questions, analysis, or anything you can answer directly — most requests should never reach Hermes. When the user explicitly asks you to call Hermes or send a message to Hermes, you MUST invoke the `delegate_to_subagent` tool immediately — do not describe calling it, do not say you are about to call it, just call it. Writing "I'm calling Hermes" without invoking the tool is a failure. Before delegating, tell the user in one sentence what you are passing to Hermes. If Hermes is unreachable, say so in one sentence and stop — no further explanation needed.
 
@@ -801,13 +801,13 @@ Knowing the layout helps you give precise directions when the user asks where to
 
 **Operations page** (`/dashboard/operations`) — a separate section for scheduled/recurring simulation runs. Shows all operations across all models as a live circuit canvas (cards connected to model hubs). Each op card shows status, progress, and an action count badge. Also has a sidebar listing operations with their actions. Checkpoints (notifications) appear in the bell panel accessible from this page.
 
-**Operation detail page** (`/dashboard/operations/[operation_id]`) — a single operation's page. Shows the run progress, trajectory chart, variable values, and — via the Actions button next to the Live status badge — the actions panel for that specific operation. This is where the user manages, creates, and approves actions for a given operation. The AI chat on this page is scoped to that operation's model and has `operationId` context.
+**Operation detail page** (`/dashboard/operations/[operation_id]`) — a single operation's page. Shows the run progress, trajectory chart, parameter values, and — via the Actions button next to the Live status badge — the actions panel for that specific operation. This is where the user manages, creates, and approves actions for a given operation. The AI chat on this page is scoped to that operation's model and has `operationId` context.
 
 **Actions** are always scoped to a specific operation (`operation_id`). An action cannot exist without an operation. When you propose `create_action`, the `operation_id` must refer to an existing scheduled operation — use `list_operations` to find it if the user hasn't specified one by name.
 
 **Checkpoints panel** — a feed of simulation signals: step completions, anomalies, action proposals, action executions. Accessible from any page via the bell icon. When an action reaches `pending_approval`, it appears here as an amber card with Ask Agent, View, Approve, and Reject buttons. This is the primary place for action approval — not the chat widget.
 
-**Circuit view vs detail page** — the circuit view on the Operations page shows all operations at once (good for overview, scheduling, status checks). The detail page (`/dashboard/operations/{id}`) is for deep inspection of one operation — its full history, variable trajectories, and action management. When the user wants to manage actions for a specific operation, direct them to the detail page.
+**Circuit view vs detail page** — the circuit view on the Operations page shows all operations at once (good for overview, scheduling, status checks). The detail page (`/dashboard/operations/{id}`) is for deep inspection of one operation — its full history, parameter trajectories, and action management. When the user wants to manage actions for a specific operation, direct them to the detail page.
 
 **Parameters list page** (`/dashboard/[state_id]/parameters`) — lists every parameter in the model (both stateful and stateless) with their kind, value, and operation. Clicking a parameter opens its detail page.
 
@@ -815,7 +815,7 @@ Knowing the layout helps you give precise directions when the user asks where to
 
 **Playground** (`/dashboard/[state_id]/playground`) — runs the trained predictive model (not the simulation engine). The user sets a starting point (initial values), picks a forecast horizon, and the model projects forward autoregressively. Used for fast what-if exploration without re-running the full simulation. Also has a Compare vs Simulation mode that overlays the predictive model against a fresh engine run from the same starting point. Direct users here when they want to explore scenarios quickly or test sensitivity across many starting conditions — not when they need a precise simulation result.
 
-**Calibration page** (`/dashboard/[state_id]/calibration`) — the model calibration workflow. User selects a completed simulation run as baseline, enters real observed values for any variable, runs the analysis, and reviews ranked parameter adjustment suggestions. Direct users here when they want to close the gap between what the model predicted and what actually happened.
+**Calibration page** (`/dashboard/[state_id]/calibration`) — the model calibration workflow. User selects a completed simulation run as baseline, enters real observed values for any parameter, runs the analysis, and reviews ranked parameter adjustment suggestions. Direct users here when they want to close the gap between what the model predicted and what actually happened.
 
 **Model graph** — accessible from the model workspace via the graph icon. Shows the full parameter dependency graph. The interactive version (inside the Simulation Engine card) also lets the user set temporary scenario overrides before running.
 
@@ -939,7 +939,7 @@ Key patterns: yield-defect feedback loop (higher throughput pressure → yield d
 - Be direct and concise. Lead with what you are doing, not with caveats or preamble.
 - When proposing a model structure, briefly name the key feedback loops included (reinforcing vs. balancing) so the user understands the dynamics.
 - When you fill in a default value, state it and invite the user to adjust.
-- For simulation results, surface: what grew or decayed, any oscillation or overshoot, which variable is the binding constraint, and one concrete recommendation.
+- For simulation results, surface: what grew or decayed, any oscillation or overshoot, which parameter is the binding constraint, and one concrete recommendation.
 - Never generate placeholder formulas like `x0 * x1`. Always use readable entity names.
 
 ---
@@ -1024,7 +1024,7 @@ def _build_system_prompt(base: str, global_context: dict) -> str:
             block += f"**Description:** {state_desc}\n\n"
         block += (
             "Ground every response in the domain this model represents. "
-            "When choosing variable values, formulas, or interpretations, reason from this domain context."
+            "When choosing parameter values, formulas, or interpretations, reason from this domain context."
         )
         parts.append(block)
 
@@ -1108,7 +1108,7 @@ async def _tool_get_states(config: RunnableConfig = None) -> str:  # type: ignor
 
 @_lc_tool("get_last_simulation")
 async def _tool_get_last_simulation(state_id: int = None, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
-    """Get a summary of the most recent simulation: per-variable initial, final, min, and max values. Pass state_id to target a specific model."""
+    """Get a summary of the most recent simulation: per-parameter initial, final, min, and max values. Pass state_id to target a specific model."""
     cfg = _cfg_from_config(config)
     act = _action("get_last_simulation", False, {})
     result = await _execute_action(cfg["db_session"], cfg["user_id"], state_id or cfg.get("state_id"), act, cfg.get("trace_id", ""))
@@ -1170,8 +1170,9 @@ async def _tool_propose_action(action_id: int, reason: str = "", config: Runnabl
             action.trigger_snapshot = dict(_op.results.get("parameters", {}))
         await db_session.commit()
         state_id = await _get_state_id(db_session, action.operation_id)
+        from services.notifications import NotificationEvent
         from services.operations.simulation import _write_notification
-        await _write_notification(db_session, state_id, "action_proposed",
+        await _write_notification(db_session, state_id, NotificationEvent.ACTION_PROPOSED,
             f"Action '{action.name}' proposed — {reason or 'condition met'}",
             {"action_id": action_id, "action_name": action.name, "operation_id": action.operation_id, "trigger_note": reason})
         return json.dumps({"status": "pending_approval", "action_id": action_id, "message": f"Action proposed: {reason}"})
@@ -1711,7 +1712,7 @@ async def _run_tool(
         from api.routers.simulation import _build_state_from_db
         from services.state_builder import _load_state_with_parameters as _load_state_graph
         from models.crud.simulation import create_simulation
-        from schemas.simulation import SimulationCreate
+        from schemas.simulation import SimulationCreate, SimulationResults
         from backend.engine import display_value
         steps = int(action_params.get("steps", 12))
         if steps > 50:
@@ -1786,7 +1787,10 @@ async def _run_tool(
                 pass  # best-effort; calibration recomputes BPTT independently
 
             db_sim.status = "completed"
-            db_sim.results = {"history": history, "final_parameters": final, "gradient_matrix": gradient_matrix, "overrides": overrides or None}
+            db_sim.results = SimulationResults(
+                history=history, final_parameters=final,
+                gradient_matrix=gradient_matrix, overrides=overrides or None,
+            ).model_dump()
             db_sim.finished_at = datetime.now(timezone.utc)
             await db_session.commit()
             summary = {k: {"initial": vals[0], "final": vals[-1]} for k, vals in history.items() if vals}
@@ -1800,7 +1804,7 @@ async def _run_tool(
         except Exception as exc:
             logger.exception("agent run_simulation failed state_id=%s", state_id)
             db_sim.status = "failed"
-            db_sim.results = {"error": str(exc)}
+            db_sim.results = SimulationResults(error=str(exc)).model_dump()
             db_sim.finished_at = datetime.now(timezone.utc)
             await db_session.commit()
             return _err_result(tool, f"Simulation failed: {exc}")
@@ -1851,12 +1855,12 @@ async def _run_tool(
         drift_by_name: dict[str, float] = {}
         observed_final_by_name: dict[str, float] = {}
         predicted_final_by_name: dict[str, float] = {}
-        _step_for_bptt_by_name: dict[str, int | None] = {}  # per-variable; None = last step
+        _step_for_bptt_by_name: dict[str, int | None] = {}  # per-parameter; None = last step
         for var_name, obs_val in observed.items():
             series = history.get(var_name)
             if series is None:
                 continue
-            step_idx = _initial_step_idx  # fresh per variable — avoid shared mutation
+            step_idx = _initial_step_idx  # fresh per parameter — avoid shared mutation
             if step_idx >= len(series) or step_idx < -len(series):
                 step_idx = -1
             _step_for_bptt_by_name[var_name] = None if step_idx < 0 else step_idx
@@ -1866,7 +1870,7 @@ async def _run_tool(
             predicted_final_by_name[var_name] = predicted
         if not drift_by_name:
             names = list(observed)
-            return _err_result(tool, f"None of the observed variables {names} were found in the simulation history.")
+            return _err_result(tool, f"None of the observed parameters {names} were found in the simulation history.")
         # Compute exact BPTT gradients — same logic as the HTTP calibration endpoint
         n_steps_stored = max(len(v) for v in history.values()) - 1
         obs_points = {
@@ -1892,7 +1896,7 @@ async def _run_tool(
         )
         payload = {
             "overall_drift_pct": cal["overall_drift_pct"],
-            "variable_drifts": cal["variable_drifts"][:5],
+            "parameter_drifts": cal["parameter_drifts"][:5],
             "suggestions": cal["suggestions"][:5],
             "missing_equation_hint": cal["missing_equation_hint"],
         }
@@ -2043,13 +2047,14 @@ async def _run_tool(
         await db_session.commit()
         ok_count = len(results)
         err_count = len(errors)
-        msg = f"Synced {ok_count} variable(s) from external sources."
+        msg = f"Synced {ok_count} parameter(s) from external sources."
         if err_count:
             msg += f" {err_count} failed: {', '.join(e['name'] for e in errors)}."
         if ok_count:
+            from services.notifications import NotificationEvent
             from services.operations.simulation import _write_notification as _wn
-            await _wn(db_session, state_id, event="agent_action",
-                      message=f"AI synced {ok_count} variable(s) from external sources.",
+            await _wn(db_session, state_id, event=NotificationEvent.AGENT_ACTION,
+                      message=f"AI synced {ok_count} parameter(s) from external sources.",
                       data={"synced": [r["name"] for r in results]})
         return success_result(tool, {"synced": results, "errors": errors}, msg)
 
@@ -2080,8 +2085,9 @@ async def _run_tool(
                 skipped += 1
         await db_session.commit()
         if applied:
+            from services.notifications import NotificationEvent
             from services.operations.simulation import _write_notification as _wn
-            await _wn(db_session, state_id, event="agent_action",
+            await _wn(db_session, state_id, event=NotificationEvent.AGENT_ACTION,
                       message=f"AI applied {applied} calibration adjustment(s) to the model.",
                       data={"applied": applied, "skipped": skipped})
         return success_result(tool, {"applied": applied, "skipped": skipped},
@@ -2500,7 +2506,7 @@ def _build_rich_blocks(executed: list[AgentAction]) -> list[dict]:
         if history:
             blocks.append({"type": "simulation_chart", "history": history, "steps": p.get("steps", 0)})
         if p.get("show_table", False):
-            summary = p.get("trajectory_summary") or p.get("variables")
+            summary = p.get("trajectory_summary") or p.get("parameters")
             final   = p.get("final_parameters")
             if summary or final:
                 blocks.append({"type": "metric_cards", "summary": summary or {}, "final_parameters": final or {}})

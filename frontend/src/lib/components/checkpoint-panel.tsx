@@ -132,6 +132,41 @@ function fmtVal(n: number): string {
   return n.toLocaleString(undefined, { maximumFractionDigits: 3 });
 }
 
+/** An anomalous parameter as reported under an anomaly notification. The values carry the
+ *  parameter's own shape: a plain number for a single-component parameter, one entry per component
+ *  otherwise. */
+export type AnomalyReport = {
+  parameter: string;
+  prev_value: number | number[];
+  value: number | number[];
+  change_pct: number | number[];
+};
+
+/** Every component of an anomalous parameter, in component order — a single-component parameter
+ *  yields one entry. Nothing is dropped: the values are what the reader came for. */
+export function anomalyComponents(anomaly: AnomalyReport) {
+  const perComponent = (value: number | number[]) => (Array.isArray(value) ? value : [value]);
+  const changes = perComponent(anomaly.change_pct);
+  const previous = perComponent(anomaly.prev_value);
+  const current = perComponent(anomaly.value);
+  return changes.map((change_pct, index) => ({
+    index,
+    name: changes.length > 1 ? `${anomaly.parameter}[${index}]` : anomaly.parameter,
+    prev_value: previous[index] ?? 0,
+    value: current[index] ?? 0,
+    change_pct,
+  }));
+}
+
+/** The component that moved most — for the places with room for exactly one, such as a toast. */
+export function anomalyHeadline(anomaly: AnomalyReport) {
+  const components = anomalyComponents(anomaly);
+  return components.reduce(
+    (worst, component) => (Math.abs(component.change_pct) > Math.abs(worst.change_pct) ? component : worst),
+    components[0] ?? { index: 0, name: anomaly.parameter, prev_value: 0, value: 0, change_pct: 0 },
+  );
+}
+
 function renderNotificationBody(
   event: string,
   nd: Record<string, unknown> | null,
@@ -142,9 +177,7 @@ function renderNotificationBody(
   const step = nd?.step as number | undefined;
   const total = nd?.total_steps as number | undefined;
   const parameter_values = nd?.parameters as Record<string, number | string> | undefined;
-  const anomalies = nd?.anomalies as Array<{
-    variable: string; prev_value: number; value: number; change_pct: number;
-  }> | undefined;
+  const anomalies = nd?.anomalies as AnomalyReport[] | undefined;
 
   if (event === "step_completed" && step != null && total != null) {
     const pct = Math.round((step / total) * 100);
@@ -188,20 +221,36 @@ function renderNotificationBody(
 
   if (event === "anomaly" && anomalies && anomalies.length > 0) {
     const top = anomalies[0];
-    const direction = top.change_pct > 0 ? "↑" : "↓";
+    const components = anomalyComponents(top);
     const anomalyColor = "var(--status-failed)";
     return (
       <div className="mb-1.5">
         <div className="flex items-baseline gap-1.5 mb-0.5">
-          <span className="text-[11px] font-semibold" style={{ color: "var(--fg)" }}>{top.variable}</span>
-          <span className="text-[11px] font-bold" style={{ color: anomalyColor }}>
-            {direction} {Math.abs(top.change_pct)}%
-          </span>
+          <span className="text-[11px] font-semibold" style={{ color: "var(--fg)" }}>{top.parameter}</span>
+          {components.length > 1 && (
+            <span className="text-[10px]" style={{ color: "var(--fg-tertiary)" }}>
+              {components.length} components
+            </span>
+          )}
+        </div>
+        {/* Every component, scrolling within the card rather than being cut short — a wide
+            parameter's other components are exactly what tells you how far the move spread. */}
+        <div className="flex flex-col gap-0.5" style={{ maxHeight: 132, overflowY: "auto" }}>
+          {components.map((component) => (
+            <div key={component.index} className="flex items-center gap-1 text-[10px]" style={{ color: "var(--fg-tertiary)" }}>
+              {components.length > 1 && (
+                <span style={{ minWidth: 30, fontVariantNumeric: "tabular-nums" }}>[{component.index}]</span>
+              )}
+              <span>{fmtVal(component.prev_value)}</span>
+              <span>→</span>
+              <span style={{ color: "var(--fg-secondary)" }}>{fmtVal(component.value)}</span>
+              <span className="font-bold" style={{ color: anomalyColor }}>
+                {component.change_pct > 0 ? "↑" : "↓"} {Math.abs(component.change_pct)}%
+              </span>
+            </div>
+          ))}
         </div>
         <div className="flex items-center gap-1 text-[10px]" style={{ color: "var(--fg-tertiary)" }}>
-          <span>{fmtVal(top.prev_value)}</span>
-          <span>→</span>
-          <span style={{ color: "var(--fg-secondary)" }}>{fmtVal(top.value)}</span>
           {anomalies.length > 1 && <span>· +{anomalies.length - 1} more</span>}
         </div>
         {step != null && (

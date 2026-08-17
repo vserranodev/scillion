@@ -9,14 +9,14 @@ class PredictiveModelCreate(BaseModel):
     dynamics_jacobian_matrix:  list[list[float]]
     x_min:                     list[float]
     x_range:                   list[float]
-    variable_names:            list[str]
+    parameter_names:            list[str]
     n_vars:                    int
     steps_trained_on:          int
     epochs:                    int
     lr:                        float
     final_loss:                float
-    # Constraints used during the training simulation run — [[min|None, max|None]] per variable
-    variable_bounds:           list[list[float | None]] | None = None
+    # Constraints used during the training simulation run — [[min|None, max|None]] per parameter
+    parameter_bounds:           list[list[float | None]] | None = None
     # Simulation run IDs used for training — null for legacy single-sim models
     simulation_ids:            list[int] | None = None
 
@@ -25,7 +25,7 @@ class PlaygroundModelRead(BaseModel):
     id:               int
     state_id:         int
     name:             str
-    variable_names:   list[str]
+    parameter_names:   list[str]
     n_vars:           int
     steps_trained_on: int
     epochs:           int
@@ -33,7 +33,7 @@ class PlaygroundModelRead(BaseModel):
     final_loss:       float
     trained_at:       datetime
     simulation_ids:   list[int] | None = None
-    variable_bounds:  list[list[float | None]] | None = None
+    parameter_bounds:  list[list[float | None]] | None = None
 
 
 class UpdatePredictiveModel(BaseModel):
@@ -60,6 +60,6 @@ class PlaygroundPredictRequest(BaseModel):
 class PlaygroundPredictResponse(BaseModel):
     predictive_model_id: int
     state_id:            int
-    variable_names:      list[str]
+    parameter_names:      list[str]
     n_steps:             int
     sequence:            list[PlaygroundStepPrediction]

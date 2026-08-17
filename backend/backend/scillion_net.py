@@ -20,9 +20,9 @@ class Embedding:
       - n_realizations : Monte Carlo draws; 1 for scalar simulations
     """
 
-    def __init__(self, tensor: torch.Tensor, variable_names: list[str]):
+    def __init__(self, tensor: torch.Tensor, parameter_names: list[str]):
         self.tensor         = tensor
-        self.variable_names = variable_names
+        self.parameter_names = parameter_names
 
     @property
     def steps(self) -> int:
@@ -40,12 +40,12 @@ class Embedding:
     def builder(
         cls,
         history:        dict,
-        variable_names: list[str],
+        parameter_names: list[str],
         dimensionality: int = 1,
     ) -> Embedding:
         n_realizations = max(1, dimensionality)
         columns = []
-        for name in variable_names:
+        for name in parameter_names:
             # Each value in the history list may be a scalar or a list of MC draws.
             # broadcast_to ensures every step has exactly n_realizations values.
             step_values = [
@@ -61,7 +61,7 @@ class Embedding:
         if len(set(shapes)) > 1:
             mismatched = {
                 name: shape
-                for name, shape in zip(variable_names, shapes)
+                for name, shape in zip(parameter_names, shapes)
                 if shape != shapes[0]
             }
             raise ValueError(
@@ -70,7 +70,7 @@ class Embedding:
             )
 
         matrix = np.stack(columns, axis=1)  # [T+1, n_vars, n_realizations]
-        return cls(tensor=torch.from_numpy(matrix), variable_names=variable_names)
+        return cls(tensor=torch.from_numpy(matrix), parameter_names=parameter_names)
 
 
 # ── ScillionNet ───────────────────────────────────────────────────────────────────
@@ -309,17 +309,17 @@ class ScillionNet(nn.Module):
 
     @staticmethod
     def _parse_bounds(
-        variable_bounds: list[list[float | None]] | None,
+        parameter_bounds: list[list[float | None]] | None,
     ) -> tuple[torch.Tensor | None, torch.Tensor | None]:
-        """Convert variable_bounds list to lower/upper tensors, or (None, None) if unset."""
-        if not variable_bounds:
+        """Convert parameter_bounds list to lower/upper tensors, or (None, None) if unset."""
+        if not parameter_bounds:
             return None, None
         lower = torch.tensor(
-            [b[0] if b[0] is not None else float("-inf") for b in variable_bounds],
+            [b[0] if b[0] is not None else float("-inf") for b in parameter_bounds],
             dtype=torch.float32,
         )
         upper = torch.tensor(
-            [b[1] if b[1] is not None else float("inf") for b in variable_bounds],
+            [b[1] if b[1] is not None else float("inf") for b in parameter_bounds],
             dtype=torch.float32,
         )
         return lower, upper
@@ -329,10 +329,10 @@ class ScillionNet(nn.Module):
         input_vector:    torch.Tensor,
         n_steps:         int,
         x_range:         torch.Tensor,
-        variable_bounds: list[list[float | None]] | None = None,
+        parameter_bounds: list[list[float | None]] | None = None,
     ) -> list[dict]:
         rms_scale = x_range.clamp(min=1e-6)
-        lower_bounds, upper_bounds = self._parse_bounds(variable_bounds)
+        lower_bounds, upper_bounds = self._parse_bounds(parameter_bounds)
 
 
         # Scale input to RMS-normalised space (no centering — RMS normalisation has no mean).
@@ -568,10 +568,10 @@ class ScillionNetAnalyticEDMD(ScillionNet):
         input_vector:    torch.Tensor,
         n_steps:         int,
         x_range:         torch.Tensor,
-        variable_bounds: list[list[float | None]] | None = None,
+        parameter_bounds: list[list[float | None]] | None = None,
     ) -> list[dict]:
         rms_scale                    = x_range.clamp(min=1e-6)
-        lower_bounds, upper_bounds   = self._parse_bounds(variable_bounds)
+        lower_bounds, upper_bounds   = self._parse_bounds(parameter_bounds)
         current_state_scaled         = input_vector / rms_scale          # [n]
         initial_state_scaled         = current_state_scaled.clone()
         current_z                    = self.pca_basis.T @ current_state_scaled  # [k]
@@ -731,10 +731,10 @@ class ScillionNetStructural(ScillionNet):
         input_vector:    torch.Tensor,
         n_steps:         int,
         x_range:         torch.Tensor,
-        variable_bounds: list[list[float | None]] | None = None,
+        parameter_bounds: list[list[float | None]] | None = None,
     ) -> list[dict]:
         rms_scale              = x_range.clamp(min=1e-6)
-        lower_bounds, upper_bounds = self._parse_bounds(variable_bounds)
+        lower_bounds, upper_bounds = self._parse_bounds(parameter_bounds)
         current                = input_vector / rms_scale
         initial                = current.clone()
         P                      = self.pair_indices.shape[0]
@@ -794,7 +794,7 @@ class ScillionNetStructural(ScillionNet):
 # ── Structural graph utilities ─────────────────────────────────────────────────
 
 def extract_multiplicative_pairs(
-    variable_names: list[str],
+    parameter_names: list[str],
     operations:     list[str],
 ) -> list[tuple[int, int]]:
     """
@@ -803,16 +803,16 @@ def extract_multiplicative_pairs(
 
     Scans for `var_a * var_b` tokens in each operation string.  Returns a
     deduplicated, sorted list of (j, k) 0-indexed pairs in canonical order
-    (j < k), restricted to variables present in `variable_names`.
+    (j < k), restricted to variables present in `parameter_names`.
 
     Example
     -------
-    variable_names = ["price", "units", "cost", "revenue"]
+    parameter_names = ["price", "units", "cost", "revenue"]
     operations     = ["price * units", "units * cost - revenue"]
     → [(0, 1), (1, 2)]   # (price,units) and (units,cost)
     """
     import re
-    name_to_idx = {n: i for i, n in enumerate(variable_names)}
+    name_to_idx = {n: i for i, n in enumerate(parameter_names)}
     pairs: set[tuple[int, int]] = set()
     pattern = re.compile(r'\b([A-Za-z_]\w*)\s*\*\s*([A-Za-z_]\w*)\b')
 

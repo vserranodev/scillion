@@ -371,7 +371,7 @@ export type ApplyCalibrationRequest = {
     /**
      * Updates
      */
-    updates: Array<VariableUpdate>;
+    updates: Array<ParameterAdjustment>;
     /**
      * Calibration Id
      */
@@ -521,7 +521,7 @@ export type CalibrationRecord = {
     /**
      * Variable Drifts
      */
-    variable_drifts?: Array<unknown> | null;
+    parameter_drifts?: Array<unknown> | null;
     /**
      * Suggestions
      */
@@ -585,7 +585,7 @@ export type CalibrationResponse = {
     /**
      * Variable Drifts
      */
-    variable_drifts: Array<VariableDrift>;
+    parameter_drifts: Array<ParameterDrift>;
     /**
      * Suggestions
      */
@@ -1582,7 +1582,7 @@ export type PlaygroundModelRead = {
     /**
      * Variable Names
      */
-    variable_names: Array<string>;
+    parameter_names: Array<string>;
     /**
      * N Vars
      */
@@ -1614,7 +1614,7 @@ export type PlaygroundModelRead = {
     /**
      * Variable Bounds
      */
-    variable_bounds?: Array<Array<number | null>> | null;
+    parameter_bounds?: Array<Array<number | null>> | null;
 };
 
 /**
@@ -1650,7 +1650,7 @@ export type PlaygroundPredictResponse = {
     /**
      * Variable Names
      */
-    variable_names: Array<string>;
+    parameter_names: Array<string>;
     /**
      * N Steps
      */
@@ -1722,7 +1722,7 @@ export type ScillionPredictRequest = {
     /**
      * Variable Names
      */
-    variable_names: Array<string>;
+    parameter_names: Array<string>;
     /**
      * Input Vector
      */
@@ -1740,7 +1740,7 @@ export type ScillionPredictResponse = {
     /**
      * Variable Names
      */
-    variable_names: Array<string>;
+    parameter_names: Array<string>;
     /**
      * Model
      */
@@ -1804,7 +1804,7 @@ export type ScillionTrainResponse = {
     /**
      * Variable Names
      */
-    variable_names: Array<string>;
+    parameter_names: Array<string>;
     /**
      * Losses
      */
@@ -2561,7 +2561,7 @@ export type ValueConstraints = {
      *
      * Whether the target is a stateful or stateless parameter. Omit to apply to whichever matches by name.
      */
-    variable_type?: 'stateful' | 'stateless' | null;
+    parameter_kind?: 'stateful' | 'stateless' | null;
     /**
      * Min
      *
@@ -2577,9 +2577,9 @@ export type ValueConstraints = {
 };
 
 /**
- * VariableDrift
+ * ParameterDrift
  */
-export type VariableDrift = {
+export type ParameterDrift = {
     /**
      * Name
      */
@@ -2599,9 +2599,9 @@ export type VariableDrift = {
 };
 
 /**
- * VariableUpdate
+ * ParameterAdjustment
  */
-export type VariableUpdate = {
+export type ParameterAdjustment = {
     /**
      * Parameter Id
      */

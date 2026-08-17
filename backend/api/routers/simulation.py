@@ -54,6 +54,7 @@ from schemas.simulation import (
     SimulationExecutionRequest,
     SimulationExecutionResponse,
     SimulationRead,
+    SimulationResults,
     SimulationSummary,
     SimulationUpdate,
     ValueConstraints,
@@ -260,8 +261,9 @@ async def simulate_endpoint(
 
         if db_simulation is not None:
             db_simulation.status = "completed"
-            results_dict = simulation_response.model_dump()
-            db_simulation.results = results_dict
+            db_simulation.results = SimulationResults.model_validate(
+                simulation_response.model_dump()
+            ).model_dump()
             db_simulation.finished_at = datetime.now(timezone.utc)
             await db_session.commit()
 
@@ -270,7 +272,7 @@ async def simulate_endpoint(
         logger.error(f"HTTP exception during simulation: {exc.detail}")
         if db_simulation is not None:
             db_simulation.status = "failed"
-            db_simulation.results = {"error": str(exc.detail)}
+            db_simulation.results = SimulationResults(error=str(exc.detail)).model_dump()
             db_simulation.finished_at = datetime.now(timezone.utc)
             await db_session.commit()
         raise
@@ -278,7 +280,7 @@ async def simulate_endpoint(
         logger.error(f"Unexpected error during simulation: {exc}", exc_info=True)
         if db_simulation is not None:
             db_simulation.status = "failed"
-            db_simulation.results = {"error": str(exc)}
+            db_simulation.results = SimulationResults(error=str(exc)).model_dump()
             db_simulation.finished_at = datetime.now(timezone.utc)
             await db_session.commit()
         raise
@@ -336,7 +338,7 @@ async def simulate_bulk_endpoint(
                     steps=request.steps,
                     dt=request.dt,
                     status="completed",
-                    results=result.model_dump(),
+                    results=SimulationResults.model_validate(result.model_dump()).model_dump(),
                     finished_at=datetime.now(timezone.utc),
                 )
                 session.add(sim_row)

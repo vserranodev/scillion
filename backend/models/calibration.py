@@ -11,7 +11,9 @@ class Calibration(Base):
     state_id = Column(Integer, ForeignKey("states.id", ondelete="CASCADE"), nullable=False)
     simulation_id = Column(Integer, ForeignKey("simulations.id", ondelete="SET NULL"), nullable=True)
     overall_drift_pct = Column(Float, nullable=False)
-    variable_drifts = Column(JSON, nullable=True)
+    # Attribute renamed to the domain noun; the column keeps its original name so the table is
+    # untouched.
+    parameter_drifts = Column("variable_drifts", JSON, nullable=True)
     suggestions = Column(JSON, nullable=True)
     applied_updates = Column(JSON, nullable=True)  # populated when apply_calibration is called
     created_at = Column(DateTime(timezone=True), server_default=func.now())

@@ -4,6 +4,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.authentication.authentication import current_active_user
+from services.notifications import NotificationEvent
 from backend.database import get_db
 from models.crud.state import create_state, delete_state, get_state, get_states, update_state
 from services.data.data_sources import load_data_sources as load_external_values_service, test_data_source
@@ -107,7 +108,7 @@ async def load_external_values_endpoint(state_id: int, parameter_id: int | None 
         summary = f"{len(ok)} synced" + (f", {len(failed)} failed" if failed else "")
         await _write_notification(
             db_session, state_id,
-            event="source_synced",
+            event=NotificationEvent.SOURCE_SYNCED,
             message=f"Data sources refreshed — {summary}.",
             data={
                 "parameters": {r.name: r.value for r in ok if r.value is not None},

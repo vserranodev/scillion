@@ -7,14 +7,22 @@ steps complete. Plain (non-operation) simulations run all steps in a single firi
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 
+import numpy as np
 from celery.signals import worker_ready
+from pydantic import ValidationError
 
 import models  # registers all ORM models in SQLAlchemy's mapper registry
 from backend.database import Session as db_session_factory
 from models.crud.simulation import get_running_operations, get_simulation_by_id
 from models.crud.parameter import get_parameters_by_state
+from models.crud.operations_parsing.operations import build_operation
+from schemas.action import TriggerCondition
+from schemas.simulation import DimensionLabels, ParameterValue, SimulationResults
+from services.notifications import NotificationData, NotificationEvent
 from services.operations.celery_app import celery
+from services.state_builder import display_value
 
 logger = logging.getLogger(__name__)
 
@@ -75,20 +83,19 @@ def reconcile_operations() -> None:
                         start_time = start_time.replace(tzinfo=timezone.utc)
                     seconds_per_step = UNIT_SECONDS[time_config["timestep_unit"]] * time_config.get("delta_t", 1)
                     expected_steps = 0 if now < start_time else int((now - start_time).total_seconds() // seconds_per_step) + 1
-                    results = operation.results or {}
-                    completed_steps = results.get("current_step", 0)
-                    if completed_steps >= min(expected_steps, operation.steps):
+                    results = SimulationResults.model_validate(operation.results or {})
+                    if (results.current_step or 0) >= min(expected_steps, operation.steps):
                         continue  # on schedule — nothing to resume
-                    last_run_raw = results.get("last_run_at")
-                    if last_run_raw:
-                        last_run_at = datetime.fromisoformat(last_run_raw)
+                    last_run_at = results.last_run_at
+                    if last_run_at:
                         if last_run_at.tzinfo is None:
                             last_run_at = last_run_at.replace(tzinfo=timezone.utc)
                         if now - last_run_at < RESUME_GRACE:
                             continue  # a live chain is already catching this op up — don't duplicate it
                     # Overdue and stalled: resume once. Stamp last_run_at now so a concurrent
                     # reconcile (startup + beat together) sees it fresh and won't double-fire.
-                    operation.results = {**results, "last_run_at": now.isoformat()}
+                    results.last_run_at = now
+                    operation.results = results.model_dump()
                     overdue.append(operation.id)
                 if overdue:
                     await db.commit()
@@ -127,40 +134,124 @@ async def _run_simulation_async(simulation_id: int) -> dict:
 
 _ANOMALY_THRESHOLD = 0.50  # 50% change in one step triggers a notification
 
-def _detect_anomalies(curr_parameters: dict, prev_parameters: dict) -> list[dict]:
-    """Return list of anomalous variables (>30% single-step change)."""
+
+@lru_cache(maxsize=None)
+def _comparison(operator_symbol: str):
+    """Callable for a written comparison operator, compiled through the shared formula grammar in
+    operations_parsing — the same comparison table the engine uses for `>`/`<`/`>=`/`<=`/`==`/`!=`
+    inside a parameter operation. That grammar is also the validation boundary: a stored trigger
+    condition holding anything outside it raises ValueError instead of being evaluated. Parsed once
+    per symbol per process."""
+    return build_operation(f"x0 {operator_symbol} x1")
+
+
+def _detect_anomalies(
+    curr_parameters: dict[str, ParameterValue],
+    prev_parameters: dict[str, ParameterValue],
+) -> list[dict]:
+    """Return list of anomalous parameters (>=50% single-step change).
+
+    Every component is compared against the same component of the previous step, and the reported
+    values go back out through `display_value`, so they keep the parameter's own shape: a scalar
+    reports numbers, a multi-component parameter reports one number per component, and a reader
+    renders them through `labels` exactly like any other parameter value."""
     anomalies = []
-    for name, curr in curr_parameters.items():
-        prev = prev_parameters.get(name)
-        if prev is None:
+    for parameter, curr in curr_parameters.items():
+        if parameter not in prev_parameters:
             continue
-        # Handle scalar floats; skip vectors
-        if not isinstance(curr, (int, float)) or not isinstance(prev, (int, float)):
+        try:
+            curr_values = np.asarray(curr, dtype=np.float64).reshape(-1)
+            prev_values = np.asarray(prev_parameters[parameter], dtype=np.float64).reshape(-1)
+        except (TypeError, ValueError):
+            continue  # not numeric — nothing to compare
+        if curr_values.shape != prev_values.shape or not curr_values.size:
+            continue  # the number of components changed between steps
+
+        # A component that started at zero has no defined percentage change; it stays at 0 rather
+        # than reporting an infinite move.
+        divisor = np.abs(prev_values)
+        changes = np.zeros_like(curr_values)
+        np.divide(curr_values - prev_values, divisor, out=changes, where=divisor >= 1e-10)
+        if not np.any(np.abs(changes) >= _ANOMALY_THRESHOLD):
             continue
-        if abs(prev) < 1e-10:
-            continue
-        change_pct = (curr - prev) / abs(prev)
-        if abs(change_pct) >= _ANOMALY_THRESHOLD:
-            anomalies.append({
-                "variable": name,
-                "prev_value": round(float(prev), 4),
-                "value": round(float(curr), 4),
-                "change_pct": round(change_pct * 100, 1),
-            })
+
+        anomalies.append({
+            "parameter":  parameter,
+            "prev_value": display_value(np.round(prev_values, 4)),
+            "value":      display_value(np.round(curr_values, 4)),
+            "change_pct": display_value(np.round(changes * 100, 1)),
+        })
     return anomalies
 
 
-async def _evaluate_action_triggers(db, operation_id: int, state_id: int, current_parameters: dict) -> None:
-    """Check all draft actions with trigger conditions — propose any whose condition is met."""
+def _anomaly_summary(anomaly: dict) -> str:
+    """One line for the checkpoint feed naming each component that crossed the threshold by index,
+    e.g. `stock[3] ↓90%, stock[17] ↑67%` — or `cash ↓60%` for a single-component parameter. Consumers
+    resolve indices to names through the `labels` carried in the payload."""
+    parameter = anomaly["parameter"]
+    changes = anomaly["change_pct"]
+    changes = changes if isinstance(changes, list) else [changes]
+    crossed = []
+    for index, change in enumerate(changes):
+        if abs(change) < _ANOMALY_THRESHOLD * 100:
+            continue
+        name = f"{parameter}[{index}]" if len(changes) > 1 else parameter
+        crossed.append(f"{name} {'↑' if change > 0 else '↓'}{abs(change)}%")
+    return ", ".join(crossed)
+
+
+def _condition_mask(values: np.ndarray, thresholds: np.ndarray, operator: str) -> np.ndarray | None:
+    """The 0/1 mask over a parameter's components where a trigger condition holds, or None when the
+    two sides cannot be compared.
+
+    The comparison runs through the formula grammar in operations_parsing — the same table the engine
+    uses for `>`/`<`/`>=`/`<=`/`==`/`!=` inside an operation, so a condition and an operation compare
+    identically — and it evaluates every component in one call because those operators are numpy
+    elementwise. A fixed threshold broadcasts over the components; a threshold naming another
+    parameter is compared component against the same component, which is well defined because the
+    engine broadcasts every parameter to the model's dimensionality."""
+    if not values.size or not thresholds.size:
+        return None
+    if thresholds.size not in (1, values.size):
+        logger.warning(
+            "Trigger condition compares %d component(s) against %d — skipped",
+            values.size, thresholds.size,
+        )
+        return None
+    try:
+        compare = _comparison(operator)
+    except ValueError:
+        logger.warning("Trigger condition uses unsupported operator '%s' — skipped", operator)
+        return None
+    return np.asarray(compare(values, thresholds), dtype=np.float64).reshape(-1)
+
+
+def _trigger_note(condition: TriggerCondition, values: np.ndarray, mask: np.ndarray) -> str:
+    """The record of why an action was proposed, stored on the action and shown in the checkpoint
+    feed. Every breached component is listed by index with the value that breached — whoever approves
+    an outbound call needs the full set, not a preview of it."""
+    breached = np.flatnonzero(mask)
+    threshold = condition.value if isinstance(condition.value, str) else f"{condition.value:g}"
+    breached_text = ", ".join(f"[{index}]={values[index]:.4g}" for index in breached)
+    return (
+        f"Condition met: {condition.parameter} {condition.operator} {threshold} — "
+        f"{breached.size} of {values.size} component(s): {breached_text}"
+    )
+
+
+async def _evaluate_action_triggers(
+    db,
+    operation_id: int,
+    state_id: int,
+    current_parameters: dict[str, ParameterValue],
+    labels: DimensionLabels | None = None,
+) -> None:
+    """Check all draft actions with trigger conditions — propose any whose condition is met.
+
+    A condition is evaluated on every component of its parameter and fires as soon as one of them
+    breaches: one component running dry is not cancelled out by the others being healthy."""
     from sqlalchemy import select as _select
     from models.simulation import OperationAction
-    import operator as _op
-
-    _operators = {
-        ">":  _op.gt, "<":  _op.lt,
-        ">=": _op.ge, "<=": _op.le,
-        "==": _op.eq, "!=": _op.ne,
-    }
 
     result = await db.execute(
         _select(OperationAction).where(
@@ -172,51 +263,70 @@ async def _evaluate_action_triggers(db, operation_id: int, state_id: int, curren
     actions = result.scalars().all()
 
     for action in actions:
-        condition = action.trigger_condition
-        if not isinstance(condition, dict):
-            continue
-        param_name  = condition.get("parameter")
-        operator_str = condition.get("operator")
-        threshold   = condition.get("value")
-        if param_name is None or operator_str not in _operators or threshold is None:
-            continue
-        current_value = current_parameters.get(param_name)
-        if current_value is None:
-            continue
         try:
-            # threshold can be a fixed number or a parameter name (dynamic comparison)
-            resolved_threshold = (
-                float(current_parameters[threshold])
-                if isinstance(threshold, str) and threshold in current_parameters
-                else float(threshold)
-            )
-            if _operators[operator_str](float(current_value), resolved_threshold):
-                action.status = "pending_approval"
-                action.trigger_snapshot = current_parameters   # captured for {{param}} substitution
-                threshold_label = threshold if isinstance(threshold, str) else f"{threshold:g}"
-                action.trigger_note = (
-                    f"Condition met: {param_name} {operator_str} {threshold_label} "
-                    f"(current value: {current_value:.4g})"
-                )
-                await db.flush()
-                await _write_notification(
-                    db, state_id,
-                    event="action_proposed",
-                    message=f"Action '{action.name}' proposed — {action.trigger_note}",
-                    data={"action_id": action.id, "action_name": action.name, "operation_id": operation_id, "trigger_note": action.trigger_note},
-                )
-        except (TypeError, ValueError):
+            condition = TriggerCondition.model_validate(action.trigger_condition)
+        except ValidationError:
+            logger.warning("Action %s has a malformed trigger condition — skipped", action.id)
             continue
+
+        if condition.parameter not in current_parameters:
+            continue
+        # `value` is either a fixed threshold or the name of another parameter to compare against,
+        # which carries its own components.
+        threshold = (
+            current_parameters.get(condition.value, condition.value)
+            if isinstance(condition.value, str) else condition.value
+        )
+        try:
+            values = np.asarray(current_parameters[condition.parameter], dtype=np.float64).reshape(-1)
+            thresholds = np.asarray(threshold, dtype=np.float64).reshape(-1)
+        except (TypeError, ValueError):
+            logger.warning(
+                "Action %s compares '%s' against '%s', which is not numeric — skipped",
+                action.id, condition.parameter, condition.value,
+            )
+            continue
+
+        mask = _condition_mask(values, thresholds, condition.operator)
+        if mask is None or not mask.any():
+            continue
+
+        action.status = "pending_approval"
+        # A copy: current_parameters is also persisted as this step's results and read back as the
+        # resume state on the next step, so it must not acquire the derived key. setdefault so a real
+        # parameter already owning that name is never shadowed.
+        snapshot = dict(current_parameters)
+        snapshot.setdefault(f"{condition.parameter}_breached", display_value(mask))
+        action.trigger_snapshot = snapshot
+        action.trigger_note = _trigger_note(condition, values, mask)
+        await db.flush()
+        await _write_notification(
+            db, state_id,
+            event=NotificationEvent.ACTION_PROPOSED,
+            message=f"Action '{action.name}' proposed — {action.trigger_note}",
+            data={
+                "action_id": action.id,
+                "action_name": action.name,
+                "operation_id": operation_id,
+                "trigger_note": action.trigger_note,
+                "parameters": current_parameters,
+                "labels": labels,
+            },
+        )
 
 
 async def _write_notification(
     db,
     state_id: int,
-    event: str,
+    event: NotificationEvent,
     message: str,
     data: dict,
 ) -> None:
-    """Create a slim Simulation row that surfaces as a notification checkpoint."""
+    """Create a slim Simulation row that surfaces as a notification checkpoint.
+
+    Every notification in the product is written through here, and it goes out as NotificationData:
+    the event has to be one the taxonomy declares, and the event-specific keys ride along as that
+    model's extras. Nothing reaches the column unvalidated."""
     from models.simulation import Simulation
     notif = Simulation(
         state_id=state_id,
@@ -224,24 +334,19 @@ async def _write_notification(
         dt=1.0,
         status="completed",
         finished_at=datetime.now(timezone.utc),
-        results={
-            "notification": {
-                "event": event,
-                "message": message,
-                **data,
-            }
-        },
+        results=SimulationResults(
+            notification=NotificationData(event=event, message=message, **data)
+        ).model_dump(),
     )
     db.add(notif)
     await db.commit()
 
 
 async def _run_simulation_step(simulation_id: int) -> dict:
-    from services.state_builder import build_state_from_db, display_value
+    from services.state_builder import build_state_from_db
     from services.data.data_sources import fetch_data_sources
     from models.crud.state import get_state
     from types import SimpleNamespace
-    import numpy as np
     import math
 
     async with db_session_factory() as db:
@@ -254,9 +359,9 @@ async def _run_simulation_step(simulation_id: int) -> dict:
             logger.info(f"Simulation {simulation_id} already {sim.status}, skipping")
             return {"status": sim.status}
 
-        current_results = sim.results or {}
-        current_step = current_results.get("current_step", 0)
-        prev_parameters: dict = current_results.get("parameters", {})
+        current_results = SimulationResults.model_validate(sim.results or {})
+        current_step = current_results.current_step or 0
+        prev_parameters = current_results.parameters or {}
         is_operation = sim.time_config is not None
 
         sim.status = "running"
@@ -330,22 +435,19 @@ async def _run_simulation_step(simulation_id: int) -> dict:
             # Per-parameter display units (name → unit tag) so values can render with their symbols.
             parameter_units = {p.name: p.unit for p in state_parameters if p.unit}
 
-            results = {
-                "current_step": new_step,
-                "parameters": curr_parameters,
-                "history": accumulated_history,
-                "gradients": {},
-                "gradient_matrix": {},
-                "labels": simulation_state.labels,
-                "units": parameter_units,
+            results = SimulationResults(
+                current_step=new_step,
+                parameters=curr_parameters,
+                history=accumulated_history,
+                gradients={},
+                gradient_matrix={},
+                labels=simulation_state.labels,
+                units=parameter_units,
                 # Heartbeat for the reconcile safety net: marks that this chain is alive so a
                 # concurrent reconcile won't spawn a duplicate one.
-                "last_run_at": datetime.now(timezone.utc).isoformat(),
-            }
-
-            timestamps = _compute_timestamps(sim, new_step)
-            if timestamps is not None:
-                results["timestamps"] = timestamps
+                last_run_at=datetime.now(timezone.utc),
+                timestamps=_compute_timestamps(sim, new_step),
+            ).model_dump()
 
             await db.refresh(sim)
             if sim.status == "cancelled":
@@ -355,7 +457,9 @@ async def _run_simulation_step(simulation_id: int) -> dict:
 
             # Evaluate trigger conditions on draft actions for this operation
             if is_operation:
-                await _evaluate_action_triggers(db, simulation_id, sim.state_id, curr_parameters)
+                await _evaluate_action_triggers(
+                    db, simulation_id, sim.state_id, curr_parameters, simulation_state.labels
+                )
 
             # A live data source failed to refresh this step → surface as an anomaly checkpoint so the
             # stale (carried-forward) value is visible. The operation keeps running with the last value.
@@ -364,7 +468,7 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                 label = sim.name or f"operation #{simulation_id}"
                 await _write_notification(
                     db, sim.state_id,
-                    event="anomaly",
+                    event=NotificationEvent.ANOMALY,
                     message=f"{label} — data source(s) unavailable at step {new_step}: {stale_names}. Using previous value.",
                     data={"operation_id": simulation_id, "step": new_step, "stale_sources": stale_sources,
                           "parameters": curr_parameters, "labels": simulation_state.labels, "units": parameter_units},
@@ -382,7 +486,7 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                     label = sim.name or f"operation #{simulation_id}"
                     await _write_notification(
                         db, sim.state_id,
-                        event="operation_completed",
+                        event=NotificationEvent.OPERATION_COMPLETED,
                         message=f"{label} completed at step {new_step}. {top_str}.",
                         data={"operation_id": simulation_id, "step": new_step, "parameters": curr_parameters, "labels": simulation_state.labels, "units": parameter_units},
                     )
@@ -394,7 +498,7 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                 label = sim.name or f"operation #{simulation_id}"
                 await _write_notification(
                     db, sim.state_id,
-                    event="step_completed",
+                    event=NotificationEvent.STEP_COMPLETED,
                     message=f"{label} — step {new_step}/{sim.steps} done.",
                     data={"operation_id": simulation_id, "step": new_step, "total_steps": sim.steps,
                           "parameters": curr_parameters, "labels": simulation_state.labels, "units": parameter_units},
@@ -404,13 +508,12 @@ async def _run_simulation_step(simulation_id: int) -> dict:
             if is_operation and current_step > 0 and prev_parameters:
                 anomalies = _detect_anomalies(curr_parameters, prev_parameters)
                 if anomalies:
-                    top_a = anomalies[0]
-                    direction = "↑" if top_a["change_pct"] > 0 else "↓"
                     label = sim.name or f"operation #{simulation_id}"
+                    summary = _anomaly_summary(anomalies[0])
                     await _write_notification(
                         db, sim.state_id,
-                        event="anomaly",
-                        message=f"Anomaly detected in {label} at step {new_step}: {top_a['variable']} changed {direction}{abs(top_a['change_pct'])}%.",
+                        event=NotificationEvent.ANOMALY,
+                        message=f"Anomaly detected in {label} at step {new_step}: {summary}.",
                         data={"operation_id": simulation_id, "step": new_step, "anomalies": anomalies,
                               "parameters": curr_parameters, "labels": simulation_state.labels, "units": parameter_units},
                     )
@@ -428,7 +531,11 @@ async def _run_simulation_step(simulation_id: int) -> dict:
         except Exception as exc:
             logger.exception(f"Simulation {simulation_id} step {current_step} failed: {exc}")
             sim.status = "failed"
-            sim.results = {**(sim.results or {}), "error": str(exc)}
+            # Read the row again rather than reusing the pre-step snapshot: a failure after the step
+            # results were written must keep them and only add the error.
+            failed_results = SimulationResults.model_validate(sim.results or {})
+            failed_results.error = str(exc)
+            sim.results = failed_results.model_dump()
             sim.finished_at = datetime.now(timezone.utc)
             await db.commit()
             raise

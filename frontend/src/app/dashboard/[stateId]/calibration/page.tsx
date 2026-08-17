@@ -1033,7 +1033,7 @@ export default function CalibrationPage() {
                     </p>
                     <div className="flex items-center gap-3 mt-1.5">
                       <span className="text-[10px]" style={{ color: "var(--fg)", opacity: 0.38 }}>
-                        <span className="font-bold" style={{ opacity: 0.8 }}>{result.variable_drifts.length}</span> variables
+                        <span className="font-bold" style={{ opacity: 0.8 }}>{result.parameter_drifts.length}</span> variables
                       </span>
                       <span className="text-[10px]" style={{ color: "var(--fg)", opacity: 0.38 }}>
                         <span className="font-bold" style={{ opacity: 0.8 }}>{result.suggestions.length}</span> suggestions
@@ -1090,7 +1090,7 @@ export default function CalibrationPage() {
                   </div>
 
                   <div className="space-y-2">
-                    {result.variable_drifts.map((vd) => {
+                    {result.parameter_drifts.map((vd) => {
                       const drift = vd.components[0].drift_pct;
                       const isUp = drift > 0;
                       const predicted = vd.components[0].predicted_final;

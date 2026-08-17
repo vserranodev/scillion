@@ -18,6 +18,7 @@ from models.simulation import Simulation
 from models.state import State
 from schemas.action import ActionCreate, ActionRead, ActionTestRequest, ActionTestResult, ActionUpdate
 from services.authentication.authentication import current_active_user
+from services.notifications import NotificationEvent
 from services.operations.simulation import _write_notification
 from sqlalchemy import select
 
@@ -57,7 +58,7 @@ async def create_action_endpoint(
     action = await create_action(db_session, operation_id, schema, current_user.id)
     await db_session.commit()
     state_id = await _get_state_id(db_session, operation_id)
-    await _write_notification(db_session, state_id, "action_created",
+    await _write_notification(db_session, state_id, NotificationEvent.ACTION_CREATED,
         f"Action '{action.name}' configured", {"action_id": action.id, "operation_id": operation_id})
     return _to_read(action)
 
@@ -123,7 +124,7 @@ async def approve_action_endpoint(
 
     # Write checkpoint and fire Celery task
     state_id = await _get_state_id(db_session, action.operation_id)
-    await _write_notification(db_session, state_id, "action_approved",
+    await _write_notification(db_session, state_id, NotificationEvent.ACTION_APPROVED,
         f"Action '{action.name}' approved, executing…",
         {"action_id": action_id, "operation_id": action.operation_id})
 
@@ -144,7 +145,7 @@ async def reject_action_endpoint(
     await db_session.commit()
 
     state_id = await _get_state_id(db_session, action.operation_id)
-    await _write_notification(db_session, state_id, "action_rejected",
+    await _write_notification(db_session, state_id, NotificationEvent.ACTION_REJECTED,
         f"Action '{action.name}' rejected",
         {"action_id": action_id, "operation_id": action.operation_id})
     return _to_read(action)
@@ -163,7 +164,7 @@ async def propose_action_endpoint(
     await db_session.commit()
 
     state_id = await _get_state_id(db_session, action.operation_id)
-    await _write_notification(db_session, state_id, "action_proposed",
+    await _write_notification(db_session, state_id, NotificationEvent.ACTION_PROPOSED,
         f"Action '{action.name}' proposed — waiting for approval",
         {"action_id": action_id, "operation_id": action.operation_id, "trigger_note": trigger_note})
     return _to_read(action)

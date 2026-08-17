@@ -22,15 +22,16 @@ class PredictiveModel(Base):
     x_range = Column(JSON, nullable=False)   # [float] n_vars  z-score std
 
     # Bounds applied during the training simulation run — replayed at inference
-    # [[min|None, max|None]] in variable_names order; None means unbounded
-    variable_bounds = Column(JSON, nullable=True)
+    # [[min|None, max|None]] in parameter_names order; None means unbounded. Attribute renamed to
+    # the domain noun; the column keeps its original name so the table is untouched.
+    parameter_bounds = Column("variable_bounds", JSON, nullable=True)
 
     # Simulation runs used for training — null for legacy single-sim models
     simulation_ids  = Column(JSON, nullable=True)   # list[int]
 
     # Metadata
     name             = Column(String, nullable=False)
-    variable_names   = Column(JSON, nullable=False)   # [str]
+    parameter_names  = Column("variable_names", JSON, nullable=False)   # [str]
     n_vars           = Column(Integer, nullable=False)
     steps_trained_on = Column(Integer, nullable=False)
     epochs           = Column(Integer, nullable=False)

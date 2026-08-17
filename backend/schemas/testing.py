@@ -15,7 +15,7 @@ class ScillionTrainResponse(BaseModel):
     epochs: int
     model: str
     embedding_shape: list[int]
-    variable_names: list[str]
+    parameter_names: list[str]
     losses: list[dict]
     final_loss: float
     predicted_next_state: list[float]
@@ -25,12 +25,12 @@ class ScillionTrainResponse(BaseModel):
 
 class ScillionPredictRequest(BaseModel):
     model_weights: str
-    variable_names: list[str]
+    parameter_names: list[str]
     input_vector: list[float]
     dynamics_jacobian_matrix: list[list[float]]
 
 
 class ScillionPredictResponse(BaseModel):
-    variable_names: list[str]
+    parameter_names: list[str]
     model: str
     predicted_next_state: list[float]

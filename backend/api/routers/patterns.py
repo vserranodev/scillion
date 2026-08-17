@@ -171,10 +171,10 @@ async def patterns(
             await db_session.flush()
 
             # 1) Persist SINDy coefficients as stateless constant parameters.
-            for coeff_name, engine_variable in simulation_model.stateless_parameters.items():
+            for coeff_name, engine_parameter in simulation_model.stateless_parameters.items():
                 if coeff_name in parameters_by_name:
                     continue
-                raw_value = engine_variable.value.value
+                raw_value = engine_parameter.value.value
                 scalar_value = float(raw_value.reshape(-1)[0]) if hasattr(raw_value, "reshape") else float(raw_value)
                 new_coefficient = parameter_model(
                     state_id=applied_state_id,
