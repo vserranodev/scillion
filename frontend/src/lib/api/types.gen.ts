@@ -519,7 +519,7 @@ export type CalibrationRecord = {
      */
     overall_drift_pct: number;
     /**
-     * Variable Drifts
+     * Parameter Drifts
      */
     parameter_drifts?: Array<unknown> | null;
     /**
@@ -583,7 +583,7 @@ export type CalibrationResponse = {
      */
     overall_drift_pct: number;
     /**
-     * Variable Drifts
+     * Parameter Drifts
      */
     parameter_drifts: Array<ParameterDrift>;
     /**
@@ -1149,7 +1149,7 @@ export type NotificationData = {
 /**
  * NotificationEvent
  */
-export type NotificationEvent = 'anomaly' | 'operation_completed' | 'step_completed' | 'action_proposed' | 'action_created' | 'action_executed' | 'action_blocked' | 'action_failed' | 'agent_action' | 'source_synced' | 'source_file_added';
+export type NotificationEvent = 'anomaly' | 'operation_completed' | 'step_completed' | 'action_proposed' | 'action_created' | 'action_approved' | 'action_rejected' | 'action_executed' | 'action_blocked' | 'action_failed' | 'agent_action' | 'source_synced' | 'source_file_added';
 
 /**
  * ObservedPoint
@@ -1305,6 +1305,24 @@ export type OptimizationRead = {
 };
 
 /**
+ * ParameterAdjustment
+ */
+export type ParameterAdjustment = {
+    /**
+     * Parameter Id
+     */
+    parameter_id: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * New Value
+     */
+    new_value: number;
+};
+
+/**
  * ParameterCreate
  */
 export type ParameterCreate = {
@@ -1338,6 +1356,28 @@ export type ParameterCreate = {
      */
     data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
     unit?: ParameterUnit | null;
+};
+
+/**
+ * ParameterDrift
+ */
+export type ParameterDrift = {
+    /**
+     * Name
+     */
+    name: string;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Rms Drift Pct
+     */
+    rms_drift_pct: number;
+    /**
+     * Components
+     */
+    components: Array<ComponentDrift>;
 };
 
 /**
@@ -1580,7 +1620,7 @@ export type PlaygroundModelRead = {
      */
     name: string;
     /**
-     * Variable Names
+     * Parameter Names
      */
     parameter_names: Array<string>;
     /**
@@ -1612,7 +1652,7 @@ export type PlaygroundModelRead = {
      */
     simulation_ids?: Array<number> | null;
     /**
-     * Variable Bounds
+     * Parameter Bounds
      */
     parameter_bounds?: Array<Array<number | null>> | null;
 };
@@ -1648,7 +1688,7 @@ export type PlaygroundPredictResponse = {
      */
     state_id: number;
     /**
-     * Variable Names
+     * Parameter Names
      */
     parameter_names: Array<string>;
     /**
@@ -1720,7 +1760,7 @@ export type ScillionPredictRequest = {
      */
     model_weights: string;
     /**
-     * Variable Names
+     * Parameter Names
      */
     parameter_names: Array<string>;
     /**
@@ -1738,7 +1778,7 @@ export type ScillionPredictRequest = {
  */
 export type ScillionPredictResponse = {
     /**
-     * Variable Names
+     * Parameter Names
      */
     parameter_names: Array<string>;
     /**
@@ -1802,7 +1842,7 @@ export type ScillionTrainResponse = {
      */
     embedding_shape: Array<number>;
     /**
-     * Variable Names
+     * Parameter Names
      */
     parameter_names: Array<string>;
     /**
@@ -1870,7 +1910,7 @@ export type SimulationExecutionRequest = {
     /**
      * Constraints
      *
-     * Per-variable bounds applied during simulation: {'parameter_name': {'min': 0, 'max': 1000}}
+     * Per-parameter bounds applied during simulation: {'parameter_name': {'min': 0, 'max': 1000}}
      */
     constraints?: {
         [key: string]: ValueConstraints;
@@ -1974,12 +2014,7 @@ export type SimulationRead = {
      * Status
      */
     status: string;
-    /**
-     * Results
-     */
-    results?: {
-        [key: string]: unknown;
-    } | null;
+    results?: SimulationResults | null;
     time_config?: TimeConfig | null;
     /**
      * Created At
@@ -1989,6 +2024,92 @@ export type SimulationRead = {
      * Finished At
      */
     finished_at?: string | null;
+};
+
+/**
+ * SimulationResults
+ *
+ * What a Simulation row keeps in `results`.
+ *
+ * Four writers fill the parts they own, which is why every field is optional: the HTTP simulate
+ * endpoint persists its SimulationExecutionResponse, the operation runner accumulates step state
+ * across firings, the agent records its what-if runs, and a notification checkpoint carries only
+ * `notification`. A failed run carries only `error`. extra='allow' so rows written before this
+ * schema existed still read back.
+ */
+export type SimulationResults = {
+    /**
+     * Parameters
+     */
+    parameters?: {
+        [key: string]: ParameterValueOutput;
+    } | null;
+    /**
+     * History
+     */
+    history?: {
+        [key: string]: Array<ParameterValueOutput>;
+    } | null;
+    /**
+     * Labels
+     */
+    labels?: Array<string> | Array<Array<string>> | null;
+    /**
+     * Units
+     */
+    units?: {
+        [key: string]: string;
+    } | null;
+    /**
+     * Constraints
+     */
+    constraints?: {
+        [key: string]: ValueConstraints;
+    } | null;
+    /**
+     * Gradients
+     */
+    gradients?: {
+        [key: string]: ParameterValueOutput;
+    } | null;
+    /**
+     * Gradient Matrix
+     */
+    gradient_matrix?: {
+        [key: string]: {
+            [key: string]: number;
+        };
+    } | null;
+    /**
+     * Current Step
+     */
+    current_step?: number | null;
+    /**
+     * Timestamps
+     */
+    timestamps?: Array<string> | null;
+    /**
+     * Last Run At
+     */
+    last_run_at?: string | null;
+    /**
+     * Final Parameters
+     */
+    final_parameters?: {
+        [key: string]: ParameterValueOutput;
+    } | null;
+    /**
+     * Overrides
+     */
+    overrides?: {
+        [key: string]: ParameterValueOutput;
+    } | null;
+    notification?: NotificationData | null;
+    /**
+     * Error
+     */
+    error?: string | null;
+    [key: string]: unknown;
 };
 
 /**
@@ -2557,7 +2678,7 @@ export type ValidationError = {
  */
 export type ValueConstraints = {
     /**
-     * Variable Type
+     * Parameter Kind
      *
      * Whether the target is a stateful or stateless parameter. Omit to apply to whichever matches by name.
      */
@@ -2574,46 +2695,6 @@ export type ValueConstraints = {
      * Upper bound (inclusive).
      */
     max?: number | null;
-};
-
-/**
- * ParameterDrift
- */
-export type ParameterDrift = {
-    /**
-     * Name
-     */
-    name: string;
-    /**
-     * Kind
-     */
-    kind: string;
-    /**
-     * Rms Drift Pct
-     */
-    rms_drift_pct: number;
-    /**
-     * Components
-     */
-    components: Array<ComponentDrift>;
-};
-
-/**
- * ParameterAdjustment
- */
-export type ParameterAdjustment = {
-    /**
-     * Parameter Id
-     */
-    parameter_id: number;
-    /**
-     * Kind
-     */
-    kind: string;
-    /**
-     * New Value
-     */
-    new_value: number;
 };
 
 export type LoginData = {

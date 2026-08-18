@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from models.crud.operations_parsing.operations import compile_operation, referenced_names
 from models.state import State as state_model
 
 logger = logging.getLogger(__name__)
@@ -27,53 +28,14 @@ def display_value(value):
     return array.tolist()
 
 
-def _parse_operation_referenced_names(operation: str, known_names: set[str]) -> list[str]:
-    """Return all parameter names from known_names that appear as whole words in operation.
-    Sorts by length descending to avoid matching shorter names inside longer ones.
-    """
-    referenced = []
-    for name in sorted(known_names, key=len, reverse=True):
-        pattern = r"(?<![a-zA-Z0-9_])" + re.escape(name) + r"(?![a-zA-Z0-9_])"
-        if re.search(pattern, operation):
-            referenced.append(name)
-    return referenced
-
-
-def _normalize_operation(operation: str) -> str:
-    """Replace all Unicode non-standard whitespace (e.g. U+00A0 non-breaking space) with ASCII space."""
-    return re.sub(r"[^\S ]", " ", operation).strip()
-
-
 def _wrap_named_operation(operation: str, operands: list):
-    name_map = {operand.name: operand for operand in operands}
-    operand_names = list(name_map.keys())
-    normalized_operation = _normalize_operation(operation)
-    name_to_placeholder = {}
-    for index, name in sorted(enumerate(operand_names), key=lambda entry: len(entry[1]), reverse=True):
-        placeholder = f"v{index}"
-        name_to_placeholder[name] = placeholder
-        pattern = r"(?<![a-zA-Z0-9_])" + re.escape(name) + r"(?![a-zA-Z0-9_])"
-        normalized_operation = re.sub(pattern, placeholder, normalized_operation)
+    """Compile a parameter's operation against the operands it references, in the order the engine
+    passes them (`Stateless.update` / `Stateful.update` call `operation(*values)`).
 
-    def operation_with_named_operands(*args):
-        # Backend-agnostic path: the caller passes operand values positionally and
-        # they already match the placeholders v0, v1, ... (same order as operands),
-        # so this works for NumPy Elements or torch tensors alike.
-        if args:
-            scope = {f"v{index}": args[index] for index in range(len(args))}
-        else:
-            # Closure fallback: read the captured operand objects' current values.
-            scope = {
-                placeholder: (name_map[name].value if hasattr(name_map[name], "value") else name_map[name])
-                for name, placeholder in name_to_placeholder.items()
-            }
-        try:
-            return eval(normalized_operation, {"__builtins__": {}}, scope)
-        except Exception as exc:
-            logger.error(f"Operation evaluation failed for '{normalized_operation}': {exc}", exc_info=True)
-            raise
-
-    return operation_with_named_operands
+    The grammar, its validation and its evaluation all live in operations_parsing — the only thing
+    this adds is the operand-to-name mapping.
+    """
+    return compile_operation(operation, [operand.name for operand in operands])
 
 
 async def _load_state_with_parameters(db_session: AsyncSession, state_id: int, user_id: int):
@@ -170,11 +132,11 @@ async def build_state_from_db(db_session: AsyncSession, state_id: int, user_id: 
                     continue
 
                 # Computed parameter — resolve operands from formula
-                referenced_names = _parse_operation_referenced_names(db_parameter.operation, known_parameter_names)
+                operand_names = referenced_names(db_parameter.operation, known_parameter_names)
                 resolved_operands = []
                 all_operands_available = True
 
-                for referenced_name in referenced_names:
+                for referenced_name in operand_names:
                     if referenced_name in stateless_engine_by_name:
                         resolved_operands.append(stateless_engine_by_name[referenced_name])
                     elif referenced_name in stateful_engine_by_name:
@@ -204,8 +166,8 @@ async def build_state_from_db(db_session: AsyncSession, state_id: int, user_id: 
         all_engine_by_name = {**stateful_engine_by_name, **stateless_engine_by_name}
         for db_parameter in stateful_db_parameters:
             if db_parameter.operation:
-                referenced_names = _parse_operation_referenced_names(db_parameter.operation, set(all_engine_by_name.keys()))
-                resolved_operands = [all_engine_by_name[name] for name in referenced_names if name in all_engine_by_name]
+                operand_names = referenced_names(db_parameter.operation, set(all_engine_by_name.keys()))
+                resolved_operands = [all_engine_by_name[name] for name in operand_names if name in all_engine_by_name]
                 engine_parameter = stateful_engine_by_id[db_parameter.id]
                 engine_parameter.operation = _wrap_named_operation(db_parameter.operation, resolved_operands)
                 engine_parameter.operands = resolved_operands

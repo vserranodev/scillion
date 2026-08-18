@@ -58,6 +58,8 @@ const CHECKPOINT_EVENT_BADGES: Record<NotificationEvent, CheckpointBadge> = {
   step_completed:      { label: 'Progress',       tone: 'neutral', icon: 'ti-circle-dot' },
   action_proposed:     { label: 'Action',         tone: 'amber',   icon: 'ti-bolt' },
   action_created:      { label: 'Action',         tone: 'amber',   icon: 'ti-bolt' },
+  action_approved:     { label: 'Action approved', tone: 'green',  icon: 'ti-circle-check' },
+  action_rejected:     { label: 'Action rejected', tone: 'neutral', icon: 'ti-ban' },
   action_executed:     { label: 'Action ran',     tone: 'green',   icon: 'ti-circle-check' },
   action_blocked:      { label: 'Action blocked', tone: 'red',     icon: 'ti-ban' },
   action_failed:       { label: 'Action failed',  tone: 'red',     icon: 'ti-alert-circle' },

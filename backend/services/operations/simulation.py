@@ -17,7 +17,7 @@ import models  # registers all ORM models in SQLAlchemy's mapper registry
 from backend.database import Session as db_session_factory
 from models.crud.simulation import get_running_operations, get_simulation_by_id
 from models.crud.parameter import get_parameters_by_state
-from models.crud.operations_parsing.operations import build_operation
+from models.crud.operations_parsing.operations import compile_operation
 from schemas.action import TriggerCondition
 from schemas.simulation import DimensionLabels, ParameterValue, SimulationResults
 from services.notifications import NotificationData, NotificationEvent
@@ -142,7 +142,7 @@ def _comparison(operator_symbol: str):
     inside a parameter operation. That grammar is also the validation boundary: a stored trigger
     condition holding anything outside it raises ValueError instead of being evaluated. Parsed once
     per symbol per process."""
-    return build_operation(f"x0 {operator_symbol} x1")
+    return compile_operation(f"x0 {operator_symbol} x1")
 
 
 def _detect_anomalies(
@@ -232,9 +232,14 @@ def _trigger_note(condition: TriggerCondition, values: np.ndarray, mask: np.ndar
     an outbound call needs the full set, not a preview of it."""
     breached = np.flatnonzero(mask)
     threshold = condition.value if isinstance(condition.value, str) else f"{condition.value:g}"
+    condition_text = f"{condition.parameter} {condition.operator} {threshold}"
+    if not breached.size:
+        # The caller only writes a note once the mask has fired, so this is unreachable there — but a
+        # note that claims "met" while naming no component would be a lie if anything else calls it.
+        return f"Condition not met: {condition_text}"
     breached_text = ", ".join(f"[{index}]={values[index]:.4g}" for index in breached)
     return (
-        f"Condition met: {condition.parameter} {condition.operator} {threshold} — "
+        f"Condition met: {condition_text} — "
         f"{breached.size} of {values.size} component(s): {breached_text}"
     )
 

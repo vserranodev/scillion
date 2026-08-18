@@ -26,7 +26,8 @@ from schemas.testing import (
     ScillionPredictRequest,
     ScillionPredictResponse,
 )
-from services.state_builder import build_state_from_db as _build_state_from_db_service, _wrap_named_operation, _parse_operation_referenced_names
+from models.crud.operations_parsing.operations import referenced_names
+from services.state_builder import build_state_from_db as _build_state_from_db_service, _wrap_named_operation
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +77,7 @@ def _build_state_from_blueprint(blueprint, dimensionality: int = 10):
                 progress_made = True
                 continue
 
-            referenced_names = _parse_operation_referenced_names(bp_parameter.operation, known_parameter_names - {name})
+            referenced_names = referenced_names(bp_parameter.operation, known_parameter_names - {name})
             all_engine_by_name = {**stateful_by_name, **stateless_by_name}
 
             if any(ref not in all_engine_by_name for ref in referenced_names):
@@ -98,7 +99,7 @@ def _build_state_from_blueprint(blueprint, dimensionality: int = 10):
     all_by_name = {**stateful_by_name, **stateless_by_name}
     for bp_parameter in stateful_bp_parameters:
         if bp_parameter.operation:
-            referenced_names = _parse_operation_referenced_names(bp_parameter.operation, set(all_by_name.keys()) - {bp_parameter.name})
+            referenced_names = referenced_names(bp_parameter.operation, set(all_by_name.keys()) - {bp_parameter.name})
             resolved_operands = [all_by_name[ref] for ref in referenced_names if ref in all_by_name]
             engine_parameter = stateful_by_name[bp_parameter.name]
             engine_parameter.operation = _wrap_named_operation(bp_parameter.operation, resolved_operands)

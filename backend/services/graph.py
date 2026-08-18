@@ -64,7 +64,8 @@ from typing import Any
 import numpy as np
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.state_builder import build_state_from_db, display_value, _parse_operation_referenced_names
+from models.crud.operations_parsing.operations import referenced_names
+from services.state_builder import build_state_from_db, display_value
 
 logger = logging.getLogger(__name__)
 
@@ -529,7 +530,7 @@ async def build_model_graph(
         if not operation:
             continue
         target_index = index_of.get(target)
-        for source in _parse_operation_referenced_names(operation, known_names):
+        for source in referenced_names(operation, known_names):
             source_index = index_of.get(source)
             if source == target or target_index is None or source_index is None:
                 continue

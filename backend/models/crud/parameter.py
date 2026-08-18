@@ -7,25 +7,17 @@ from services.cryptography.crypto import encrypt_token
 from services.data.data import assert_entity_name_unique
 from models.state import State
 from models.parameter import Parameter
+from models.crud.operations_parsing.operations import (
+    SUPPORTED_FUNCTIONS,
+    compile_operation,
+    referenced_names,
+)
 from schemas.parameter import ParameterCreate, ParameterUpdate, ParameterKind
 
-RESERVED_PARAMETER_NAMES = {
-    "min", "max", "abs", "round", "sum", "pow",
-    "sin", "cos", "tan", "asin", "acos", "atan",
-    "sinh", "cosh", "tanh", "exp", "log", "log2",
-    "log10", "sqrt", "floor", "ceil", "pi", "e",
-    "dt", "t", "step",
-}
-
-
-def _parse_operation_referenced_names(formula: str, known_names: set[str]) -> list[str]:
-    """Return all parameter names from known_names that appear as whole words in formula."""
-    referenced = []
-    for name in sorted(known_names, key=len, reverse=True):
-        pattern = r"(?<![a-zA-Z0-9_])" + re.escape(name) + r"(?![a-zA-Z0-9_])"
-        if re.search(pattern, formula):
-            referenced.append(name)
-    return referenced
+# The names an operation may use that are not parameters: the functions the grammar supports. Derived
+# from that grammar, so this list cannot offer the user something the engine then fails to evaluate.
+# They are equally refused as parameter names, so `max(a, b)` is never ambiguous with a reference.
+RESERVED_PARAMETER_NAMES = frozenset(SUPPORTED_FUNCTIONS)
 
 
 async def _validate_operation_references(
@@ -33,13 +25,17 @@ async def _validate_operation_references(
     operation: str,
     state_id: int,
 ) -> None:
-    """Raise HTTP 422 if the operation references any name that is not a parameter in this state.
-    All parameters count — a stateful may reference itself (value model: stock = stock + net_flow*dt)."""
+    """Raise HTTP 422 if the operation cannot be built for this state.
+
+    Two failures are worth catching before the parameter is stored, because both would otherwise
+    surface part-way through a simulation: a name that is not a parameter here (all parameters count
+    — a stateful may reference itself, as in `stock = stock + net_flow`), and an expression the
+    grammar does not accept, such as an unsupported function or bad syntax.
+    """
     result = await db_session.execute(
         select(Parameter.name).where(Parameter.state_id == state_id)
     )
     existing_names = {row[0] for row in result.fetchall()}
-    referenced_names = _parse_operation_referenced_names(operation, existing_names)
 
     all_identifiers = set(re.findall(r"\b[a-zA-Z_][a-zA-Z0-9_]*\b", operation))
     unknown_names = all_identifiers - existing_names - RESERVED_PARAMETER_NAMES
@@ -48,6 +44,12 @@ async def _validate_operation_references(
             status_code=422,
             detail=f"Operation references unknown parameter names: {sorted(unknown_names)}"
         )
+
+    # Compile it exactly as the engine will, against the operands it refers to.
+    try:
+        compile_operation(operation, referenced_names(operation, existing_names))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def _encrypt_data_source_credentials(data_source_raw) -> None:
