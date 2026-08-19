@@ -405,10 +405,16 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                             stale_sources.append({"name": parameter.name, "error": fetched.error or "fetch failed"})
 
             # For subsequent steps: resume stateful parameters from where the previous step ended.
+            # This must be written to initial_value, not value. simulate() resets every stateful to its
+            # initial_value before stepping (Stateful.reset), so a resumed value written to .value is
+            # discarded a moment later and the firing silently recomputes the first step again — the
+            # step counter, history and checkpoints all still advance, so it looks like progress.
+            # initial_value is also the right target for a vectorised run: per-dimension deviations are
+            # sampled into it once at build time, and resuming through it does not re-roll that noise.
             if is_operation and current_step > 0 and prev_parameters:
                 for stateful_parameter in stateful_by_id.values():
                     if stateful_parameter.name in prev_parameters:
-                        stateful_parameter.value.value = np.asarray(prev_parameters[stateful_parameter.name], dtype=np.float64)
+                        stateful_parameter.initial_value.value = np.asarray(prev_parameters[stateful_parameter.name], dtype=np.float64)
 
             # Freshly-refreshed source values override the current value for this step (stateful and
             # stateless alike) — a stateful then computes `refreshed + operation` on top of it.
