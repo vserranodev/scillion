@@ -424,7 +424,7 @@ async def _run_simulation_step(simulation_id: int) -> dict:
 
             # Accumulate history across steps.
             # First batch stores everything; subsequent batches skip index 0 (already stored).
-            accumulated_history = current_results.get("history", {})
+            accumulated_history = dict(current_results.history or {})
             for var_name, values in history_batch.items():
                 vals = list(values)
                 if var_name not in accumulated_history:
