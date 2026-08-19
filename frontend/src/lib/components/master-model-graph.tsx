@@ -212,6 +212,23 @@ function MasterGraphCore({
   // answer when a model mixes rates, counts and balances — each choice answers a different
   // question, and picking one silently would be answering it for them.
   const [valueScale, setValueScale] = useState<ValueScale>("range");
+  /* Which quantity decides where a parameter sits across the terrain.
+   *
+   * "causal" is the structural default — the order the model computes in, the one arrangement that
+   * is a property of the model rather than of a measurement taken on it. Everything else is a lens
+   * the backend published for this run (see `availableLenses`), strongest nearest the reader.
+   *
+   * This exists because the engine is deliberately agnostic about what is being modelled. This view
+   * was built as though influence were always the interesting axis; for a physical model it may be
+   * volatility, for a network the number of connections, for a portfolio the what-if response. The
+   * reader knows which; the component should not decide for them. */
+  const [laneOrder, setLaneOrder] = useState<string>("causal");
+  /* One step, held still.
+   *
+   * A cloud of marks across a whole run is hard to read as behaviour, so a reader can pin a single
+   * moment: that step gets its own wall, its marks are drawn at full strength, and every other step
+   * recedes. Null means the whole run at once, which is the default. */
+  const [focusStep, setFocusStep] = useState<number | null>(null);
   // Whether the whole terrain is drawn at once. Off by default: seventy-seven ridges together are
   // a wall, and a view that opens overwhelming teaches the reader to look away before they have
   // found anything. Empty to begin with, and it fills with exactly what gets asked for.
@@ -687,6 +704,30 @@ function MasterGraphCore({
   }
 
   const h = useMemo(() => flattenHistory(rawHistory), [rawHistory]);
+
+  /* A whole ranking, exactly as the structure service published it.
+   *
+   * The SDK types `rankings` as an open map (the Pydantic schema is `dict[str, list[dict[str,
+   * Any]]]`), so lens names are not literals in the generated types — but THE KEYS OF THE OBJECT AT
+   * RUNTIME are the authoritative list of what this run could compute. That is better than any list
+   * either side could hardcode: a lens the run skipped is simply absent, and a lens the backend
+   * adds shows up with no frontend change.
+   *
+   * Declared here, above the layouts, because two very different things read it: the "top" chips,
+   * and the order the terrain lays its lanes out in. */
+  const rankingOf = (lens: string): { name: string; value: number }[] | null => {
+    const entries = graph?.rankings?.[lens];
+    if (!Array.isArray(entries) || entries.length === 0) return null;
+    const usable = entries.filter((entry): entry is { name: string; value: number } =>
+      typeof (entry as { name?: unknown }).name === "string" && typeof (entry as { value?: unknown }).value === "number");
+    return usable.length > 0 ? usable : null;
+  };
+
+  /* A lens's name, said the way the backend says it. `sensitivity_out` → "Sensitivity out".
+   * Derived rather than tabulated, so a lens nobody anticipated still gets a readable label
+   * instead of a raw key — and so the interface and the mathematics use one vocabulary. */
+  const lensLabel = (lens: string) =>
+    lens.replace(/_/g, " ").replace(/\bdelta\b/i, "Δ").replace(/^./, first => first.toUpperCase());
 
   /* nodes */
   const gnodes = useMemo<GNode[]>(() => [
@@ -1367,9 +1408,25 @@ function MasterGraphCore({
 
   const timeLayout = useMemo(() => {
     if (layoutMode !== "time") return null;
-    const ordered = [...structure.nodes].sort((first, second) => {
+    /* Where each parameter sits across the terrain.
+     *
+     * Causal order is the structural default: sort by depth, so the ground runs from what the model
+     * starts with to what it concludes. But that is one opinion about what matters, and this engine
+     * models anything — so the reader can instead lay the lanes out by any lens the backend ranked,
+     * strongest nearest, which turns the X axis from a fixed idea of importance into a question the
+     * reader gets to ask. Parameters the lens says nothing about keep their causal order behind the
+     * ranked ones, rather than being dropped or piled at zero. */
+    const laneRanking = laneOrder === "causal" ? null : rankingOf(laneOrder);
+    const rankByName = laneRanking && new Map(laneRanking.map((entry, index) => [entry.name, index]));
+    const byCausalDepth = (first: GNode, second: GNode) => {
       const depth = (structure.depthOf.get(first.id) ?? 0) - (structure.depthOf.get(second.id) ?? 0);
       return depth !== 0 ? depth : first.name.localeCompare(second.name);
+    };
+    const ordered = [...structure.nodes].sort((first, second) => {
+      if (!rankByName) return byCausalDepth(first, second);
+      const firstRank = rankByName.get(first.name) ?? Infinity;
+      const secondRank = rankByName.get(second.name) ?? Infinity;
+      return firstRank !== secondRank ? firstRank - secondRank : byCausalDepth(first, second);
     });
     // Two passes. Each parameter is transformed on its own terms first; then, for the scales that
     // are meant to be shared, ONE divisor across the whole model puts them on a common axis. "Own
@@ -1466,7 +1523,10 @@ function MasterGraphCore({
       maxLane: ((moving.length - 1) / 2) * LANE_GAP,
       farZ: -(stepCount - 1) * timeGap,
     };
-  }, [layoutMode, structure, h, timeGap, valueScale]);
+    // `graph?.rankings` rather than `graph`: the lane order depends on the rankings alone, and the
+    // graph object is replaced whenever the background second-order poll returns.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutMode, structure, h, timeGap, valueScale, laneOrder, graph?.rankings]);
 
   const threads = timeLayout?.threads ?? [];
 
@@ -2155,29 +2215,38 @@ function MasterGraphCore({
     return (b - a) / Math.abs(a);
   };
 
-  // The ranking lens — what "top" MEANS is the analyst's choice, and the chips re-rank live.
-  const [rankLens, setRankLens] = useState<"influence-out" | "influence-in" | "connections" | "volatility" | "whatif" | "curvature" | "alignment">("influence-out");
+  /* The ranking lens — what "top" MEANS is the analyst's choice, and the chips re-rank live.
+   *
+   * A lens is identified by THE KEY THE BACKEND PUBLISHES IT UNDER. There is deliberately no
+   * parallel frontend vocabulary: this component used to carry its own names ("influence-out")
+   * mapped onto the backend's ("sensitivity_out"), which is two catalogues of the same thing and
+   * exactly the kind of pair that drifts. `services/graph.py` names these; we speak its names. */
+  const [rankLens, setRankLens] = useState<string>("sensitivity_out");
   const nameToNodeId = useMemo(() => {
     const byName = new Map<string, string>();
     for (const parameter of stateful_parameters) byName.set(parameter.name, `s-${parameter.id}`);
     for (const parameter of parameters) byName.set(parameter.name, `p-${parameter.id}`);
     return byName;
   }, [stateful_parameters, parameters]);
-  // Canonical rankings from the backend graph — keyed by the backend's mathematical lens names.
-  const backendRanking = (lens: string): { name: string; value: number }[] | null => {
-    const entries = graph?.rankings?.[
-      lens === "influence-out" ? "sensitivity_out"
-      : lens === "influence-in" ? "sensitivity_in"
-      : lens === "connections" ? "degree"
-      : lens === "whatif" ? "what_if_delta"
-      : lens
-    ];
-    if (!Array.isArray(entries) || entries.length === 0) return null;
-    return entries
-      .filter((entry): entry is { name: string; value: number } =>
-        typeof (entry as { name?: unknown }).name === "string" && typeof (entry as { value?: unknown }).value === "number")
-      .slice(0, 3);
-  };
+  // The chips show a podium, not a table. `rankingOf` is declared above the layouts, because the
+  // terrain's lane order reads the same rankings this does.
+  const backendRanking = (lens: string) => rankingOf(lens)?.slice(0, 3) ?? null;
+
+  /* Which lenses the reader may choose between.
+   *
+   * Whatever the backend sent, in the order it sent it. When there is no graph at all (a caller
+   * that did not ask for one) the component can still rank a few of these itself from the history
+   * it holds — that shorter list is a statement about THIS component's own abilities, not a second
+   * copy of the backend's catalogue. */
+  const LOCALLY_RANKABLE = ["sensitivity_out", "sensitivity_in", "degree", "volatility", "what_if_delta"];
+  const availableLenses = useMemo(() => {
+    const published = Object.keys(graph?.rankings ?? {}).filter(key => {
+      const entries = graph?.rankings?.[key];
+      return Array.isArray(entries) && entries.length > 0;
+    });
+    return published.length > 0 ? published : LOCALLY_RANKABLE;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graph]);
 
   /** Trajectory range relative to its mean — how unstable a parameter was over the run.
    * Backend-canonical when available. */
@@ -2214,26 +2283,28 @@ function MasterGraphCore({
         // stated as a fraction OF it — the comparison is the whole point of a ranking.
         const relative = name === leader ? "strongest" : `${fmtPct(share)} of top`;
         const metric =
-          rankLens === "connections" ? `${value} link${value === 1 ? "" : "s"}`
+          rankLens === "degree" ? `${value} link${value === 1 ? "" : "s"}`
           : rankLens === "volatility" ? `±${fmtPct(value / 2)}`
-          : rankLens === "whatif" ? `${value > 0 ? "▲" : "▼"}${fmtPct(value)}`
+          : rankLens === "what_if_delta" ? `${value > 0 ? "▲" : "▼"}${fmtPct(value)}`
           : relative;
         const hint =
-          rankLens === "connections" ? `${name} is wired to ${value} other parameter${value === 1 ? "" : "s"}`
+          rankLens === "degree" ? `${name} is wired to ${value} other parameter${value === 1 ? "" : "s"}`
           : rankLens === "volatility" ? `${name} swings ±${fmtPct(value / 2)} around its own average over the run`
-          : rankLens === "whatif" ? `${name} moved ${fmtPct(value)} ${value > 0 ? "up" : "down"} versus the baseline run`
+          : rankLens === "what_if_delta" ? `${name} moved ${fmtPct(value)} ${value > 0 ? "up" : "down"} versus the baseline run`
           : rankLens === "curvature" ? `${name}'s effect bends ${name === leader ? "more than any other lever's" : `${fmtPct(share)} as much as ${leader}'s`} — second-order (∂²)`
           : rankLens === "alignment" ? `${name} moves the system ${name === leader ? "along more directions than any other lever" : `${fmtPct(share)} as much as ${leader}`} — first-order (JᵀJ)`
+          : rankLens === "sensitivity_in" ? `${name} ${name === leader ? "receives the most influence in the model" : `receives ${fmtPct(share)} of the influence ${leader} does`}`
           : `${name} ${name === leader ? "exerts the most influence in the model" : `exerts ${fmtPct(share)} of the influence ${leader} does`}`;
         chips.push({
           id, metric, share, hint,
-          ...(rankLens === "whatif" ? { tone: (value > 0 ? "up" : "down") as "up" | "down" } : {}),
+          ...(rankLens === "what_if_delta" ? { tone: (value > 0 ? "up" : "down") as "up" | "down" } : {}),
         });
       }
       return chips;
     }
-    if (rankLens === "curvature") return []; // second-order only exists server-side
-    if (rankLens === "whatif") {
+    // Second-order and Gram-matrix lenses have no local fallback: they only exist server-side.
+    if (rankLens === "curvature" || rankLens === "alignment") return [];
+    if (rankLens === "what_if_delta") {
       if (!hb) return [];
       return layoutNodes
         .map(n => ({ id: n.id, delta: deltaVsBaseline(n.name) }))
@@ -2250,17 +2321,17 @@ function MasterGraphCore({
         .slice(0, 3)
         .map(m => ({ id: m.id, metric: `±${fmtPct(m.v / 2)}` }));
     }
-    const totals = rankLens === "influence-out" ? outInfluence : rankLens === "influence-in" ? inInfluence : degreeOf;
+    const totals = rankLens === "sensitivity_out" ? outInfluence : rankLens === "sensitivity_in" ? inInfluence : degreeOf;
     return [...totals.entries()]
       .filter(([, total]) => total > 0)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3)
-      .map(([id, total]) => ({ id, metric: rankLens === "connections" ? `${total} link${total === 1 ? "" : "s"}` : `β ${compactNumber(total)}` }));
+      .map(([id, total]) => ({ id, metric: rankLens === "degree" ? `${total} link${total === 1 ? "" : "s"}` : `β ${compactNumber(total)}` }));
   })();
   const lensIcon =
-    rankLens === "influence-out" ? "ti-bolt"
-    : rankLens === "influence-in" ? "ti-target"
-    : rankLens === "connections" ? "ti-affiliate"
+    rankLens === "sensitivity_out" ? "ti-bolt"
+    : rankLens === "sensitivity_in" ? "ti-target"
+    : rankLens === "degree" ? "ti-affiliate"
     : rankLens === "volatility" ? "ti-wave-sine"
     : rankLens === "curvature" ? "ti-math-function"
     : rankLens === "alignment" ? "ti-vector-triangle"
@@ -2334,21 +2405,27 @@ function MasterGraphCore({
         </div>
       )}
       <div className={`flex items-center gap-1.5 flex-wrap min-h-[26px] ${compact && !controlsOpen ? "hidden" : ""}`}>
-        {/* The lens: what "top" is ranked BY. Changing it re-ranks the chips live. */}
+        {/* The lens: what "top" is ranked BY. Changing it re-ranks the chips live.
+            The options are whatever the backend actually published for this run — not a list
+            written here that could disagree with it. */}
         <select
           value={rankLens}
-          onChange={e => setRankLens(e.target.value as typeof rankLens)}
+          onChange={e => setRankLens(e.target.value)}
           className="h-[24px] rounded-full pl-2 pr-1 text-[9.5px] font-semibold outline-none cursor-pointer"
           style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.65)" }}
           title="Rank the top parameters by…"
         >
-          <option value="influence-out">Top · influence exerted</option>
-          <option value="influence-in">Top · influence received</option>
-          <option value="connections">Top · most connected</option>
-          <option value="volatility">Top · most volatile</option>
-          <option value="whatif" disabled={!hb}>Top · what-if Δ{hb ? "" : " (move a slider)"}</option>
-          <option value="curvature" disabled={!backendRanking("curvature")}>Top · curvature (∂²)</option>
-          <option value="alignment" disabled={!backendRanking("alignment")}>Top · alignment (JᵀJ)</option>
+          {availableLenses.map(lens => {
+            // What-if is the one lens that needs the reader to have DONE something first: with no
+            // override in play there is no baseline to differ from, so it is offered and explained
+            // rather than silently ranking nothing.
+            const needsOverride = lens === "what_if_delta" && !hb;
+            return (
+              <option key={lens} value={lens} disabled={needsOverride}>
+                Top · {lensLabel(lens)}{needsOverride ? " (move a slider)" : ""}
+              </option>
+            );
+          })}
         </select>
         {rankedChips.map(chip => {
           const node = nodeById.get(chip.id);
@@ -2426,6 +2503,48 @@ function MasterGraphCore({
                   <option key={scale.id} value={scale.id} title={scale.hint}>Value · {scale.label}</option>
                 ))}
             </select>
+          )}
+          {/* What the across-axis MEANS.
+           *
+           * The terrain was built as though causal order were the only sensible arrangement, which
+           * quietly asserts that influence is what matters about every model. It is not: this
+           * engine models supply chains, physical systems, networks and portfolios, and which
+           * quantity deserves the axis is a property of the model, not of this component. So the
+           * reader picks, from the lenses the backend actually ranked for this run. */}
+          {layoutMode === "time" && (
+            <select
+              value={laneOrder}
+              onChange={event => setLaneOrder(event.target.value)}
+              title="Which quantity decides where each parameter sits across the terrain"
+              className="h-[24px] rounded-full pl-2 pr-1 text-[9px] font-semibold outline-none cursor-pointer"
+              style={laneOrder === "causal"
+                ? { background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.6)" }
+                : { background: "rgba(var(--accent-rgb),0.12)", border: "1px solid rgba(var(--accent-rgb),0.35)", color: "rgba(var(--accent-rgb),0.9)" }}
+            >
+              <option value="causal" title="The order the model computes in — inputs first, conclusions last. The one arrangement that is a property of the model rather than a measurement taken on it.">
+                Across · Causal order
+              </option>
+              {availableLenses.map(lens => (
+                <option key={lens} value={lens} title={`Strongest by ${lensLabel(lens).toLowerCase()} nearest, as ranked by the backend`}>
+                  Across · {lensLabel(lens)}
+                </option>
+              ))}
+            </select>
+          )}
+          {/* Releasing a pinned step. Pinning happens on the axis itself, where the steps are, but
+              a mode you can forget you are in needs a way out that does not require finding the
+              exact tick again. */}
+          {layoutMode === "time" && focusStep != null && (
+            <button
+              type="button"
+              onClick={() => setFocusStep(null)}
+              title="Release the held step and read the whole run again"
+              className="h-[24px] px-2 rounded-full text-[9px] font-semibold transition-all"
+              style={{ background: "rgba(var(--accent-rgb),0.12)", border: "1px solid rgba(var(--accent-rgb),0.35)", color: "rgba(var(--accent-rgb),0.9)" }}
+            >
+              <i className="ti ti-pinned-off text-[10px] mr-1 align-middle" aria-hidden="true"></i>
+              {focusStep === 0 ? "Holding now" : `Holding +${focusStep}`}
+            </button>
           )}
           {/* The second-order overlay is off the toolbar for now. The maths behind it is sound and
               still computed — the Hessian tensor's mixed partials, with the Jacobian's Gram matrix
@@ -2747,8 +2866,13 @@ function MasterGraphCore({
              ignore while reading. */
           @keyframes mmgBeacon { 0%,100%{ opacity:.35 } 50%{ opacity:1 } }
           @keyframes mmgHold { 0%,100%{ opacity:.45 } 50%{ opacity:.9 } }
+          /* A chosen dot, once a second. In a cloud this dense a static ring is one more circle
+             among hundreds of marks; a ring that ARRIVES is movement, and movement is the one
+             signal the eye finds without being told where to look. It expands out of the dot and
+             is gone before it can crowd a neighbour, so the recognition costs no space. */
+          @keyframes mmgPing { 0%{ r:6; opacity:.6 } 75%{ opacity:0 } 100%{ r:17; opacity:0 } }
           @media (prefers-reduced-motion: reduce) {
-            [style*="mmgSeize"], [style*="mmgBeacon"], [style*="mmgHold"] { animation: none !important; }
+            [style*="mmgSeize"], [style*="mmgBeacon"], [style*="mmgHold"], [style*="mmgPing"] { animation: none !important; }
           }
         `}</style>
         <svg
@@ -2856,39 +2980,15 @@ function MasterGraphCore({
             <filter id="mmg-lift" x="-30%" y="-30%" width="160%" height="180%">
               <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="rgb(0,0,0)" floodOpacity="0.35" />
             </filter>
-            {/* Atmospheric perspective: history dissolves into the distance while the present
-                stays crisp, so the direction of time is felt from light rather than deduced from
-                geometry. One gradient laid along the projected time axis serves every thread, so
-                the threads keep their own colours and the fade costs a single element. */}
-            {layoutMode === "time" && timeFrame && (() => {
-              // Anchored on the scene, not on the origin. `project` measures from the pivot, so
-              // projecting (0,0,z) puts the ramp wherever the pivot happens to be rather than along
-              // the run — and a gradient holds its end value beyond its endpoints, which left some
-              // threads pinned at ten percent opacity and others at full. Same axis, real position.
-              // Fades toward the far end, which is the far end of the FORECAST — so the dimming
-              // says something real: the further ahead a projection reaches, the less it is worth
-              // trusting. Named for what those ends now are.
-              const now = project(sceneCentre.x, sceneCentre.y, 0);
-              const furthest = project(sceneCentre.x, sceneCentre.y, timeFrame.farZ);
-              return (
-                <>
-                  <linearGradient id="mmg-time-fade" gradientUnits="userSpaceOnUse"
-                                  x1={furthest.x} y1={furthest.y} x2={now.x} y2={now.y}>
-                    <stop offset="0%" stopColor="#fff" stopOpacity="0.1" />
-                    <stop offset="45%" stopColor="#fff" stopOpacity="0.45" />
-                    <stop offset="100%" stopColor="#fff" stopOpacity="1" />
-                  </linearGradient>
-                  {/* The mask's own region has to be stated. Its x/y/width/height default to
-                      -10%,-10%,120%,120%, and under userSpaceOnUse those resolve against the
-                      VIEWPORT rather than the content — so the mask was the size of the window and
-                      quietly erased every ridge outside it, leaving the terrain trimmed to a
-                      rectangle while the unmasked lines carried on past its edge. */}
-                  <mask id="mmg-time-mask" maskUnits="userSpaceOnUse" x={-1e5} y={-1e5} width={2e5} height={2e5}>
-                    <rect x={-1e5} y={-1e5} width={2e5} height={2e5} fill="url(#mmg-time-fade)" />
-                  </mask>
-                </>
-              );
-            })()}
+            {/* There is deliberately NO distance fade over the terrain.
+             *
+             * A gradient mask used to take every ridge down to ten percent opacity at the far end,
+             * sold as atmospheric perspective. What it actually did was drain the trend colours —
+             * the one thing a ridge is drawn to carry — out of the far half of every run, so a
+             * parameter's later behaviour was the part you could least read. Depth is already
+             * carried honestly by the frame, the per-step ticks, the two walls and occlusion
+             * between ridges. Dimming is now spent only where it means something: the step under
+             * focus, and the parameter under focus. */}
           </defs>
           <g ref={gRef}>
             {/* edges — but not in the terrain. There the lanes are already ordered causally, so
@@ -2957,9 +3057,9 @@ function MasterGraphCore({
                       const point = at(...corners[from]);
                       return `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`;
                     }).join(" ")} Z`}
-                    fill="rgba(var(--accent-rgb),0.02)"
-                    stroke="rgba(var(--accent-rgb),0.18)"
-                    strokeWidth={1}
+                    fill="rgba(var(--accent-rgb),0.10)"
+                    stroke="rgba(var(--accent-rgb),0.62)"
+                    strokeWidth={1.6}
                   />
                   {/* The box is context now, not the axes — kept faint so the three real axes
                       drawn below are unmistakably the thing being read. */}
@@ -3010,10 +3110,41 @@ function MasterGraphCore({
                       const point = at(...corners[from]);
                       return `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`;
                     }).join(" ")} Z`}
-                    fill="rgba(var(--accent-rgb),0.03)"
-                    stroke="rgba(var(--accent-rgb),0.3)"
-                    strokeWidth={1.2}
+                    fill="rgba(var(--accent-rgb),0.12)"
+                    stroke="rgba(var(--accent-rgb),0.7)"
+                    strokeWidth={1.8}
                   />
+                  {/* The pinned step gets a wall of its own.
+                   *
+                   * Two walls tell a reader where a run begins and ends; they cannot answer "what
+                   * did the model look like at step seven", which is the question a cloud of marks
+                   * is worst at. So any step can be pinned and it gets the same treatment the ends
+                   * get — a plane the eye can read the marks against — drawn harder than either,
+                   * because it is the one the reader asked for. */}
+                  {focusStep != null && (() => {
+                    const z = -focusStep * timeGap;
+                    const face: Array<[number, number, number]> = [
+                      [minX, minY, z], [maxX, minY, z], [maxX, floorY, z], [minX, floorY, z],
+                    ];
+                    const outline = face.map((corner, index) => {
+                      const point = at(...corner);
+                      return `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+                    }).join(" ");
+                    const caption = at((minX + maxX) / 2, minY - 26, z);
+                    return (
+                      <g>
+                        <path d={`${outline} Z`} fill="rgba(var(--accent-rgb),0.11)"
+                              stroke="rgba(var(--accent-rgb),0.95)" strokeWidth={2.2} />
+                        <text x={caption.x} y={caption.y} textAnchor="middle"
+                              fontSize={Math.max(9, 12 * caption.scale)} fontWeight="800"
+                              fontFamily="ui-sans-serif, system-ui, sans-serif"
+                              stroke="var(--bg-base)" strokeWidth={3} paintOrder="stroke"
+                              style={{ fill: "rgba(var(--accent-rgb),1)", letterSpacing: "0.08em" }}>
+                          {focusStep === 0 ? "now" : `+${focusStep}`}
+                        </text>
+                      </g>
+                    );
+                  })()}
                   {/* Which wall is which. Two identical planes at either end of a run is a question
                       until they are named. */}
                   {/* A snapshot has one wall, not two: with no duration the far plane sits exactly
@@ -3032,23 +3163,45 @@ function MasterGraphCore({
                         </text>
                       );
                     })}
-                  {/* Time graduated along the near-bottom edge: a tick per step, majors numbered. */}
+                  {/* Time graduated along the near-bottom edge: a tick per step, majors numbered.
+                   *
+                   * Each tick is also the control that pins its step — the axis already says where
+                   * every step is, so making it the place you click means the reader does not have
+                   * to find a separate widget and mentally map it back onto the scene. Clicking the
+                   * pinned one again releases it. The drawn tick stays hairline; the target over it
+                   * is generous, because a one-pixel rule is a cruel thing to ask anyone to hit. */}
                   {Array.from({ length: stepCount }, (_, step) => {
                     const z = -step * timeGap;
                     const major = step % labelEvery === 0 || step === stepCount - 1;
+                    const pinned = focusStep === step;
                     const tick = at(minX, floorY, z);
                     const tickEnd = at(minX - (major ? 30 : 15), floorY, z);
+                    const target = at(minX - 22, floorY, z);
                     return (
                       <g key={`tick-${step}`}>
                         <path d={`M${tick.x.toFixed(1)},${tick.y.toFixed(1)} L${tickEnd.x.toFixed(1)},${tickEnd.y.toFixed(1)}`}
-                              stroke="rgba(var(--accent-rgb),0.5)" strokeWidth={major ? 1.2 : 0.7} />
+                              stroke={`rgba(var(--accent-rgb),${pinned ? 1 : 0.5})`}
+                              strokeWidth={pinned ? 2.4 : major ? 1.2 : 0.7} />
                         {major && (
                           <text x={tickEnd.x - 5} y={tickEnd.y + 3} textAnchor="end"
-                                fontSize={10 * tick.scale} fontFamily="ui-monospace, monospace"
-                                style={{ fill: "rgba(var(--accent-rgb),0.6)" }}>
+                                fontSize={(pinned ? 11.5 : 10) * tick.scale} fontFamily="ui-monospace, monospace"
+                                fontWeight={pinned ? 800 : 400}
+                                stroke="var(--bg-base)" strokeWidth={2.4} paintOrder="stroke"
+                                style={{ fill: `rgba(var(--accent-rgb),${pinned ? 1 : 0.6})` }}>
                             {step === 0 ? "now" : `+${step}`}
                           </text>
                         )}
+                        <circle
+                          cx={target.x} cy={target.y} r={13}
+                          fill="transparent"
+                          style={{ cursor: "pointer", pointerEvents: "auto" }}
+                          onClick={event => {
+                            event.stopPropagation();
+                            setFocusStep(current => (current === step ? null : step));
+                          }}
+                        >
+                          <title>{`${step === 0 ? "now" : `+${step} steps`} — click to hold this step still`}</title>
+                        </circle>
                       </g>
                     );
                   })}
@@ -3101,20 +3254,23 @@ function MasterGraphCore({
                 separate trajectories. Drawn as a line, because a cross-section IS a line: the
                 outlined empty boxes this replaced read as loading placeholders. */}
             {layoutMode === "time" && timeLayout && Array.from({ length: timeLayout.stepCount }, (_, step) => {
-              // How far into the projection this slice sits. The fade therefore reads as something
-              // true rather than decorative: the further ahead a forecast is, the fainter it is.
-              const age = step / Math.max(1, timeLayout.stepCount - 1);
               // Grouped by trend and drawn as one path per group rather than one element per dot:
               // every parameter at every step is some 1,600 marks, and 1,600 nodes in the document
               // is a cost paid on every frame of a drag. Three paths a slice keeps the colour and
               // costs almost nothing.
               const byTrend = new Map<string, string[]>();
+              // Marks belonging to a parameter the reader has picked, kept apart so they can be
+              // drawn over the rest instead of among them. Without this a chosen trajectory is one
+              // more identically-coloured dot per step in a field of hundreds — which is exactly
+              // why picking one did not feel like it did anything.
+              const chosen: string[] = [];
               let scaleSum = 0, marked = 0;
               // Read from the same projected array the cursor is matched against, so a mark and
               // its target can never drift apart.
               for (const at of sliceDots) {
                 if (at.step !== step || !resolves(at.node.name)) continue;
                 scaleSum += at.scale; marked++;
+                if (focusIds.includes(at.node.id)) chosen.push(`M${at.x.toFixed(1)},${at.y.toFixed(1)}h0.01`);
                 // A dedicated dot colour rather than the node border: "flat" is deliberately muted
                 // as a border, and at this size muted means gone.
                 const trend = trendOf(at.node.name);
@@ -3130,12 +3286,37 @@ function MasterGraphCore({
               }
               if (byTrend.size === 0) return null;
               const size = Math.max(2.6, Math.min(5.4, 4.2 * (scaleSum / Math.max(1, marked))));
+              /* What this slice is worth looking at right now.
+               *
+               * With a step pinned, the pinned one is the subject and the others are context, so
+               * they recede hard — that is what makes a single moment readable out of the cloud.
+               * With nothing pinned every step is equal, and stays at full strength: distance is
+               * carried by the frame and by occlusion, never by draining the colour out of a mark.
+               * With a parameter chosen but no step pinned, the field steps back so the chosen
+               * trajectory can be seen through it. */
+              const pinned = focusStep != null;
+              const opacity = pinned ? (step === focusStep ? 1 : 0.09)
+                : focusIds.length > 0 ? 0.28
+                : 0.9;
               return (
-                <g key={`slice-${step}`} style={{ pointerEvents: "none" }} opacity={0.9 * (1 - age * 0.4)}>
-                  {[...byTrend].map(([colour, dots]) => (
-                    <path key={colour} d={dots.join("")} fill="none" stroke={colour}
-                          strokeWidth={size} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-                  ))}
+                <g key={`slice-${step}`} style={{ pointerEvents: "none" }}>
+                  <g opacity={opacity}>
+                    {[...byTrend].map(([colour, dots]) => (
+                      <path key={colour} d={dots.join("")} fill="none" stroke={colour}
+                            strokeWidth={step === focusStep ? size * 1.35 : size}
+                            strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                    ))}
+                  </g>
+                  {/* The chosen parameter's own marks, on top and unmistakable: a dark seat so they
+                      separate from whatever they cross, then the accent over it. */}
+                  {chosen.length > 0 && (!pinned || step === focusStep) && (
+                    <g>
+                      <path d={chosen.join("")} fill="none" stroke="var(--bg-base)"
+                            strokeWidth={size * 2.5} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                      <path d={chosen.join("")} fill="none" stroke="rgba(var(--accent-rgb),1)"
+                            strokeWidth={size * 1.7} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                    </g>
+                  )}
                 </g>
               );
             })}
@@ -3190,7 +3371,7 @@ function MasterGraphCore({
              * them far-to-near lets the landscape hide its own far side, which is precisely what
              * makes a landscape legible. */}
             {layoutMode === "time" && (
-              <g mask="url(#mmg-time-mask)" style={{ pointerEvents: "none" }}>
+              <g style={{ pointerEvents: "none" }}>
                 {visibleThreads
                   .map((thread, index) => {
                     // The filled strip is the ground BETWEEN two neighbouring parameters, so it is
@@ -3206,6 +3387,7 @@ function MasterGraphCore({
                   .map(({ thread, next, projected }) => {
                     if (projected.length < 2) return null;
                     const inZone = focusNeighbourhood == null || focusNeighbourhood.has(thread.node.id);
+                    const chosenHere = focusIds.includes(thread.node.id);
                     const tone = trendStyle(trendOf(thread.node.name)).border;
                     const ridge = projected.map((point, index) =>
                       `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ");
@@ -3218,15 +3400,28 @@ function MasterGraphCore({
                           .map(point => `L${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ")} Z`
                       : null;
                     return (
-                      <g key={`ridge-${thread.node.id}`} opacity={inZone ? 1 : 0.06}>
-                        {strip && <path d={strip} fill={tone} opacity={0.13} stroke="none" />}
+                      /* Three tiers, not two.
+                       *
+                       * Picking a parameter used to leave it a single point-size thicker than its
+                       * neighbours — and since the neighbourhood is kept lit too, the one thing the
+                       * reader actually asked for was the hardest to find among the things merely
+                       * related to it. So the chosen crest now gets a treatment nothing else has: a
+                       * wide accent glow beneath it, full weight on top. Its neighbourhood stays
+                       * legible as context but clearly steps back, and everything else recedes. */
+                      <g key={`ridge-${thread.node.id}`}
+                         opacity={chosenHere ? 1 : inZone ? 0.42 : 0.05}>
+                        {strip && <path d={strip} fill={tone} opacity={chosenHere ? 0.2 : 0.13} stroke="none" />}
                         {/* The crest carries the reading, so it is drawn to be seen: a dark seat
                             underneath separates it from the terrain it crosses, and the crest sits
                             on top of that at full strength. */}
-                        <path d={ridge} fill="none" stroke="var(--bg-base)" strokeWidth={4.4}
-                              strokeLinecap="round" strokeLinejoin="round" opacity={0.5} />
+                        {chosenHere && (
+                          <path d={ridge} fill="none" stroke="rgba(var(--accent-rgb),0.55)"
+                                strokeWidth={11} strokeLinecap="round" strokeLinejoin="round" />
+                        )}
+                        <path d={ridge} fill="none" stroke="var(--bg-base)" strokeWidth={chosenHere ? 6.5 : 4.4}
+                              strokeLinecap="round" strokeLinejoin="round" opacity={chosenHere ? 0.85 : 0.5} />
                         <path d={ridge} fill="none" stroke={tone}
-                              strokeWidth={focusIds.includes(thread.node.id) ? 3.6 : 2.6}
+                              strokeWidth={chosenHere ? 4.2 : 2.6}
                               strokeLinecap="round" strokeLinejoin="round" opacity={0.95} />
                       </g>
                     );
@@ -3526,33 +3721,71 @@ function MasterGraphCore({
               // as the reader pinches into its neighbourhood. Pinned ones always stay: they were
               // asked for by name.
               if (!pinned.has(node.id) && !resolves(node.name)) return null;
-              if ((layoutMode === "time" || globe) && !pinned.has(node.id)) {
+              /* On the globe a parameter stays a dot even once its card is open.
+               *
+               * Opening a card used to also plant a tile in the scene at the parameter's position.
+               * On a cloud this dense that tile lands on top of the neighbours the reader opened
+               * the card in order to compare against, and it stays there until the card is closed —
+               * so the act of asking about a point obscures the answer. The card already carries
+               * the name and the value; the scene only has to say WHICH dot it belongs to, and the
+               * focus ring and larger radius already do. */
+              if (globe || (layoutMode === "time" && !pinned.has(node.id))) {
                 // The heads never dim. They are how a parameter gets chosen in the first place, and
                 // fading the way in would make the empty view a dead end.
                 const inZone = true;
+                /* Whether this dot has to stay findable — and it is NOT "is it focused".
+                 *
+                 * Focus and the detail card are separate states that are usually set together but
+                 * cleared apart: clicking the background empties the focus set while deliberately
+                 * LEAVING the cards open. Tying the marker to focus therefore made it vanish while
+                 * the card it belongs to was still on screen, which leaves the reader holding a
+                 * card with no way back to the point it describes. The ring belongs to the card,
+                 * so it lasts exactly as long as the card does. */
+                const carded = pinned.has(node.id);
+                const chosen = focusIds.includes(node.id);
+                const marked = carded || chosen;
+                /* Focused nodes each get their own ring colour, so several neighbourhoods stay
+                 * apart from one another. A card opened without focus has no such slot, so it
+                 * takes the accent — still unmistakably "this one", just not claiming to be part
+                 * of the focus palette. */
+                const ring = marked ? (focusRingColor(node.id) ?? "rgba(var(--accent-rgb),0.95)") : null;
                 return (
-                  <circle
-                    key={node.id}
-                    data-node-id={node.id}
-                    cx={node.x} cy={node.y}
-                    // On the globe the dot also carries the weight: a parameter that moves the
-                    // outcome is a larger mark, so the strong ones read before anything is hovered.
-                    r={focusIds.includes(node.id) ? 6.5
-                      : globe ? 2.4 + 4.6 * (outputReach?.share.get(node.name) ?? 0)
-                      : 3.2}
-                    fill={trendStyle(trendOf(node.name)).border}
-                    stroke={focusIds.includes(node.id) ? focusRingColor(node.id)! : "none"}
-                    strokeWidth={1.8}
-                    opacity={inZone ? 0.9 : 0.07}
-                    style={{ cursor: "pointer" }}
-                    onClick={event => openNode(node.id, event)}
-                  >
-                    <title>
-                      {globe && outputReach
-                        ? `${node.name} — reach: stronger than ${Math.round((outputReach.share.get(node.name) ?? 0) * 100)}% of parameters · click for its card`
-                        : `${node.name} — click for its card`}
-                    </title>
-                  </circle>
+                  <g key={node.id}>
+                    {/* A marked dot has to be findable again in a cloud this dense, but the tile
+                        that used to do that job is gone precisely because it covered its
+                        neighbours — so its replacement stays a mark rather than becoming one. One
+                        soft ring, held well clear of the dot, is enough to pick it out of a crowd
+                        without hiding anything behind it. */}
+                    {marked && (
+                      // One element, two behaviours: it pings outward once a second where motion is
+                      // welcome, and where it is not the animation is dropped and the same circle
+                      // stays put at r=11 — still a ring, still finds the dot, just silent.
+                      <circle cx={node.x} cy={node.y} r={11} fill="none"
+                              stroke={ring ?? "none"} strokeWidth={1.4} opacity={0.45}
+                              style={{ pointerEvents: "none", animation: "mmgPing 1s ease-out infinite" }} />
+                    )}
+                    <circle
+                      data-node-id={node.id}
+                      cx={node.x} cy={node.y}
+                      // On the globe the dot also carries the weight: a parameter that moves the
+                      // outcome is a larger mark, so the strong ones read before anything is hovered.
+                      r={marked ? 6
+                        : globe ? 2.4 + 4.6 * (outputReach?.share.get(node.name) ?? 0)
+                        : 3.2}
+                      fill={trendStyle(trendOf(node.name)).border}
+                      stroke={ring ?? "none"}
+                      strokeWidth={1.8}
+                      opacity={inZone ? 0.9 : 0.07}
+                      style={{ cursor: "pointer" }}
+                      onClick={event => openNode(node.id, event)}
+                    >
+                      <title>
+                        {globe && outputReach
+                          ? `${node.name} — reach: stronger than ${Math.round((outputReach.share.get(node.name) ?? 0) * 100)}% of parameters · click for its card`
+                          : `${node.name} — click for its card`}
+                      </title>
+                    </circle>
+                  </g>
                 );
               }
               const s = trendStyle(trendOf(node.name));
