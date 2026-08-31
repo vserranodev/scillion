@@ -431,18 +431,6 @@ function VariablesCard({
       );
     });
 
-  const sectionRow = (label: string) => (
-    <tr style={{ background: "var(--bg-overlay)" }}>
-      <td colSpan={2 + xLabels.length} style={{
-        padding: "3px 14px", fontSize: 7, fontWeight: 700,
-        textTransform: "uppercase", letterSpacing: "0.12em",
-        color: "var(--fg-tertiary)", borderBottom: "1px solid var(--border-subtle)",
-      }}>
-        {label}
-      </td>
-    </tr>
-  );
-
   return (
     <div className="rounded-xl overflow-hidden mb-3"
       style={{ background: "var(--bg-raised)", border: "1px solid var(--border-default)", boxShadow: "0 1px 3px rgba(0,0,0,0.08)" }}>
@@ -500,10 +488,7 @@ function VariablesCard({
               </tr>
             </thead>
             <tbody>
-              {stateful_names.length > 0 && sectionRow("Stateful")}
-              {renderRows(stateful_names, (n) => history[n] ?? [])}
-              {paramNames.length > 0 && sectionRow("Parameters")}
-              {renderRows(paramNames, (n) => history[n] ?? [])}
+              {renderRows([...stateful_names, ...paramNames], (n) => history[n] ?? [])}
             </tbody>
           </table>
         </div>

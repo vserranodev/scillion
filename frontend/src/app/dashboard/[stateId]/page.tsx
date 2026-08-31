@@ -11,7 +11,7 @@ import {
   type StateRead,
   type ParameterRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession, formatNumber, compactNumber, useUnitSymbols, unitSymbol } from "@/lib/utils";
+import { getAccessToken, clearAccessToken, logoutSession, compactNumber, useUnitSymbols, unitSymbol } from "@/lib/utils";
 import {
   Shell,
   Card,
@@ -134,9 +134,7 @@ export default function StateDetailPage() {
   const query = search.trim().toLowerCase();
   const matchesSearch = (p: ParameterRead) =>
     !query || p.name.toLowerCase().includes(query) || (p.description ?? "").toLowerCase().includes(query);
-  const stateful = parameters.filter(p => p.kind === "stateful" && matchesSearch(p));
-  const stateless = parameters.filter(p => p.kind === "stateless" && matchesSearch(p));
-  const maxStatefulValue = stateful.length ? Math.max(...stateful.map(p => Math.abs(Array.isArray(p.value) ? Number(p.value[0] ?? 0) : Number(p.value ?? 0))), 1) : 1;
+  const visibleParameters = parameters.filter(matchesSearch);
 
   return (
     <Shell crumbs={
@@ -147,11 +145,11 @@ export default function StateDetailPage() {
       <div className="mx-auto max-w-7xl px-4 sm:px-8 pt-8 sm:pt-12 pb-20 sm:pb-32">
 
         {/* Header */}
-        <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/5 pb-8">
+        <header className="mb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/5 pb-5">
           <div className="space-y-1">
             <div className="flex items-center gap-2.5">
               <h1 className="text-2xl sm:text-4xl font-bold tracking-tight" style={{ color: "var(--fg)" }}>{state.name}</h1>
-              <InfoButton align="left" text="A model is built from parameters. Stateful parameters accumulate over time — they retain their value across steps and integrate their operation each step. Stateless parameters are either constants (a fixed value) or functions (recomputed each step from a formula)." />
+              <InfoButton align="left" text="A model is built from parameters. Each holds a value and, optionally, a formula for that value at each step. A formula that names its own parameter reads its previous value, so the quantity builds on what it already holds — those are marked with ↻." />
             </div>
             <ExpandableText
               text={state.description || "No system definition provided."}
@@ -281,7 +279,7 @@ export default function StateDetailPage() {
             </div>
             {!graphMinimized && (
               <div className="flex-1 overflow-auto px-2 py-2">
-                <ModelStructureGraph stateful_parameters={stateful} stateless_parameters={stateless} overrides={{}} onOverride={() => {}} readOnly />
+                <ModelStructureGraph parameters={parameters.filter(matchesSearch)} overrides={{}} onOverride={() => {}} readOnly />
               </div>
             )}
           </div>,
@@ -296,7 +294,7 @@ export default function StateDetailPage() {
         )}
 
         {/* Parameter filter — a lupa that expands inline into a search field */}
-        <div className="mb-3 flex items-center justify-end">
+        <div className="mb-2 flex items-center justify-end">
           {searchOpen ? (
             <div className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 dv-slide-right" style={{ border: "1px solid rgba(var(--fg-rgb),0.12)", background: "rgba(var(--fg-rgb),0.03)" }}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--fg)", opacity: 0.5, flexShrink: 0 }}>
@@ -311,7 +309,7 @@ export default function StateDetailPage() {
                 className="bg-transparent outline-none text-[12px] w-44 sm:w-56"
                 style={{ color: "var(--fg)" }}
               />
-              <span className="text-[10px] tabular-nums" style={{ color: "var(--fg)", opacity: 0.4 }}>{stateful.length + stateless.length}</span>
+              <span className="text-[10px] tabular-nums" style={{ color: "var(--fg)", opacity: 0.4 }}>{visibleParameters.length}</span>
               <button
                 type="button"
                 onClick={() => { setSearch(""); setSearchOpen(false); }}
@@ -338,101 +336,49 @@ export default function StateDetailPage() {
           )}
         </div>
 
-        <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-
-          {/* STATEFUL */}
-          <div className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/parameters`)}>
+        <section>
+          <div className="cursor-pointer" data-onboarding="ob-parameters-card" onClick={() => router.push(`/dashboard/${stateId}/parameters`)}>
             <Card className="group relative flex flex-col border-white/[0.06] bg-white/[0.015] h-[380px] hover:border-amber-500/25 transition-all duration-300 overflow-hidden">
               <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-500/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-              <CardHeader label="Stateful" icon={
+              <CardHeader label="Parameters" icon={
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>
                 </svg>
-              } count={stateful.length} tooltip="Stateful parameters accumulate over time — their value carries forward each step and grows by their operation result × dt. Leave the operation empty for a static accumulator." />
+              } count={visibleParameters.length} tooltip="Everything the model is made of. A parameter holds a value, and a formula gives that value at each step. One whose formula names itself builds on what it already holds." />
               <div className="flex-1 overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
-                {stateful.length === 0 && (
+                {visibleParameters.length === 0 && (
                   <div className="flex flex-col items-center justify-center h-full gap-1.5 py-8">
-                    <p className="text-[11px] font-medium" style={{ color: "rgba(var(--c-amber-rgb),0.45)" }}>No stateful parameters yet</p>
-                    <p className="text-[10px] text-center max-w-[160px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>Add a stateful parameter to track values that accumulate over time.</p>
+                    <p className="text-[11px] font-medium" style={{ color: "rgba(var(--c-amber-rgb),0.45)" }}>No parameters yet</p>
+                    <p className="text-[10px] text-center max-w-[180px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>Name what matters and give it a value; formulas come next.</p>
                   </div>
                 )}
-                {stateful.map(p => {
+                {visibleParameters.map(p => {
                   const pValue = Array.isArray(p.value) ? Number(p.value[0] ?? 0) : Number(p.value ?? 0);
                   return (
                     <div
                       key={p.id}
-                      className="group/row relative flex items-center gap-2.5 px-2.5 py-2 rounded-xl border border-transparent hover:border-amber-500/[0.12] hover:bg-amber-500/[0.05] transition-all duration-150"
+                      className="group/row relative px-2.5 py-2 rounded-xl border border-transparent hover:border-amber-500/[0.12] hover:bg-amber-500/[0.05] transition-all duration-150"
                       onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/parameters/${p.id}`); }}
                     >
                       <div className="absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-full bg-amber-500/0 group-hover/row:bg-amber-500/50 transition-all duration-150" />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5 mb-1">
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-1 min-w-0">
                           {p.data_source && (
                             <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" style={{ color: "rgba(var(--c-teal-rgb),1)" }}>
                               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
                               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                             </svg>
                           )}
-                          <span className="text-[13px] font-medium truncate leading-none" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>{p.name}</span>{unitSymbol(p.unit, unitSymbols) && <span className="text-[10px] font-normal shrink-0" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>({unitSymbol(p.unit, unitSymbols)})</span>}
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <div className="flex-1 h-[2px] rounded-full overflow-hidden" style={{ background: "rgba(var(--fg-rgb),0.06)" }}>
-                            <div className="h-full rounded-full" style={{ width: `${Math.min(100, (Math.abs(pValue) / maxStatefulValue) * 100)}%`, background: "rgba(var(--c-amber-rgb),0.6)" }} />
-                          </div>
-                          <span className="font-mono text-[11px] shrink-0 tabular-nums" style={{ color: "rgba(var(--c-amber-rgb),0.9)" }}>{compactNumber(pValue)}</span>
-                        </div>
-                      </div>
-                      <div className="flex gap-0.5 shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
-                        <EditBtn onClick={() => setEditingParameter(p)} />
-                        <DelBtn onClick={() => setConfirmDeleteId(p.id)} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Card>
-          </div>
-
-          {/* STATELESS */}
-          <div className="cursor-pointer" onClick={() => router.push(`/dashboard/${stateId}/parameters`)}>
-            <Card className="group relative flex flex-col border-white/[0.06] bg-white/[0.015] h-[380px] hover:border-blue-500/25 transition-all duration-300 overflow-hidden">
-              <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-blue-500/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-              <CardHeader label="Stateless" icon={
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-                </svg>
-              } count={stateless.length} tooltip="Stateless parameters either hold a fixed value (constant) or recompute completely each step from their operation. No memory between steps — the result replaces the value." />
-              <div className="flex-1 overflow-y-auto pr-1 space-y-1.5 custom-scrollbar">
-                {stateless.length === 0 && (
-                  <div className="flex flex-col items-center justify-center h-full gap-1.5 py-8">
-                    <p className="text-[11px] font-medium" style={{ color: "rgba(var(--c-blue-rgb),0.45)" }}>No stateless parameters yet</p>
-                    <p className="text-[10px] text-center max-w-[160px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.28)" }}>Define constants or formulas that drive your stateful parameters.</p>
-                  </div>
-                )}
-                {stateless.map(p => {
-                  const pValue = Array.isArray(p.value) ? Number(p.value[0] ?? 0) : Number(p.value ?? 0);
-                  return (
-                    <div
-                      key={p.id}
-                      className="group/row relative px-2.5 py-2 rounded-xl border border-transparent hover:border-blue-500/[0.12] hover:bg-blue-500/[0.05] transition-all duration-150"
-                      onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/${stateId}/parameters/${p.id}`); }}
-                    >
-                      <div className="absolute left-0 top-2.5 bottom-2.5 w-[2px] rounded-full bg-blue-500/0 group-hover/row:bg-blue-500/50 transition-all duration-150" />
-                      <div className="flex items-center gap-2 mb-0.5">
-                        <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                          {p.data_source && !p.operation && (
-                            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" style={{ color: "rgba(var(--c-teal-rgb),1)" }}>
-                              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-                            </svg>
+                          {/* Self-reference is a mark on the row, not a category it belongs to. */}
+                          {p.stateful && (
+                            <span className="shrink-0 text-[10px] leading-none font-mono" style={{ color: "rgba(var(--c-amber-rgb),0.9)" }} title="Its formula names itself, so each step builds on the one before">↻</span>
                           )}
                           <span className="text-[13px] font-medium truncate leading-none" style={{ color: "rgba(var(--fg-rgb),0.85)" }}>{p.name}</span>{unitSymbol(p.unit, unitSymbols) && <span className="text-[10px] font-normal shrink-0" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>({unitSymbol(p.unit, unitSymbols)})</span>}
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          {p.operation
-                            ? <span className="text-[8px] font-bold tracking-wider px-1.5 py-[2px] rounded-md" style={{ background: "rgba(var(--c-blue-rgb),0.1)", color: "rgba(var(--c-blue-rgb),0.85)", border: "1px solid rgba(var(--c-blue-rgb),0.2)" }}>ƒ(x)</span>
-                            : <span className="font-mono text-[11px] tabular-nums" style={{ color: "rgba(var(--c-blue-rgb),0.75)" }}>{formatNumber(pValue)}</span>
-                          }
+                          {!p.operation && (
+                            <span className="font-mono text-[11px] tabular-nums" style={{ color: "rgba(var(--c-amber-rgb),0.9)" }}>{compactNumber(pValue)}</span>
+                          )}
                           <div className="flex gap-0.5 opacity-0 group-hover/row:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
                             <EditBtn onClick={() => setEditingParameter(p)} />
                             <DelBtn onClick={() => setConfirmDeleteId(p.id)} />
@@ -446,7 +392,6 @@ export default function StateDetailPage() {
               </div>
             </Card>
           </div>
-
         </section>
 
         <button
@@ -464,8 +409,7 @@ export default function StateDetailPage() {
         <EditVariableModal
           mode="create"
           stateId={stateId}
-          stateful_parameters={stateful}
-          stateless_parameters={stateless}
+          parameters={parameters}
           onClose={() => setCreating(false)}
           onSaved={() => { setCreating(false); load(); }}
         />
@@ -474,8 +418,7 @@ export default function StateDetailPage() {
         <EditVariableModal
           mode="edit"
           variable={editingParameter}
-          stateful_parameters={stateful}
-          stateless_parameters={stateless}
+          parameters={parameters}
           onClose={() => setEditingParameter(null)}
           onSaved={() => { setEditingParameter(null); load(); }}
         />

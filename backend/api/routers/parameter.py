@@ -11,7 +11,7 @@ from models.crud.parameter import (
     update_parameter,
 )
 from models.user import User
-from schemas.parameter import ParameterCreate, ParameterKind, ParameterRead, ParameterUnitInfo, ParameterUpdate
+from schemas.parameter import ParameterCreate, ParameterRead, ParameterUnitInfo, ParameterUpdate
 
 router = APIRouter(prefix="/parameters", tags=["parameters"])
 
@@ -41,11 +41,10 @@ async def create_parameter_endpoint(
 )
 async def get_parameters_endpoint(
     state_id: int = Query(...),
-    kind: ParameterKind | None = Query(default=None),
     db_session: AsyncSession = Depends(get_db),
     current_user: User = Depends(current_active_user),
 ):
-    return await get_parameters_by_state(db_session, state_id, user_id=current_user.id, kind=kind)
+    return await get_parameters_by_state(db_session, state_id, user_id=current_user.id)
 
 
 @router.get(

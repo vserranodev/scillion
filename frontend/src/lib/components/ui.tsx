@@ -26,7 +26,7 @@ function getReadIds(): Set<number> {
    TYPES
    ═══════════════════════════════════════════════════ */
 
-export type Operand = { kind: "stateful" | "stateless"; id: number; name: string };
+export type Operand = { stateful: boolean; id: number; name: string };
 
 /** Extract identifier names from an operation string. Supports names with spaces. */
 export function extractOperandNamesFromOperation(operation: string): string[] {

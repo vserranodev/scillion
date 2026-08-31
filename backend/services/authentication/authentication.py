@@ -56,17 +56,3 @@ async def current_active_user(
     if jwt_user:
         return jwt_user
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-
-# ── Testing-route auth ────────────────────────────────────────────────────────
-# When SUPERUSER_EMAIL is set, testing routes don't need a JWT — the email in
-# config acts as the implicit credential.  Normal user routes still use
-# current_active_user (JWT required).
-async def testing_auth(db_session: AsyncSession = Depends(get_db)) -> User:
-    if settings.SUPERUSER_EMAIL:
-        from sqlalchemy import select
-        result = await db_session.execute(select(User).where(User.email == settings.SUPERUSER_EMAIL))
-        user = result.scalar_one_or_none()
-        if user:
-            return user
-    from fastapi import HTTPException, status
-    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")

@@ -1,10 +1,10 @@
 from datetime import datetime
 from typing import Literal, TypeAlias
-from typing_extensions import TypeAliasType
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from services.notifications import NotificationData
 from schemas.graph import ModelGraph
+from schemas.parameter import ValueConstraints
 
 
 class TimeConfig(BaseModel):
@@ -12,34 +12,11 @@ class TimeConfig(BaseModel):
     timestep_unit: Literal["hour", "day", "week", "month", "quarter", "year"]
     delta_t: int = Field(default=1, ge=1)
 
-# A parameter value: a scalar, or nested arrays for n-dimensional models (1D, 2D, … nD).
-# Recursive, so declared with TypeAliasType (a plain TypeAlias would inline-recurse forever).
-# Pylance can't link the self-reference inside the string form and flags it, but this is the
-# correct recursive-alias construct for Python 3.11 (PEP 695 `type` would need 3.12+).
-ParameterValue = TypeAliasType("ParameterValue", "float | list[ParameterValue]")  # pyright: ignore[reportInvalidTypeForm]
-# Dimension labels: names along a single axis (1D), or one name-list per axis (2D … nD).
-DimensionLabels: TypeAlias = list[str] | list[list[str]]
-
-
-class ValueConstraints(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    parameter_kind: Literal["stateful", "stateless"] | None = Field(
-        default=None,
-        description="Whether the target is a stateful or stateless parameter. Omit to apply to whichever matches by name.",
-    )
-    min: float | None = Field(default=None, description="Lower bound (inclusive).")
-    max: float | None = Field(default=None, description="Upper bound (inclusive).")
-
-    @model_validator(mode="after")
-    def validate_bounds(self) -> "ValueConstraints":
-        if self.min is not None and self.max is not None and self.min > self.max:
-            raise ValueError(f"min ({self.min}) must be <= max ({self.max})")
-        return self
-
-    def model_dump(self, **kwargs):
-        kwargs.setdefault("exclude_none", True)
-        return super().model_dump(**kwargs)
+# A parameter's value: one number, or an array of them nesting one level per axis of the model.
+ParameterValue: TypeAlias = float | list
+# One list of component labels per axis. A run over a single axis was stored flat before axes were
+# described whole, and those rows still have to read back, so both shapes are accepted.
+Labels: TypeAlias = list[str] | list[list[str]]
 
 
 class SimulationCreate(BaseModel):
@@ -67,7 +44,7 @@ class SimulationResults(BaseModel):
     # ── the run itself ────────────────────────────────────────────────────────
     parameters: dict[str, ParameterValue] | None = None       # value per parameter at the last step
     history: dict[str, list[ParameterValue]] | None = None    # trajectory per parameter, step 0..n
-    labels: DimensionLabels | None = None                     # names of the components in those values
+    labels: Labels | None = None                     # names of the components in those values
     units: dict[str, str] | None = None                       # parameter name → unit tag
     constraints: dict[str, ValueConstraints] | None = None
     gradients: dict[str, ParameterValue] | None = None
@@ -141,7 +118,7 @@ class CheckpointItem(BaseModel):
     time_config: TimeConfig | None = None
     notification_data: NotificationData | None = None
     parameters: dict[str, ParameterValue] | None = None
-    labels: DimensionLabels | None = None
+    labels: Labels | None = None
     units: dict[str, str] | None = None  # parameter name → unit tag, for rendering values with symbols
     created_at: datetime | None = None
     finished_at: datetime | None = None
@@ -221,8 +198,7 @@ class SimulationExecutionResponse(BaseModel):
     agent_suggestion: dict | None = None
     constraints: dict[str, ValueConstraints] | None = None
     scheduled_at: str | None = None
-    labels: list[str] | list[list[str]] | None = None
-    # The canonical model graph (services/graph.py) — populated when `attach_graph` is requested.
+    labels: Labels | None = None
     graph: ModelGraph | None = None
 
 

@@ -280,7 +280,7 @@ function TileCard({
       </div>
       {showChart && (
         <div className="mt-1.5">
-          <MiniSparkline values={data.trajectory} color="rgba(var(--c-blue-rgb),0.9)" />
+          <MiniSparkline values={data.trajectory} color="rgba(var(--c-amber-rgb),0.9)" />
         </div>
       )}
       {meta && (

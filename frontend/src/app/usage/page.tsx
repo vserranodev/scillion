@@ -144,7 +144,7 @@ export default function UsagePage() {
           {expandedSections.introduction && (
             <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              Scillion is a causal dynamics engine for modeling how systems evolve over time. You define parameters — either <strong>stateful</strong> (their value carries forward and changes each step) or <strong>stateless</strong> (their value is recomputed fresh each step) — wire them together with operations, and run simulations to see what happens.
+              Scillion is a causal dynamics engine that models how systems evolve over time. Define <strong>parameters</strong>, declare behaviours and run simulations to understand both real and potential outcomes.
             </p>
             <p>
               The core idea is simple: most things you care about in a business or system don't change in isolation. Revenue depends on customers, customers depend on acquisition and churn, churn depends on product quality. Scillion lets you make those dependencies explicit and simulate them forward.
@@ -220,12 +220,12 @@ export default function UsagePage() {
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12" /><polyline points="13 6 19 12 13 18" /></svg>
                 </div>
 
-                {/* New state — both parameter kinds update */}
+                {/* New state — every parameter takes the value its formula returns */}
                 <div className="flex-1 sm:max-w-[210px] rounded-xl px-4 py-3.5 text-center" style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.12)" }}>
                   <div className="text-[9px] font-bold uppercase tracking-[0.14em] mb-2" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>new state (t + 1)</div>
                   <div className="flex flex-col gap-1.5">
-                    <div className="text-[10.5px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.6)" }}><span className="font-semibold" style={{ color: "var(--fg)" }}>Stateless</span> · recomputed</div>
-                    <div className="text-[10.5px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.6)" }}><span className="font-semibold" style={{ color: "var(--fg)" }}>Stateful</span> · += result × Δt</div>
+                    <div className="text-[10.5px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>each parameter takes the value its formula returns</div>
+                    <div className="text-[10.5px] leading-snug" style={{ color: "rgba(var(--fg-rgb),0.6)" }}>a formula naming itself reads <span className="font-semibold" style={{ color: "var(--fg)" }}>t</span> to produce <span className="font-semibold" style={{ color: "var(--fg)" }}>t+1</span></div>
                   </div>
                 </div>
               </div>
@@ -238,16 +238,28 @@ export default function UsagePage() {
             </div>
 
             <div>
-              <h3 className="font-semibold italic mb-3" style={{ color: "var(--accent)" }}>Stateful parameters</h3>
+              <h3 className="font-semibold italic mb-3" style={{ color: "var(--accent)" }}>Parameters</h3>
               <p>
-                Stateful parameters carry their value forward through time. Each step, their operation is evaluated and the result is added to the current value (× Δt). Think of them as quantities that accumulate or drain: cash in a bank account, number of customers, inventory levels, workforce size. The key characteristic is memory — the value doesn't reset, it evolves. Their operation defines the net rate of change each step: a positive result grows the value, a negative result drains it. Leave the operation empty if the value should stay fixed unless changed manually or by the optimizer.
+                A parameter has a <strong>value</strong> and, optionally, an <strong>operation</strong> — the formula for its value at each step. Without one, the value is a fixed number you set: <code>churn_rate: 0.03</code>, <code>salary: 8000</code>. With one, the value is computed each step from the parameters the formula names: <code>monthly_revenue: customers * revenue_per_customer</code>. Use formulas to break complex logic into named, readable pieces that other parameters can reference.
               </p>
             </div>
 
             <div>
-              <h3 className="font-semibold italic mb-3" style={{ color: "var(--accent)" }}>Stateless parameters</h3>
+              <h3 className="font-semibold italic mb-3" style={{ color: "var(--accent)" }}>Carrying state</h3>
               <p>
-                Stateless parameters are recomputed from scratch each step — they have no memory of their previous value. They can hold a fixed number (e.g. <code>churn_rate: 0.03</code>) or an expression that evaluates each step (e.g. <code>monthly_revenue: customers * revenue_per_customer</code>). Either way, their value at any step is purely a function of the current state — not of history. They're useful for breaking complex logic into named, readable pieces that both stateful and other stateless parameters can reference.
+                Most models need quantities that remember: cash in a bank account, customer count, inventory, workforce size. You get one by <strong>naming the parameter in its own formula</strong>. It then reads its own previous value, and the past reaches the present through it. Its <code>value</code> is what it holds at step 0.
+              </p>
+              <p className="mt-3">
+                The self-reference can take any shape the dynamics call for — accumulating is only the most common one:
+              </p>
+              <div className="mt-3 rounded-xl px-4 py-3 font-mono text-[11px] leading-relaxed overflow-x-auto" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.75)" }}>
+                <div><span style={{ color: "rgba(var(--c-amber-rgb),0.9)" }}>cash</span> = cash + revenue - burn <span style={{ opacity: 0.45 }}>· net flow into a balance</span></div>
+                <div><span style={{ color: "rgba(var(--c-amber-rgb),0.9)" }}>price</span> = price * (1 + growth_rate) <span style={{ opacity: 0.45 }}>· compounding</span></div>
+                <div><span style={{ color: "rgba(var(--c-amber-rgb),0.9)" }}>moving_average</span> = moving_average + adaptation * (price - moving_average) <span style={{ opacity: 0.45 }}>· smoothing</span></div>
+                <div><span style={{ color: "rgba(var(--c-amber-rgb),0.9)" }}>volume</span> = volume - decay * (volume - baseline) <span style={{ opacity: 0.45 }}>· decay toward equilibrium</span></div>
+              </div>
+              <p className="mt-3">
+                Leave the self-reference out and the quantity has no memory. <code>cash = revenue - burn</code> is this step&apos;s net flow; <code>cash = cash + revenue - burn</code> is the balance. Which one you want is a modelling decision, and the formula is where you make it.
               </p>
             </div>
 
@@ -261,7 +273,7 @@ export default function UsagePage() {
             <div>
               <h3 className="font-semibold italic mb-3" style={{ color: "var(--accent)" }}>Simulation and time steps</h3>
               <p>
-                A simulation runs your model forward through time in discrete steps. Each step represents a period of time — typically one month, quarter, or year. During each step, all stateless parameters are recomputed from their operations, then all stateful parameters are updated by adding their operation's result multiplied by Δt. The number of steps you run determines how far into the future you forecast. If your parameters are defined for monthly behavior and you run 12 steps, you forecast one year ahead. Simulations let you see the full trajectory of every parameter and understand how the system evolves under your current assumptions.
+                A simulation runs your model forward through time in discrete steps. Each step represents a period of time — typically one second, day, month, quarter, or year. During each step every parameter takes the value its formula returns, resolved in dependency order; a formula that names its own parameter reads the value from the step before. The number of steps you run determines how far into the future you forecast. If your parameters are defined for monthly behavior and you run 12 steps, you forecast one year ahead. Simulations let you see the full trajectory of every parameter and understand how the system evolves under your current assumptions.
               </p>
             </div>
 
@@ -307,10 +319,10 @@ export default function UsagePage() {
           {expandedSections.elements && (
           <div className="space-y-4 text-sm mt-4 px-4" style={{ color: "rgba(var(--fg-rgb),0.75)", lineHeight: "1.7" }}>
             <p>
-              In Scillion, every parameter — stateful or stateless — is fundamentally an <strong>Element</strong> in a computational graph. This unified perspective is core to how the system operates mathematically. Each element is a differentiable node that can be referenced, composed, and operated on within other parameters' operations. Understanding this will help you think about your model more powerfully.
+              In Scillion, every parameter is fundamentally an <strong>Element</strong> in a computational graph. This unified perspective is core to how the system operates mathematically. Each element is a differentiable node that can be referenced, composed, and operated on within other parameters&apos; operations. Understanding this will help you think about your model more powerfully.
             </p>
             <p>
-              When you write an operation, you're composing elements together. A stateless parameter with an operation that references three others is combining three elements into a computation. A stateful parameter whose operation references another parameter extends that chain. This composability is what gives Scillion its flexibility — you can build arbitrarily complex causal models by combining simple, named parameters.
+              When you write an operation, you&apos;re composing elements together. A formula that references three parameters combines three elements into a computation, and a formula that names its own parameter closes the chain back on itself across a step. This composability is what gives Scillion its flexibility — you can build arbitrarily complex causal models by combining simple, named parameters.
             </p>
             <p>
               Behind the scenes, every element is a differentiable variable. This means Scillion can automatically compute how changes in one parameter propagate through your entire model via backpropagation. When you run an optimization or sensitivity analysis, the engine traces these dependencies to understand exactly how each parameter influences your outcomes — something spreadsheets and static models cannot do.
@@ -359,23 +371,23 @@ export default function UsagePage() {
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
-              <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Step 2: Define your stateful parameters</h3>
+              <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Step 2: Name what you want to track</h3>
               <p className="mb-3">
-                Stateful parameters are what you want to track over time. Think carefully about the quantities that accumulate or drain in your system. For a business model: cash reserves, customer count, inventory, team size. For a market model: market share, brand awareness, pipeline. Each stateful parameter needs an initial value — its starting amount before the simulation runs. Choose realistic values from current data or historical baselines. Start simple with 2–4 key stateful parameters, then expand as you understand the model better. Their operations come in Step 4.
+                Start with the quantities you care about over time — the ones that build up or drain. For a business model: cash reserves, customer count, inventory, team size. For a market model: market share, brand awareness, pipeline. Give each a starting value, taken from current data or a historical baseline. Start simple with 2–4 of them and expand as you understand the model better. Their formulas come in Step 4.
               </p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
-              <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Step 3: Add stateless parameters</h3>
+              <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Step 3: Add the rates and intermediate values</h3>
               <p className="mb-3">
-                Stateless parameters are recomputed each step — they don't carry history. They can be a fixed number (e.g. <code>churn_rate: 0.03</code>) or an expression that evaluates from other parameters (e.g. <code>monthly_burn: team_size * salary_per_person + fixed_costs</code>). The distinction from stateful is purely temporal: stateless values don't accumulate. Name everything descriptively so anyone reading the model immediately understands what each parameter represents.
+                These are the numbers and expressions that drive the quantities from Step 2. A fixed number (<code>churn_rate: 0.03</code>) or a formula computed from others (<code>monthly_burn: team_size * salary_per_person + fixed_costs</code>). Name everything descriptively so anyone reading the model immediately understands what each parameter represents.
               </p>
             </div>
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
-              <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Step 4: Wire the dynamics (stateful operations)</h3>
+              <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Step 4: Wire the dynamics</h3>
               <p className="mb-3">
-                Now give each stateful parameter its operation — the expression that defines its net rate of change each step. This is where your model comes alive. For example, a <code>cash</code> stateful parameter might have operation <code>monthly_revenue - monthly_burn</code>. A <code>customers</code> parameter might have operation <code>new_customer_sales + viral_acquisition - customer_churn</code>. Reference any stateless parameter or other stateful parameter by name. Positive results grow the value; negative results drain it. Each step, the engine evaluates the operation and adds the result (× Δt) to the parameter's current value.
+                Now give the quantities from Step 2 their formulas, naming each one in its own so it builds on what it already holds. A <code>cash</code> parameter becomes <code>cash + monthly_revenue - monthly_burn</code>; a <code>customers</code> parameter becomes <code>customers + new_customer_sales + viral_acquisition - customer_churn</code>. Reference any parameter by name. This is where your model comes alive — and it is the step where models most often go wrong: <code>cash = monthly_revenue - monthly_burn</code> is this month&apos;s net flow, not the balance.
               </p>
             </div>
 
@@ -389,7 +401,7 @@ export default function UsagePage() {
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Step 6: Analyze and iterate</h3>
               <p>
-                The simulation results show starting values, ending values, total change, percentage change, and visual charts for every parameter. Examine these critically: Does the behavior match reality? Does growth occur at realistic rates? Do any values become unrealistic? If results don't match your expectations, investigate your operations. Common issues include missing costs, unrealistic rates, or feedback loops you didn't account for. Adjust constants, refine stateless operations, or add constraints. Run the simulation again. This iterative process of modeling, testing, and refining is how you build confidence in your model's accuracy and usefulness.
+                The simulation results show starting values, ending values, total change, percentage change, and visual charts for every parameter. Examine these critically: Does the behavior match reality? Does growth occur at realistic rates? Do any values become unrealistic? If results don't match your expectations, investigate your operations. Common issues include missing costs, unrealistic rates, or feedback loops you didn't account for. Adjust constants, refine formulas, or add constraints. Run the simulation again. This iterative process of modeling, testing, and refining is how you build confidence in your model's accuracy and usefulness.
               </p>
             </div>
 
@@ -587,7 +599,7 @@ export default function UsagePage() {
 
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Review calibrations</h3>
-              <p className="mb-3">The <strong style={{ color: "var(--fg)" }}>Calibrations</strong> panel lists the parameters — stateful initial values and stateless values — that the engine recommends adjusting, ranked by their share of the total correction.</p>
+              <p className="mb-3">The <strong style={{ color: "var(--fg)" }}>Calibrations</strong> panel lists the parameters the engine recommends adjusting, ranked by their share of the total correction.</p>
               <p className="mb-3">Each row shows: the variable's <strong style={{ color: "var(--fg)" }}>current value</strong>, the <strong style={{ color: "var(--fg)" }}>suggested value</strong>, the percentage change required, and an <strong style={{ color: "var(--fg)" }}>influence bar</strong>. The influence % is each variable's proportional share of the total causal correction — all candidates together sum to 100%, so a variable at 74% means it carries 74% of the total pull needed to close the gap. Impact labels (high, medium, low) are rank-based: the top variable is always high, the next two medium, the rest low.</p>
               <p className="mb-3">A yellow warning icon appears next to suggestions that require a very large change. This means the variable has limited leverage — closing the gap through it alone would require an unrealistic adjustment. Prioritise higher-influence variables instead; they produce the same effect with a much smaller change.</p>
               <p className="mb-3">Use the <strong style={{ color: "var(--fg)" }}>min. influence</strong> slider to focus on higher-signal suggestions. The counter shows how many are visible and what share of total influence they represent. If the slider filters everything out, a Reset filter button restores the view.</p>
@@ -599,8 +611,8 @@ export default function UsagePage() {
               <p className="mb-2">Applying a suggestion writes the new value to the model immediately:</p>
               <div className="space-y-1.5">
                 {([
-                  ["Stateless", "Updates the value used in operations everywhere that parameter appears."],
-                  ["Stateful", "Updates the initial value — the starting point for the next simulation run. Useful for parameters you control directly (budget, headcount, inventory). It will not fix a wrong operation or a missing relationship."],
+                  ["No formula", "Updates the value used everywhere that parameter appears."],
+                  ["Carries state", "Updates what it holds at step 0 — the starting point for the next run. Useful for quantities you control directly (budget, headcount, inventory). It will not fix a wrong formula or a missing relationship."],
                 ] as [string, string][]).map(([label, desc]) => (
                   <div key={label} className="flex gap-3">
                     <span className="font-semibold shrink-0" style={{ color: "var(--accent)", minWidth: 160 }}>{label}</span>
@@ -653,7 +665,7 @@ export default function UsagePage() {
             <div style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.1)", borderRadius: "10px", padding: "20px" }}>
               <h3 className="font-semibold italic mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>How it works</h3>
               <Stepper steps={[
-                { label: "Build", desc: "Define stateful and stateless parameters to describe your system." },
+                { label: "Build", desc: "Name your parameters and give them formulas that describe your system." },
                 { label: "Simulate", desc: "Run the engine to generate time-series trajectories for all variables." },
                 { label: "Train", desc: "Select simulation runs as training data. The model fits in under a second." },
                 { label: "Forecast", desc: "Set a starting point and project forward. Each step feeds the next." },
@@ -674,7 +686,7 @@ export default function UsagePage() {
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Step 2: Open the Playground</h3>
-              <p>Navigate to the <strong style={{ color: "var(--fg)" }}>Playground</strong> panel. The model selector lists all trained predictive models for this state. Select the model you just trained. The <strong style={{ color: "var(--fg)" }}>Starting point</strong> section pre-fills with your model's initial values — stateful and stateless parameters are shown for reference.</p>
+              <p>Navigate to the <strong style={{ color: "var(--fg)" }}>Playground</strong> panel. The model selector lists all trained predictive models for this state. Select the model you just trained. The <strong style={{ color: "var(--fg)" }}>Starting point</strong> section pre-fills with your model&apos;s initial values, with every parameter shown for reference.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Step 3: Set your starting point</h3>
@@ -682,12 +694,12 @@ export default function UsagePage() {
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Step 4: Run a prediction</h3>
-              <p>Use the <strong style={{ color: "var(--fg)" }}>How many steps into the future?</strong> slider to set your forecast horizon, then click <em>Run prediction</em>. The model generates one predicted state per step autoregressively — each step's output becomes the next step's input. Results are split into <strong style={{ color: "var(--fg)" }}>Stateful</strong> and <strong style={{ color: "var(--fg)" }}>Stateless</strong> sections, each with an interactive chart (X = simulation step, Y = value). Hover over any chart to read the exact value at that step.</p>
+              <p>Use the <strong style={{ color: "var(--fg)" }}>How many steps into the future?</strong> slider to set your forecast horizon, then click <em>Run prediction</em>. The model generates one predicted state per step autoregressively — each step's output becomes the next step's input. Results are grouped by whether a parameter carries state, each with an interactive chart (X = simulation step, Y = value). Hover over any chart to read the exact value at that step.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Step 5: Compare models against the simulation</h3>
               <p className="mb-3">The <strong style={{ color: "var(--fg)" }}>Compare vs Simulation</strong> button runs a fresh simulation from the same starting point and overlays every trained model's predictions on top of the ground truth. The dashed white line is the simulation. Each colored line is a model. A <strong style={{ color: "rgba(var(--c-neg-rgb),0.8)" }}>diverged</strong> badge means that model was more than 50% off the simulation at some point for that variable — a quick signal of where to not trust it.</p>
-              <p>Use this view before committing to a prediction: if two models have similar Loss scores but one diverges on your key stateful parameters, pick the other. As always, low loss does not guarantee accurate multi-step prediction.</p>
+              <p>Use this view before committing to a prediction: if two models have similar Loss scores but one diverges on the quantities you care about, pick the other. As always, low loss does not guarantee accurate multi-step prediction.</p>
             </div>
             <div className="border-l-2" style={{ borderColor: "var(--accent)", paddingLeft: "20px" }}>
               <h3 className="font-semibold italic mb-2" style={{ color: "var(--accent)" }}>Understanding the model's nature and limitations</h3>
@@ -728,9 +740,9 @@ export default function UsagePage() {
               <h3 className="font-semibold italic mb-4" style={{ color: "var(--fg)", fontSize: "14px", letterSpacing: "0.05em", textTransform: "uppercase" }}>Node types</h3>
               <div className="space-y-3">
                 {([
-                  ["Amber nodes", "Stateful parameters — the accumulating quantities in your model. Their position reflects the value they hold over time."],
-                  ["Emerald nodes", "Stateless parameters with an operation — their value is recomputed each step from other parameters."],
-                  ["Violet nodes", "Stateless parameters without an operation — fixed values that don't change unless manually updated or tuned."],
+                  ["Amber nodes", "Dynamic parameters whose formula names themselves — they build on what they already hold. Their position reflects the value they carry over time."],
+                  ["Emerald nodes", "Dynamic parameters with a formula that reads only other parameters, worked out fresh each step."],
+                  ["Violet nodes", "Parameters with no formula — constant values that don't change unless manually updated or tuned."],
                   ["Arrow direction", "A → B means A is referenced inside B's formula. Follow the arrows to trace how any input propagates through the model."],
                 ] as [string, string][]).map(([label, desc]) => (
                   <div key={label} className="flex gap-3">

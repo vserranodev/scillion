@@ -1,6 +1,5 @@
 import json
 import logging
-import math
 from pathlib import Path
 from typing import Optional
 
@@ -9,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.crud.state import create_state
 from models.parameter import Parameter
 from schemas.blueprint import Blueprint
-from schemas.parameter import ParameterKind
 from schemas.state import StateCreate
 
 logger = logging.getLogger(__name__)
@@ -43,14 +41,14 @@ class BlueprintMapper:
     def _merge(parent: dict, child: dict) -> dict:
         """Merge a child blueprint dict on top of a parent, with child overriding by name."""
         merged = {**parent}
-        for field in ["id", "name", "description", "category", "dimensionality", "labels", "deviation", "restricted"]:
+        for field in ["id", "name", "description", "category", "axes", "restricted"]:
             if field in child:
                 merged[field] = child[field]
-        # Merge parameters by name: child overrides parent entries
+        # Merge parameters by name: child overrides parent entries. Bounds ride along inside each
+        # parameter now, so overriding a parameter overrides its bounds with it.
         parent_parameters = {item["name"]: item for item in parent.get("parameters", [])}
         parent_parameters.update({item["name"]: item for item in child.get("parameters", [])})
         merged["parameters"] = list(parent_parameters.values())
-        merged["constraints"] = {**parent.get("constraints", {}), **child.get("constraints", {})}
         merged.pop("inherit", None)
         return merged
 
@@ -78,26 +76,15 @@ class BlueprintMapper:
         try:
             logger.info(f"[APPLY] Creating state from blueprint {blueprint.id}")
 
-            dims = math.prod(blueprint.dimensionality) if isinstance(blueprint.dimensionality, list) else blueprint.dimensionality
             db_state = await create_state(
                 db_session,
                 StateCreate(
                     name=blueprint.name,
                     description=blueprint.description,
-                    dimensionality=dims,
-                    labels=blueprint.labels,
-                    dimension_deviations=blueprint.dimension_deviations,
+                    axes=blueprint.axes,
                 ),
                 user_id=user_id,
             )
-            if blueprint.constraints:
-                db_state.constraints = {
-                    key: value.model_dump(exclude_none=True)
-                    for key, value in blueprint.constraints.items()
-                }
-
-            stateful_count = 0
-            stateless_count = 0
 
             # Pass 1: create all parameters without operations so all names are established in DB
             db_parameters_by_name: dict[str, Parameter] = {}
@@ -106,9 +93,10 @@ class BlueprintMapper:
                     state_id=db_state.id,
                     name=blueprint_parameter.name,
                     description=blueprint_parameter.description,
-                    kind=blueprint_parameter.kind.value,
                     value=blueprint_parameter.value,
                     deviation=blueprint_parameter.deviation,
+                    constraints=blueprint_parameter.constraints.model_dump() if blueprint_parameter.constraints else None,
+                    dt=blueprint_parameter.dt,
                     operation=None,
                     data_source=(
                         [ds.model_dump(exclude_none=True) for ds in blueprint_parameter.data_source]
@@ -120,10 +108,6 @@ class BlueprintMapper:
                 )
                 db_session.add(db_parameter)
                 db_parameters_by_name[blueprint_parameter.name] = db_parameter
-                if blueprint_parameter.kind == ParameterKind.stateful:
-                    stateful_count += 1
-                else:
-                    stateless_count += 1
             await db_session.flush()
 
             # Pass 2: set operations — all names now exist in DB so validation passes
@@ -138,10 +122,7 @@ class BlueprintMapper:
             return {
                 "state_id": db_state.id,
                 "state_name": db_state.name,
-                "dimensionality": blueprint.dimensionality,
-                "stateful_parameters_created": stateful_count,
-                "stateless_parameters_created": stateless_count,
-                "constraints": {key: value.model_dump(exclude_none=True) for key, value in blueprint.constraints.items()} if blueprint.constraints else None,
+                "parameters": len(db_parameters_by_name),
             }
         except Exception as exc:
             logger.error(f"[ERROR] Exception in execute_blueprint: {type(exc).__name__}: {exc}")

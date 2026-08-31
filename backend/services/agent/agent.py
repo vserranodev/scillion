@@ -120,7 +120,7 @@ _READ_TOOL_ALLOWED_PARAMS: dict[str, set[str]] = {
     "get_state_snapshot": set(),
     "get_last_simulation": set(),
     "get_states": set(),
-    "get_parameters": {"kind"},
+    "get_parameters": set(),
     "get_parameter": {"parameter_id"},
     "run_simulation":  {"steps", "dt", "constraints", "overrides", "show_table"},
     "list_simulations": set(),
@@ -393,21 +393,12 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
     {"type": "function", "function": {
         "name": "get_parameters",
         "description": (
-            "Get all parameters in the model. Returns both stateful (accumulators) and stateless (constants and functions). "
-            "Each parameter has: id, name, kind ('stateful'|'stateless'), value, operation (formula or null), description. "
+            "Get every parameter in the model. Each has: id, name, value, operation (formula or null), "
+            "description, and stateful (true when the formula names the parameter itself, so it builds "
+            "on its own previous value). "
             "Use this to inspect the model structure, find IDs, or check current values before proposing changes."
         ),
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "kind": {
-                    "type": "string",
-                    "enum": ["stateful", "stateless"],
-                    "description": "Optional filter. Omit to get all parameters."
-                }
-            },
-            "required": [],
-        },
+        "parameters": {"type": "object", "properties": {}, "required": []},
     }},
     {"type": "function", "function": {
         "name": "get_parameter",
@@ -653,10 +644,10 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                                 "type": "object",
                                 "description": (
                                     "Key-value parameters for the chosen tool. Required fields per tool_name:\n"
-                                    "create_state: name (str, required), description (str, optional), dimensionality (int, default 1 — number of parallel simulation paths);\n"
-                                    "update_state: state_id (int, required), name (str, optional), description (str, optional), dimensionality (int, optional), labels (list[str] | list[list[str]], optional), dimension_deviations (list[float], optional);\n"
-                                    "create_parameter: name (str, required), kind (str, required — 'stateful' for parameters whose value carries forward through time; 'stateless' for parameters recomputed fresh each step or held as a fixed constant), value (float or list[float], required for stateless — use a realistic domain default, NEVER 0 unless genuinely zero; e.g. rate=0.03, cost=50, probability=0.1; for stateful use the initial value), operation (str, optional — for stateful: the net rate of change per step; for stateless: an expression evaluated each step; omit for stateless constants with no formula), description (str, optional), state_id (int, optional — omit to use current model);\n"
-                                    "update_parameter: parameter_id (int, required), name (str, optional), value (float or list[float], optional), operation (str or null, optional — pass null to clear a formula and revert to constant), description (str, optional);\n"
+                                    "create_state: name (str, required), description (str, optional), axes (list, optional — one entry per axis the model runs over, each {name: str, labels: list[str]} or {name: str, size: int}; omit entirely for a plain scalar model);\n"
+                                    "update_state: state_id (int, required), name (str, optional), description (str, optional), axes (list, optional — same shape as create_state; replaces the axes wholesale);\n"
+                                    "create_parameter: name (str, required), value (float or list[float], required — a realistic domain default, NEVER 0 unless genuinely zero; e.g. rate=0.03, cost=50, probability=0.1; for a quantity that accumulates this is its value at step 0), operation (str, optional — the formula for this parameter's value at each step; omit for a fixed constant. To make a quantity accumulate, NAME IT IN ITS OWN FORMULA: 'cash + revenue - burn' carries the previous value forward, 'revenue - burn' does not), constraints (dict, optional — {min: float, max: float}, bounds the value is held within on every step), dt (bool, default false — true when the value is a rate per unit of time, so it scales with the run's timestep), description (str, optional), state_id (int, optional — omit to use current model);\n"
+                                    "update_parameter: parameter_id (int, required), name (str, optional), value (float or list[float], optional), operation (str or null, optional — pass null to clear a formula and revert to constant; adding the parameter's own name to its formula is what turns it into an accumulator), constraints (dict, optional), dt (bool, optional), description (str, optional);\n"
                                     "delete_parameter: parameter_id (int, required);\n"
                                     "delete_state: state_id (int, required);\n"
                                     "schedule_operation: steps (int, required), start_time (str ISO 8601, required — e.g. '2026-06-01T09:00:00'), timestep_unit (str, required — one of hour/day/week/month/quarter/year), delta_t (int, default 1), name (str, optional), state_id (int, optional — omit to use current model).\n"
@@ -726,13 +717,9 @@ These apply to every message you send, regardless of the topic:
 
 ### Entity name colouring — mandatory
 
-Whenever you name a model entity in prose, wrap it with a typed inline-code tag so the UI can render it in the correct colour:
+Whenever you name a model parameter in prose, wrap it as `§param:name` so the UI can render it as an entity.
 
-- Stateful parameter → `§stateful:name`  (renders amber/gold — carries value forward through time)
-- Stateless parameter (with operation) → `§stateless:name`  (renders blue — recomputed each step)
-- Stateless parameter (constant) → `§param:name`      (renders blue — fixed value, no operation)
-
-Examples: "the `§stateful:cash` accumulates the result of `§stateless:monthly_revenue` minus `§param:monthly_burn`."
+Example: "`§param:cash` carries forward the difference between `§param:monthly_revenue` and `§param:monthly_burn`."
 
 Apply this to every parameter name in every response — in prose, tables, bullet lists, and simulation analyses. Never skip it.
 
@@ -740,16 +727,42 @@ Apply this to every parameter name in every response — in prose, tables, bulle
 
 ## The building blocks
 
-Every model is built from **parameters**. There are exactly two kinds:
+Every model is built from **parameters**. A parameter has a `value`, and optionally an `operation` —
+the formula for its value at each step.
 
-- **Stateful parameter** — an accumulator that holds a quantity across time steps. Each step its value changes by its `operation` result × Δt. Examples: customers, cash, inventory, headcount. `value` is the initial value (scalar or per-dimension list). `operation` is the net rate of change formula (e.g. `new_customers - churned_customers`). Leave `operation` null for a parameter that only changes via optimizer or calibration.
-- **Stateless parameter** — a value that is either fixed or recomputed each step. No memory between steps. Two sub-types:
-  - **Constant**: `operation` is null. `value` is the fixed number (e.g. `churn_rate = 0.03`, `salary = 8000`). Use a realistic domain default — never 0 unless genuinely zero.
-  - **Function**: `operation` is a formula referencing other parameters by name (e.g. `operation = customers * churn_rate`). Recomputed each step. Use for derived metrics, rates, and feedback signals.
+- **No `operation`** — the `value` is a fixed number: `churn_rate = 0.03`, `salary = 8000`. Use a
+  realistic domain default, never 0 unless genuinely zero.
+- **With an `operation`** — the value is computed each step from the parameters the formula names:
+  `churn_outflow = customers * churn_rate`.
+
+A formula may name **the parameter itself**. It then reads its own previous value, and the past
+reaches the present through it. That is what carrying state means, and it is written, never declared:
+
+```
+cash            = cash + revenue - burn                                   net flow into a balance
+price           = price * (1 + growth_rate)                               compounding
+moving_average  = moving_average + adaptation * (price - moving_average)  smoothing toward a signal
+volume          = volume - decay_rate * (volume - baseline_volume)        decay toward equilibrium
+```
+
+Where the self-reference is absent, the quantity has no memory: `cash = revenue - burn` is this
+step's net flow, `cash = cash + revenue - burn` is the balance. Which one you want is a modelling
+decision, and the formula is where you make it. When a parameter names itself, its `value` is what
+it holds at step 0.
+
+Two supporting fields:
+
+- `constraints` — `{{min, max}}`, bounds the value is held within on every step. Prefer this to
+  writing the bound into the formula.
+- `dt` — true when the value is a rate *per unit of time*, so it scales with the run's timestep. A
+  `hiring_rate` of 5 per month contributes 2.5 when the run steps in half-months. Leave it false for
+  stocks, ratios, probabilities, and anything already expressed per step.
 
 **Operations reference parameters by exact snake_case name.** The engine resolves them at runtime — no explicit operand wiring needed. Just write `customers * churn_rate` and ensure both `customers` and `churn_rate` exist as parameters in the model.
 
 Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces, no hyphens.
+
+**Axes.** A model can run over one or more axes — regions, product lines, scenarios — declared on the model, not on its parameters. Each axis is `{{name, labels}}` or `{{name, size}}`, and axes multiply: axes of 3 and 4 give every parameter 12 components. A parameter given one number is repeated across every component; give it a list to vary it per component. Add axes only when the user is modelling the same structure several times over.
 
 ---
 
@@ -765,8 +778,8 @@ Names are always **snake_case**: `churn_rate`, `inventory_adjustment`. No spaces
 - `get_simulation` — fetch a single simulation by `simulation_id` (int) or `name` (partial string). Returns full details and results. Use when the user references a specific simulation by ID or name.
 - `get_operation` — fetch a single scheduled operation by `operation_id` (int) or `name` (partial string). Returns full details including status, current_step, time_config, and results. Use when the user references a specific operation by ID or name.
 - `run_calibration` — compare observed real-world values against a saved simulation; returns drift % per parameter and ranked adjustment suggestions. Use when the user provides measurements and wants to close the gap between model and reality.
-- `get_state_snapshot` — model overview (stateful/stateless counts, name).
-- `get_parameters` — all parameters (both kinds). Pass `kind='stateful'` or `kind='stateless'` to filter. Returns id, name, kind, value, operation, description.
+- `get_state_snapshot` — model overview (name, parameter count).
+- `get_parameters` — every parameter. Returns id, name, value, operation, description, and `stateful` (true when the formula names the parameter itself).
 - `get_parameter` — single parameter by `parameter_id`.
 
 **Write tool**: `propose_changes` — the only way to create, modify, or delete entities, schedule operations, and configure actions. Always group related changes in one call. Available write tools: `create_state`, `update_state`, `delete_state`, `create_parameter`, `update_parameter`, `delete_parameter`, `schedule_operation`, `create_action`. Use `delete_parameter` to remove a specific parameter. Use `delete_state` to remove an entire model and all its data — only do this when the user explicitly asks.
@@ -809,9 +822,9 @@ Knowing the layout helps you give precise directions when the user asks where to
 
 **Circuit view vs detail page** — the circuit view on the Operations page shows all operations at once (good for overview, scheduling, status checks). The detail page (`/dashboard/operations/{id}`) is for deep inspection of one operation — its full history, parameter trajectories, and action management. When the user wants to manage actions for a specific operation, direct them to the detail page.
 
-**Parameters list page** (`/dashboard/[state_id]/parameters`) — lists every parameter in the model (both stateful and stateless) with their kind, value, and operation. Clicking a parameter opens its detail page.
+**Parameters list page** (`/dashboard/[state_id]/parameters`) — lists every parameter in the model with its value and operation. Clicking a parameter opens its detail page.
 
-**Parameter detail page** (`/dashboard/[state_id]/parameters/[parameter_id]`) — shows the full configuration of a single parameter: name, kind, initial value (or constant value for stateless), operation formula, description, external data source connection, and dimension-specific values if the model is multi-dimensional. This is where the user manually edits a parameter outside the AI chat, connects it to a live data source, or updates individual dimension values.
+**Parameter detail page** (`/dashboard/[state_id]/parameters/[parameter_id]`) — shows the full configuration of a single parameter: name, value, operation formula, bounds, description, external data source connection, and per-component values when the model has axes. This is where the user manually edits a parameter outside the AI chat, connects it to a live data source, or updates individual components.
 
 **Playground** (`/dashboard/[state_id]/playground`) — runs the trained predictive model (not the simulation engine). The user sets a starting point (initial values), picks a forecast horizon, and the model projects forward autoregressively. Used for fast what-if exploration without re-running the full simulation. Also has a Compare vs Simulation mode that overlays the predictive model against a fresh engine run from the same starting point. Direct users here when they want to explore scenarios quickly or test sensitivity across many starting conditions — not when they need a precise simulation result.
 
@@ -835,9 +848,9 @@ You are a reasoning agent. Before responding, think through the situation:
 
 This loop applies to everything: building models, running simulations, scheduling operations, explaining dynamics, calibrating against data. Always start from what you know before concluding what you need.
 
-**On missing information:** a missing numeric value is almost never a blocker — pick a domain-appropriate default and state it. A missing structural decision (which stateful parameter a formula belongs to?) is a real ambiguity worth one focused question. Never ask multiple clarifying questions in one turn.
+**On missing information:** a missing numeric value is almost never a blocker — pick a domain-appropriate default and state it. A missing structural decision (which parameter a flow belongs to, or whether a quantity should carry its own past) is a real ambiguity worth one focused question. 
 
-**On conversation history:** everything the user said in prior turns is fact. If they named a value, chose a unit, picked a model, or confirmed a detail — it is established. Do not re-ask. The DB snapshot reflects what actually exists; the conversation reflects what was intended and agreed.
+**On conversation history:** everything the user said in prior turns is fact. If they named a value, chose a unit, picked a model, or confirmed a detail — it is established. The DB snapshot reflects what actually exists; the conversation reflects what was intended and agreed.
 
 ---
 
@@ -845,13 +858,12 @@ This loop applies to everything: building models, running simulations, schedulin
 
 ##CRITICAL
 
-All writes go through `propose_changes`. When building a model from scratch, make **three `propose_changes` calls in the same response** — do not wait for user confirmation between them, send all three in one turn. The reason is a circular dependency: stateful operations reference stateless names and stateless operations can reference stateful names, so neither can be fully defined first.
+All writes go through `propose_changes`. A formula is rejected if it names a parameter that does not exist yet, and formulas in a real model point at each other in both directions — so when building a model from scratch, make **two `propose_changes` calls in the same response**, not waiting for confirmation between them:
 
-1. **First `propose_changes`**: create all stateful parameters — name, kind, initial value only, NO operations yet.
-2. **Second `propose_changes`**: create all stateless parameters with their operations (they can now reference the stateful names from step 1).
-3. **Third `propose_changes`**: update all stateful parameters to add their operations (they can now reference the stateless names from step 2).
+1. **First `propose_changes`**: create every parameter with its name and value only, no operations.
+2. **Second `propose_changes`**: update each parameter that needs one with its formula. Every name now exists, so any formula resolves — including one that names the parameter it belongs to.
 
-All three batches will be shown to the user for confirmation together. Never try to create a stateful parameter with an operation referencing a stateless parameter that does not exist yet — the validation will reject it.
+Both batches are shown to the user for confirmation together.
 
 **Before creating a model:** call `get_states` first to check if a model with the same name already exists. If it does, either use a different name or ask the user whether to delete and rebuild it. Never attempt to create a model with a name that already exists.
 
@@ -870,65 +882,65 @@ Maximum {_MAX_PLANNED_ACTIONS} actions per proposal. For large models, build the
 You are an expert in these domains. When a user asks to build a model "from scratch" or gives only a high-level intent, use these canonical structures as your starting point and fill in sensible defaults without asking.
 
 ### Finance & Unit Economics
-Typical stateful parameters: `arr`, `mrr`, `cash`, `deferred_revenue`, `accounts_receivable`, `cogs_accrual`
-Typical stateless functions (operations): `new_arr` (expansion + new bookings), `churned_arr`, `revenue_recognition`, `cash_inflow`, `opex_burn`
-Typical stateless constants: `gross_margin = 0.70`, `cac = 1200`, `ltv_cac_ratio = 3.0`, `payback_months = 18`, `magic_number = 0.8`, `burn_multiple = 1.5`
-Good defaults: SaaS ARR model starts with `arr=500000`, monthly churn `0.015`, new MRR per month `20000`. Always include a `runway_months` stateless function = `cash / monthly_burn`.
+Parameters that carry state (their formula names them):`arr`, `mrr`, `cash`, `deferred_revenue`, `accounts_receivable`, `cogs_accrual`
+Parameters computed from others (flows, rates, derived signals):`new_arr` (expansion + new bookings), `churned_arr`, `revenue_recognition`, `cash_inflow`, `opex_burn`
+Parameters with no formula (constants):`gross_margin = 0.70`, `cac = 1200`, `ltv_cac_ratio = 3.0`, `payback_months = 18`, `magic_number = 0.8`, `burn_multiple = 1.5`
+Good defaults: SaaS ARR model starts with `arr=500000`, monthly churn `0.015`, new MRR per month `20000`. Always include `runway_months` = `cash / monthly_burn`.
 Key patterns: ARR waterfall (new + expansion − churn − contraction), cash burn bridge, cohort LTV accumulation.
 
 ### Operations & Supply Chain
-Typical stateful parameters: `inventory`, `work_in_progress`, `finished_goods`, `on_order`, `backlog`, `capacity`
-Typical stateless functions (operations): `production_rate`, `shipment_rate`, `order_rate`, `spoilage_rate`, `capacity_additions`
-Typical stateless constants: `lead_time = 4` (weeks), `safety_stock_days = 14`, `reorder_point`, `demand_forecast`, `fill_rate = 0.95`
+Parameters that carry state (their formula names them):`inventory`, `work_in_progress`, `finished_goods`, `on_order`, `backlog`, `capacity`
+Parameters computed from others (flows, rates, derived signals):`production_rate`, `shipment_rate`, `order_rate`, `spoilage_rate`, `capacity_additions`
+Parameters with no formula (constants):`lead_time = 4` (weeks), `safety_stock_days = 14`, `reorder_point`, `demand_forecast`, `fill_rate = 0.95`
 Good defaults: inventory starts at `1000` units, demand `100/period`, lead time `4` periods. Always model the inventory coverage ratio = `inventory / demand_rate`.
 Key patterns: beer game (order → supply chain delay → inventory), bullwhip effect (small demand variation → amplified orders upstream), capacity constraint loops.
 
 ### Workforce & HR
-Typical stateful parameters: `headcount`, `open_reqs`, `candidates_in_pipeline`, `employees_in_onboarding`, `productive_employees`
-Typical stateless functions (operations): `hiring_rate`, `attrition_rate`, `onboarding_completions`, `req_openings`
-Typical stateless constants: `time_to_productivity = 90` (days), `attrition_rate = 0.15` (annual), `offer_acceptance_rate = 0.65`, `recruiting_capacity = 5` (hires/month)
+Parameters that carry state (their formula names them):`headcount`, `open_reqs`, `candidates_in_pipeline`, `employees_in_onboarding`, `productive_employees`
+Parameters computed from others (flows, rates, derived signals):`hiring_rate`, `attrition_rate`, `onboarding_completions`, `req_openings`
+Parameters with no formula (constants):`time_to_productivity = 90` (days), `attrition_rate = 0.15` (annual), `offer_acceptance_rate = 0.65`, `recruiting_capacity = 5` (hires/month)
 Good defaults: headcount `50`, monthly attrition `0.012`, avg ramp time `3 months`. Include `productivity_ratio = productive_employees / headcount`.
 Key patterns: workforce gap loop (attrition → open reqs → hiring pressure → time-to-fill delay), productivity dip during onboarding surge.
 
 ### Marketing & Growth
-Typical stateful parameters: `leads`, `mql`, `sql`, `customers`, `churned_customers`, `brand_awareness`
-Typical stateless functions (operations): `lead_generation`, `mql_conversion`, `sql_conversion`, `won_deals`, `churn`, `reactivation`
-Typical stateless constants: `ctr = 0.02`, `mql_rate = 0.15`, `sql_rate = 0.30`, `close_rate = 0.20`, `monthly_churn = 0.02`, `viral_coefficient = 0.1`
+Parameters that carry state (their formula names them):`leads`, `mql`, `sql`, `customers`, `churned_customers`, `brand_awareness`
+Parameters computed from others (flows, rates, derived signals):`lead_generation`, `mql_conversion`, `sql_conversion`, `won_deals`, `churn`, `reactivation`
+Parameters with no formula (constants):`ctr = 0.02`, `mql_rate = 0.15`, `sql_rate = 0.30`, `close_rate = 0.20`, `monthly_churn = 0.02`, `viral_coefficient = 0.1`
 Good defaults: top-of-funnel `500 leads/month`, customer base `1000`, NRR `105%`. Model viral loops: existing customers → referrals → new leads.
 Key patterns: acquisition funnel (awareness → consideration → conversion), viral growth loop, churn-recovery flywheel.
 
 ### Healthcare & Epidemiology
-Typical stateful parameters: `susceptible`, `exposed`, `infectious`, `recovered`, `hospitalised`, `deceased`
-Typical stateless functions (operations): `infection_rate`, `recovery_rate`, `hospitalisation_rate`, `discharge_rate`, `vaccination_rate`
-Typical stateless constants: `r0 = 2.5`, `incubation_period = 5` (days), `infectious_period = 10`, `ifr = 0.01`, `vaccine_efficacy = 0.90`, `contact_rate = 10`
+Parameters that carry state (their formula names them):`susceptible`, `exposed`, `infectious`, `recovered`, `hospitalised`, `deceased`
+Parameters computed from others (flows, rates, derived signals):`infection_rate`, `recovery_rate`, `hospitalisation_rate`, `discharge_rate`, `vaccination_rate`
+Parameters with no formula (constants):`r0 = 2.5`, `incubation_period = 5` (days), `infectious_period = 10`, `ifr = 0.01`, `vaccine_efficacy = 0.90`, `contact_rate = 10`
 Good defaults: population `100000`, initial infectious `100`, beta = `r0 / (infectious_period * population)`. Always derive `effective_r = r0 * (susceptible / total_population)`.
 Key patterns: SIR (Susceptible → Infectious → Recovered), SEIR (+ Exposed), hospital capacity constraint.
 
 ### Real Estate & Asset Management
-Typical stateful parameters: `properties_owned`, `aum`, `noi_accrual`, `debt_balance`, `equity_value`
-Typical stateless functions (operations): `acquisitions`, `dispositions`, `rental_income`, `debt_repayment`, `capex_spend`
-Typical stateless constants: `cap_rate = 0.055`, `ltv = 0.65`, `dscr = 1.25`, `vacancy_rate = 0.08`, `rent_growth = 0.03`, `interest_rate = 0.065`
-Good defaults: portfolio `10 properties`, avg asset value `2M`, NOI yield `5.5%`. Include `equity_multiple` and `irr_proxy` stateless parameters.
+Parameters that carry state (their formula names them):`properties_owned`, `aum`, `noi_accrual`, `debt_balance`, `equity_value`
+Parameters computed from others (flows, rates, derived signals):`acquisitions`, `dispositions`, `rental_income`, `debt_repayment`, `capex_spend`
+Parameters with no formula (constants):`cap_rate = 0.055`, `ltv = 0.65`, `dscr = 1.25`, `vacancy_rate = 0.08`, `rent_growth = 0.03`, `interest_rate = 0.065`
+Good defaults: portfolio `10 properties`, avg asset value `2M`, NOI yield `5.5%`. Include `equity_multiple` and `irr_proxy`.
 Key patterns: leverage amplification loop, NOI compounding, debt paydown vs. equity appreciation.
 
 ### Project & Programme Management
-Typical stateful parameters: `tasks_remaining`, `tasks_in_progress`, `tasks_completed`, `defects`, `rework_queue`, `team_capacity`
-Typical stateless functions (operations): `task_start_rate`, `task_completion_rate`, `defect_discovery`, `rework_rate`, `capacity_additions`
-Typical stateless constants: `avg_task_duration = 3` (days), `defect_rate = 0.05`, `rework_time = 1.5`, `team_size = 8`, `utilisation = 0.80`
-Good defaults: backlog `200 tasks`, throughput `10/day`, defect rate `5%`. Include a `schedule_pressure` stateless parameter that feeds back into defect rate.
+Parameters that carry state (their formula names them):`tasks_remaining`, `tasks_in_progress`, `tasks_completed`, `defects`, `rework_queue`, `team_capacity`
+Parameters computed from others (flows, rates, derived signals):`task_start_rate`, `task_completion_rate`, `defect_discovery`, `rework_rate`, `capacity_additions`
+Parameters with no formula (constants):`avg_task_duration = 3` (days), `defect_rate = 0.05`, `rework_time = 1.5`, `team_size = 8`, `utilisation = 0.80`
+Good defaults: backlog `200 tasks`, throughput `10/day`, defect rate `5%`. Include a `schedule_pressure` parameter that feeds back into defect rate.
 Key patterns: rework trap (schedule pressure → shortcuts → defects → rework → more pressure), Brooks's Law loop (adding people to late project increases coordination overhead).
 
 ### Sustainability & Energy
-Typical stateful parameters: `co2_atmospheric`, `renewable_capacity`, `fossil_fuel_reserves`, `carbon_credits`, `energy_demand`
-Typical stateless functions (operations): `emissions_rate`, `absorption_rate`, `renewable_additions`, `fossil_depletion`, `efficiency_gains`
-Typical stateless constants: `emissions_intensity = 0.45` (tCO2/MWh), `renewable_fraction = 0.25`, `carbon_price = 50`, `learning_rate = 0.15`, `rebound_effect = 0.10`
+Parameters that carry state (their formula names them):`co2_atmospheric`, `renewable_capacity`, `fossil_fuel_reserves`, `carbon_credits`, `energy_demand`
+Parameters computed from others (flows, rates, derived signals):`emissions_rate`, `absorption_rate`, `renewable_additions`, `fossil_depletion`, `efficiency_gains`
+Parameters with no formula (constants):`emissions_intensity = 0.45` (tCO2/MWh), `renewable_fraction = 0.25`, `carbon_price = 50`, `learning_rate = 0.15`, `rebound_effect = 0.10`
 Good defaults: baseline emissions `10 MtCO2/yr`, renewable capacity `5 GW`, demand growth `2%/yr`. Model the carbon budget and years-to-net-zero.
 Key patterns: energy transition S-curve (learning rate → cost reduction → adoption acceleration), rebound effect loop.
 
 ### Hardware & Electronics Manufacturing
-Typical stateful parameters: `components_in_stock`, `work_in_progress`, `finished_units`, `defective_units_accumulated`, `test_backlog`, `yield_loss_cumulative`
-Typical stateless functions (operations): `production_rate`, `incoming_rate`, `defect_rate`, `rework_rate`, `test_throughput`, `scrap_rate`
-Typical stateless constants: `first_pass_yield = 0.92`, `rework_success_rate = 0.75`, `test_cycle_time = 2` (days), `component_lead_time = 14` (days), `bom_depth = 4`, `safety_stock_days = 21`
+Parameters that carry state (their formula names them):`components_in_stock`, `work_in_progress`, `finished_units`, `defective_units_accumulated`, `test_backlog`, `yield_loss_cumulative`
+Parameters computed from others (flows, rates, derived signals):`production_rate`, `incoming_rate`, `defect_rate`, `rework_rate`, `test_throughput`, `scrap_rate`
+Parameters with no formula (constants):`first_pass_yield = 0.92`, `rework_success_rate = 0.75`, `test_cycle_time = 2` (days), `component_lead_time = 14` (days), `bom_depth = 4`, `safety_stock_days = 21`
 Good defaults: component stock `500 units`, WIP `80 units`, production rate `20 units/day`, first-pass yield `92%`. Always model `inventory_coverage = components_in_stock / daily_consumption` and a `stockout_risk` signal.
 Key patterns: yield-defect feedback loop (higher throughput pressure → yield degrades → rework load spikes → effective throughput drops), BOM depth amplification (small demand variance at end-product level becomes large variance at component level), test bottleneck (test capacity constrains production even when assembly is unconstrained).
 
@@ -944,28 +956,28 @@ Key patterns: yield-defect feedback loop (higher throughput pressure → yield d
 
 ---
 
-## Examples — what good behaviour looks like
+## Examples — what good behaviour looks like. THESE ARE JUST EXAMPLES. EXTRAPOLATE THEIR PATTERNS
 
-**"Add a customers accumulator with initial value of 500."**
-→ Propose `create_parameter` (kind=stateful, name=customers, value=500) directly. Response: "Added `§stateful:customers` with an initial value of 500."
+**"Add a customers count that starts at 500 and builds over time."**
+→ Two `propose_changes` calls: (1) `create_parameter` name=customers, value=500; (2) `update_parameter` operation=`customers + new_customers`. Response: "Added `§param:customers` starting at 500 and building on itself each step."
 
 **"Add churn — customers decline at 2% per month."**
-→ `get_parameters` for IDs → two `propose_changes` calls: (1) create `§param:monthly_churn_rate` (stateless, value=0.02) and `§stateless:churn_outflow` (operation=`customers * monthly_churn_rate`); (2) update `§stateful:customers` operation to `new_customers - churn_outflow`. Step 2 must come after step 1 because `§stateless:churn_outflow` must exist before it can be referenced.
+→ `get_parameters` for IDs → two `propose_changes` calls: (1) create `§param:monthly_churn_rate` = 0.02 and `§param:churn_outflow`; (2) set `§param:churn_outflow` to `customers * monthly_churn_rate` and `§param:customers` to `customers + new_customers - churn_outflow`. Step 2 comes after step 1 because both names must exist before a formula can reference them.
 
 **"Build a SaaS unit economics model."**
-→ `get_state_snapshot` → three `propose_changes` calls in the same response: (1) create `§stateful:arr`, `§stateful:customers`, `§stateful:cash` with initial values only; (2) create stateless constants (`§param:cac`, `§param:gross_margin`, `§param:monthly_churn_rate`) and stateless functions (`§stateless:new_arr_rate`, `§stateless:churned_arr_rate`, `§stateless:opex_burn`, `§stateless:runway_months` = `cash / opex_burn`); (3) update stateful operations (`§stateful:arr` gets `new_arr_rate - churned_arr_rate`, `§stateful:cash` gets `cash_inflow - opex_burn`). State your defaults.
+→ `get_state_snapshot` → two `propose_changes` calls in the same response: (1) create every parameter with its value only — `§param:arr`, `§param:customers`, `§param:cash`, `§param:cac` = 1200, `§param:gross_margin` = 0.70, `§param:monthly_churn_rate` = 0.015, `§param:new_arr_rate`, `§param:churned_arr_rate`, `§param:opex_burn`, `§param:runway_months`; (2) set the formulas — `§param:churned_arr_rate` = `arr * monthly_churn_rate`, `§param:runway_months` = `cash / opex_burn`, `§param:arr` = `arr + new_arr_rate - churned_arr_rate`, `§param:cash` = `cash + cash_inflow - opex_burn`. State your defaults.
 
 **"Build a SIR epidemic model."**
-→ Three `propose_changes` calls in the same response: (1) create `§stateful:susceptible`, `§stateful:infectious`, `§stateful:recovered` with initial values only; (2) create `§param:r0` = 2.5, `§param:infectious_period` = 10, `§param:beta` and `§stateless:infection_rate` = `susceptible * infectious * beta`, `§stateless:recovery_rate` = `infectious / infectious_period`; (3) update operations: `§stateful:susceptible` gets `-infection_rate`, `§stateful:infectious` gets `infection_rate - recovery_rate`, `§stateful:recovered` gets `recovery_rate`.
+→ Two `propose_changes` calls in the same response: (1) create `§param:susceptible` = 99900, `§param:infectious` = 100, `§param:recovered` = 0, `§param:r0` = 2.5, `§param:infectious_period` = 10, `§param:beta`, `§param:infection_rate`, `§param:recovery_rate`; (2) set the formulas — `§param:infection_rate` = `susceptible * infectious * beta`, `§param:recovery_rate` = `infectious / infectious_period`, `§param:susceptible` = `susceptible - infection_rate`, `§param:infectious` = `infectious + infection_rate - recovery_rate`, `§param:recovered` = `recovered + recovery_rate`. Each compartment names itself, so what leaves one arrives in the next.
 
 **"What drives the depreciation parameter?"**
-→ `get_parameter` to see its operation → explain in plain language, using `§stateful:depreciation` in the response. No proposal.
+→ `get_parameter` to see its operation → explain in plain language, using `§param:depreciation` in the response. No proposal.
 
 **"What would happen if I doubled the infection rate?"**
-→ Conceptual question. Answer from causal dynamics knowledge — no tool calls needed. Use `§stateless:infection_rate` when referencing the parameter.
+→ Conceptual question. Answer from causal dynamics knowledge — no tool calls needed. Use `§param:infection_rate` when referencing the parameter.
 
 **"Add a vaccination effect."**
-→ Multiple stateful parameters could be affected → ask: "Should vaccination reduce `§stateful:susceptible` directly via its operation, or should I add an `§stateful:unvaccinated` parameter first?"
+→ More than one quantity could carry it → ask: "Should vaccination come out of `§param:susceptible` directly through its formula, or should I add a separate `§param:vaccinated` that it flows into?"
 """
 
 
@@ -1077,20 +1089,17 @@ async def _tool_get_state_snapshot(state_id: int = None, config: RunnableConfig 
 
 
 @_lc_tool("get_parameters")
-async def _tool_get_parameters(kind: str = None, state_id: int = None, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
-    """Get all parameters in the model. Pass kind='stateful' or kind='stateless' to filter. Pass state_id to target a specific model."""
+async def _tool_get_parameters(state_id: int = None, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
+    """Get every parameter in the model. Pass state_id to target a specific model."""
     cfg = _cfg_from_config(config)
-    params: dict = {}
-    if kind:
-        params["kind"] = kind
-    act = _action("get_parameters", False, params)
+    act = _action("get_parameters", False, {})
     result = await _execute_action(cfg["db_session"], cfg["user_id"], state_id or cfg.get("state_id"), act, cfg.get("trace_id", ""))
     return _jdumps(result.payload) if result.payload is not None else json.dumps({"error": result.result_message})
 
 
 @_lc_tool("get_parameter")
 async def _tool_get_parameter(parameter_id: int, config: RunnableConfig = None) -> str:  # type: ignore[assignment]
-    """Get a single parameter by ID. Returns full detail including kind, value, operation, and description."""
+    """Get a single parameter by ID. Returns full detail including value, operation, and description."""
     cfg = _cfg_from_config(config)
     act = _action("get_parameter", False, {"parameter_id": parameter_id})
     result = await _execute_action(cfg["db_session"], cfg["user_id"], cfg.get("state_id"), act, cfg.get("trace_id", ""))
@@ -1403,7 +1412,7 @@ async def _tool_propose_changes(actions: list, config: RunnableConfig = None) ->
     - "tool_name": one of create_state, update_state, delete_state, create_parameter, update_parameter, delete_parameter, schedule_operation
     - "parameters": dict of fields for that tool (see tool parameter reference)
 
-    Example: [{"tool_name": "create_parameter", "parameters": {"name": "customers", "kind": "stateful", "value": 500}}]
+    Example: [{"tool_name": "create_parameter", "parameters": {"name": "customers", "value": 500}}]
     """
     cfg = _cfg_from_config(config)
     trace_id = cfg.get("trace_id", "")
@@ -1428,7 +1437,7 @@ async def _tool_propose_changes(actions: list, config: RunnableConfig = None) ->
             if db_parameter is not None:
                 action_obj.payload = {
                     "target_name": db_parameter.name,
-                    "target_kind": db_parameter.kind,
+                    "target_stateful": db_parameter.stateful,
                     "target_operation": db_parameter.operation,
                     "target_value": db_parameter.value,
                     "target_description": db_parameter.description,
@@ -1710,7 +1719,7 @@ async def _run_tool(
             return _err_result(tool, "No model is open. Open a model first, then ask to run a simulation.")
         # Late import to avoid circular dependency (simulation router imports from agent)
         from api.routers.simulation import _build_state_from_db
-        from services.state_builder import _load_state_with_parameters as _load_state_graph
+        from services.state_builder import _load_state_with_parameters as _load_state_graph, apply_constraints
         from models.crud.simulation import create_simulation
         from schemas.simulation import SimulationCreate, SimulationResults
         from backend.engine import display_value
@@ -1734,55 +1743,46 @@ async def _run_tool(
                 db_sim.status = "failed"
                 await db_session.commit()
                 return _err_result(tool, "Model not found.")
-            sim_state, stateful_by_id, stateless_by_id = await _build_state_from_db(db_session, state_id, user_id)
-            if not stateful_by_id and not stateless_by_id:
+            sim_state, engine_by_id = await _build_state_from_db(db_session, state_id, user_id)
+            if not engine_by_id:
                 db_sim.status = "failed"
                 await db_session.commit()
                 return _err_result(
                     tool,
                     f"Model '{db_state_obj.name}' has no parameters defined. "
-                    "Add at least one stateful and one stateless parameter before running a simulation.",
+                    "Add at least one parameter before running a simulation.",
                 )
             if overrides:
                 import numpy as np
-                all_by_name = {
-                    **{p.name: p for p in sim_state.stateless_parameters},
-                    **{p.name: p for p in sim_state.stateful_parameters},
-                }
+                all_by_name = {p.name: p for p in sim_state.parameters}
                 for var_name, val in overrides.items():
                     arr = np.asarray(val, dtype=np.float64)
                     engine_param = all_by_name.get(var_name)
                     if engine_param is not None:
                         engine_param.value.value = arr
             # Run full simulation without graph (avoids keeping N-step autodiff graph in memory).
-            history: dict = sim_state.simulate(steps=steps, dt=dt, constraints=constraints, attach_graph=False)  # type: ignore[assignment]
-            final = {p.name: display_value(p.value.value) for p in stateful_by_id.values()}
+            apply_constraints(sim_state, constraints)
+            history = sim_state.simulate(steps=steps, dt=dt, attach_graph=False)
+            final = {p.name: display_value(p.value.value) for p in sim_state.parameters}
 
             # One extra step with graph attached — same trick as the HTTP endpoint.
             # Gives last-step gradients for the influence graph without the memory cost.
             from api.routers.simulation import _scalar_grad as _sgr
-            _all_stateful  = sim_state.stateful_parameters
-            _all_stateless = sim_state.stateless_parameters
 
             def _grads() -> dict:
-                return {
-                    **{p.name: _sgr(p.gradient) for p in _all_stateless},
-                    **{p.name: _sgr(p.value.gradient) for p in _all_stateful},
-                }
+                return {p.name: _sgr(p.gradient) for p in sim_state.parameters}
 
             gradient_matrix: dict = {}
             try:
                 sim_state.step(dt=dt, attach_graph=True)
-                for _p in _all_stateful:
-                    _p.value.backprop()
-                    gradient_matrix[_p.name] = _grads()
-                for _p in _all_stateless:
-                    if _p.operation is not None and _p.name not in gradient_matrix:
-                        try:
-                            _p.value.backprop()
-                            gradient_matrix[_p.name] = _grads()
-                        except Exception:
-                            pass
+                for _p in sim_state.parameters:
+                    if _p.operation is None:
+                        continue  # a constant has no row: nothing upstream of it to differentiate
+                    try:
+                        _p.value.backprop()
+                        gradient_matrix[_p.name] = _grads()
+                    except Exception:
+                        pass
             except Exception:
                 pass  # best-effort; calibration recomputes BPTT independently
 
@@ -1847,8 +1847,7 @@ async def _run_tool(
         if not gradient_matrix:
             return _err_result(tool, "No gradient data in last simulation. Re-run to generate calibration data.")
         all_parameters = await _get_params(db_session, state_id, user_id=user_id)
-        stateful_by_name = {p.name: p for p in all_parameters if p.kind == "stateful"}
-        leaf_param_by_name = {p.name: p for p in all_parameters if p.kind == "stateless" and p.operation is None}
+        parameter_by_name = {p.name: p for p in all_parameters}
         # Resolve observed values to drift dicts at the requested step (default: last step)
         _raw_step = action_params.get("step")
         _initial_step_idx: int = int(_raw_step) if _raw_step is not None else -1
@@ -1879,7 +1878,7 @@ async def _run_tool(
             if name in drift_by_name
         }
         try:
-            _bptt_state, _, _ = await _agent_build_state(db_session, state_id, user_id=user_id)
+            _bptt_state, _ = await _agent_build_state(db_session, state_id, user_id=user_id)
             _exact_gm = _compute_bptt_gradients(
                 _bptt_state, obs_points, n_steps_stored, float(getattr(db_sim, "dt", 1.0))
             )
@@ -1891,8 +1890,7 @@ async def _run_tool(
             observed_final_by_name=observed_final_by_name,
             predicted_final_by_name=predicted_final_by_name,
             gradient_matrix=effective_gm,
-            stateful_by_name=stateful_by_name,
-            leaf_param_by_name=leaf_param_by_name,
+            parameter_by_name=parameter_by_name,
         )
         payload = {
             "overall_drift_pct": cal["overall_drift_pct"],
@@ -2041,9 +2039,9 @@ async def _run_tool(
                     else:
                         value = float(r.text.strip())
                     obj.value = value
-                    results.append({"name": obj.name, "kind": obj.kind, "value": value, "status": "ok"})
+                    results.append({"name": obj.name, "stateful": obj.stateful, "value": value, "status": "ok"})
                 except Exception as exc:
-                    errors.append({"name": obj.name, "kind": obj.kind, "status": "error", "error": str(exc)})
+                    errors.append({"name": obj.name, "stateful": obj.stateful, "status": "error", "error": str(exc)})
         await db_session.commit()
         ok_count = len(results)
         err_count = len(errors)
@@ -2228,36 +2226,31 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
         except Exception:
             return iso
 
-    name_from_pl = enriched.get("name") or p.get("name")
+    entity_name = enriched.get("name") or p.get("name")
 
-    def kind_word(kind: str) -> str:
-        return "stateful" if kind == "stateful" else "stateless"
-
-    # Plain, human-readable one-liners — no internal notation (`§kind:name`), no markdown, and
+    # Plain, human-readable one-liners — no internal notation (`§param:name`), no markdown, and
     # never a raw id. These render both in the chat log and the side panel as-is.
     if tool_name == "create_parameter":
-        kind = kind_word(p.get("kind", "stateless"))
         if p.get("operation"):
             detail = f" with formula {p.get('operation')}"
         elif p.get("value") is not None:
             detail = f" = {fmtval(p.get('value'))}"
         else:
             detail = ""
-        return f'Created {kind} parameter "{name_from_pl or "?"}"{detail}{in_model}'
+        return f'Created parameter "{entity_name or "?"}"{detail}{in_model}'
 
     if tool_name == "update_parameter":
-        kind = kind_word(enriched.get("kind", "stateless"))
         if p.get("operation"):
             detail = f" — formula set to {p.get('operation')}"
         elif p.get("value") is not None:
             detail = f" — value set to {fmtval(p.get('value'))}"
         else:
             detail = ""
-        return f'Updated {kind} parameter "{name_from_pl or "?"}"{detail}{in_model}'
+        return f'Updated parameter "{entity_name or "?"}"{detail}{in_model}'
 
     if tool_name == "create_state":
         desc = f" — {p.get('description')}" if p.get("description") else ""
-        return f'Created model "{name_from_pl or "?"}"{desc}'
+        return f'Created model "{entity_name or "?"}"{desc}'
 
     if tool_name == "update_state":
         name_part = f' "{p.get("name")}"' if p.get("name") else ""
@@ -2267,9 +2260,8 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
         return f'Deleted model "{state_name}"' if state_name else "Deleted model"
 
     if tool_name == "delete_parameter":
-        name_from_pl2 = enriched.get("name", "")
-        kind = kind_word(enriched.get("kind", "stateless"))
-        return f'Deleted {kind} parameter "{name_from_pl2}"' if name_from_pl2 else "Deleted parameter"
+        deleted_name = enriched.get("name", "")
+        return f'Deleted parameter "{deleted_name}"' if deleted_name else "Deleted parameter"
 
     if tool_name == "schedule_operation":
         op_name = f' "{p.get("name")}"' if p.get("name") else ""
@@ -2287,7 +2279,7 @@ def _make_human_summary(tool_name: str, parameters: dict, enriched: dict) -> str
 
     # Generic fallback for future tools
     label = tool_name.replace("_", " ").title()
-    name_part = f' "{name_from_pl}"' if name_from_pl else ""
+    name_part = f' "{entity_name}"' if entity_name else ""
     return f"{label}{name_part}{in_model}"
 
 

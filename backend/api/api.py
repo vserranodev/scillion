@@ -11,11 +11,9 @@ from api.routers.blueprints import router as blueprints_router
 from api.routers.parameter import router as parameter_router
 from api.routers.simulation import router as simulation_router
 from api.routers.playground import router as playground_router
-from api.routers.testing import router as testing_router
 from api.routers.state import router as state_router
 from api.routers.source_file import router as source_file_router
 from api.routers.user import router as user_router
-from services.deck.deck import router as deck_router
 from api.routers.user import rename_user_routes
 from backend.config import middleware
 
@@ -48,8 +46,6 @@ app.include_router(source_file_router, prefix="/api/v1")
 app.include_router(parameter_router, prefix="/api/v1")
 app.include_router(simulation_router, prefix="/api/v1")
 app.include_router(playground_router, prefix="/api/v1")
-app.include_router(testing_router, prefix="/api/v1")
 app.include_router(calibration_router, prefix="/api/v1")
 app.include_router(action_router, prefix="/api/v1")
-app.include_router(deck_router, prefix="/api/v1")
 rename_user_routes(app, api_prefix="/api/v1")

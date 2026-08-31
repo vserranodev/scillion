@@ -19,7 +19,7 @@ from models.crud.simulation import get_running_operations, get_simulation_by_id
 from models.crud.parameter import get_parameters_by_state
 from models.crud.operations_parsing.operations import compile_operation
 from schemas.action import TriggerCondition
-from schemas.simulation import DimensionLabels, ParameterValue, SimulationResults
+from schemas.simulation import Labels, ParameterValue, SimulationResults
 from services.notifications import NotificationData, NotificationEvent
 from services.operations.celery_app import celery
 from services.state_builder import display_value
@@ -209,7 +209,7 @@ def _condition_mask(values: np.ndarray, thresholds: np.ndarray, operator: str) -
     identically — and it evaluates every component in one call because those operators are numpy
     elementwise. A fixed threshold broadcasts over the components; a threshold naming another
     parameter is compared component against the same component, which is well defined because the
-    engine broadcasts every parameter to the model's dimensionality."""
+    engine broadcasts every parameter to the model's shape."""
     if not values.size or not thresholds.size:
         return None
     if thresholds.size not in (1, values.size):
@@ -249,7 +249,7 @@ async def _evaluate_action_triggers(
     operation_id: int,
     state_id: int,
     current_parameters: dict[str, ParameterValue],
-    labels: DimensionLabels | None = None,
+    labels: Labels | None = None,
 ) -> None:
     """Check all draft actions with trigger conditions — propose any whose condition is met.
 
@@ -350,9 +350,7 @@ async def _write_notification(
 async def _run_simulation_step(simulation_id: int) -> dict:
     from services.state_builder import build_state_from_db
     from services.data.data_sources import fetch_data_sources
-    from models.crud.state import get_state
     from types import SimpleNamespace
-    import math
 
     async with db_session_factory() as db:
         sim, user_id = await get_simulation_by_id(db, simulation_id)
@@ -373,7 +371,7 @@ async def _run_simulation_step(simulation_id: int) -> dict:
         await db.commit()
 
         try:
-            simulation_state, stateful_by_id, stateless_by_id = await build_state_from_db(
+            simulation_state, engine_by_id = await build_state_from_db(
                 db, sim.state_id, user_id
             )
 
@@ -392,34 +390,36 @@ async def _run_simulation_step(simulation_id: int) -> dict:
                     for config in (parameter.data_source if isinstance(parameter.data_source, list) else [parameter.data_source])
                     if config and config.get("refresh")
                 ]
-                if refresh_targets:
-                    state_object = await get_state(db, sim.state_id, user_id)
-                    raw_dimensionality = (state_object.dimensionality if state_object else None) or 1
-                    flat_dimensionality = math.prod(raw_dimensionality) if isinstance(raw_dimensionality, list) else raw_dimensionality
-                    for parameter, config in refresh_targets:
-                        probe = SimpleNamespace(name=parameter.name, value=prev_parameters.get(parameter.name, parameter.value))
-                        fetched = await fetch_data_sources(probe, parameter.kind, config, flat_dimensionality)
-                        if fetched.status == "ok":
-                            refreshed_values[parameter.name] = probe.value
-                        else:
-                            stale_sources.append({"name": parameter.name, "error": fetched.error or "fetch failed"})
+                for parameter, config in refresh_targets:
+                    # A probe, not the ORM row: the fetched value is for this step only and must not
+                    # be written back to the database.
+                    probe = SimpleNamespace(
+                        name=parameter.name,
+                        value=prev_parameters.get(parameter.name, parameter.value),
+                        stateful=parameter.stateful,
+                    )
+                    fetched = await fetch_data_sources(probe, config)
+                    if fetched.status == "ok":
+                        refreshed_values[parameter.name] = probe.value
+                    else:
+                        stale_sources.append({"name": parameter.name, "error": fetched.error or "fetch failed"})
 
-            # For subsequent steps: resume stateful parameters from where the previous step ended.
-            # This must be written to initial_value, not value. simulate() resets every stateful to its
-            # initial_value before stepping (Stateful.reset), so a resumed value written to .value is
+            # For subsequent steps: resume the accumulating parameters from where the previous step
+            # ended. This must be written to initial_value, not value. simulate() resets every
+            # parameter to its initial_value before stepping, so a resumed value written to .value is
             # discarded a moment later and the firing silently recomputes the first step again — the
             # step counter, history and checkpoints all still advance, so it looks like progress.
-            # initial_value is also the right target for a vectorised run: per-dimension deviations are
+            # initial_value is also the right target for a vectorised run: per-axis deviations are
             # sampled into it once at build time, and resuming through it does not re-roll that noise.
             if is_operation and current_step > 0 and prev_parameters:
-                for stateful_parameter in stateful_by_id.values():
-                    if stateful_parameter.name in prev_parameters:
-                        stateful_parameter.initial_value.value = np.asarray(prev_parameters[stateful_parameter.name], dtype=np.float64)
+                for engine_parameter in engine_by_id.values():
+                    if engine_parameter.stateful and engine_parameter.name in prev_parameters:
+                        engine_parameter.initial_value.value = np.asarray(prev_parameters[engine_parameter.name], dtype=np.float64)
 
-            # Freshly-refreshed source values override the current value for this step (stateful and
-            # stateless alike) — a stateful then computes `refreshed + operation` on top of it.
+            # Freshly-refreshed source values override the current value for this step — an
+            # accumulator then builds its next value on top of the refreshed one.
             if refreshed_values:
-                for engine_parameter in (*stateful_by_id.values(), *stateless_by_id.values()):
+                for engine_parameter in engine_by_id.values():
                     if engine_parameter.name in refreshed_values:
                         engine_parameter.value.value = np.asarray(refreshed_values[engine_parameter.name], dtype=np.float64)
 
@@ -440,8 +440,8 @@ async def _run_simulation_step(simulation_id: int) -> dict:
 
             new_step = current_step + steps_to_run
             curr_parameters = {
-                **{p.name: display_value(p.value.value) for p in stateful_by_id.values()},
-                **{p.name: display_value(p.value.value) for p in stateless_by_id.values() if "_coefficient_" not in p.name},
+                p.name: display_value(p.value.value)
+                for p in engine_by_id.values() if "_coefficient_" not in p.name
             }
             # Per-parameter display units (name → unit tag) so values can render with their symbols.
             parameter_units = {p.name: p.unit for p in state_parameters if p.unit}

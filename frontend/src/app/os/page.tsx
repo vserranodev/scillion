@@ -435,7 +435,7 @@ export default function OSPage() {
   const [creatingState, setCreatingState] = useState(false)
   const [creatingOperation, setCreatingOperation] = useState(false)
   const [creatingActionForOperationId, setCreatingActionForOperationId] = useState<number | null>(null)
-  const [expandedParamGroup, setExpandedParamGroup] = useState<Record<number, 'stateful' | 'stateless' | null>>({})
+  const [expandedParamGroup, setExpandedParamGroup] = useState<Record<number, string | null>>({})
   const [modelsExpanded, setModelsExpanded] = useState(false)
   const [opsExpanded, setOpsExpanded] = useState(false)
   const [actionsExpanded, setActionsExpanded] = useState(false)
@@ -1496,8 +1496,6 @@ export default function OSPage() {
                       const isExpanded = expandedModelId === state.id
                       const isLoading = loadingModelId === state.id
                       const allScalarParams = (modelParamsCache[state.id] ?? []).filter(p => typeof p.value === 'number')
-                      const statefulParams = allScalarParams.filter(p => p.kind === 'stateful')
-                      const statelessParams = allScalarParams.filter(p => p.kind === 'stateless')
                       const openParamGroup = expandedParamGroup[state.id] ?? null
                       return (
                         <div key={state.id}>
@@ -1600,59 +1598,28 @@ export default function OSPage() {
                                     <div className="model-params-empty">No scalar parameters</div>
                                   ) : (
                                     <>
-                                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--ink3)', marginBottom: 6 }}>
-                                        {statefulParams.length} stateful · {statelessParams.length} stateless
-                                      </div>
-
-                                      {/* Stateful group */}
-                                      {statefulParams.length > 0 && (
-                                        <div style={{ marginBottom: 4 }}>
-                                          <button
-                                            style={{ display: 'flex', alignItems: 'center', gap: 4, fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--ink2)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 0', width: '100%' }}
-                                            onClick={e => {
-                                              e.stopPropagation()
-                                              setExpandedParamGroup(prev => ({ ...prev, [state.id]: prev[state.id] === 'stateful' ? null : 'stateful' }))
-                                            }}
-                                          >
-                                            <i className={`ti ti-chevron-${openParamGroup === 'stateful' ? 'down' : 'right'}`} style={{ fontSize: 9 }} aria-hidden="true"></i>
-                                            Stateful ({statefulParams.length})
-                                          </button>
-                                          {openParamGroup === 'stateful' && (
-                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 4 }}>
-                                              {statefulParams.map(p => (
-                                                <div key={p.id} className="model-param-cell">
-                                                  <span className="model-param-name">{p.name.replace(/_/g, ' ')}</span>
-                                                  <span className="model-param-val">{(p.value as number).toFixed(2)}</span>
-                                                </div>
-                                              ))}
+                                      <button
+                                        style={{ display: 'flex', alignItems: 'center', gap: 4, fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--ink2)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 0', width: '100%' }}
+                                        onClick={e => {
+                                          e.stopPropagation()
+                                          setExpandedParamGroup(prev => ({ ...prev, [state.id]: prev[state.id] ? null : 'parameters' }))
+                                        }}
+                                      >
+                                        <i className={`ti ti-chevron-${openParamGroup ? 'down' : 'right'}`} style={{ fontSize: 9 }} aria-hidden="true"></i>
+                                        Parameters ({allScalarParams.length})
+                                      </button>
+                                      {openParamGroup && (
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 4 }}>
+                                          {allScalarParams.map(p => (
+                                            <div key={p.id} className="model-param-cell">
+                                              <span className="model-param-name">
+                                                {/* ↻ marks a formula that names its own parameter. */}
+                                                {p.stateful && <span style={{ color: 'rgba(var(--c-amber-rgb),0.9)', marginRight: 3 }} title="Builds on its own previous value">↻</span>}
+                                                {p.name.replace(/_/g, ' ')}
+                                              </span>
+                                              <span className="model-param-val">{(p.value as number).toFixed(2)}</span>
                                             </div>
-                                          )}
-                                        </div>
-                                      )}
-
-                                      {/* Stateless group */}
-                                      {statelessParams.length > 0 && (
-                                        <div>
-                                          <button
-                                            style={{ display: 'flex', alignItems: 'center', gap: 4, fontFamily: 'var(--font-mono)', fontSize: 9, color: 'var(--ink2)', background: 'none', border: 'none', cursor: 'pointer', padding: '2px 0', width: '100%' }}
-                                            onClick={e => {
-                                              e.stopPropagation()
-                                              setExpandedParamGroup(prev => ({ ...prev, [state.id]: prev[state.id] === 'stateless' ? null : 'stateless' }))
-                                            }}
-                                          >
-                                            <i className={`ti ti-chevron-${openParamGroup === 'stateless' ? 'down' : 'right'}`} style={{ fontSize: 9 }} aria-hidden="true"></i>
-                                            Stateless ({statelessParams.length})
-                                          </button>
-                                          {openParamGroup === 'stateless' && (
-                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 4 }}>
-                                              {statelessParams.map(p => (
-                                                <div key={p.id} className="model-param-cell">
-                                                  <span className="model-param-name">{p.name.replace(/_/g, ' ')}</span>
-                                                  <span className="model-param-val">{(p.value as number).toFixed(2)}</span>
-                                                </div>
-                                              ))}
-                                            </div>
-                                          )}
+                                          ))}
                                         </div>
                                       )}
                                     </>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { ParameterRead } from "@/lib/api";
 
-/** Multi-select picker for tunable parameters (stateful and stateless) used in optimization. */
+/** Multi-select picker for the parameters the optimizer is allowed to tune. */
 export function ParameterPicker({
   label,
   selectedIds,
@@ -30,8 +30,8 @@ export function ParameterPicker({
     onChange(selectedIds.filter((i) => i !== id));
   }
 
-  const statefulColor  = "rgba(245,158,11,0.95)";
-  const statelessColor = "rgba(96,165,250,0.95)";
+  // A parameter is amber wherever it appears.
+  const paramColor = "rgba(var(--c-amber-rgb),0.95)";
 
   return (
     <div>
@@ -46,18 +46,19 @@ export function ParameterPicker({
         <div className="flex flex-wrap gap-1.5 mb-2">
           {selectedIds.map((id) => {
             const parameter = parameters.find((p) => p.id === id);
-            const color = parameter?.kind === "stateful" ? statefulColor : statelessColor;
             return (
               <span
                 key={id}
                 className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-mono"
                 style={{
                   background: "var(--bg-surface)",
-                  border: `1px solid ${color.replace("0.95)", "0.25)")}`,
-                  color,
+                  border: "1px solid rgba(var(--c-amber-rgb),0.25)",
+                  color: paramColor,
                 }}
               >
-                <span>{parameter?.name ?? `parameter ${id}`}</span>
+                <span title={parameter?.stateful ? "Builds on its own previous value" : undefined}>
+                  {parameter?.stateful && "↻ "}{parameter?.name ?? `parameter ${id}`}
+                </span>
                 <button
                   type="button"
                   onClick={() => handleRemove(id)}
@@ -96,7 +97,7 @@ export function ParameterPicker({
           <option value="">Select parameter…</option>
           {parameters.filter((p) => !selectedIds.includes(p.id)).map((p) => (
             <option key={p.id} value={p.id}>
-              {p.kind === "stateful" ? "▲ " : "ƒ "}{p.name}
+              {p.stateful ? "↻ " : ""}{p.name}
             </option>
           ))}
         </select>

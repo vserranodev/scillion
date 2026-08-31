@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { client } from "./api/client.gen";
 import { login, logout, registerUser, getParameterUnits } from "./api";
+import type { Axis } from "./api";
 
 const ACCESS_TOKEN_KEY = "scillion_access_token";
 
@@ -131,18 +132,20 @@ export function flattenHistory(
   raw: Record<string, number[] | number[][]>
 ): Record<string, number[]> {
   const finite = (x: number) => isFinite(x) && !isNaN(x);
+  // A step's value nests one level per axis, so it has to be flattened all the way down. Handling
+  // only one level made every step of a two-axis model read as 0 — isFinite() of a nested row is
+  // false, so nothing survived the filter — and a model whose every parameter reads 0 at every
+  // step is indistinguishable from one that never moves.
+  const numbersIn = (v: unknown): number[] =>
+    Array.isArray(v) ? v.flatMap(numbersIn) : (typeof v === "number" && finite(v) ? [v] : []);
   const out: Record<string, number[]> = {};
   for (const [k, v] of Object.entries(raw)) {
     if (v.length === 0) continue;
-    if (typeof v[0] === "number") {
-      out[k] = (v as number[]).map((x) => (finite(x) ? x : 0));
-    } else {
-      const mat = v as number[][];
-      out[k] = mat.map((step) => {
-        const vals = step.filter(finite);
-        return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
-      });
-    }
+    out[k] = (v as unknown[]).map((step) => {
+      if (typeof step === "number") return finite(step) ? step : 0;
+      const values = numbersIn(step);
+      return values.length > 0 ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+    });
   }
   return out;
 }
@@ -156,18 +159,13 @@ export function scalarParameterValue(v: number | number[]): number {
 
 /** Tokenizes an operation string for syntax highlighting.
  *  Returns an array of {text, color?} — render each as a <span> inside a <code> element.
- *  Stateful → amber · Stateless → blue · operators/numbers → no color (inherit). */
+ *  A parameter name is amber, the colour a parameter has everywhere; operators and numbers inherit. */
 export function tokenizeOperation(
   operation: string,
-  parameters: Array<{ name: string; kind?: string }>
+  parameters: Array<{ name: string; stateful?: boolean }>
 ): Array<{ text: string; color?: string }> {
   const tokens = parameters
-    .map(p => ({
-      name: p.name,
-      color: p.kind === "stateful"
-        ? "rgba(var(--c-amber-rgb),0.95)"
-        : "rgba(var(--c-blue-rgb),0.95)",
-    }))
+    .map(p => ({ name: p.name, color: "rgba(var(--c-amber-rgb),0.95)" }))
     .sort((a, b) => b.name.length - a.name.length);
   if (!tokens.length) return [{ text: operation }];
   const colorMap: Record<string, string> = Object.fromEntries(tokens.map(t => [t.name, t.color]));
@@ -176,6 +174,65 @@ export function tokenizeOperation(
     text: part,
     color: colorMap[part],
   }));
+}
+
+// ── Axes ─────────────────────────────────────────────────────────────────────
+// A model's axes multiply: axes of 3 and 4 give every parameter 12 components. A component is
+// addressed by a coordinate — one index per axis — which is what a data source binds to and what a
+// nested value is indexed by.
+
+export function axisSize(axis: Axis): number {
+  return axis.size ?? axis.labels?.length ?? 1;
+}
+
+/** Every coordinate of the model, last axis varying fastest. `[]` (one empty coordinate) when the
+ *  model has no axes, which is the scalar case. */
+export function coordinates(axes: Axis[]): number[][] {
+  return axes.reduce<number[][]>(
+    (acc, axis) => acc.flatMap(prefix => Array.from({ length: axisSize(axis) }, (_, i) => [...prefix, i])),
+    [[]],
+  );
+}
+
+/** How one component reads in the UI: "eu · retail", or "D3" for an axis that carries no labels. */
+export function coordinateLabel(axes: Axis[], coordinate: number[]): string {
+  return coordinate.map((index, axisIndex) => axes[axisIndex]?.labels?.[index] ?? `${index + 1}`).join(" · ");
+}
+
+export function sameCoordinate(a: number[] | null | undefined, b: number[] | null | undefined): boolean {
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+/** Read a component out of a parameter value, which nests one level per axis. A value given as a
+ *  single number is repeated across every component, so it reads back for any coordinate. */
+export function valueAt(value: unknown, coordinate: number[]): number {
+  let cursor: unknown = value;
+  for (const index of coordinate) {
+    if (!Array.isArray(cursor)) return Number(cursor ?? 0);
+    cursor = cursor[index];
+  }
+  // Keep descending once the coordinate runs out: a short coordinate names a whole block, and the
+  // number that stands for it is the first leaf inside. Stopping at one level made a two-axis value
+  // read as Number([…]) — NaN — which is why a shaped parameter showed no value at all.
+  while (Array.isArray(cursor)) cursor = cursor[0];
+  return Number(cursor ?? 0);
+}
+
+/** Every number a value holds, in the flat order the engine lays its components out. */
+export function componentsOf(value: unknown): number[] {
+  return Array.isArray(value) ? value.flatMap(componentsOf) : [Number(value ?? 0)];
+}
+
+/** A parameter's value nests one level per axis. */
+export type NestedValue = number | NestedValue[];
+
+/** Build a nested value of the model's shape from one number per coordinate. */
+export function nestValues(axes: Axis[], read: (coordinate: number[]) => number): NestedValue {
+  const build = (prefix: number[], depth: number): NestedValue =>
+    depth === axes.length
+      ? read(prefix)
+      : Array.from({ length: axisSize(axes[depth]) }, (_, i) => build([...prefix, i], depth + 1));
+  return build([], 0);
 }
 
 client.setConfig({ baseUrl: getApiBaseUrl() });

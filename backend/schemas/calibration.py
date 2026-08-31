@@ -34,7 +34,7 @@ class ComponentDrift(BaseModel):
 
 class ParameterDrift(BaseModel):
     name: str
-    kind: str
+    stateful: bool
     rms_drift_pct: float  # single number for sorting and colour-coding
     components: list[ComponentDrift]
 
@@ -42,7 +42,7 @@ class ParameterDrift(BaseModel):
 class AdjustmentSuggestion(BaseModel):
     parameter_name: str
     parameter_id: int
-    kind: str
+    stateful: bool
     current_value: float
     suggested_value: float
     impact_score: float  # normalised [0, 1]
@@ -76,7 +76,6 @@ class CalibrationResponse(BaseModel):
 
 class ParameterAdjustment(BaseModel):
     parameter_id: int
-    kind: str
     new_value: float
 
 

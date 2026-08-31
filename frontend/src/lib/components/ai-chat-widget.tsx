@@ -168,20 +168,19 @@ function getActionRows(action: AgentAction, parameters: ActionKnownParam[]): Act
   if (isUpdate && target && typeof p.name === "string" && p.name !== target.name) {
     rows.push({ label: "rename", before: target.name, after: p.name });
   }
-  if (typeof p.kind === "string" && (!target || p.kind !== target.kind)) {
-    rows.push({ label: "kind", before: isUpdate ? (target?.kind ?? "—") : undefined, after: String(p.kind) });
-  }
   const hasFormula = "operation" in p && p.operation != null;
   if (hasFormula) {
     rows.push({ label: "formula", before: isUpdate ? (target?.operation ?? "constant") : undefined, after: String(p.operation), code: true });
   }
-  // A parameter's `value` only applies when it isn't computed by a formula — a stateless with a
-  // formula derives its value, so showing "value 0" is misleading (blank instead). A stateful keeps
-  // its value as the initial condition even with a formula, so it's still shown.
-  const effectiveKind = (typeof p.kind === "string" ? p.kind : undefined) ?? target?.kind;
-  const valueApplies = !hasFormula || effectiveKind === "stateful";
-  if ("value" in p && p.value != null && valueApplies) {
-    rows.push({ label: effectiveKind === "stateful" && hasFormula ? "initial value" : "value", before: isUpdate ? formatActionValue(target?.value) : undefined, after: formatActionValue(p.value) });
+  // A `value` only applies when the formula does not overwrite it on the first step. A formula that
+  // names the parameter itself builds on the value, so it stays as the step-0 condition; one that
+  // does not derives the value outright, and showing "value 0" would be misleading.
+  const effectiveName = (typeof p.name === "string" ? p.name : undefined) ?? target?.name ?? "";
+  const effectiveFormula = hasFormula ? String(p.operation) : (target?.operation ?? "");
+  const carriesState = effectiveName.length > 0 && effectiveFormula.length > 0
+    && new RegExp(`\\b${effectiveName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(effectiveFormula);
+  if ("value" in p && p.value != null && (!hasFormula || carriesState)) {
+    rows.push({ label: carriesState ? "initial value" : "value", before: isUpdate ? formatActionValue(target?.value) : undefined, after: formatActionValue(p.value) });
   }
   if ("description" in p && p.description != null && (!target || p.description !== target.description)) {
     rows.push({ label: "description", before: isUpdate ? (target?.description ?? "—") : undefined, after: String(p.description) });
@@ -483,18 +482,14 @@ function agentChatApi(body: {
   return agentChat({ body: { ...body, state_id: body.state_id as number }, headers: getAuthHeaders() });
 }
 
-// ── Entity colour tokens injected by the LLM (§stateful: §stateless: §param:) ─
-const ENTITY_COLOURS: Record<string, string> = {
-  stateful:  "rgba(var(--c-amber-rgb),0.95)",
-  stateless: "rgba(96,165,250,0.95)",
-  param:     "rgba(96,165,250,0.95)",
-};
+// ── Entity token injected by the LLM (§param:name) ───────────────────────────
+const ENTITY_COLOUR = "rgba(var(--c-amber-rgb),0.95)";
 
 function EntityCode({ children, node: _node, ...rest }: React.ComponentPropsWithoutRef<"code"> & { node?: unknown }) {
   const raw = typeof children === "string" ? children : "";
-  const match = raw.match(/^§(stateful|stateless|param):(.+)$/);
+  const match = raw.match(/^§param:(.+)$/);
   if (match) {
-    const textColor = ENTITY_COLOURS[match[1]];
+    const textColor = ENTITY_COLOUR;
     const borderColor = textColor.replace(",0.95)", ",0.30)");
     return (
       <span
@@ -512,7 +507,7 @@ function EntityCode({ children, node: _node, ...rest }: React.ComponentPropsWith
           letterSpacing: "0.01em",
         }}
       >
-        {match[2]}
+        {match[1]}
       </span>
     );
   }
@@ -604,7 +599,7 @@ const QUICK_ACTIONS: QuickAction[] = [
     ),
     label: "Explain my model",
     description: "Get a plain-language summary of your structure",
-    prompt: "Explain my current model: what each stateful parameter accumulates, what stateless functions compute, and how they connect. Keep it concise and accessible.",
+    prompt: "Explain my current model: what each parameter represents, which ones build on their own past, and how they connect. Keep it concise and accessible.",
     immediate: true,
   },
   {
@@ -628,7 +623,7 @@ const QUICK_ACTIONS: QuickAction[] = [
       </svg>
     ),
     label: "Add parameter",
-    description: "Stateful or stateless",
+    description: "Whether it builds on its own previous value",
     cmd: "create_parameter",
   },
 ];
@@ -2849,13 +2844,13 @@ return (
                     suggestedName={parsedContext?.suggestedName} suggestedDescription={parsedContext?.suggestedDescription} />
                 )}
                 {creatingParameter && props.stateId !== null && (
-                  <EditVariableModal mode="create" stateId={props.stateId} stateful_parameters={parameters.filter(p => p.kind === "stateful")} stateless_parameters={parameters.filter(p => p.kind === "stateless")}
+                  <EditVariableModal mode="create" stateId={props.stateId} parameters={parameters}
                     onClose={() => { setCreatingParameter(false); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
                     onSaved={() => { setCreatingParameter(false); editingFromActionId ? onEditActionSaved("✓ Parameter created") : (setParsedContext(null), setNotice("✓ Parameter created"), void loadEntityData(), props.onDataChanged?.()); }}
                     suggestedOperation={parsedContext?.suggestedOperation} suggestedName={parsedContext?.suggestedName} suggestedValue={parsedContext?.suggestedValue} suggestedOperands={parsedContext?.suggestedOperands} suggestedDescription={parsedContext?.suggestedDescription} />
                 )}
                 {editingParameter && (
-                  <EditVariableModal mode="edit" variable={editingParameter} stateful_parameters={parameters.filter(p => p.kind === "stateful")} stateless_parameters={parameters.filter(p => p.kind === "stateless")}
+                  <EditVariableModal mode="edit" variable={editingParameter} parameters={parameters}
                     onClose={() => { setEditingParameter(null); setParsedContext(null); if (editingFromActionId) setEditingFromActionId(null); }}
                     onSaved={() => { setEditingParameter(null); editingFromActionId ? onEditActionSaved("✓ Parameter updated") : (setParsedContext(null), setNotice("✓ Parameter updated"), void loadEntityData(), props.onDataChanged?.()); }}
                     suggestedOperation={parsedContext?.suggestedOperation} suggestedName={parsedContext?.suggestedName} suggestedOperands={parsedContext?.suggestedOperands} />

@@ -22,6 +22,7 @@ class ModelGraph(BaseModel):
     base_history: dict[str, list[Any]] | None = Field(default=None, description="Override-free trajectories, when trajectories are included and overrides were applied.")
     jacobian: list[list[float]] = Field(description="J[target][source] = ∂target/∂source at the final step, from the engine's reverse-mode autodiff. Every node is an output.")
     jacobian_midpoint: list[list[float]] | None = Field(default=None, description="The same partial derivatives at the run's midpoint — influence shift over time. Model-level, so omitted on what-if runs.")
+    jacobian_series: list[dict[str, Any]] | None = Field(default=None, description="Influence as a trajectory: [{step, jacobian}] measured at several points along the run, so a lever that dominates early and fades can be told from one that never mattered. Model-level, so omitted on what-if runs.")
     jacobian_components: dict[str, dict[str, Any]] | None = Field(default=None, description="Un-collapsed per-component derivatives for n-dimensional entries, when reduce='components'.")
     jacobian_gram: dict[str, Any] = Field(description="G = JᵀJ over the levers — the Gram matrix of the Jacobian (Gauss-Newton), NOT a Hessian. Output-agnostic first-order alignment between levers.")
     hessian: dict[str, Any] = Field(description="The Hessian tensor H[output][i][j] = ∂²output/∂θᵢ∂θⱼ: Frobenius-contracted views plus the per-output Hessians, or a declared pending/skipped status.")

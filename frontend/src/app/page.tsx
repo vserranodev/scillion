@@ -1,9 +1,5 @@
 import Link from "next/link";
-import { unstable_cache } from "next/cache";
 import { Navbar } from "@/lib/components";
-import { demoSimulate, demoBlueprint, type SimulationExecutionResponse } from "@/lib/api";
-import { getApiBaseUrl } from "@/lib/utils";
-import { DemoSimCards } from "@/lib/components/demo-cards";
 import {
   Reveal,
   Parallax,
@@ -15,55 +11,7 @@ import { ScillionMark } from "@/lib/components/scillion-mark";
 
 export const dynamic = "force-dynamic";
 
-/* ── Demo config ─────────────────────────────────────── */
-const DEMO_CONFIGS = [
-  { id: "investment_portfolio_agency",      name: "Investment Portfolio Agency"    },
-  { id: "personal_investor_financial_plan", name: "Personal Financial Plan"        },
-  { id: "regional_operating_company",       name: "Regional Operating Company"     },
-  { id: "psychological_behaviour",          name: "Big Five Personality Dynamics"  },
-];
-
-
-const fetchDemo = unstable_cache(
-  async (blueprintId: string) => {
-    try {
-      const { data, error } = await demoSimulate({
-        baseUrl: getApiBaseUrl(),
-        path: { blueprint_id: blueprintId },
-        query: { steps: 20, dimensionality: 1 },
-      });
-      return data && !error ? data : null;
-    } catch {
-      return null;
-    }
-  },
-  ["demo-simulate"],
-  { revalidate: 86400 },
-);
-
-const fetchBlueprint = unstable_cache(
-  async (blueprintId: string) => {
-    try {
-      const { data, error } = await demoBlueprint({
-        baseUrl: getApiBaseUrl(),
-        path: { blueprint_id: blueprintId },
-      });
-      return data && !error ? data : null;
-    } catch {
-      return null;
-    }
-  },
-  ["demo-blueprint"],
-  { revalidate: 3600 },
-);
-
 export default async function HomePage() {
-  const [results, structures] = await Promise.all([
-    Promise.all(DEMO_CONFIGS.map((c) => fetchDemo(c.id))),
-    Promise.all(DEMO_CONFIGS.map((c) => fetchBlueprint(c.id))),
-  ]);
-  const hasAnyResult = results.some(Boolean);
-
   const enter = (
     <Link
       href="/auth"
@@ -144,22 +92,6 @@ export default async function HomePage() {
             </svg>
           </div>
         </section>
-
-        {/* ── A model, alive — the live specimen (no explanation, just the artifact) ── */}
-        {hasAnyResult && (
-          <section className="relative mx-auto max-w-6xl px-6 py-28">
-            <Reveal className="text-center mb-14" y={28}>
-              <p className="text-[11px] font-medium uppercase tracking-[0.42em]" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>A model, alive</p>
-            </Reveal>
-            <Reveal y={32} blur={10}>
-              <DemoSimCards
-                names={DEMO_CONFIGS.map((c) => c.name)}
-                results={results.filter(Boolean) as SimulationExecutionResponse[]}
-                structures={structures}
-              />
-            </Reveal>
-          </section>
-        )}
 
         {/* ── Footer ── */}
         <footer className="relative py-12">

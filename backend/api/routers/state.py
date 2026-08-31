@@ -11,7 +11,8 @@ from services.data.data_sources import load_data_sources as load_external_values
 from models.parameter import Parameter
 from models.state import State
 from models.user import User
-from schemas.state import StateCreate, StateRead, StateUpdate, ExternalLoadRequest, DataSourceTestRequest, DataSourceTestResult
+from schemas.state import StateCreate, StateRead, StateUpdate, ExternalLoadRequest
+from schemas.parameter import DataSourceTestRequest, DataSourceTestResult
 
 router = APIRouter(prefix="/states", tags=["states"])
 
@@ -74,7 +75,7 @@ async def duplicate_state_endpoint(state_id: int, db_session: AsyncSession = Dep
         n += 1
         candidate = f"{src.name} (+{n})"
 
-    new_state = State(name=candidate, description=src.description, dimensionality=src.dimensionality, user_id=current_user.id, labels=src.labels, axis_labels=src.axis_labels, dimension_deviations=src.dimension_deviations)
+    new_state = State(name=candidate, description=src.description, user_id=current_user.id, axes=src.axes)
     db_session.add(new_state)
     await db_session.flush()
 
@@ -83,10 +84,11 @@ async def duplicate_state_endpoint(state_id: int, db_session: AsyncSession = Dep
             state_id=new_state.id,
             name=source_parameter.name,
             description=source_parameter.description,
-            kind=source_parameter.kind,
             value=source_parameter.value,
             deviation=source_parameter.deviation,
             operation=source_parameter.operation,
+            constraints=source_parameter.constraints,
+            dt=source_parameter.dt,
             data_source=source_parameter.data_source,
         ))
 

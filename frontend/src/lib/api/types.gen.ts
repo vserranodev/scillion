@@ -32,9 +32,9 @@ export type ActionConfig = {
      */
     json_path?: string | null;
     /**
-     * Dimension Index
+     * Coordinate
      */
-    dimension_index?: number | null;
+    coordinate?: Array<number> | null;
     /**
      * Headers
      */
@@ -213,9 +213,9 @@ export type AdjustmentSuggestion = {
      */
     parameter_id: number;
     /**
-     * Kind
+     * Stateful
      */
-    kind: string;
+    stateful: boolean;
     /**
      * Current Value
      */
@@ -389,13 +389,26 @@ export type ApplyCalibrationResponse = {
 };
 
 /**
- * BlueprintStructureResponse
+ * Axis
+ *
+ * One axis of the model: how many components it has and what they are called.
+ *
+ * Described whole, so its size and its labels cannot drift apart. `size` is derived from `labels`
+ * when only those are given, and a mismatch between the two is refused rather than resized.
  */
-export type BlueprintStructureResponse = {
+export type Axis = {
     /**
-     * Parameters
+     * Name
      */
-    parameters: Array<ParameterRead>;
+    name: string;
+    /**
+     * Size
+     */
+    size?: number | null;
+    /**
+     * Labels
+     */
+    labels?: Array<string> | null;
 };
 
 /**
@@ -755,7 +768,7 @@ export type CheckpointItem = {
      * Parameters
      */
     parameters?: {
-        [key: string]: ParameterValueOutput;
+        [key: string]: number | Array<unknown>;
     } | null;
     /**
      * Labels
@@ -828,9 +841,9 @@ export type DataSourceConfig = {
      */
     json_path?: string | null;
     /**
-     * Dimension Index
+     * Coordinate
      */
-    dimension_index?: number | null;
+    coordinate?: Array<number> | null;
     /**
      * Headers
      */
@@ -932,9 +945,9 @@ export type ExternalLoadRequest = {
      */
     name: string;
     /**
-     * Kind
+     * Stateful
      */
-    kind: string;
+    stateful: boolean;
     /**
      * Value
      */
@@ -948,9 +961,9 @@ export type ExternalLoadRequest = {
      */
     error?: string | null;
     /**
-     * Dimension Index
+     * Coordinate
      */
-    dimension_index?: number | null;
+    coordinate?: Array<number> | null;
 };
 
 /**
@@ -1067,6 +1080,14 @@ export type ModelGraph = {
      * The same partial derivatives at the run's midpoint — influence shift over time. Model-level, so omitted on what-if runs.
      */
     jacobian_midpoint?: Array<Array<number>> | null;
+    /**
+     * Jacobian Series
+     *
+     * Influence as a trajectory: [{step, jacobian}] measured at several points along the run, so a lever that dominates early and fades can be told from one that never mattered. Model-level, so omitted on what-if runs.
+     */
+    jacobian_series?: Array<{
+        [key: string]: unknown;
+    }> | null;
     /**
      * Jacobian Components
      *
@@ -1223,18 +1244,21 @@ export type OptimizationExecutionResponse = {
      * Target Parameter Name
      */
     target_parameter_name: string;
-    target_value: ParameterValueOutput;
+    /**
+     * Target Value
+     */
+    target_value: number | Array<unknown>;
     /**
      * Optimized Parameters
      */
     optimized_parameters: {
-        [key: string]: ParameterValueOutput;
+        [key: string]: number | Array<unknown>;
     };
     /**
      * Epoch History
      */
     epoch_history: {
-        [key: string]: Array<ParameterValueOutput>;
+        [key: string]: Array<number | Array<unknown>>;
     };
     /**
      * Agent Suggestion
@@ -1313,10 +1337,6 @@ export type ParameterAdjustment = {
      */
     parameter_id: number;
     /**
-     * Kind
-     */
-    kind: string;
-    /**
      * New Value
      */
     new_value: number;
@@ -1338,7 +1358,6 @@ export type ParameterCreate = {
      * Description
      */
     description?: string | null;
-    kind: ParameterKind;
     /**
      * Value
      */
@@ -1351,6 +1370,11 @@ export type ParameterCreate = {
      * Operation
      */
     operation?: string | null;
+    constraints?: ValueConstraints | null;
+    /**
+     * Dt
+     */
+    dt?: boolean;
     /**
      * Data Source
      */
@@ -1367,9 +1391,9 @@ export type ParameterDrift = {
      */
     name: string;
     /**
-     * Kind
+     * Stateful
      */
-    kind: string;
+    stateful: boolean;
     /**
      * Rms Drift Pct
      */
@@ -1379,11 +1403,6 @@ export type ParameterDrift = {
      */
     components: Array<ComponentDrift>;
 };
-
-/**
- * ParameterKind
- */
-export type ParameterKind = 'stateful' | 'stateless';
 
 /**
  * ParameterRead
@@ -1405,7 +1424,10 @@ export type ParameterRead = {
      * Description
      */
     description: string | null;
-    kind: ParameterKind;
+    /**
+     * Stateful
+     */
+    stateful: boolean;
     /**
      * Value
      */
@@ -1418,6 +1440,11 @@ export type ParameterRead = {
      * Operation
      */
     operation: string | null;
+    constraints?: ValueConstraints | null;
+    /**
+     * Dt
+     */
+    dt?: boolean;
     /**
      * Data Source
      */
@@ -1478,129 +1505,16 @@ export type ParameterUpdate = {
      * Operation
      */
     operation?: string | null;
+    constraints?: ValueConstraints | null;
+    /**
+     * Dt
+     */
+    dt?: boolean | null;
     /**
      * Data Source
      */
     data_source?: DataSourceConfig | Array<DataSourceConfig> | null;
     unit?: ParameterUnit | null;
-};
-
-export type ParameterValueInput = number | Array<ParameterValueInput>;
-
-export type ParameterValueOutput = number | Array<ParameterValueOutput>;
-
-/**
- * PatternsRequest
- */
-export type PatternsRequest = {
-    /**
-     * State Id
-     *
-     * Existing state to add to. If omitted, a new state is created.
-     */
-    state_id?: number | null;
-    /**
-     * State Name
-     *
-     * Name for the new state (used only when state_id is not provided).
-     */
-    state_name?: string | null;
-    /**
-     * Data
-     *
-     * Filas del DataFrame (columnas numéricas serán usadas)
-     */
-    data: Array<{
-        [key: string]: unknown;
-    }>;
-    /**
-     * Epsilon
-     */
-    epsilon?: number | null;
-    /**
-     * Degree
-     */
-    degree?: number | null;
-    /**
-     * Threshold
-     */
-    threshold?: number | null;
-    /**
-     * Max Iter
-     */
-    max_iter?: number | null;
-    /**
-     * Time Step
-     */
-    time_step?: number | null;
-    /**
-     * R2 Pass
-     */
-    r2_pass?: number | null;
-    /**
-     * Apply If Pass
-     */
-    apply_if_pass?: boolean | null;
-    /**
-     * Equations Override
-     */
-    equations_override?: {
-        [key: string]: string;
-    } | null;
-    /**
-     * With Agent
-     */
-    with_agent?: boolean | null;
-    /**
-     * Roles
-     *
-     * Per-column role assigned by user after analysis. 'stateful' → parameter with kind=stateful created + rate parameter from SINDy equation; 'stateless' → parameter with kind=stateless created (fixed input, no integration). Time column is auto-detected and excluded before SINDy.
-     */
-    roles?: {
-        [key: string]: 'stateful' | 'stateless';
-    } | null;
-};
-
-/**
- * PatternsResponse
- */
-export type PatternsResponse = {
-    /**
-     * Score
-     */
-    score: number;
-    /**
-     * Equations
-     */
-    equations: {
-        [key: string]: string;
-    };
-    /**
-     * Coefficients
-     */
-    coefficients: Array<Array<number>>;
-    /**
-     * Applied
-     */
-    applied?: boolean;
-    /**
-     * Below Threshold
-     */
-    below_threshold?: boolean;
-    /**
-     * Created Parameters
-     */
-    created_parameters?: Array<string>;
-    /**
-     * State Id
-     */
-    state_id?: number | null;
-    /**
-     * Agent Suggestion
-     */
-    agent_suggestion?: {
-        [key: string]: unknown;
-    } | null;
 };
 
 /**
@@ -1752,124 +1666,6 @@ export type ReasoningStep = {
 };
 
 /**
- * ScillionPredictRequest
- */
-export type ScillionPredictRequest = {
-    /**
-     * Model Weights
-     */
-    model_weights: string;
-    /**
-     * Parameter Names
-     */
-    parameter_names: Array<string>;
-    /**
-     * Input Vector
-     */
-    input_vector: Array<number>;
-    /**
-     * Dynamics Jacobian Matrix
-     */
-    dynamics_jacobian_matrix: Array<Array<number>>;
-};
-
-/**
- * ScillionPredictResponse
- */
-export type ScillionPredictResponse = {
-    /**
-     * Parameter Names
-     */
-    parameter_names: Array<string>;
-    /**
-     * Model
-     */
-    model: string;
-    /**
-     * Predicted Next State
-     */
-    predicted_next_state: Array<number>;
-};
-
-/**
- * ScillionTrainRequest
- */
-export type ScillionTrainRequest = {
-    /**
-     * State Id
-     */
-    state_id: number;
-    /**
-     * Steps
-     */
-    steps?: number;
-    /**
-     * Epochs
-     */
-    epochs?: number;
-    /**
-     * Lr
-     */
-    lr?: number;
-    /**
-     * N Predict
-     */
-    n_predict?: number;
-};
-
-/**
- * ScillionTrainResponse
- */
-export type ScillionTrainResponse = {
-    /**
-     * State Id
-     */
-    state_id: number;
-    /**
-     * Steps
-     */
-    steps: number;
-    /**
-     * Epochs
-     */
-    epochs: number;
-    /**
-     * Model
-     */
-    model: string;
-    /**
-     * Embedding Shape
-     */
-    embedding_shape: Array<number>;
-    /**
-     * Parameter Names
-     */
-    parameter_names: Array<string>;
-    /**
-     * Losses
-     */
-    losses: Array<{
-        [key: string]: unknown;
-    }>;
-    /**
-     * Final Loss
-     */
-    final_loss: number;
-    /**
-     * Predicted Next State
-     */
-    predicted_next_state: Array<number>;
-    /**
-     * Dynamics Jacobian Matrix
-     */
-    dynamics_jacobian_matrix: Array<Array<number>>;
-    /**
-     * Model Weights
-     */
-    model_weights: string;
-};
-
-/**
  * SimulationExecutionRequest
  */
 export type SimulationExecutionRequest = {
@@ -1921,7 +1717,7 @@ export type SimulationExecutionRequest = {
      * Temporary value overrides keyed by parameter DB id. Scalar or N-dim list. Not persisted.
      */
     parameter_overrides?: {
-        [key: string]: ParameterValueInput;
+        [key: string]: number | Array<unknown>;
     } | null;
 };
 
@@ -1937,19 +1733,19 @@ export type SimulationExecutionResponse = {
      * Parameters
      */
     parameters?: {
-        [key: string]: ParameterValueOutput;
+        [key: string]: number | Array<unknown>;
     };
     /**
      * History
      */
     history: {
-        [key: string]: Array<ParameterValueOutput>;
+        [key: string]: Array<number | Array<unknown>>;
     };
     /**
      * Gradients
      */
     gradients: {
-        [key: string]: ParameterValueOutput;
+        [key: string]: number | Array<unknown>;
     };
     /**
      * Gradient Matrix
@@ -2042,13 +1838,13 @@ export type SimulationResults = {
      * Parameters
      */
     parameters?: {
-        [key: string]: ParameterValueOutput;
+        [key: string]: number | Array<unknown>;
     } | null;
     /**
      * History
      */
     history?: {
-        [key: string]: Array<ParameterValueOutput>;
+        [key: string]: Array<number | Array<unknown>>;
     } | null;
     /**
      * Labels
@@ -2070,7 +1866,7 @@ export type SimulationResults = {
      * Gradients
      */
     gradients?: {
-        [key: string]: ParameterValueOutput;
+        [key: string]: number | Array<unknown>;
     } | null;
     /**
      * Gradient Matrix
@@ -2096,13 +1892,13 @@ export type SimulationResults = {
      * Final Parameters
      */
     final_parameters?: {
-        [key: string]: ParameterValueOutput;
+        [key: string]: number | Array<unknown>;
     } | null;
     /**
      * Overrides
      */
     overrides?: {
-        [key: string]: ParameterValueOutput;
+        [key: string]: number | Array<unknown>;
     } | null;
     notification?: NotificationData | null;
     /**
@@ -2338,21 +2134,9 @@ export type StateCreate = {
      */
     description?: string | null;
     /**
-     * Dimensionality
+     * Axes
      */
-    dimensionality?: number | Array<number>;
-    /**
-     * Labels
-     */
-    labels?: Array<string> | Array<Array<string>> | null;
-    /**
-     * Axis Labels
-     */
-    axis_labels?: Array<string> | null;
-    /**
-     * Dimension Deviations
-     */
-    dimension_deviations?: Array<number> | null;
+    axes?: Array<Axis>;
 };
 
 /**
@@ -2376,27 +2160,9 @@ export type StateRead = {
      */
     description: string | null;
     /**
-     * Dimensionality
+     * Axes
      */
-    dimensionality?: number | Array<number>;
-    /**
-     * Constraints
-     */
-    constraints?: {
-        [key: string]: ValueConstraints;
-    } | null;
-    /**
-     * Labels
-     */
-    labels?: Array<string> | Array<Array<string>> | null;
-    /**
-     * Axis Labels
-     */
-    axis_labels?: Array<string> | null;
-    /**
-     * Dimension Deviations
-     */
-    dimension_deviations?: Array<number> | null;
+    axes?: Array<Axis>;
     /**
      * Created At
      */
@@ -2420,27 +2186,9 @@ export type StateUpdate = {
      */
     description?: string | null;
     /**
-     * Dimensionality
+     * Axes
      */
-    dimensionality?: number | Array<number> | null;
-    /**
-     * Constraints
-     */
-    constraints?: {
-        [key: string]: ValueConstraints;
-    } | null;
-    /**
-     * Labels
-     */
-    labels?: Array<string> | Array<Array<string>> | null;
-    /**
-     * Axis Labels
-     */
-    axis_labels?: Array<string> | null;
-    /**
-     * Dimension Deviations
-     */
-    dimension_deviations?: Array<number> | null;
+    axes?: Array<Axis> | null;
 };
 
 /**
@@ -2677,12 +2425,6 @@ export type ValidationError = {
  * ValueConstraints
  */
 export type ValueConstraints = {
-    /**
-     * Parameter Kind
-     *
-     * Whether the target is a stateful or stateless parameter. Omit to apply to whichever matches by name.
-     */
-    parameter_kind?: 'stateful' | 'stateless' | null;
     /**
      * Min
      *
@@ -3675,10 +3417,6 @@ export type GetParametersData = {
          * State Id
          */
         state_id: number;
-        /**
-         * Kind
-         */
-        kind?: ParameterKind | null;
     };
     url: '/api/v1/parameters';
 };
@@ -4207,31 +3945,6 @@ export type CancelSimulationResponses = {
 
 export type CancelSimulationResponse = CancelSimulationResponses[keyof CancelSimulationResponses];
 
-export type DiscoverPatternsData = {
-    body: PatternsRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/patterns';
-};
-
-export type DiscoverPatternsErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DiscoverPatternsError = DiscoverPatternsErrors[keyof DiscoverPatternsErrors];
-
-export type DiscoverPatternsResponses = {
-    /**
-     * Successful Response
-     */
-    200: PatternsResponse;
-};
-
-export type DiscoverPatternsResponse = DiscoverPatternsResponses[keyof DiscoverPatternsResponses];
-
 export type GetPredictiveModelsData = {
     body?: never;
     path: {
@@ -4401,129 +4114,6 @@ export type UpdatePredictiveModelResponses = {
 };
 
 export type UpdatePredictiveModelResponse = UpdatePredictiveModelResponses[keyof UpdatePredictiveModelResponses];
-
-export type DemoSimulateData = {
-    body?: never;
-    path: {
-        /**
-         * Blueprint Id
-         */
-        blueprint_id: string;
-    };
-    query?: {
-        /**
-         * Steps
-         */
-        steps?: number;
-        /**
-         * Dt
-         */
-        dt?: number;
-        /**
-         * Dimensionality
-         */
-        dimensionality?: number;
-    };
-    url: '/api/v1/demo/simulate/{blueprint_id}';
-};
-
-export type DemoSimulateErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DemoSimulateError = DemoSimulateErrors[keyof DemoSimulateErrors];
-
-export type DemoSimulateResponses = {
-    /**
-     * Successful Response
-     */
-    200: SimulationExecutionResponse;
-};
-
-export type DemoSimulateResponse = DemoSimulateResponses[keyof DemoSimulateResponses];
-
-export type DemoBlueprintData = {
-    body?: never;
-    path: {
-        /**
-         * Blueprint Id
-         */
-        blueprint_id: string;
-    };
-    query?: never;
-    url: '/api/v1/demo/blueprint/{blueprint_id}';
-};
-
-export type DemoBlueprintErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DemoBlueprintError = DemoBlueprintErrors[keyof DemoBlueprintErrors];
-
-export type DemoBlueprintResponses = {
-    /**
-     * Successful Response
-     */
-    200: BlueprintStructureResponse;
-};
-
-export type DemoBlueprintResponse = DemoBlueprintResponses[keyof DemoBlueprintResponses];
-
-export type TrainScillionData = {
-    body: ScillionTrainRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/demo/train';
-};
-
-export type TrainScillionErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type TrainScillionError = TrainScillionErrors[keyof TrainScillionErrors];
-
-export type TrainScillionResponses = {
-    /**
-     * Successful Response
-     */
-    200: ScillionTrainResponse;
-};
-
-export type TrainScillionResponse = TrainScillionResponses[keyof TrainScillionResponses];
-
-export type PredictScillionData = {
-    body: ScillionPredictRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/demo/predict';
-};
-
-export type PredictScillionErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type PredictScillionError = PredictScillionErrors[keyof PredictScillionErrors];
-
-export type PredictScillionResponses = {
-    /**
-     * Successful Response
-     */
-    200: ScillionPredictResponse;
-};
-
-export type PredictScillionResponse = PredictScillionResponses[keyof PredictScillionResponses];
 
 export type CalibrateFromSimulationData = {
     body: CalibrationRequest;
@@ -4922,17 +4512,3 @@ export type TestActionResponses = {
 };
 
 export type TestActionResponse = TestActionResponses[keyof TestActionResponses];
-
-export type GetDeckData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/deck/';
-};
-
-export type GetDeckResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};

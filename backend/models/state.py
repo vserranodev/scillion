@@ -12,11 +12,7 @@ class State(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     name = Column(String(120), nullable=False)
     description = Column(Text, nullable=True)
-    dimensionality = Column(JSONB, nullable=False, default=1, server_default="1")
-    constraints = Column(JSONB, nullable=True)
-    labels = Column(JSONB, nullable=True)
-    axis_labels = Column(JSONB, nullable=True)
-    dimension_deviations = Column(JSONB, nullable=True)
+    axes = Column(JSONB, nullable=False, server_default="[]")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     last_opened_at = Column(DateTime(timezone=True), nullable=True)
 

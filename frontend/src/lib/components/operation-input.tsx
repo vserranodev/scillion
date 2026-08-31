@@ -8,8 +8,8 @@ function escHtml(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function renderColored(el: HTMLElement, text: string, stateful_parameters: ParameterRead[], stateless_parameters: ParameterRead[]) {
-  const tokens = tokenizeOperation(text, [...stateful_parameters, ...stateless_parameters]);
+function renderColored(el: HTMLElement, text: string, parameters: ParameterRead[]) {
+  const tokens = tokenizeOperation(text, parameters);
   el.innerHTML = tokens
     .map(t => t.color ? `<span style="color:${t.color}">${escHtml(t.text)}</span>` : escHtml(t.text))
     .join("");
@@ -60,8 +60,7 @@ export function OperationInput({
   value,
   onChange,
   placeholder = "",
-  stateful_parameters,
-  stateless_parameters,
+  parameters,
   focused,
   onFocus,
   onBlur,
@@ -69,8 +68,7 @@ export function OperationInput({
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
-  stateful_parameters: ParameterRead[];
-  stateless_parameters: ParameterRead[];
+  parameters: ParameterRead[];
   focused?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
@@ -82,16 +80,16 @@ export function OperationInput({
     const el = ref.current;
     if (!el) return;
     if ((el.textContent ?? "") === value) return;
-    renderColored(el, value, stateful_parameters, stateless_parameters);
+    renderColored(el, value, parameters);
     if (document.activeElement === el) setCaretOffset(el, value.length);
-  }, [value, stateful_parameters, stateless_parameters]);
+  }, [value, parameters]);
 
   function handleInput() {
     const el = ref.current;
     if (!el) return;
     const text = el.textContent ?? "";
     const offset = getCaretOffset(el);
-    renderColored(el, text, stateful_parameters, stateless_parameters);
+    renderColored(el, text, parameters);
     setCaretOffset(el, offset);
     onChange(text);
   }

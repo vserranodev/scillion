@@ -13,10 +13,10 @@ from models.crud.state import get_state, get_states, update_state, delete_state
 from models.crud.simulation import get_simulations_by_state
 from models.simulation import Simulation
 from models.state import State
-from schemas.parameter import ParameterCreate, ParameterUpdate, ParameterKind
+from schemas.parameter import ParameterCreate, ParameterUpdate
 from schemas.state import StateUpdate
 
-parameter_keys = ("id", "name", "kind", "value", "operation", "description")
+parameter_keys = ("id", "name", "stateful", "value", "operation", "description")
 
 
 def _state_not_found_error() -> HTTPException:
@@ -36,10 +36,10 @@ async def get_state_snapshot_tool(db_session: AsyncSession, state_id: int, user_
     if db_state is None:
         raise _state_not_found_error()
     all_parameters = await get_parameters_by_state(db_session, state_id=state_id, user_id=user_id)
-    stateful_parameters = [parameter for parameter in all_parameters if parameter.kind == ParameterKind.stateful.value]
-    stateless_parameters = [parameter for parameter in all_parameters if parameter.kind == ParameterKind.stateless.value]
+    stateful_parameters = [parameter for parameter in all_parameters if parameter.stateful]
+    stateless_parameters = [parameter for parameter in all_parameters if not parameter.stateful]
     return {
-        "state": {"id": db_state.id, "name": db_state.name, "description": db_state.description, "dimensionality": db_state.dimensionality, "labels": db_state.labels},
+        "state": {"id": db_state.id, "name": db_state.name, "description": db_state.description, "axes": db_state.axes},
         "counts": {"stateful": len(stateful_parameters), "stateless": len(stateless_parameters), "total": len(all_parameters)},
         "stateful_parameters": [{"id": parameter.id, "name": parameter.name, "value": parameter.value, "operation": parameter.operation, "description": parameter.description} for parameter in stateful_parameters],
         "stateless_parameters": [{"id": parameter.id, "name": parameter.name, "value": parameter.value, "operation": parameter.operation, "description": parameter.description} for parameter in stateless_parameters],
@@ -180,29 +180,28 @@ async def list_simulations_tool(db_session: AsyncSession, state_id: int, user_id
 
 async def get_parameters_tool(
     db_session: AsyncSession, state_id: int, user_id: int,
-    kind: ParameterKind | None = None,
 ) -> list[dict]:
-    all_parameters = await get_parameters_by_state(db_session, state_id=state_id, user_id=user_id, kind=kind)
-    return [{"id": parameter.id, "name": parameter.name, "kind": parameter.kind, "value": parameter.value, "operation": parameter.operation, "description": parameter.description} for parameter in all_parameters]
+    all_parameters = await get_parameters_by_state(db_session, state_id=state_id, user_id=user_id)
+    return [{"id": parameter.id, "name": parameter.name, "stateful": parameter.stateful, "value": parameter.value, "operation": parameter.operation, "description": parameter.description} for parameter in all_parameters]
 
 
 async def get_parameter_tool(db_session: AsyncSession, state_id: int, user_id: int, parameter_id: int) -> dict | None:
     db_parameter = await get_parameter(db_session, parameter_id=parameter_id, user_id=user_id)
     if db_parameter is None or db_parameter.state_id != state_id:
         return None
-    return {"id": db_parameter.id, "name": db_parameter.name, "kind": db_parameter.kind, "value": db_parameter.value, "operation": db_parameter.operation, "description": db_parameter.description}
+    return {"id": db_parameter.id, "name": db_parameter.name, "stateful": db_parameter.stateful, "value": db_parameter.value, "operation": db_parameter.operation, "description": db_parameter.description}
 
 
 async def create_parameter_tool(
     db_session: AsyncSession, state_id: int, user_id: int,
-    name: str, kind: str, value: float | list = 0.0,
+    name: str, value: float | list = 0.0,
     operation: str | None = None, deviation: float | list | None = None,
     description: str | None = None,
 ) -> dict | None:
     db_parameter = await create_parameter(
         db_session=db_session,
         parameter_schema=ParameterCreate(
-            state_id=state_id, name=name, kind=ParameterKind(kind),
+            state_id=state_id, name=name,
             value=value, operation=operation, deviation=deviation, description=description,
         ),
         user_id=user_id,
@@ -227,18 +226,17 @@ async def delete_parameter_tool(db_session: AsyncSession, parameter_id: int, use
 
 async def get_states_tool(db_session: AsyncSession, user_id: int) -> list[dict]:
     states = await get_states(db_session, user_id=user_id)
-    return [{"id": s.id, "name": s.name, "description": s.description, "dimensionality": s.dimensionality, "labels": s.labels} for s in states]
+    return [{"id": s.id, "name": s.name, "description": s.description, "axes": s.axes} for s in states]
 
 
 async def update_state_tool(
     db_session: AsyncSession, state_id: int, user_id: int,
     name: str | None = None, description: str | None = None,
-    dimensionality: int | list[int] | None = None, labels: list[str] | None = None,
-    dimension_deviations: list[float] | None = None,
+    axes: list[dict] | None = None,
 ) -> dict | None:
-    update_fields = {k: v for k, v in {"name": name, "description": description, "dimensionality": dimensionality, "labels": labels, "dimension_deviations": dimension_deviations}.items() if v is not None}
+    update_fields = {k: v for k, v in {"name": name, "description": description, "axes": axes}.items() if v is not None}
     obj = await update_state(db_session=db_session, state_id=state_id, state_schema=StateUpdate(**update_fields), user_id=user_id)
-    return await _commit_execution(db_session, obj, ("id", "name", "description", "dimensionality", "labels"))
+    return await _commit_execution(db_session, obj, ("id", "name", "description", "axes"))
 
 
 

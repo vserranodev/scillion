@@ -70,23 +70,12 @@ export default function ParametersPage() {
     </Shell>
   );
 
-  const sorted = [
-    ...parameters.filter(p => p.kind === "stateful"),
-    ...parameters.filter(p => p.kind === "stateless" && !p.operation),
-    ...parameters.filter(p => p.kind === "stateless" && !!p.operation),
-  ];
-
-  const statefulCount = parameters.filter(p => p.kind === "stateful").length;
-  const statelessCount = parameters.filter(p => p.kind === "stateless").length;
-  const visible = query.trim() ? sorted.filter(p => p.name.toLowerCase().includes(query.toLowerCase())) : sorted;
+  const visible = query.trim()
+    ? parameters.filter(p => p.name.toLowerCase().includes(query.toLowerCase()))
+    : parameters;
 
   const scalarValue = (p: ParameterRead) => Array.isArray(p.value) ? Number(p.value[0] ?? 0) : Number(p.value ?? 0);
   const scalarDeviation = (p: ParameterRead) => typeof p.deviation === "number" ? p.deviation : 0;
-
-  const kindLabel = (p: ParameterRead) => {
-    if (p.kind === "stateful") return { text: "Stateful", bg: "rgba(var(--c-amber-rgb),0.08)", color: "rgba(var(--c-amber-rgb),0.85)", border: "rgba(var(--c-amber-rgb),0.2)" };
-    return { text: "Stateless", bg: "rgba(var(--c-blue-rgb),0.06)", color: "rgba(var(--c-blue-rgb),0.75)", border: "rgba(var(--c-blue-rgb),0.15)" };
-  };
 
   return (
     <Shell crumbs={[{ label: "Master Panel", href: "/os" }, { label: "Models", href: "/dashboard" }, { label: state.name, href: `/dashboard/${stateId}` }, { label: "Parameters" }]}>
@@ -98,19 +87,12 @@ export default function ParametersPage() {
               <span className="text-[10px] font-bold uppercase tracking-widest block mb-1.5" style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}>Model</span>
               <div className="flex items-center gap-2">
                 <h1 className="text-3xl font-bold text-white tracking-tight">Parameters</h1>
-                <InfoButton text="Stateful parameters accumulate — value carries forward and grows by the operation result × dt each step (e.g. inventory, cash, user count). Stateless constants hold a fixed value. Stateless functions recompute each step from their operation (e.g. growth rate, churn rate, monthly cost). Both kinds use the same operation syntax." />
+                <InfoButton text="A parameter has a value and, optionally, a formula for its value at each step. Without one it holds a fixed number. With one it is computed each step from the parameters it names — and if it names itself, each step builds on the one before." />
               </div>
-              <p className="text-[12px] text-white/45 mt-1">All model variables — stateful accumulators and stateless values</p>
             </div>
-            <div className="flex items-end gap-5 text-right">
-              <div>
-                <span className="text-2xl font-bold font-mono tabular-nums" style={{ color: "rgba(var(--c-amber-rgb),0.7)" }}>{statefulCount}</span>
-                <p className="text-[8px] font-bold uppercase tracking-widest mt-0.5" style={{ color: "rgba(var(--c-amber-rgb),0.5)" }}>Stateful</p>
-              </div>
-              <div>
-                <span className="text-2xl font-bold font-mono text-white/55">{statelessCount}</span>
-                <p className="text-[8px] font-bold uppercase tracking-widest text-white/40 mt-0.5">Stateless</p>
-              </div>
+            <div className="text-right">
+              <span className="text-2xl font-bold font-mono tabular-nums text-white/70">{parameters.length}</span>
+              <p className="text-[8px] font-bold uppercase tracking-widest text-white/40 mt-0.5">Parameters</p>
             </div>
           </div>
 
@@ -119,9 +101,8 @@ export default function ParametersPage() {
               className="w-36 text-[11px] bg-transparent border-b border-white/20 text-white/80 placeholder:text-white/25 focus:outline-none focus:border-white/40 transition-colors pb-0.5" />
           </div>
 
-          <div className="grid grid-cols-[1fr_1fr_44px] sm:grid-cols-[1fr_80px_1fr_72px_56px] gap-4 px-4 mb-2">
+          <div className="grid grid-cols-[1fr_1fr_44px] sm:grid-cols-[1fr_1fr_72px_56px] gap-4 px-4 mb-2">
             <span className="text-[9px] font-bold uppercase tracking-widest text-white/40">Name</span>
-            <span className="hidden sm:block text-[9px] font-bold uppercase tracking-widest text-white/40">Kind</span>
             <span className="text-[9px] font-bold uppercase tracking-widest text-white/40">Value / Operation</span>
             <span className="hidden sm:block text-[9px] font-bold uppercase tracking-widest text-white/40">Deviation</span>
             <span />
@@ -134,15 +115,14 @@ export default function ParametersPage() {
                   <p className="text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>No parameters match "<span className="font-medium">{query}</span>"</p>
                 ) : (
                   <>
-                    <p className="text-[13px] font-medium" style={{ color: "rgba(var(--c-blue-rgb),0.55)" }}>No parameters yet</p>
-                    <p className="text-[11px] leading-relaxed max-w-[240px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Add stateful accumulators or stateless constants and formulas.</p>
+                    <p className="text-[13px] font-medium" style={{ color: "rgba(var(--c-amber-rgb),0.55)" }}>No parameters yet</p>
+                    <p className="text-[11px] leading-relaxed max-w-[240px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Name what matters, give it a value, and add formulas to describe how it moves.</p>
                   </>
                 )}
               </div>
             )}
             {visible.map((parameter, index) => {
               const isComputed = !!parameter.operation;
-              const label = kindLabel(parameter);
               const referencedNames = isComputed
                 ? parameters.filter(p => p.id !== parameter.id && new RegExp(`(?<![a-zA-Z0-9_])${p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-zA-Z0-9_])`).test(parameter.operation!))
                 : [];
@@ -152,7 +132,7 @@ export default function ParametersPage() {
               return (
                 <div
                   key={parameter.id}
-                  className={`group grid grid-cols-[1fr_1fr_44px] sm:grid-cols-[1fr_80px_1fr_72px_56px] gap-4 items-center px-4 py-3 cursor-pointer hover:bg-white/[0.02] transition-colors
+                  className={`group grid grid-cols-[1fr_1fr_44px] sm:grid-cols-[1fr_1fr_72px_56px] gap-4 items-center px-4 py-3 cursor-pointer hover:bg-white/[0.02] transition-colors
                     ${!isLast ? "border-b border-white/[0.04]" : ""}
                     ${isFirst ? "rounded-t-2xl" : ""}
                     ${isLast ? "rounded-b-2xl" : ""}`}
@@ -166,6 +146,10 @@ export default function ParametersPage() {
                           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
                         </svg>
                       )}
+                      {/* Self-reference is a mark on the row, not a column it gets sorted into. */}
+                      {parameter.stateful && (
+                        <span className="shrink-0 text-[11px] leading-none font-mono" style={{ color: "rgba(var(--c-amber-rgb),0.9)" }} title="Its formula names itself, so each step builds on the one before">↻</span>
+                      )}
                       <span className="truncate">{parameter.name}</span>
                       {unitSymbol(parameter.unit, unitSymbols) && (
                         <span className="text-[10px] font-normal text-white/30 shrink-0">({unitSymbol(parameter.unit, unitSymbols)})</span>
@@ -176,22 +160,16 @@ export default function ParametersPage() {
                     )}
                   </div>
 
-                  <div className="hidden sm:block">
-                    <span className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded" style={{ background: label.bg, color: label.color, border: `1px solid ${label.border}` }}>
-                      {label.text}
-                    </span>
-                  </div>
-
                   <div className="min-w-0">
                     {isComputed ? (
                       <div className="relative group/fml">
-                        <code className="text-[11px] font-mono truncate block leading-relaxed" style={{ color: "rgba(var(--c-blue-rgb),0.85)" }}>
+                        <code className="text-[11px] font-mono truncate block leading-relaxed" style={{ color: "rgba(var(--c-amber-rgb),0.85)" }}>
                           {parameter.operation}
                         </code>
                         <div className="absolute left-0 top-full mt-2 z-[100] invisible opacity-0 group-hover/fml:visible group-hover/fml:opacity-100 transition-all pointer-events-none">
-                          <div className="px-3 py-2.5 rounded-xl shadow-2xl shadow-black/60 max-w-sm" style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--c-blue-rgb),0.2)" }}>
-                            <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}>Operation</p>
-                            <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: "rgba(var(--c-blue-rgb),0.9)" }}>
+                          <div className="px-3 py-2.5 rounded-xl shadow-2xl shadow-black/60 max-w-sm" style={{ background: "var(--bg-raised)", border: "1px solid rgba(var(--c-amber-rgb),0.2)" }}>
+                            <p className="text-[8px] font-bold uppercase tracking-widest mb-1.5" style={{ color: "rgba(var(--c-amber-rgb),0.7)" }}>Operation</p>
+                            <code className="text-[11px] font-mono whitespace-pre-wrap break-all leading-relaxed" style={{ color: "rgba(var(--c-amber-rgb),0.9)" }}>
                               {tokenizeOperation(parameter.operation!, parameters).map((t: { text: string; color?: string }, i: number) => (
                                 <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                               ))}
@@ -199,7 +177,7 @@ export default function ParametersPage() {
                             {referencedNames.length > 0 && (
                               <div className="flex flex-wrap gap-1 mt-2 pt-2 border-t border-white/[0.08]">
                                 {referencedNames.map(ref => (
-                                  <span key={ref.id} className="text-[8px] px-1 py-0.5 rounded" style={{ background: "rgba(var(--c-blue-rgb),0.1)", color: "rgba(var(--c-blue-rgb),0.85)", border: "1px solid rgba(var(--c-blue-rgb),0.2)" }}>{ref.name}</span>
+                                  <span key={ref.id} className="text-[8px] px-1 py-0.5 rounded" style={{ background: "rgba(var(--c-amber-rgb),0.1)", color: "rgba(var(--c-amber-rgb),0.85)", border: "1px solid rgba(var(--c-amber-rgb),0.2)" }}>{ref.name}</span>
                                 ))}
                               </div>
                             )}
@@ -207,12 +185,12 @@ export default function ParametersPage() {
                         </div>
                       </div>
                     ) : (
-                      <span className="text-[13px] font-mono font-semibold tabular-nums" style={{ color: "rgba(var(--c-blue-rgb),0.85)" }}>{compactNumber(scalarValue(parameter))}</span>
+                      <span className="text-[13px] font-mono font-semibold tabular-nums" style={{ color: "rgba(var(--c-amber-rgb),0.85)" }}>{compactNumber(scalarValue(parameter))}</span>
                     )}
                   </div>
 
                   <span className="hidden sm:block text-[13px] font-mono text-white/50 tabular-nums">
-                    {isComputed || parameter.kind === "stateful" ? <span className="text-white/20">—</span> : `±${Math.round(scalarDeviation(parameter) * 100)}%`}
+                    {isComputed ? <span className="text-white/20">—</span> : `±${Math.round(scalarDeviation(parameter) * 100)}%`}
                   </span>
 
                   <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity justify-end">
@@ -237,7 +215,7 @@ export default function ParametersPage() {
           <button
             onClick={() => setCreating(true)}
             className="mt-3 w-full py-3.5 rounded-2xl border border-dashed border-white/[0.10] transition-all flex items-center justify-center gap-2 text-white/40"
-            onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(var(--c-blue-rgb),0.35)"; (e.currentTarget as HTMLButtonElement).style.color = "rgba(var(--c-blue-rgb),0.7)"; }}
+            onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(var(--c-amber-rgb),0.35)"; (e.currentTarget as HTMLButtonElement).style.color = "rgba(var(--c-amber-rgb),0.7)"; }}
             onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.borderColor = ""; (e.currentTarget as HTMLButtonElement).style.color = ""; }}
           >
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -250,8 +228,7 @@ export default function ParametersPage() {
         <EditVariableModal
           mode="edit"
           variable={editingParameter}
-          stateful_parameters={parameters.filter(p => p.kind === "stateful")}
-          stateless_parameters={parameters.filter(p => p.kind === "stateless")}
+          parameters={parameters}
           onClose={() => setEditingParameter(null)}
           onSaved={() => { setEditingParameter(null); load(); }}
         />
@@ -260,8 +237,7 @@ export default function ParametersPage() {
         <EditVariableModal
           mode="create"
           stateId={stateId}
-          stateful_parameters={parameters.filter(p => p.kind === "stateful")}
-          stateless_parameters={parameters.filter(p => p.kind === "stateless")}
+          parameters={parameters}
           onClose={() => setCreating(false)}
           onSaved={() => { setCreating(false); load(); }}
         />

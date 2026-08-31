@@ -7,28 +7,50 @@ import {
   getState, getParameters, deleteParameter, updateParameter, getSimulations, loadExternalValues, simulateState,
   type StateRead, type ParameterRead,
 } from "@/lib/api";
-import { getAccessToken, clearAccessToken, logoutSession, formatNumber, compactNumber, tokenizeOperation, useUnitSymbols, unitSymbol } from "@/lib/utils";
+import {
+  getAccessToken, clearAccessToken, logoutSession, formatNumber, compactNumber, tokenizeOperation,
+  useUnitSymbols, unitSymbol, axisSize, coordinates, coordinateLabel, sameCoordinate, valueAt, nestValues, componentsOf,
+} from "@/lib/utils";
 import { Shell, EditVariableModal, ConnectSourceModal, NoticeToast, InfoButton, AIChatWidget } from "@/lib/components";
 
-function Sparkline({ name, values, color }: { name: string; values: number[]; color: string }) {
+/** A parameter over 8 × 10 has eighty trajectories. Averaging them would invent a number the model
+ *  never produced and hide the spread the axes exist to express; drawing all eighty at once is
+ *  unreadable. So the default is the band they span, and you can unfold the individual lines. */
+function Sparkline({ name, series, color }: { name: string; series: number[][]; color: string }) {
   const [hover, setHover] = useState<number | null>(null);
-  if (values.length < 2) return null;
+  const [unfolded, setUnfolded] = useState(false);
+  const n = series[0]?.length ?? 0;
+  if (!series.length || n < 2) return null;
 
   const W = 200, H = 120, PL = 4, PR = 6, PT = 16, PB = 30;
   const iW = W - PL - PR, iH = H - PT - PB;
-  const mn = Math.min(...values), mx = Math.max(...values);
+  const every = series.flat();
+  const mn = Math.min(...every), mx = Math.max(...every);
   const rng = mx - mn || 1;
-  const n = values.length;
+  // Nothing moves and nothing differs: one flat line is the whole truth, so the axis says one
+  // number instead of the same number twice, and there is nothing to unfold.
+  const flat = mx === mn;
+  const identical = series.every(s => s.every((v, i) => v === series[0][i]));
   const gradId = `sg-${name.replace(/\W/g, "")}`;
   const px = (i: number) => PL + (i / (n - 1)) * iW;
   const py = (v: number) => PT + iH - ((v - mn) / rng) * iH;
-  const pts = values.map((v, i) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`);
+  const atStep = (i: number) => series.map(s => s[i]);
+  // The envelope: the lowest and highest any component reaches at each step.
+  const lowerAt = (i: number) => Math.min(...atStep(i));
+  const upperAt = (i: number) => Math.max(...atStep(i));
+  const pts = series[0].map((v, i) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`);
+  const band = series.length > 1
+    ? [
+        ...Array.from({ length: n }, (_, i) => `${px(i).toFixed(1)},${py(upperAt(i)).toFixed(1)}`),
+        ...Array.from({ length: n }, (_, i) => `${px(n - 1 - i).toFixed(1)},${py(lowerAt(n - 1 - i)).toFixed(1)}`),
+      ].join(" ")
+    : null;
 
   return (
     <div className="select-none flex" onMouseLeave={() => setHover(null)}>
       {/* Y-axis labels in HTML to avoid SVG stretch distortion */}
-      <div className="flex-none flex flex-col justify-between pr-1.5" style={{ width: 34, height: H, paddingTop: PT, paddingBottom: PB }}>
-        <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{formatNumber(mx)}</span>
+      <div className={`flex-none flex flex-col pr-1.5 ${flat ? "justify-end" : "justify-between"}`} style={{ width: 34, height: H, paddingTop: PT, paddingBottom: PB }}>
+        {!flat && <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{formatNumber(mx)}</span>}
         <span className="text-[7px] leading-none text-right block font-mono" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{formatNumber(mn)}</span>
       </div>
       <div className="flex-1 relative">
@@ -53,21 +75,68 @@ function Sparkline({ name, values, color }: { name: string; values: number[]; co
           <line x1={PL} y1={PT + iH} x2={PL + iW} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.10)" strokeWidth="0.8" />
           <text x={PL} y={H - 3} textAnchor="start" fontSize="6" fill="rgba(var(--fg-rgb),0.55)">step 0</text>
           <text x={PL + iW} y={H - 3} textAnchor="end" fontSize="6" fill="rgba(var(--fg-rgb),0.55)">step {n - 1}</text>
-          <path d={`M${px(0).toFixed(1)},${PT + iH} ${pts.join(" ")} L${px(n - 1).toFixed(1)},${PT + iH} Z`} fill={`url(#${gradId})`} />
-          <path d={`M${pts.join("L")}`} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          {band
+            ? <polygon points={band} fill={`url(#${gradId})`} />
+            : <path d={`M${px(0).toFixed(1)},${PT + iH} ${pts.join(" ")} L${px(n - 1).toFixed(1)},${PT + iH} Z`} fill={`url(#${gradId})`} />}
+          {/* Collapsed, a shaped parameter shows only the edges of its band; unfolded, every component. */}
+          {(unfolded || series.length === 1
+            ? series
+            : [Array.from({ length: n }, (_, i) => lowerAt(i)), Array.from({ length: n }, (_, i) => upperAt(i))]
+          ).map((s, k) => (
+            <path
+              key={k}
+              d={`M${s.map((v, i) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`).join("L")}`}
+              fill="none"
+              stroke={color}
+              strokeWidth={unfolded && series.length > 1 ? 0.6 : 1.4}
+              strokeOpacity={unfolded && series.length > 1 ? 0.35 : 0.95}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ))}
           {hover !== null && (
             <>
               <line x1={px(hover)} y1={PT} x2={px(hover)} y2={PT + iH} stroke="rgba(var(--fg-rgb),0.18)" strokeWidth="0.8" strokeDasharray="2 2" />
-              <circle cx={px(hover)} cy={py(values[hover])} r="4" fill={color} opacity="0.15" />
-              <circle cx={px(hover)} cy={py(values[hover])} r="2.5" fill={color} opacity="0.9" />
+              {series.length === 1 && (
+                <>
+                  <circle cx={px(hover)} cy={py(series[0][hover])} r="4" fill={color} opacity="0.15" />
+                  <circle cx={px(hover)} cy={py(series[0][hover])} r="2.5" fill={color} opacity="0.9" />
+                </>
+              )}
             </>
           )}
         </svg>
         {hover !== null && (
           <div className="absolute top-0 right-0 pointer-events-none flex items-baseline gap-1">
             <span className="text-[8px] font-mono text-white/25">step {hover}</span>
-            <span className="text-[9px] font-mono font-semibold tabular-nums" style={{ color }}>{formatNumber(values[hover])}</span>
+            <span className="text-[9px] font-mono font-semibold tabular-nums" style={{ color }}>
+              {series.length === 1
+                ? formatNumber(series[0][hover])
+                : `${formatNumber(lowerAt(hover))} – ${formatNumber(upperAt(hover))}`}
+            </span>
           </div>
+        )}
+        {/* Only worth offering when the components actually differ — unfolding identical ones just
+            redraws the same line eighty times. */}
+        {series.length > 1 && !identical && (
+          <button
+            type="button"
+            onClick={() => setUnfolded(u => !u)}
+            className="absolute top-0 left-0 text-[8px] font-mono px-1.5 py-0.5 rounded transition-colors"
+            style={{ color: "rgba(var(--fg-rgb),0.45)", background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}
+            title={unfolded ? "Show only the range the components span" : "Draw every component separately"}
+          >
+            {unfolded ? "▾ range" : `▸ ${series.length} components`}
+          </button>
+        )}
+        {series.length > 1 && identical && (
+          <span
+            className="absolute top-0 left-0 text-[8px] font-mono px-1.5 py-0.5"
+            style={{ color: "rgba(var(--fg-rgb),0.3)" }}
+            title="Every component of this parameter follows the same trajectory"
+          >
+            {series.length} identical components
+          </span>
         )}
       </div>
     </div>
@@ -87,15 +156,20 @@ export default function ParameterDetailPage() {
   const [simHistory, setSimHistory] = useState<Record<string, unknown[]> | null>(null);
   const [editing, setEditing] = useState(false);
   const [connectingSource, setConnectingSource] = useState(false);
-  const [connectingSourceDimIndex, setConnectingSourceDimIndex] = useState<number | undefined>(undefined);
+  const [connectingSourceCoordinate, setConnectingSourceCoordinate] = useState<number[] | undefined>(undefined);
   const [showSourceInfo, setShowSourceInfo] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncToast, setSyncToast] = useState<{ tone: "success" | "error"; message: string } | null>(null);
   const [openFormulaId, setOpenFormulaId] = useState<number | null>(null);
-  const [dimValues, setDimValues] = useState<(string | undefined)[]>([]);
+  // Edits in flight, keyed by coordinate ("0,1"). Empty means nothing has been touched.
+  const [dimValues, setDimValues] = useState<Record<string, string>>({});
   const [dimValuesBusy, setDimValuesBusy] = useState(false);
+  // Held briefly after a successful write, so a save that happens on blur still reports itself.
+  const [justSaved, setJustSaved] = useState(false);
   const [dimValuesOpen, setDimValuesOpen] = useState(false);
-  const [trajectory, setTrajectory] = useState<number[] | null>(null);
+  // Which branches of the axis tree are expanded, keyed by the coordinate prefix ("0" , "0,1").
+  const [openBranches, setOpenBranches] = useState<Set<string>>(new Set());
+  const [trajectory, setTrajectory] = useState<number[][] | null>(null);
   const [trajectoryError, setTrajectoryError] = useState<string | null>(null);
 
   const handleAuthError = useCallback(async () => {
@@ -131,20 +205,23 @@ export default function ParameterDetailPage() {
     const name = variable?.name;
     if (!name) return;
     let cancelled = false;
-    const toScalars = (arr: unknown[]): number[] =>
-      arr.map(v => Array.isArray(v)
-        ? (v as number[]).reduce((a, b) => a + Number(b), 0) / ((v as number[]).length || 1)
-        : Number(v));
+    // A step's value nests one level per axis. Transpose the history into one series per component,
+    // in the flat order the engine lays them out, so every trajectory is kept.
+    const toSeries = (history: unknown[]): number[][] => {
+      const perStep = history.map(componentsOf);
+      const width = Math.max(...perStep.map(s => s.length));
+      return Array.from({ length: width }, (_, k) => perStep.map(step => step[k] ?? step[0]));
+    };
     (async () => {
       if (!cancelled) setTrajectoryError(null);
       const existing = simHistory?.[name];
-      if (existing && existing.length >= 2) { if (!cancelled) setTrajectory(toScalars(existing)); return; }
+      if (existing && existing.length >= 2) { if (!cancelled) setTrajectory(toSeries(existing)); return; }
       try {
         const res = await simulateState({ body: { state_id: stateId, steps: 21, save: false } });
         if (cancelled) return;
         if (res.error) { setTrajectory(null); setTrajectoryError((res.error as { detail?: string })?.detail ?? "the model couldn't simulate"); return; }
         const projected = res.data?.history?.[name] as unknown[] | undefined;
-        if (projected && projected.length >= 2) { setTrajectory(toScalars(projected)); }
+        if (projected && projected.length >= 2) { setTrajectory(toSeries(projected)); }
         else { setTrajectory(null); setTrajectoryError("no trajectory returned"); }
       } catch { if (!cancelled) { setTrajectory(null); setTrajectoryError("the model couldn't simulate"); } }
     })();
@@ -155,9 +232,17 @@ export default function ParameterDetailPage() {
     <Shell><div className="py-20 text-center text-white/40 text-sm">Loading…</div></Shell>
   );
 
-  const flatDim = Array.isArray(state.dimensionality) ? state.dimensionality.reduce((a, b) => a * b, 1) : (state.dimensionality ?? 1);
+  // Axes multiply: a model over 3 regions and 4 products gives every parameter 12 components.
+  const axes = state.axes ?? [];
+  const flatDim = axes.reduce((total, axis) => total * (axis.size ?? 1), 1);
   const isComputed = !!variable.operation;
-  const scalarValue = Array.isArray(variable.value) ? (variable.value[0] ?? 0) : (variable.value ?? 0);
+  // Whether the value you set is the value the run uses. A formula that does not name this
+  // parameter overwrites it on the first step, so there is nothing to set; anything else — no
+  // formula at all, or one that reads its own past — keeps it.
+  const valueIsOwn = !isComputed || variable.stateful;
+  // Reads through however many axes the value nests over. Taking `value[0]` handled one level and
+  // gave NaN on two — a nested row is not a number — so a shaped parameter showed no value at all.
+  const scalarValue = valueAt(variable.value, []);
   const scalarDeviation = typeof variable.deviation === "number" ? variable.deviation : 0;
   const scalarDataSource = Array.isArray(variable.data_source) ? null : (variable.data_source ?? null);
   const hasAnyDataSource = Array.isArray(variable.data_source) ? variable.data_source.length > 0 : !!variable.data_source;
@@ -180,24 +265,12 @@ export default function ParameterDetailPage() {
           <div className="flex items-start justify-between mb-6">
             <div>
               <div className="flex items-center gap-2 mb-1.5">
-                <span
-                  className="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
-                  style={variable.kind === "stateful"
-                    ? { background: "rgba(var(--c-amber-rgb),0.08)", color: "rgba(var(--c-amber-rgb),0.85)", border: "1px solid rgba(var(--c-amber-rgb),0.22)" }
-                    : { background: "rgba(var(--c-blue-rgb),0.08)", color: "rgba(var(--c-blue-rgb),0.75)", border: "1px solid rgba(var(--c-blue-rgb),0.18)" }
-                  }
-                >
-                  {variable.kind === "stateful" ? "Stateful" : "Stateless"}
+                <span className="text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded" style={{ background: "rgba(var(--c-amber-rgb),0.08)", color: "rgba(var(--c-amber-rgb),0.75)", border: "1px solid rgba(var(--c-amber-rgb),0.18)" }}>
+                  Parameter
                 </span>
-                <span
-                  className="text-[8px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded"
-                  style={variable.kind === "stateful"
-                    ? { background: "rgba(var(--c-amber-rgb),0.05)", color: "rgba(var(--c-amber-rgb),0.6)", border: "1px solid rgba(var(--c-amber-rgb),0.15)" }
-                    : { background: "rgba(var(--c-blue-rgb),0.05)", color: "rgba(var(--c-blue-rgb),0.55)", border: "1px solid rgba(var(--c-blue-rgb),0.12)" }
-                  }
-                >
-                  {isComputed ? "Function" : "Constant"}
-                </span>
+                {variable.stateful && (
+                  <span className="text-[11px] leading-none font-mono" style={{ color: "rgba(var(--c-amber-rgb),0.9)" }} title="Its formula names it, so each step builds on the one before">↻</span>
+                )}
               </div>
               <h1 className="text-2xl font-bold text-white tracking-tight">
                 {variable.name}
@@ -207,7 +280,7 @@ export default function ParameterDetailPage() {
               </h1>
             </div>
             <div className="flex items-center gap-1.5 shrink-0 mt-1">
-              {!isComputed && flatDim === 1 && (
+              {valueIsOwn && flatDim === 1 && (
                 <button
                   onClick={() => setConnectingSource(true)}
                   title="Connect data source"
@@ -238,12 +311,26 @@ export default function ParameterDetailPage() {
             </div>
           </div>
 
-          {/* Stats — constant only */}
-          {!isComputed && (
+          {/* The value — shown when it is the parameter's own */}
+          {valueIsOwn && (
             <div className="flex items-center gap-6 mb-6 pb-6 border-b border-white/[0.06]">
               <div>
-                <p className="text-[8px] font-bold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--c-blue-rgb),0.7)" }}>{flatDim > 1 ? "Default" : "Value"}</p>
-                <p className="text-[18px] font-bold font-mono tabular-nums" style={{ color: "rgba(var(--c-blue-rgb),1)" }}>{compactNumber(Number(scalarValue))}</p>
+                {/* What this number IS depends on the formula, so the label says which. A parameter
+                    that names itself builds on this one; one with no formula holds it at every
+                    step. "Default" said neither. */}
+                <p className="text-[8px] font-bold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--c-amber-rgb),0.7)" }}>
+                  {variable.stateful ? "Initial value" : "Value"}
+                </p>
+                {/* One number when every component agrees — which is the normal case, since a
+                    single value broadcasts across the whole shape until someone edits a cell — and
+                    the range when they do not, because there is no one number to name. */}
+                <p className="text-[18px] font-bold font-mono tabular-nums" style={{ color: "rgba(var(--c-amber-rgb),1)" }}>
+                  {(() => {
+                    const components = componentsOf(variable.value);
+                    const low = Math.min(...components), high = Math.max(...components);
+                    return low === high ? compactNumber(low) : `${compactNumber(low)} – ${compactNumber(high)}`;
+                  })()}
+                </p>
                 {hasAnyDataSource && flatDim === 1 && (
                   <div className="relative inline-flex items-center gap-1.5 mt-1">
                     {showSourceInfo && scalarDataSource && (
@@ -321,13 +408,13 @@ export default function ParameterDetailPage() {
           )}
 
           {/* Projection — how this parameter evolves over a default 21-step run */}
-          {trajectory && trajectory.length >= 2 ? (
+          {trajectory && (trajectory[0]?.length ?? 0) >= 2 ? (
             <div className="mb-6 pb-6 border-b border-white/[0.06]">
               <p className="text-[8px] font-bold uppercase tracking-widest mb-2 ml-8" style={{ color: "rgba(var(--fg-rgb),0.5)" }}>
-                Projection <span className="font-normal opacity-60">· {trajectory.length - 1} steps</span>
+                Projection <span className="font-normal opacity-60">· {trajectory[0].length - 1} steps</span>
               </p>
               <div className="max-w-[300px] ml-8">
-                <Sparkline name={variable.name} values={trajectory} color={variable.kind === "stateful" ? "rgba(var(--c-amber-rgb),0.9)" : "rgba(var(--c-blue-rgb),0.9)"} />
+                <Sparkline name={variable.name} series={trajectory} color="rgba(var(--c-amber-rgb),0.9)" />
               </div>
             </div>
           ) : trajectoryError ? (
@@ -337,135 +424,148 @@ export default function ParameterDetailPage() {
             </div>
           ) : null}
 
-          {/* Per-dimension initial values */}
-          {flatDim > 1 && !isComputed && (() => {
-            const dim = flatDim;
-            const labels = state.labels ?? [];
+          {/* Per-component values — one per coordinate of the model's axes. Shown whenever the value
+              survives the first step: with no formula it is held throughout, and with one that names
+              this parameter it is what each component starts from. A formula that does not name it
+              overwrites the value immediately, so there is nothing to set. */}
+          {flatDim > 1 && valueIsOwn && (() => {
             const v = variable!;
-            const savedValues = Array.isArray(v.value) ? v.value as number[] : null;
-            const baseScalar = Array.isArray(v.value) ? Number(v.value[0] ?? 0) : Number(v.value ?? 0);
+            const cells = coordinates(axes);
+            const baseScalar = valueAt(v.value, []);
 
-            const getVal = (i: number) =>
-              dimValues[i] !== undefined ? dimValues[i]! : String(savedValues?.[i] ?? baseScalar);
+            const key = (coordinate: number[]) => coordinate.join(",");
+            const getVal = (coordinate: number[]) =>
+              dimValues[key(coordinate)] ?? String(valueAt(v.value, coordinate));
 
-            const allSameAsScalar = Array.from({ length: dim }, (_, i) => parseFloat(getVal(i))).every(val => val === baseScalar);
+            const allSameAsScalar = cells.every(c => parseFloat(getVal(c)) === baseScalar);
+
+            // What a cell is worth once typed. `|| baseScalar` was wrong: zero is falsy, so typing
+            // 0 into a component silently reverted it to the parameter's own value.
+            const numberAt = (coordinate: number[]) => {
+              const typed = parseFloat(getVal(coordinate));
+              return Number.isFinite(typed) ? typed : baseScalar;
+            };
 
             async function saveDimValues() {
+              // Called on every blur, including blurs that changed nothing — leaving a field you
+              // only looked at must not write to the model.
+              if (Object.keys(dimValues).length === 0 || dimValuesBusy) return;
               setDimValuesBusy(true);
-              const resolved = Array.from({ length: dim }, (_, i) => parseFloat(getVal(i)) || baseScalar);
-              const allSame = resolved.every(val => val === baseScalar);
-              await updateParameter({
+              // All components equal collapses back to a single number: the engine repeats one
+              // value across every component, so storing the grid would be noise.
+              const allSame = cells.every(c => numberAt(c) === numberAt(cells[0]));
+              const resolved = nestValues(axes, numberAt);
+              const { error } = await updateParameter({
                 path: { parameter_id: v.id },
-                body: { value: allSame ? baseScalar : resolved },
+                body: { value: allSame ? numberAt(cells[0]) : (resolved as number[]) },
               });
-              setDimValues([]);
-              await load();
               setDimValuesBusy(false);
+              // Clearing the edits on a failed save is how a value appeared to revert with nothing
+              // said: the typing was thrown away and the reload put the old number back.
+              if (error) {
+                setSyncToast({ tone: "error", message: (error as { detail?: string })?.detail ?? "Could not save these values." });
+                return;
+              }
+              setDimValues({});
+              setJustSaved(true);
+              window.setTimeout(() => setJustSaved(false), 1600);
+              await load();
             }
 
-            const isDirty = dimValues.some(val => val !== undefined);
+            const isDirty = Object.keys(dimValues).length > 0;
 
             return (
-              <div className="mb-6" style={{ border: "1px solid rgba(var(--fg-rgb),0.08)", borderRadius: "10px", overflow: "hidden" }}>
-                <button
-                  type="button"
-                  onClick={() => setDimValuesOpen(v => !v)}
-                  className="w-full flex items-center justify-between px-3 py-2 text-[11px] font-semibold uppercase tracking-widest transition-colors duration-150"
-                  style={{ color: "rgba(var(--fg-rgb),0.5)", background: "rgba(var(--fg-rgb),0.02)" }}
-                >
-                  <span>Per-dimension values{!allSameAsScalar && !dimValuesOpen ? " ·" : ""}</span>
-                  <span style={{ opacity: 0.4 }}>{dimValuesOpen ? "▲" : "▼"}</span>
-                </button>
+              <div className="mb-6" style={{ border: `1px solid ${isDirty ? "rgba(var(--c-amber-rgb),0.35)" : "rgba(var(--fg-rgb),0.08)"}`, borderRadius: "10px", overflow: "hidden", transition: "border-color 150ms" }}>
+                {/* The header carries the save, not the foot of the tree. With eight regimes open
+                    the foot is hundreds of pixels below the cell being edited, so a reader typed a
+                    value, saw it accepted, scrolled away and lost it — the edit was never sent
+                    because the button that sends it was off screen. Here it is beside the thing
+                    being edited, and it says how many cells are waiting. */}
+                <div className="w-full flex items-center gap-2 px-3 py-2"
+                     style={{ background: isDirty ? "rgba(var(--c-amber-rgb),0.06)" : "rgba(var(--fg-rgb),0.02)" }}>
+                  <button
+                    type="button"
+                    onClick={() => setDimValuesOpen(v => !v)}
+                    className="flex-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-widest transition-colors duration-150"
+                    style={{ color: "rgba(var(--fg-rgb),0.5)" }}
+                  >
+                    <span className="flex items-center gap-2">
+                      Per-component values
+                      {/* The model's shape, so you can see what this parameter spans without opening it. */}
+                      <span className="font-mono normal-case tracking-normal text-[10px]" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+                        {axes.map(a => `${a.name} ${axisSize(a)}`).join(" × ")}
+                      </span>
+                      {!allSameAsScalar && <span title="Some components differ from the default" style={{ color: "rgba(var(--c-amber-rgb),0.8)" }}>·</span>}
+                    </span>
+                    <span style={{ opacity: 0.4 }}>{dimValuesOpen ? "▲" : "▼"}</span>
+                  </button>
+                  {/* Editing a cell IS the instruction to change it, so there is nothing to confirm
+                      — the value commits when the reader leaves the field. All this says is which
+                      of the three states the block is in, so a save is never silent either way. */}
+                  {(dimValuesBusy || isDirty || justSaved) && (
+                    <span className="text-[10px] whitespace-nowrap shrink-0"
+                          style={{ color: dimValuesBusy || isDirty ? "rgba(var(--c-amber-rgb),0.8)" : "rgba(var(--c-pos-rgb),0.85)" }}>
+                      {dimValuesBusy ? "Saving…" : isDirty ? "Unsaved" : "Saved"}
+                    </span>
+                  )}
+                </div>
                 {dimValuesOpen && (() => {
-                  const isMultiIndex = Array.isArray(labels[0]);
-                  if (isMultiIndex) {
-                    const axis0Labels = labels[0] as string[];
-                    const axis1Labels = labels[1] as string[];
-                    const axis1Length = axis1Labels.length;
+                  // One level per axis: the last carries the inputs, the rest expand into the next.
+                  const under = (prefix: number[]) =>
+                    cells.filter(c => prefix.every((index, depth) => c[depth] === index));
+                  const summarise = (prefix: number[]) => {
+                    const values = under(prefix).map(c => parseFloat(getVal(c)) || baseScalar);
+                    const min = Math.min(...values), max = Math.max(...values);
+                    return min === max ? compactNumber(min) : `${compactNumber(min)} – ${compactNumber(max)}`;
+                  };
+
+                  const renderAxis = (prefix: number[]): React.ReactNode => {
+                    const depth = prefix.length;
+                    const axis = axes[depth];
+                    const isLeafAxis = depth === axes.length - 1;
                     return (
-                      <div className="px-3 py-2">
-                        <div style={{ overflowX: "auto" }}>
-                          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
-                            <thead>
-                              <tr>
-                                <th style={{ padding: "4px 6px", textAlign: "left", color: "rgba(var(--fg-rgb),0.35)", fontWeight: 600 }} />
-                                {axis0Labels.map(label => (
-                                  <th key={label} style={{ padding: "4px 6px", textAlign: "right", color: "rgba(var(--fg-rgb),0.55)", fontWeight: 600, whiteSpace: "nowrap" }}>{label}</th>
-                                ))}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {axis1Labels.map((skuLabel, j) => (
-                                <tr key={j} style={{ borderTop: "1px solid rgba(var(--fg-rgb),0.04)" }}>
-                                  <td style={{ padding: "3px 6px", color: "rgba(var(--fg-rgb),0.45)", whiteSpace: "nowrap", fontSize: 11 }}>{skuLabel}</td>
-                                  {axis0Labels.map((_, i) => {
-                                    const flatIndex = i * axis1Length + j;
-                                    const isConnected = Array.isArray(v.data_source) && v.data_source.some(ds => ds.dimension_index === flatIndex);
-                                    return (
-                                      <td key={i} style={{ padding: "2px 4px" }}>
-                                        <div className="flex items-center gap-1">
-                                          <input
-                                            type="number"
-                                            step="any"
-                                            value={getVal(flatIndex)}
-                                            onChange={(e) => setDimValues(prev => { const next = [...prev]; next[flatIndex] = e.target.value; return next; })}
-                                            className="h-[24px] rounded px-1.5 text-[11px] font-mono text-right w-20"
-                                            style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.9)" }}
-                                          />
-                                          <button
-                                            type="button"
-                                            title="Connect data source"
-                                            onClick={() => { setConnectingSource(true); setConnectingSourceDimIndex(flatIndex); }}
-                                            className="h-[20px] w-[20px] flex-none flex items-center justify-center rounded transition-all"
-                                            style={isConnected
-                                              ? { border: "1px solid rgba(var(--c-teal-rgb),0.45)", color: "rgba(var(--c-teal-rgb),0.9)", background: "rgba(var(--c-teal-rgb),0.10)" }
-                                              : { border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.25)" }}
-                                          >
-                                            <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                                              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-                                              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-                                            </svg>
-                                          </button>
-                                        </div>
-                                      </td>
-                                    );
+                      <div style={depth === 0 ? undefined : { marginLeft: 10, paddingLeft: 8, borderLeft: "1px solid rgba(var(--fg-rgb),0.07)" }}>
+                        <p className="text-[8px] font-bold uppercase tracking-widest pt-1.5 pb-0.5" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>
+                          {axis.name}
+                        </p>
+                        {Array.from({ length: axisSize(axis) }, (_, index) => {
+                          const cell = [...prefix, index];
+                          const branchKey = key(cell);
+                          const label = axis.labels?.[index] ?? `${index + 1}`;
+
+                          if (!isLeafAxis) {
+                            const isOpen = openBranches.has(branchKey);
+                            return (
+                              <div key={branchKey}>
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenBranches(prev => {
+                                    const next = new Set(prev);
+                                    if (next.has(branchKey)) next.delete(branchKey); else next.add(branchKey);
+                                    return next;
                                   })}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                        {isDirty && (
-                          <div className="pt-2 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={saveDimValues}
-                              disabled={dimValuesBusy}
-                              className="h-[24px] rounded-lg px-2.5 text-[10px] font-semibold transition-opacity"
-                              style={{ background: "rgba(var(--c-blue-rgb),0.12)", border: "1px solid rgba(var(--c-blue-rgb),0.30)", color: "rgba(var(--c-blue-rgb),0.9)" }}
-                            >
-                              {dimValuesBusy ? "Saving…" : "Save"}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  }
-                  return (
-                    <div className="px-3 py-2 space-y-0">
-                      <div className="divide-y divide-white/[0.04]">
-                        {Array.from({ length: dim }, (_, i) => {
-                          const isConnected = Array.isArray(v.data_source) && v.data_source.some(ds => ds.dimension_index === i);
+                                  className="w-full flex items-center justify-between gap-2 py-1 text-left"
+                                >
+                                  <span className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-[9px] shrink-0" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>{isOpen ? "▾" : "▸"}</span>
+                                    <span className="text-[12px] truncate" style={{ color: "rgba(var(--fg-rgb),0.7)" }}>{label}</span>
+                                  </span>
+                                  <span className="text-[11px] font-mono shrink-0" style={{ color: "rgba(var(--c-amber-rgb),0.7)" }}>{summarise(cell)}</span>
+                                </button>
+                                {isOpen && renderAxis(cell)}
+                              </div>
+                            );
+                          }
+
+                          const isConnected = Array.isArray(v.data_source) && v.data_source.some(ds => sameCoordinate(ds.coordinate, cell));
                           return (
-                            <div key={i} className="flex items-center justify-between py-2">
-                              <span className="text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                                {labels[i] ?? `D${i + 1}`}
-                              </span>
-                              <div className="flex items-center gap-1.5">
+                            <div key={branchKey} className="flex items-center justify-between gap-2 py-1">
+                              <span className="text-[12px] truncate" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>{label}</span>
+                              <div className="flex items-center gap-1.5 shrink-0">
                                 <button
                                   type="button"
                                   title="Connect data source"
-                                  onClick={() => { setConnectingSource(true); setConnectingSourceDimIndex(i); }}
+                                  onClick={() => { setConnectingSource(true); setConnectingSourceCoordinate(cell); }}
                                   className="h-[22px] w-[22px] flex items-center justify-center rounded transition-all"
                                   style={isConnected
                                     ? { border: "1px solid rgba(var(--c-teal-rgb),0.45)", color: "rgba(var(--c-teal-rgb),0.9)", background: "rgba(var(--c-teal-rgb),0.10)" }
@@ -479,29 +579,42 @@ export default function ParameterDetailPage() {
                                 <input
                                   type="number"
                                   step="any"
-                                  value={getVal(i)}
-                                  onChange={(e) => setDimValues(prev => { const n = [...prev]; n[i] = e.target.value; return n; })}
-                                  className="w-28 h-[28px] rounded-lg px-2 text-[12px] font-mono text-right"
-                                  style={{ background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.9)" }}
+                                  value={getVal(cell)}
+                                  onChange={(e) => setDimValues(prev => ({ ...prev, [branchKey]: e.target.value }))}
+                                  // Leaving the field is the commit. Enter commits too, for a
+                                  // reader typing through several cells without reaching for the
+                                  // mouse; Escape puts the cell back the way it was.
+                                  onBlur={() => { void saveDimValues(); }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") e.currentTarget.blur();
+                                    if (e.key === "Escape") {
+                                      setDimValues(prev => { const next = { ...prev }; delete next[branchKey]; return next; });
+                                      e.currentTarget.blur();
+                                    }
+                                  }}
+                                  className="w-24 h-[26px] rounded-lg px-2 text-[12px] font-mono text-right"
+                                  // A typed cell reads as changed until it is saved, so nothing
+                                  // edited can quietly look like it is already stored.
+                                  style={dimValues[branchKey] !== undefined
+                                    ? { background: "rgba(var(--c-amber-rgb),0.10)", border: "1px solid rgba(var(--c-amber-rgb),0.45)", color: "rgba(var(--c-amber-rgb),0.95)" }
+                                    : { background: "rgba(var(--fg-rgb),0.04)", border: "1px solid rgba(var(--fg-rgb),0.08)", color: "rgba(var(--fg-rgb),0.9)" }}
                                 />
                               </div>
                             </div>
                           );
                         })}
                       </div>
-                      {isDirty && (
-                        <div className="pt-2 flex justify-end">
-                          <button
-                            type="button"
-                            onClick={saveDimValues}
-                            disabled={dimValuesBusy}
-                            className="h-[24px] rounded-lg px-2.5 text-[10px] font-semibold transition-opacity"
-                            style={{ background: "rgba(var(--c-blue-rgb),0.12)", border: "1px solid rgba(var(--c-blue-rgb),0.30)", color: "rgba(var(--c-blue-rgb),0.9)" }}
-                          >
-                            {dimValuesBusy ? "Saving…" : "Save"}
-                          </button>
-                        </div>
-                      )}
+                    );
+                  };
+
+                  return (
+                    <div className="px-3 py-2 space-y-0">
+                      <p className="text-[10px] leading-relaxed mb-1" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
+                        {variable.stateful
+                          ? <>The initial value of each component. The formula above is the same for all of them — what differs per coordinate is the value it builds from. Set only the ones that differ; each saves as you leave it.</>
+                          : <>Every component takes the parameter&apos;s own value. Set only the ones that differ; each saves as you leave it.</>}
+                      </p>
+                      {renderAxis([])}
                     </div>
                   );
                 })()}
@@ -511,9 +624,9 @@ export default function ParameterDetailPage() {
 
           {/* Operation — computed only */}
           {isComputed && (
-            <div className="mb-6 rounded-xl px-4 py-3" style={{ background: "transparent", border: "1px solid rgba(var(--c-blue-rgb),0.20)" }}>
-              <p className="text-[8px] font-bold uppercase tracking-widest mb-2" style={{ color: "rgba(var(--c-blue-rgb),0.55)" }}>Operation</p>
-              <code className="text-[12px] font-mono leading-relaxed whitespace-pre-wrap break-all" style={{ color: "rgba(var(--c-blue-rgb),0.92)" }}>
+            <div className="mb-6 rounded-xl px-4 py-3" style={{ background: "transparent", border: "1px solid rgba(var(--c-amber-rgb),0.20)" }}>
+              <p className="text-[8px] font-bold uppercase tracking-widest mb-2" style={{ color: "rgba(var(--c-amber-rgb),0.55)" }}>Operation</p>
+              <code className="text-[12px] font-mono leading-relaxed whitespace-pre-wrap break-all" style={{ color: "rgba(var(--c-amber-rgb),0.92)" }}>
                 {tokenizeOperation(variable.operation!, allParameters).map((t: { text: string; color?: string }, i: number) => (
                   <span key={i} style={t.color ? { color: t.color } : undefined}>{t.text}</span>
                 ))}
@@ -538,21 +651,24 @@ export default function ParameterDetailPage() {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {referencedParameters.map(p => {
-                  const isStateful = p.kind === "stateful";
-                  const color = isStateful ? "rgba(251,191,36,0.8)" : "rgba(96,165,250,0.8)";
-                  const bg = isStateful ? "rgba(var(--c-amber-rgb),0.04)" : "rgba(var(--c-blue-rgb),0.04)";
-                  const border = isStateful ? "rgba(var(--c-amber-rgb),0.10)" : "rgba(var(--c-blue-rgb),0.10)";
+                  const isStateful = p.stateful;
+                  const color = "rgba(var(--c-amber-rgb),0.8)";
+                  const bg = "rgba(var(--c-amber-rgb),0.04)";
+                  const border = "rgba(var(--c-amber-rgb),0.10)";
                   const raw = simHistory[p.name] ?? [];
                   if (!raw.length) return null;
-                  const nums = raw.map((v) => Array.isArray(v) ? (v as number[]).reduce((a: number, b: number) => a + b, 0) / (v as number[]).length : Number(v));
-                  const last = nums[nums.length - 1];
+                  // One series per component, same as the main chart — never collapsed to a mean.
+                  const perStep = raw.map(componentsOf);
+                  const width = Math.max(...perStep.map(s => s.length));
+                  const refSeries = Array.from({ length: width }, (_, k) => perStep.map(step => step[k] ?? step[0]));
+                  const last = perStep[perStep.length - 1][0];
                   return (
                     <div key={p.name} className="rounded-xl px-3 pt-2 pb-2.5" style={{ background: bg, border: `1px solid ${border}` }}>
                       <div className="flex items-center justify-between mb-1.5">
                         <span className="text-[9px] font-mono text-white/40 truncate">{p.name}</span>
                         <span className="text-[9px] font-mono tabular-nums shrink-0 ml-1" style={{ color }}>{formatNumber(last)}</span>
                       </div>
-                      <Sparkline name={p.name} values={nums} color={color} />
+                      <Sparkline name={p.name} series={refSeries} color={color} />
                     </div>
                   );
                 })}
@@ -566,8 +682,7 @@ export default function ParameterDetailPage() {
               <p className="text-[9px] font-bold uppercase tracking-widest text-white/45 mb-2">References</p>
               <div className="rounded-xl border border-white/[0.06]">
                 {referencedParameters.map((p, index) => {
-                  const isStateful = p.kind === "stateful";
-                  const accentRgb = isStateful ? "var(--c-amber-rgb)" : "var(--c-blue-rgb)";
+                  const accentRgb = "var(--c-amber-rgb)";
                   const pValue = Array.isArray(p.value) ? Number(p.value[0] ?? 0) : Number(p.value ?? 0);
                   return (
                     <Link
@@ -578,7 +693,7 @@ export default function ParameterDetailPage() {
                       onMouseLeave={e => (e.currentTarget as HTMLAnchorElement).style.background = ""}
                     >
                       <div className="flex items-center gap-2 min-w-0 shrink">
-                        <span className="text-[8px] font-bold uppercase tracking-widest shrink-0" style={{ color: `rgba(${accentRgb},0.6)` }}>{isStateful ? "Stateful" : "Stateless"}</span>
+                        {p.stateful && <span className="text-[11px] leading-none font-mono shrink-0" style={{ color: `rgba(${accentRgb},0.9)` }} title="Builds on its own previous value">↻</span>}
                         <span className="text-[13px] font-medium text-white/65 group-hover:text-white transition-colors truncate">{p.name}</span>
                       </div>
                       {p.operation ? (
@@ -618,31 +733,29 @@ export default function ParameterDetailPage() {
         <EditVariableModal
           mode="edit"
           variable={variable}
-          stateful_parameters={allParameters.filter(p => p.kind === "stateful")}
-          stateless_parameters={allParameters.filter(p => p.kind === "stateless")}
+          parameters={allParameters}
           onClose={() => setEditing(false)}
           onSaved={() => { setEditing(false); load(); }}
         />
       )}
-      {connectingSource && !isComputed && (
+      {connectingSource && valueIsOwn && (
         <ConnectSourceModal
-          kind="parameter"
           entityId={variable.id}
           entityName={variable.name}
           stateId={stateId}
-          dimensionIndex={connectingSourceDimIndex}
-          dimensionLabel={connectingSourceDimIndex !== undefined ? (state.labels ? (Array.isArray(state.labels[0]) ? undefined : (state.labels as string[])[connectingSourceDimIndex]) : undefined) : undefined}
+          coordinate={connectingSourceCoordinate}
+          coordinateLabel={connectingSourceCoordinate !== undefined ? coordinateLabel(axes, connectingSourceCoordinate) : undefined}
           existingSources={Array.isArray(variable.data_source) ? variable.data_source : undefined}
-          currentSource={connectingSourceDimIndex !== undefined
-            ? (Array.isArray(variable.data_source) ? (variable.data_source.find(s => s.dimension_index === connectingSourceDimIndex) ?? null) : null)
+          currentSource={connectingSourceCoordinate !== undefined
+            ? (Array.isArray(variable.data_source) ? (variable.data_source.find(s => sameCoordinate(s.coordinate, connectingSourceCoordinate)) ?? null) : null)
             : scalarDataSource}
           onSaved={(src, value) => {
-            setVariable(prev => prev ? { ...prev, data_source: src, ...(value !== undefined && connectingSourceDimIndex === undefined ? { value: value } : {}) } : prev);
-            if (value !== undefined && connectingSourceDimIndex !== undefined) load();
+            setVariable(prev => prev ? { ...prev, data_source: src, ...(value !== undefined && connectingSourceCoordinate === undefined ? { value: value } : {}) } : prev);
+            if (value !== undefined && connectingSourceCoordinate !== undefined) load();
             setConnectingSource(false);
-            setConnectingSourceDimIndex(undefined);
+            setConnectingSourceCoordinate(undefined);
           }}
-          onClose={() => { setConnectingSource(false); setConnectingSourceDimIndex(undefined); }}
+          onClose={() => { setConnectingSource(false); setConnectingSourceCoordinate(undefined); }}
         />
       )}
       <AIChatWidget showChatManager stateId={stateId} sessionId={`state-${stateId}-params`} />

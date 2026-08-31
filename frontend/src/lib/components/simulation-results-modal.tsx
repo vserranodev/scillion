@@ -242,9 +242,10 @@ function ComparisonBody({ bulk, varNames, statefulNames, typeFilter }: Compariso
   const [errorsDismissed, setErrorsDismissed] = useState(false);
   const hasErrors = !errorsDismissed && bulk.errors && Object.keys(bulk.errors).length > 0;
 
-  // Group vars: stateful first, then others — already sorted by spread from caller
-  const statefulVarNames = varNames.filter(n => statefulNames.has(n));
-  const paramVarNames = varNames.filter(n => !statefulNames.has(n));
+  // Already sorted by spread from the caller — the most divergent first, whatever they are.
+  const visibleVarNames = typeFilter === 'all'
+    ? varNames
+    : varNames.filter(n => statefulNames.has(n) === (typeFilter === 'stateful'));
 
   return (
     <div className="flex flex-col gap-6">
@@ -279,40 +280,12 @@ function ComparisonBody({ bulk, varNames, statefulNames, typeFilter }: Compariso
         </div>
       )}
 
-      {/* ── Per-variable sections ─────────────────────────────────────── */}
-      {typeFilter !== 'stateless' && statefulVarNames.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-3">
-            <div className="h-px flex-1" style={{ background: "rgba(245,158,11,0.12)" }} />
-            <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(245,158,11,0.45)" }}>
-              Stateful 
-            </span>
-            <div className="h-px flex-1" style={{ background: "rgba(245,158,11,0.12)" }} />
-          </div>
-          <div className={`grid grid-cols-1 gap-4 ${bulk.runs.length < 3 ? "sm:grid-cols-2" : ""}`}>
-            {statefulVarNames.map((n, i) => (
-              <CompareVarBlock key={n} name={n} bulk={bulk} isStateful={true} rank={i + 1} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {typeFilter !== 'stateful' && paramVarNames.length > 0 && (
-        <div>
-          <div className="flex items-center gap-2 mb-3">
-            <div className="h-px flex-1" style={{ background: "rgba(129,140,248,0.12)" }} />
-            <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(129,140,248,0.45)" }}>
-              Stateless 
-            </span>
-            <div className="h-px flex-1" style={{ background: "rgba(129,140,248,0.12)" }} />
-          </div>
-          <div className={`grid grid-cols-1 gap-4 ${bulk.runs.length < 3 ? "sm:grid-cols-2" : ""}`}>
-            {paramVarNames.map((n, i) => (
-              <CompareVarBlock key={n} name={n} bulk={bulk} isStateful={false} rank={i + 1} />
-            ))}
-          </div>
-        </div>
-      )}
+      {/* ── One list, ranked by how much the runs diverge ─────────────── */}
+      <div className={`grid grid-cols-1 gap-4 ${bulk.runs.length < 3 ? "sm:grid-cols-2" : ""}`}>
+        {visibleVarNames.map((n, i) => (
+          <CompareVarBlock key={n} name={n} bulk={bulk} isStateful={statefulNames.has(n)} rank={i + 1} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -418,7 +391,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
 
   const typeOf = (name: string): StatEntry['type'] => {
     const found = parameters.find(p => p.name === name);
-    return found?.kind === 'stateful' ? 'stateful' : 'stateless';
+    return found?.stateful ? 'stateful' : 'stateless';
   };
 
   // Bulk view: how many of each type are present, for the comparison filter labels.
@@ -755,8 +728,8 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
                 style={{ background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.1)", color: "rgba(var(--fg-rgb),0.7)" }}
               >
                 <option value="all">All parameters ({varNames.length})</option>
-                {statefulVarCount > 0 && <option value="stateful">Stateful ({statefulVarCount})</option>}
-                {statelessVarCount > 0 && <option value="stateless">Stateless ({statelessVarCount})</option>}
+                {statefulVarCount > 0 && <option value="stateful">Carries state ({statefulVarCount})</option>}
+                {statelessVarCount > 0 && <option value="stateless">Does not ({statelessVarCount})</option>}
               </select>
             )}
 
@@ -770,7 +743,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
                   <button key={t} onClick={() => setSelectedVarIdx(varNames.indexOf(group[0]))}
                     className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest transition-opacity"
                     style={{ background: `${typeColor(t)}18`, color: typeColor(t), border: `1px solid ${typeColor(t)}30`, opacity: selectedVarType === t ? 1 : 0.45 }}>
-                    {t} ({group.length})
+                    {t === 'stateful' ? 'carries state' : 'does not'} ({group.length})
                   </button>
                 );
               })}
@@ -789,7 +762,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
                       <button key={t} onClick={() => setScalar1DPage(varNames.indexOf(group[0]))}
                         className="px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest transition-opacity"
                         style={{ background: `${typeColor(t)}18`, color: typeColor(t), border: `1px solid ${typeColor(t)}30`, opacity: activeType === t ? 1 : 0.45 }}>
-                        {t} ({group.length})
+                        {t === 'stateful' ? 'carries state' : 'does not'} ({group.length})
                       </button>
                     );
                   })}
@@ -807,7 +780,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
           {/* ── Comparison mode body ── */}
           {isComparison && simRun?.bulk && (() => {
             const bulk = simRun.bulk;
-            const statefulNames = new Set(parameters.filter(p => p.kind === 'stateful').map(p => p.name));
+            const statefulNames = new Set(parameters.filter(p => p.stateful).map(p => p.name));
 
             // ── Sort variables by spread (highest divergence first) ──────────────
             const sortedVarNames = [...varNames].sort((a, b) => {
@@ -838,8 +811,8 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
             <div className="rounded-lg p-4" style={{ background: "rgba(var(--fg-rgb),0.02)", border: "1px solid rgba(var(--fg-rgb),0.08)" }}>
               <ModelInfluenceGraph
                 history={history ?? {}}
-                stateful_parameters={parameters.filter(p => p.kind === 'stateful')}
-                parameters={parameters.filter(p => p.kind === 'stateless')}
+                stateful_parameters={parameters.filter(p => p.stateful)}
+                parameters={parameters.filter(p => !p.stateful)}
                 gradientMatrix={gradientMatrix ?? undefined}
                 title={simulation?.name ?? `Simulation # · ${simulation?.steps ?? 0} steps`}
               />
@@ -1094,23 +1067,12 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
                               </tr>
                             </thead>
                             <tbody>
-                              {(['stateful', 'stateless'] as const).map((type) => {
-                                const allOfType = scalarStats.filter(s => s.type === type);
+                              {(() => {
                                 const group = scalar1DPage >= 0
-                                  ? allOfType.filter(s => s.name === varNames[scalar1DPage])
-                                  : allOfType;
-                                if (group.length === 0) return null;
-                                const isOpen = openSections[type] ?? true;
-                                return [
-                                  <tr key={`header-${type}`} className="cursor-pointer select-none hover:bg-white/[0.02] transition-colors" onClick={() => toggleSection(type)}>
-                                    <td colSpan={steps + 5} className="py-2 px-3">
-                                      <span className="text-[9px] font-bold uppercase tracking-widest flex items-center gap-1.5" style={{ color: `${typeColor(type)}80` }}>
-                                        <span style={{ opacity: 0.7 }}>{isOpen ? "▾" : "▸"}</span>
-                                        {type}
-                                      </span>
-                                    </td>
-                                  </tr>,
-                                  ...(isOpen ? group.map((s) => {
+                                  ? scalarStats.filter(s => s.name === varNames[scalar1DPage])
+                                  : scalarStats;
+                                return group.map((s) => {
+                                    const type = s.type;
                                     const vals = (history?.[s.name] ?? []) as number[];
                                     const final = vals[vals.length - 1] ?? 0;
                                     const prev = vals[vals.length - 2] ?? final;
@@ -1125,7 +1087,7 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
                                           <span
                                             className="cursor-pointer"
                                             onClick={(e) => { e.stopPropagation(); setOpenDescId(openDescId === `tbl-${s.name}` ? null : `tbl-${s.name}`); }}
-                                          >{s.name.length > 20 ? s.name.slice(0, 18) + "…" : s.name}{unitSymbolOf(s.name) && <span className="font-normal text-white/25"> ({unitSymbolOf(s.name)})</span>}</span>
+                                          >{type === 'stateful' && <span className="font-normal" title="Builds on its own previous value">↻ </span>}{s.name.length > 20 ? s.name.slice(0, 18) + "…" : s.name}{unitSymbolOf(s.name) && <span className="font-normal text-white/25"> ({unitSymbolOf(s.name)})</span>}</span>
                                           {desc && openDescId === `tbl-${s.name}` && (
                                             <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 z-30 w-72 rounded-lg p-3 text-[10px] leading-relaxed shadow-xl"
                                               style={{ background: "var(--bg-overlay)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.7)" }}>
@@ -1153,9 +1115,8 @@ export function SimulationResultsModal({ simulation, simRun, onClose, onBack, pa
                                         <td className="text-right py-1.5 px-3 font-mono whitespace-nowrap" style={{ color: "rgba(var(--c-pos-rgb),0.7)" }}>{formatNumber(s.maxValue)}</td>
                                       </tr>
                                     );
-                                  }) : [])
-                                ];
-                              })}
+                                });
+                              })()}
                             </tbody>
                           </table>
                         );

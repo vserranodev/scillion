@@ -159,19 +159,18 @@ def _pearson_correlation(first: np.ndarray, second: np.ndarray) -> float:
     return coefficient if np.isfinite(coefficient) else 0.0
 
 
-def _apply_parameter_overrides(stateful_by_id: dict, stateless_by_id: dict, overrides: dict) -> None:
+def _apply_parameter_overrides(engine_by_id: dict, overrides: dict) -> None:
     """Inject one-shot value overrides (keyed by parameter DB id) through the engine's own
     interfaces — the same semantics the simulate endpoint applies."""
-    from backend.engine import Element, Stateful
+    from backend.engine import Element
     for parameter_id, override_value in (overrides or {}).items():
-        engine_parameter = stateful_by_id.get(int(parameter_id)) or stateless_by_id.get(int(parameter_id))
+        engine_parameter = engine_by_id.get(int(parameter_id))
         if engine_parameter is None:
             continue
-        if isinstance(engine_parameter, Stateful):
-            engine_parameter.initial_value = Element(float(override_value), label=engine_parameter.name)
-            engine_parameter.reset()
-        elif engine_parameter.operation is None:
-            engine_parameter.value = Element(float(override_value), label=engine_parameter.name)
+        # Both branches here used to say the same thing — set the value at t=0 — and only differed
+        # in which field each class kept the seed in. One class, one statement.
+        engine_parameter.initial_value = Element(float(override_value), label=engine_parameter.name)
+        engine_parameter.reset()
 
 
 def _jacobian(simulation_state, names: list[str], index_of: dict[str, int], dt: float,
@@ -188,10 +187,9 @@ def _jacobian(simulation_state, names: list[str], index_of: dict[str, int], dt: 
     size = len(names)
     matrix = np.zeros((size, size), dtype=np.float64)
     component_entries: dict[str, dict[str, Any]] = {}
-    every_parameter = [*simulation_state.stateless_parameters, *simulation_state.stateful_parameters]
 
     def read_row(row: int, target_name: str) -> None:
-        for parameter in every_parameter:
+        for parameter in simulation_state.parameters:
             column = index_of.get(parameter.name)
             if column is None:
                 continue
@@ -200,25 +198,15 @@ def _jacobian(simulation_state, names: list[str], index_of: dict[str, int], dt: 
             if components and np.asarray(gradient, dtype=np.float64).size > 1:
                 component_entries.setdefault(target_name, {})[parameter.name] = display_value(gradient)
 
-    computed_rows: set[int] = set()
-    for parameter in simulation_state.stateful_parameters:
+    # One row per computed parameter. A constant has nothing upstream of it, so it never gets a row
+    # — only a column in everyone else's.
+    for parameter in simulation_state.parameters:
         row = index_of.get(parameter.name)
-        if row is None:
+        if parameter.operation is None or row is None:
             continue
         try:
             parameter.value.backprop()
             read_row(row, parameter.name)
-            computed_rows.add(row)
-        except Exception:
-            pass
-    for parameter in simulation_state.stateless_parameters:
-        row = index_of.get(parameter.name)
-        if parameter.operation is None or row is None or row in computed_rows:
-            continue
-        try:
-            parameter.value.backprop()
-            read_row(row, parameter.name)
-            computed_rows.add(row)
         except Exception:
             pass
     return matrix, component_entries
@@ -244,26 +232,61 @@ async def _simulate_with_jacobian(
     steps: int, dt: float, overrides: dict | None, components: bool,
 ) -> tuple[dict, np.ndarray, dict, object]:
     """One fresh build + full-horizon run. Returns (history, jacobian, component entries, state)."""
-    simulation_state, stateful_by_id, stateless_by_id = await build_state_from_db(db_session, state_id, user_id)
+    simulation_state, engine_by_id = await build_state_from_db(db_session, state_id, user_id)
     if overrides:
-        _apply_parameter_overrides(stateful_by_id, stateless_by_id, overrides)
-    result = simulation_state.simulate(steps=steps, dt=dt, attach_graph=False)
-    history: dict = result[0] if isinstance(result, tuple) else result  # embed=False → always a dict
+        _apply_parameter_overrides(engine_by_id, overrides)
+    history = simulation_state.simulate(steps=steps, dt=dt, attach_graph=False)
     jacobian, component_entries = _jacobian(simulation_state, names, index_of, dt, components)
     return history, jacobian, component_entries, simulation_state
 
 
-async def _jacobian_at_midpoint(
+async def _jacobian_at(
     db_session: AsyncSession, state_id: int, user_id: int, names: list[str], index_of: dict[str, int],
-    steps: int, dt: float,
-) -> np.ndarray | None:
-    """The Jacobian at the run's midpoint — an independent short run, so no step bookkeeping."""
-    if steps < 4:
-        return None
-    simulation_state, _, _ = await build_state_from_db(db_session, state_id, user_id)
-    simulation_state.simulate(steps=steps // 2, dt=dt, attach_graph=False)
+    step: int, dt: float,
+) -> np.ndarray:
+    """The Jacobian as the model stands at `step` — an independent short run, so no step bookkeeping.
+
+    A fresh build each time rather than one long attached run: keeping the whole horizon's autodiff
+    graph in memory is what grinds a large model to a halt, and each sample only needs the state it
+    starts from.
+    """
+    simulation_state, _ = await build_state_from_db(db_session, state_id, user_id)
+    if step > 0:
+        simulation_state.simulate(steps=step, dt=dt, attach_graph=False)
     matrix, _ = _jacobian(simulation_state, names, index_of, dt)
     return matrix
+
+
+# How many points along a run influence is measured at. Each costs a build plus a run to that step,
+# so this is a sampling budget, not a resolution: the reader interpolates between them.
+INFLUENCE_SAMPLES = 8
+
+
+def _influence_steps(steps: int) -> list[int]:
+    """The steps influence is sampled at — evenly spread, always including the first and the last."""
+    if steps < 2:
+        return [max(0, steps)]
+    count = min(INFLUENCE_SAMPLES, steps + 1)
+    return sorted({round(i * steps / (count - 1)) for i in range(count)})
+
+
+async def _jacobian_series(
+    db_session: AsyncSession, state_id: int, user_id: int, names: list[str], index_of: dict[str, int],
+    steps: int, dt: float,
+) -> list[dict[str, Any]] | None:
+    """How influence moves over the run: the Jacobian measured at several points along it.
+
+    A single Jacobian says which parameters matter at one instant. A model's dynamics are exactly
+    that changing — a lever that dominates early and stops mattering is invisible in one matrix and
+    obvious across several.
+    """
+    if steps < 2:
+        return None
+    samples = []
+    for step in _influence_steps(steps):
+        matrix = await _jacobian_at(db_session, state_id, user_id, names, index_of, step, dt)
+        samples.append({"step": step, "jacobian": _matrix_to_list(matrix)})
+    return samples
 
 
 def _jacobian_gram(jacobian: np.ndarray, names: list[str], lever_indices: list[int]) -> dict[str, Any]:
@@ -343,9 +366,11 @@ def _hessian_tensor(simulation_state, steps: int, dt: float, jacobian: np.ndarra
 
     from services.agent.prometheus.m import Embeddings
 
-    stateful_parameters = list(simulation_state.stateful_parameters)
-    constants = [parameter for parameter in simulation_state.stateless_parameters if parameter.operation is None]
-    lever_parameters = [*stateful_parameters, *constants]
+    # The same leaves, in the same order, that Embeddings.to_torch builds theta from: a constant, or
+    # anything reading its own past, is where a gradient can reach. The Hessian's rows and columns
+    # are indexed by that order, so building it any other way mislabels every entry.
+    lever_parameters = [parameter for parameter in simulation_state.parameters
+                        if parameter.operation is None or parameter.stateful]
     lever_names = [parameter.name for parameter in lever_parameters]
     if not lever_names:
         return {"status": "skipped", "reason": "model has no levers"}
@@ -354,9 +379,8 @@ def _hessian_tensor(simulation_state, steps: int, dt: float, jacobian: np.ndarra
 
     # Every computed quantity is a candidate output; the most sensitive go first so that a budget
     # cut-off keeps what matters most.
-    computed_names = {parameter.name for parameter in stateful_parameters}
-    computed_names |= {parameter.name for parameter in simulation_state.stateless_parameters
-                       if parameter.operation is not None}
+    computed_names = {parameter.name for parameter in simulation_state.parameters
+                      if parameter.operation is not None}
     def total_sensitivity(name: str) -> float:
         row = index_of.get(name)
         return float(np.abs(jacobian[row]).sum()) if row is not None else 0.0
@@ -417,13 +441,14 @@ def _hessian_tensor(simulation_state, steps: int, dt: float, jacobian: np.ndarra
     # of a compounding model reach 1e13, where an absolute residual of 1e4 is pure float64 noise
     # and would read as a failure. Checked only when every stateful was covered.
     aggregate_residual: float | None = None
-    stateful_names = [parameter.name for parameter in stateful_parameters]
+    accumulators = [parameter for parameter in simulation_state.parameters if parameter.stateful]
+    stateful_names = [parameter.name for parameter in accumulators]
     if stateful_names and all(name in hessians for name in stateful_names):
         try:
             forward, theta = Embeddings.to_torch(simulation_state, steps=unrolled_steps, dt=dt)
             aggregate = np.nan_to_num(Embeddings.compute_hessian(forward, theta).detach().cpu().numpy(), nan=0.0)
             reconstructed = np.zeros_like(aggregate)
-            for parameter in stateful_parameters:
+            for parameter in accumulators:
                 base = float(np.ravel(parameter.initial_value.value)[0])
                 reconstructed += hessians[parameter.name] / max(abs(base), 1.0)
             scale = float(np.abs(aggregate).max())
@@ -511,16 +536,22 @@ async def build_model_graph(
         )
         _cache_put(_base_run_cache, cache_key, (base_history, base_jacobian))
 
-    # Midpoint influence describes the MODEL (base trajectory) — computed once and cached; on
-    # what-if runs it is reused from cache or skipped (meta declares the basis).
-    midpoint_key = (*cache_key, "midpoint")
-    if midpoint_key in _hessian_cache:
-        jacobian_midpoint = _hessian_cache[midpoint_key]
+    # Influence over the run describes the MODEL (base trajectory) — computed once and cached; on
+    # what-if runs it is reused from cache or skipped (meta declares the basis). The midpoint matrix
+    # is the middle sample of the same series, kept as its own field for readers that only want one.
+    series_key = (*cache_key, "influence_series")
+    if series_key in _hessian_cache:
+        jacobian_series = _hessian_cache[series_key]
     elif not parameter_overrides:
-        jacobian_midpoint = await _jacobian_at_midpoint(db_session, state_id, user_id, names, index_of, steps, dt)
-        _cache_put(_hessian_cache, midpoint_key, jacobian_midpoint)
+        jacobian_series = await _jacobian_series(db_session, state_id, user_id, names, index_of, steps, dt)
+        _cache_put(_hessian_cache, series_key, jacobian_series)
     else:
-        jacobian_midpoint = None
+        jacobian_series = None
+
+    jacobian_midpoint = (
+        np.asarray(jacobian_series[len(jacobian_series) // 2]["jacobian"], dtype=np.float64)
+        if jacobian_series else None
+    )
 
     trajectories = {name: _trajectory(history, name) for name in history.keys()}
 
@@ -596,7 +627,7 @@ async def build_model_graph(
         _cache_put(_hessian_cache, hessian_key, hessian)
         if parameter_overrides:
             # Second-order structure is a property of the MODEL — evaluate it override-free.
-            hessian_state, _, _ = await build_state_from_db(db_session, state_id, user_id)
+            hessian_state, _ = await build_state_from_db(db_session, state_id, user_id)
         else:
             hessian_state = active_state
         base_jacobian_for_hessian = base_jacobian
@@ -665,6 +696,9 @@ async def build_model_graph(
             _matrix_to_list(jacobian_midpoint)
             if jacobian_midpoint is not None and not parameter_overrides else None
         ),
+        # The same measurement at several points along the run, so influence can be read as a
+        # trajectory rather than a verdict. Omitted on what-if runs for the reason above.
+        "jacobian_series": jacobian_series if not parameter_overrides else None,
         "jacobian_components": component_entries or None,
         "jacobian_gram": jacobian_gram,
         "hessian": hessian,

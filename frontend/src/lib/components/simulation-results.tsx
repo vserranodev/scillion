@@ -170,7 +170,7 @@ export function SimulationResultsPanel({
   return (
     <div className="space-y-6">
 
-      {/* Headline — stateful parameters */}
+      {/* Headline — the quantities that carry state */}
       {Object.keys(result.parameters ?? {}).length > 0 && (
         <div>
           <p className="text-[10px] font-bold uppercase tracking-widest text-white/30 mb-2">Parameters</p>
@@ -221,7 +221,7 @@ export function SimulationResultsPanel({
             <div>
               <div className="flex items-center gap-2 mb-4">
                 <p className="text-[11px] font-bold uppercase tracking-widest text-white/40">Parameter sensitivity</p>
-                <InfoButton align="right" text="Shows how much each stateless parameter influences the final stateful parameter values. A larger bar means a small change to that parameter has a big effect on the outcome — these are your highest-leverage levers. Bars pointing right are positive (increasing the parameter grows the result); left means negative." />
+                <InfoButton align="right" text="Shows how much each parameter influences the final values of the ones that carry state. A larger bar means a small change to that parameter has a big effect on the outcome — these are your highest-leverage levers. Bars pointing right are positive (increasing the parameter grows the result); left means negative." />
               </div>
               <BarChart items={gradients} height={280} />
             </div>

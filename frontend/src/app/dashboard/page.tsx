@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { DelBtn, EditBtn, EditStateModal, Navbar, Shell, AIChatWidget, UserSettingsWidget, ConfirmModal, PatternsModal, ExpandableText, InfoButton } from "@/lib/components";
+import { DelBtn, EditBtn, EditStateModal, Navbar, AIChatWidget, UserSettingsWidget, ConfirmModal, ExpandableText, InfoButton } from "@/lib/components";
 import {
   getStates,
   deleteState,
@@ -211,7 +211,6 @@ export default function DashboardPage() {
   const [creatingState, setCreatingState] = useState(false);
   const [editingState, setEditingState] = useState<StateRead | null>(null);
   const [deletingStateId, setDeletingStateId] = useState<number | null>(null);
-  const [patternsOpen, setPatternsOpen] = useState(false);
   const [agentContext, setAgentContext] = useState<{ stateId: number | null; sessionId: string }>(() => {
     const cachedId = typeof window !== "undefined" ? localStorage.getItem("lastAgentStateId") : null;
     const cachedSession = typeof window !== "undefined" ? localStorage.getItem("lastAgentSessionId") : null;
@@ -322,7 +321,7 @@ export default function DashboardPage() {
                   <div className="p-3 grid grid-cols-3 gap-1.5">
                     <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
                       <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.88)" }}>Model structure</p>
-                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>Stateful and stateless parameters. Wire them to describe how your system works.</p>
+                      <p className="text-[10.5px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>Name your system's parameters, give it a formula, and let the engine work out how it evolves.</p>
                     </div>
                     <div className="p-2.5 rounded-xl" style={{ background: "rgba(var(--fg-rgb),0.03)", border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
                       <p className="text-[11px] font-semibold mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.88)" }}>Patterns from data</p>
@@ -350,21 +349,6 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setPatternsOpen(true)}
-              className="flex items-center gap-2 rounded-xl px-4 py-2 text-[13px] font-semibold transition-all duration-150"
-              style={{
-                background: "rgba(var(--fg-rgb),0.05)",
-                color: "rgba(var(--fg-rgb),0.7)",
-                border: "1px solid rgba(var(--fg-rgb),0.1)",
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.09)"; e.currentTarget.style.transform = "translateY(-1px)"; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(var(--fg-rgb),0.05)"; e.currentTarget.style.transform = "translateY(0)"; }}
-            >
-              <span style={{ color: "var(--accent)" }}>◈</span>
-              Models from data
-            </button>
             <button
               type="button"
               onClick={() => setCreatingState(true)}
@@ -540,16 +524,6 @@ export default function DashboardPage() {
           onSaved={() => { setEditingState(null); void loadStates(); }}
         />
       )}
-
-      <PatternsModal
-        open={patternsOpen}
-        onClose={() => setPatternsOpen(false)}
-        onApplied={(newStateId) => {
-          setPatternsOpen(false);
-          router.refresh(); // Invalidate router cache so list is fresh on back-navigation
-          router.push(`/dashboard/${newStateId}`);
-        }}
-      />
 
       <AIChatWidget showChatManager stateId={agentContext.stateId} sessionId={agentContext.sessionId} />
       <UserSettingsWidget defaultOpen={!isLoading && states.length === 0} />

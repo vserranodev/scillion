@@ -295,8 +295,7 @@ function ActionApprovalModalContent({ action, stateId, onApproved, onRejected, o
                       <select value={triggerParameter} onChange={(e) => setTriggerParameter(e.target.value)}
                         style={{ ...inputStyle, flex: 1, fontSize: 11, fontFamily: "monospace", appearance: "none" }}>
                         <option value="">Select parameter…</option>
-                        {[...parameters.filter(p => p.kind === "stateful"), ...parameters.filter(p => p.kind === "stateless")]
-                          .map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
+                        {parameters.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
                       </select>
                     ) : (
                       <input type="text" value={triggerParameter} onChange={(e) => setTriggerParameter(e.target.value)}
@@ -334,7 +333,7 @@ function ActionApprovalModalContent({ action, stateId, onApproved, onRejected, o
                           <select value={triggerValueParam} onChange={(e) => setTriggerValueParam(e.target.value)}
                             style={{ ...inputStyle, flex: 1, fontSize: 11, fontFamily: "monospace", appearance: "none" }}>
                             <option value="">Compare against…</option>
-                            {[...parameters.filter(p => p.kind === "stateful"), ...parameters.filter(p => p.kind === "stateless")]
+                            {parameters
                               .filter(p => p.name !== triggerParameter)
                               .map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
                           </select>

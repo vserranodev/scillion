@@ -17,7 +17,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
-from backend.engine import Element, State, Stateful, Stateless
+from backend.engine import Element, Parameter, State
 
 
 class TorchElement(Element):
@@ -133,15 +133,25 @@ class Embeddings:
         With `output` named, forward returns that single quantity instead of the aggregate — the same
         unrolled simulation differentiated against one variable, so second-order structure can be
         read with respect to any node rather than one privileged sum."""
-        statefuls = state.stateful_parameters
-        constants = [s for s in state.stateless_parameters if s.operation is None]
-        leaves = list(statefuls) + constants
+        def carries_state(parameter):
+            """Read off the formula, never declared: a parameter whose own name is among its
+            operands depends on its previous value."""
+            return parameter in parameter.operands
+
+        def seeded(parameter):
+            """Whether its value at t=0 is its own — which is what a gradient can reach. A constant's
+            is, and so is that of anything reading its own past. A level's is not: it is recomputed
+            from its formula at every step, t=0 included."""
+            return parameter.operation is None or carries_state(parameter)
+
+        leaves = [parameter for parameter in state.parameters if seeded(parameter)]
+        stateful = [parameter for parameter in state.parameters if carries_state(parameter)]
 
         def base(parameter):
             element = parameter.initial_value if hasattr(parameter, "initial_value") else parameter.value
             return float(np.ravel(element.value)[0])
 
-        scales = [max(abs(base(s)), 1.0) for s in statefuls]
+        scales = [max(abs(base(parameter)), 1.0) for parameter in stateful]
         theta0 = torch.tensor([base(leaf) for leaf in leaves], requires_grad=True)
 
         def evaluate(parameter, value):
@@ -152,15 +162,15 @@ class Embeddings:
         def forward(theta):
             value = {leaf.name: theta[index] for index, leaf in enumerate(leaves)}
             for _ in range(steps):
-                for stateless in state.stateless_parameters:    # recompute derived
-                    if stateless.operation is not None:
-                        value[stateless.name] = evaluate(stateless, value)
-                for stateful in statefuls:                      # accumulate increment × dt
-                    if stateful.operation is not None:
-                        value[stateful.name] = value[stateful.name] + evaluate(stateful, value) * dt
+                # One pass, in the order the engine resolved. There is no accumulation step to add
+                # here any more: a formula that accumulates says so itself, and a self-reference
+                # reads `value[name]` from before this line assigns it — the previous step.
+                for parameter in state.parameters:
+                    if parameter.operation is not None:
+                        value[parameter.name] = evaluate(parameter, value)
             if output is not None:
                 return value[output]
-            return sum(value[s.name] / scale for s, scale in zip(statefuls, scales))
+            return sum(value[p.name] / scale for p, scale in zip(stateful, scales))
 
         return forward, theta0
 
@@ -180,8 +190,7 @@ class Embeddings:
         def _parameters(state):
             """Declared parameters, minus the engine's internal `_coefficient_` wrappers for literals
             (constants folded into operations, never couplings)."""
-            parameters = list(state.stateful_parameters) + list(state.stateless_parameters)
-            return [parameter for parameter in parameters if "_coefficient_" not in parameter.name]
+            return [parameter for parameter in state.parameters if "_coefficient_" not in parameter.name]
 
         @classmethod
         def _adjacency_matrix_(cls, state):
@@ -265,27 +274,34 @@ class Embeddings:
             linear (coefficients ∝ 1/√fan-in), plus a bilinear term on a `nonlinearity` fraction of
             multi-operand stateless nodes, so the declared structure is exactly the operand graph."""
             rng = np.random.default_rng(seed)
-            kinds = ["stateful"] * (n // 2) + ["stateless"] * (n - n // 2)
-            rng.shuffle(kinds)
-            parameters = [
-                Stateful(name=f"v{i}", value=float(rng.normal())) if kind == "stateful"
-                else Stateless(name=f"v{i}", operation=None, operands=[float(rng.normal())])
-                for i, kind in enumerate(kinds)
-            ]
-            for i, kind in enumerate(kinds):
-                reachable = range(i) if kind == "stateless" else range(n)
+            # Half the draws accumulate and half are levels — the same distribution as before, but
+            # now that is a property of the formula each one gets rather than of two classes: an
+            # accumulator is drawn by putting the parameter into its own operand list.
+            accumulates = [True] * (n // 2) + [False] * (n - n // 2)
+            rng.shuffle(accumulates)
+            parameters = [Parameter(name=f"v{i}", value=float(rng.normal())) for i in range(n)]
+
+            for i, accumulating in enumerate(accumulates):
+                # A level may only read earlier variables, so the instantaneous part stays acyclic;
+                # an accumulator reads its own past, which is what lets it close a loop.
+                reachable = range(n) if accumulating else range(i)
                 operands = [parameters[j] for j in reachable if rng.random() < density]
-                if operands:
-                    # nonlinearity only on stateless (instantaneous, bounded); a bilinear term in a
-                    # stateful accumulator would compound and blow up.
-                    product = kind == "stateless" and len(operands) >= 2 and rng.random() < nonlinearity
-                    coefficients = rng.normal(size=len(operands) + int(product)) / np.sqrt(len(operands))
+                if not operands:
+                    continue
+                # Nonlinearity only on levels — instantaneous and bounded. A bilinear term inside an
+                # accumulator compounds and blows up.
+                product = not accumulating and len(operands) >= 2 and rng.random() < nonlinearity
+                coefficients = rng.normal(size=len(operands) + int(product)) / np.sqrt(len(operands))
+                increment = cls._operation(coefficients, product=product)
+
+                if accumulating:
+                    parameters[i].operands = [parameters[i]] + operands
+                    parameters[i].operation = lambda previous, *rest, step=increment: previous + step(*rest)
+                else:
                     parameters[i].operands = operands
-                    parameters[i].operation = cls._operation(coefficients, product=product)
-            return State(
-                stateful_parameters=[p for p, kind in zip(parameters, kinds) if kind == "stateful"],
-                stateless_parameters=[p for p, kind in zip(parameters, kinds) if kind == "stateless"],
-            )
+                    parameters[i].operation = increment
+
+            return State(parameters)
 
         @classmethod
         def _dataset(cls, states=None, n_systems=300, n=8, density=0.3, nonlinearity=0.5, seed=0):

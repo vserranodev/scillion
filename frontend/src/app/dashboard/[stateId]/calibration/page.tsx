@@ -357,10 +357,8 @@ export default function CalibrationPage() {
     });
   }, [selectedSimId, simulations]);
 
-  // All observable variable names
-  const allVarOptions = [
-    ...parameters.map((p) => ({ name: p.name, kind: p.kind })),
-  ];
+  // All observable parameter names
+  const allVarOptions = parameters.map((p) => ({ name: p.name }));
 
   const addEntry = () => {
     const id = `entry-${++entryCounterRef.current}`;
@@ -424,7 +422,7 @@ export default function CalibrationPage() {
     try {
       const updates = result.suggestions
         .filter((s) => visibleIds.has(s.parameter_id))
-        .map((s) => ({ parameter_id: s.parameter_id, kind: s.kind, new_value: s.suggested_value }));
+        .map((s) => ({ parameter_id: s.parameter_id, new_value: s.suggested_value }));
       const res = await applyCalibration({
         path: { state_id: stateIdNum },
         body: { updates },
@@ -573,7 +571,7 @@ export default function CalibrationPage() {
                       },
                       {
                         title: "How it works",
-                        body: "Every simulation quietly builds an influence map: for each parameter, it records how much a small change in that parameter would move each stateful parameter. When you run calibration, the engine measures the gap between predicted and observed, then solves a single equation across all parameters at once — finding the combination of proportional adjustments that minimises the total gap. Parameters are compared fairly: a 10% change to a small value (0.38) and a 10% change to a large one (7,000,000) are treated as equally costly. For large drift (above 20%), the engine takes a conservative step to avoid overshooting — apply the suggestions, re-simulate, then re-calibrate. Each round closes the gap further.",
+                        body: "Every simulation quietly builds an influence map: for each parameter, it records how much a small change in that parameter would move each of the others. When you run calibration, the engine measures the gap between predicted and observed, then solves a single equation across all parameters at once — finding the combination of proportional adjustments that minimises the total gap. Parameters are compared fairly: a 10% change to a small value (0.38) and a 10% change to a large one (7,000,000) are treated as equally costly. For large drift (above 20%), the engine takes a conservative step to avoid overshooting — apply the suggestions, re-simulate, then re-calibrate. Each round closes the gap further.",
                         example: "observed: revenue = 148.5 at step 12\nobserved: churn_rate = 0.043 (last step)",
                       },
                       {
@@ -582,7 +580,7 @@ export default function CalibrationPage() {
                       },
                       {
                         title: "Applying changes",
-                        body: "Stateless parameter suggestions update the constant value used in operations. Stateful parameter suggestions update the initial value — the starting point for the next simulation. Useful for parameters you actively control (budget, headcount) but won't fix a wrong operation or a missing relationship.",
+                        body: "For a parameter with no formula, the suggestion updates the value used everywhere it appears. For one that builds on its own past, it updates what the parameter holds at step 0 — the starting point for the next simulation. Useful for parameters you actively control (budget, headcount) but won't fix a wrong operation or a missing relationship.",
                       },
                     ] as { title: string; body: string; example?: string }[]).map(({ title, body, example }) => (
                       <details key={title} className="group rounded-lg overflow-hidden" style={{ border: "1px solid rgba(var(--fg-rgb),0.07)" }}>
@@ -1104,12 +1102,12 @@ export default function CalibrationPage() {
                             {/* Name + kind */}
                             <div className="flex flex-col gap-1 min-w-0 flex-shrink-0" style={{ width: "110px" }}>
                               <span className="text-[11px] font-semibold truncate" style={{ color: "var(--fg)" }}>{vd.name}</span>
-                              <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded self-start"
-                                style={vd.kind === "stateful"
-                                  ? { background: "rgba(var(--c-amber-rgb),0.12)", color: "rgba(var(--c-amber-rgb),1)" }
-                                  : { background: "rgba(var(--c-blue-rgb),0.12)", color: "rgba(var(--c-blue-rgb),1)" }}>
-                                {vd.kind === "stateful" ? "stateful" : "stateless"}
-                              </span>
+                              {vd.stateful && (
+                                <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded self-start"
+                                  style={{ background: "rgba(var(--c-amber-rgb),0.12)", color: "rgba(var(--c-amber-rgb),1)" }}>
+                                  carries state
+                                </span>
+                              )}
                             </div>
 
                             {/* Drift chart — hidden on small screens */}
@@ -1192,7 +1190,7 @@ export default function CalibrationPage() {
                             },
                             {
                               title: "What gets changed when you apply",
-                              body: "Stateless parameter suggestions update the constant value used in equations. Stateful parameter suggestions update the initial value — the starting point for the next simulation. Useful for parameters you actively control (budget, headcount) but won't fix a wrong formula or a missing relationship.",
+                              body: "For a parameter with no formula, the suggestion updates the value used everywhere it appears. For one that builds on its own past, it updates what the parameter holds at step 0 — the starting point for the next simulation. Useful for parameters you actively control (budget, headcount) but won't fix a wrong formula or a missing relationship.",
                             },
                             {
                               title: "Nothing applies automatically",
@@ -1306,12 +1304,12 @@ export default function CalibrationPage() {
                               {/* Row 1: name + kind + adjustment */}
                               <div className="flex items-center gap-1.5 mb-2">
                                 <span className="text-[12px] font-semibold truncate" style={{ color: "var(--fg)" }}>{s.parameter_name}</span>
-                                <span className="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wide flex-shrink-0"
-                                  style={s.kind === "stateful"
-                                    ? { background: "rgba(var(--c-amber-rgb),0.12)", color: "rgba(var(--c-amber-rgb),1)" }
-                                    : { background: "rgba(var(--c-blue-rgb),0.12)", color: "rgba(var(--c-blue-rgb),1)" }}>
-                                  {s.kind === "stateful" ? "stateful" : "stateless"}
-                                </span>
+                                {s.stateful && (
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wide flex-shrink-0"
+                                    style={{ background: "rgba(var(--c-amber-rgb),0.12)", color: "rgba(var(--c-amber-rgb),1)" }}>
+                                    carries state
+                                  </span>
+                                )}
                                 <div className="ml-auto flex items-center gap-1.5 flex-shrink-0">
                                   {isLargeAdj && <LargeAdjWarning />}
                                   <div className="text-right">

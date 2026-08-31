@@ -11,7 +11,7 @@ import { OperationInput } from "./operation-input";
 const OperationInfoContent = (
   <div className="px-3 py-3 space-y-2.5">
     <p className="text-[9px] font-bold uppercase tracking-widest text-white/30">Formula</p>
-    <p className="text-[11px] leading-relaxed text-white/55">Reference any parameter by its exact name. Operations work the same for both kinds — the only difference is what happens with the result: stateless replaces its value each step, stateful adds the result to its running total.</p>
+    <p className="text-[11px] leading-relaxed text-white/55">Reference any parameter by its exact name. The formula gives this parameter&apos;s value at each step. Name the parameter itself in it — <code className="font-mono text-white/70">cash + revenue - burn</code> — and each step builds on the one before; leave it out and the value is computed fresh every step.</p>
     <div>
       <p className="text-[9px] font-bold uppercase tracking-widest text-white/25 mb-1.5">Supported operators</p>
       <div className="flex gap-1 flex-wrap">
@@ -21,18 +21,18 @@ const OperationInfoContent = (
       </div>
     </div>
     <div>
-      <p className="text-[9px] font-bold uppercase tracking-widest text-blue-400/40 mb-0.5">Example</p>
-      <code className="text-[10px] font-mono text-blue-300/70">interest_rate * capital_base</code>
+      <p className="text-[9px] font-bold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--c-amber-rgb),0.45)" }}>Example</p>
+      <code className="text-[10px] font-mono" style={{ color: "rgba(var(--c-amber-rgb),0.8)" }}>interest_rate * capital_base</code>
     </div>
   </div>
 );
 
 type Props =
-  | { mode: "create"; stateId: number; stateful_parameters: ParameterRead[]; stateless_parameters: ParameterRead[]; onClose: () => void; onSaved: () => void; suggestedOperation?: string; suggestedName?: string; suggestedOperands?: Operand[]; suggestedValue?: string; suggestedDescription?: string }
-  | { mode: "edit"; variable: ParameterRead; stateful_parameters: ParameterRead[]; stateless_parameters: ParameterRead[]; onClose: () => void; onSaved: () => void; suggestedOperation?: string; suggestedName?: string; suggestedOperands?: Operand[]; suggestedValue?: string; suggestedDescription?: string };
+  | { mode: "create"; stateId: number; parameters: ParameterRead[]; onClose: () => void; onSaved: () => void; suggestedOperation?: string; suggestedName?: string; suggestedOperands?: Operand[]; suggestedValue?: string; suggestedDescription?: string }
+  | { mode: "edit"; variable: ParameterRead; parameters: ParameterRead[]; onClose: () => void; onSaved: () => void; suggestedOperation?: string; suggestedName?: string; suggestedOperands?: Operand[]; suggestedValue?: string; suggestedDescription?: string };
 
 export function EditVariableModal(props: Props) {
-  const { onClose, onSaved, stateful_parameters, stateless_parameters } = props;
+  const { onClose, onSaved, parameters } = props;
   const isCreate = props.mode === "create";
   const suggestedName = "suggestedName" in props ? props.suggestedName : undefined;
   const suggestedOp = "suggestedOperation" in props ? props.suggestedOperation : undefined;
@@ -42,8 +42,6 @@ export function EditVariableModal(props: Props) {
   const existingValue = isCreate ? undefined : (Array.isArray(props.variable.value) ? Number(props.variable.value[0] ?? 0) : Number(props.variable.value ?? 0));
   const existingDeviation = isCreate ? undefined : (typeof props.variable.deviation === "number" ? props.variable.deviation : 0);
 
-  const existingKind = isCreate ? "stateless" : (props as {variable: ParameterRead}).variable.kind;
-  const [kind, setKind] = useState<"stateful" | "stateless">(existingKind as "stateful" | "stateless");
   const [name, setName] = useState(isCreate ? (suggestedName ?? "") : (suggestedName ?? (props as {variable: ParameterRead}).variable.name));
   const [value, setValue] = useState(isCreate ? (suggestedVal ?? "0") : (suggestedVal ?? String(existingValue ?? 0)));
   const [deviation, setDeviation] = useState(isCreate ? "0" : String((existingDeviation ?? 0) * 100));
@@ -58,6 +56,12 @@ export function EditVariableModal(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [opFocused, setOpFocused] = useState(false);
 
+  // Whether this parameter carries state is not a setting — it is whether its own name appears in
+  // its formula. Derived live so the form reflects what the user is typing.
+  const trimmedName = name.trim();
+  const carriesState = trimmedName.length > 0 && new RegExp(`\\b${trimmedName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(operation);
+  const accent = "rgba(var(--c-amber-rgb),0.9)";
+
   async function handleSave() {
     if (!name.trim()) return;
     setBusy(true);
@@ -71,7 +75,6 @@ export function EditVariableModal(props: Props) {
         body: {
           state_id: props.mode === "create" ? props.stateId : 0,
           name: name.trim(),
-          kind,
           value: parseFloat(value) || 0,
           deviation: dev,
           operation: trimmedOperation,
@@ -116,8 +119,9 @@ export function EditVariableModal(props: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4 shrink-0">
-          <h3 className="text-[14px] font-semibold" style={{ color: kind === "stateful" ? "rgba(var(--c-amber-rgb),0.9)" : "rgba(96,165,250,0.9)" }}>
-            {isCreate ? `New ${kind} parameter` : `Edit ${kind} parameter`}
+          <h3 className="text-[14px] font-semibold" style={{ color: accent }}>
+            {carriesState && <span className="font-mono mr-1" title="Its formula names itself, so each step builds on the one before">↻</span>}
+            {isCreate ? "New parameter" : "Edit parameter"}
           </h3>
           <button type="button" onClick={onClose} className="text-[18px] leading-none transition-opacity duration-150" style={{ color: "var(--fg)", opacity: 0.4 }} onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")} onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.4")}>×</button>
         </div>
@@ -125,44 +129,23 @@ export function EditVariableModal(props: Props) {
         <div className="overflow-y-auto flex-1 pr-1 space-y-4">
           {error && <p className="text-[12px]" style={{ color: "var(--error)" }}>{error}</p>}
 
-          {/* Kind selector — only shown when creating; kind is immutable after creation */}
-          {isCreate && (
-            <div className="flex gap-2">
-              {(["stateful", "stateless"] as const).map(k => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setKind(k)}
-                  className="flex-1 py-2 rounded-lg text-[11px] font-semibold transition-all"
-                  style={kind === k
-                    ? k === "stateful"
-                      ? { background: "rgba(var(--c-amber-rgb),0.12)", border: "1px solid rgba(var(--c-amber-rgb),0.45)", color: "rgba(var(--c-amber-rgb),0.9)" }
-                      : { background: "rgba(var(--c-blue-rgb),0.12)", border: "1px solid rgba(var(--c-blue-rgb),0.45)", color: "rgba(var(--c-blue-rgb),0.9)" }
-                    : { background: "transparent", border: "1px solid var(--border-subtle)", color: "rgba(var(--fg-rgb),0.45)" }
-                  }
-                >
-                  {k === "stateful" ? "Stateful" : "Stateless"}
-                </button>
-              ))}
-            </div>
-          )}
-
           <div className="flex items-end gap-2.5">
             <Input label="Name" value={name} onChange={setName} placeholder="birth_rate" grow required maxLength={30} />
-            {/* Value: always shown for stateful (initial value), shown for stateless only when no operation (constant) */}
-            {(kind === "stateful" || !operation.trim()) && (
+            {/* The value is what the parameter holds at step 0. A formula that does not name this
+                parameter overwrites it on the first step, so there is nothing to set. */}
+            {(carriesState || !operation.trim()) && (
               <div className="flex flex-col">
                 <div className="flex items-center mb-1.5">
                   <span className="text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "var(--fg)", opacity: 0.7 }}>
-                    {kind === "stateful" ? "Initial value" : "Value"}
+                    {carriesState ? "Initial value" : "Value"}
                   </span>
-                  <InfoButton text={kind === "stateful" ? "Starting value before the first step. The operation defines how it changes each step." : "Fixed value used directly at every step. Set a formula above to make it computed instead."} />
+                  <InfoButton text={carriesState ? "What it holds before the first step. Its formula builds every later value on this one." : "Fixed value used directly at every step. Set a formula above to make it computed instead."} />
                 </div>
                 <input type="number" step="any" value={value} onChange={(e) => setValue(e.target.value)} placeholder="0" className="w-20 h-10 rounded-lg px-3 text-[12px] font-mono bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-white/85 outline-none focus:border-[rgba(var(--accent-rgb),0.35)]" />
               </div>
             )}
-            {/* Deviation: only for stateless constants (stateful deviation is set at state level) */}
-            {kind === "stateless" && !operation.trim() && (
+            {/* Deviation applies to a value that is set rather than computed. */}
+            {!operation.trim() && (
               <div className="flex flex-col">
                 <div className="flex items-center mb-1.5"><span className="text-[10px] font-semibold uppercase tracking-[0.14em]" style={{ color: "var(--fg)", opacity: 0.7 }}>Deviation</span><InfoButton text="Monte Carlo noise range as a percentage of the value. At 35%, each simulation run samples this parameter from ±35% of its base value — revealing how sensitive your model is to uncertainty in this parameter." /></div>
                 <input type="number" step="any" value={deviation} onChange={(e) => setDeviation(e.target.value)} placeholder="35" className="w-20 h-10 rounded-lg px-3 text-[12px] font-mono bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-white/85 outline-none focus:border-[rgba(var(--accent-rgb),0.35)]" />
@@ -178,9 +161,8 @@ export function EditVariableModal(props: Props) {
             <OperationInput
               value={operation}
               onChange={setOperation}
-              placeholder={kind === "stateful" ? "inflow - outflow" : "interest_rate * capital_base"}
-              stateful_parameters={stateful_parameters}
-              stateless_parameters={stateless_parameters}
+              placeholder={trimmedName ? `${trimmedName} + inflow - outflow` : "interest_rate * capital_base"}
+              parameters={parameters}
               focused={opFocused}
               onFocus={() => setOpFocused(true)}
               onBlur={() => setOpFocused(false)}
@@ -190,14 +172,17 @@ export function EditVariableModal(props: Props) {
           <OperandPicker
             operands={operands}
             onChange={setOperands}
-            stateful_parameters={stateful_parameters}
-            stateless_parameters={stateless_parameters}
+            parameters={parameters}
             onInsert={(token) => setOperation((prev) => prev ? `${prev} ${token}` : token)}
           />
 
           <Hint>
             Reference any parameter by name. Use <M>+</M> <M>-</M> <M>*</M> <M>/</M> between names and numbers.
-            {kind === "stateful" && <> Result is added to the current value each step (<M>v += result × dt</M>).</>}
+            {carriesState
+              ? <> Names itself, so each step builds on the one before.</>
+              : trimmedName && operation.trim()
+                ? <> Computed fresh each step. Write <M>{trimmedName}</M> into the formula to build on its previous value instead.</>
+                : null}
           </Hint>
 
           <div>

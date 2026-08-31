@@ -12,18 +12,12 @@ type Props =
   | { mode: "edit"; state: StateRead; onClose: () => void; onSaved: () => void; suggestedName?: string; suggestedDescription?: string };
 
 function initAxes(props: Props): Axis[] {
-  if (props.mode === "create") return [{ size: "1", name: "", labels: [] }];
-  const d = props.state.dimensionality ?? 1;
-  const l = props.state.labels;
-  const axisLabels = props.state.axis_labels ?? [];
-  if (Array.isArray(d)) {
-    return d.map((size, i) => ({
-      size: String(size),
-      name: axisLabels[i] ?? "",
-      labels: Array.isArray(l?.[i]) ? (l![i] as string[]) : [],
-    }));
-  }
-  return [{ size: String(d), name: axisLabels[0] ?? "", labels: Array.isArray(l?.[0]) ? [] : (l as string[] | null) ?? [] }];
+  if (props.mode === "create" || !props.state.axes?.length) return [{ size: "1", name: "", labels: [] }];
+  return props.state.axes.map(axis => ({
+    size: String(axis.size ?? axis.labels?.length ?? 1),
+    name: axis.name,
+    labels: axis.labels ?? [],
+  }));
 }
 
 export function EditStateModal(props: Props) {
@@ -35,12 +29,8 @@ export function EditStateModal(props: Props) {
   const [name, setName] = useState(isEdit ? props.state.name ?? "" : (suggestedName ?? ""));
   const [description, setDescription] = useState(isEdit ? (suggestedDesc ?? props.state.description ?? "") : (suggestedDesc ?? ""));
   const [axes, setAxes] = useState<Axis[]>(() => initAxes(props));
-  const [dimensionDeviations, setDimensionDeviations] = useState<(number | undefined)[]>(
-    isEdit ? (props.state.dimension_deviations ?? []).map((d) => d === 0 ? undefined : d) : []
-  );
   const [labelsOpenAxes, setLabelsOpenAxes] = useState<Set<number>>(new Set());
   const [nameEditingAxes, setNameEditingAxes] = useState<Set<number>>(new Set());
-  const [advancedOpenSlots, setAdvancedOpenSlots] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resetConfirm, setResetConfirm] = useState(false);
@@ -75,32 +65,14 @@ export function EditStateModal(props: Props) {
     });
   }
 
-  function toggleAdvancedSlot(slotIndex: number) {
-    setAdvancedOpenSlots(prev => {
-      const next = new Set(prev);
-      next.has(slotIndex) ? next.delete(slotIndex) : next.add(slotIndex);
-      return next;
-    });
-  }
-
-  function setDimensionDeviation(index: number, value: string) {
-    setDimensionDeviations(prev => {
-      const next = [...prev];
-      next[index] = value === "" ? undefined : parseFloat(value);
-      return next;
-    });
-  }
-
   async function handleResetDeviations() {
     if (!isEdit) return;
     setResetting(true);
     const paramsRes = await getParameters({ query: { state_id: props.state.id } });
     const allParams = paramsRes.data ?? [];
-    await Promise.all([
-      updateState({ path: { state_id: props.state.id }, body: { dimension_deviations: null } }),
-      ...allParams.map((p) => updateParameter({ path: { parameter_id: p.id }, body: { deviation: 0.25 } })),
-    ]);
-    setDimensionDeviations([]);
+    await Promise.all(
+      allParams.map((p) => updateParameter({ path: { parameter_id: p.id }, body: { deviation: 0.25 } })),
+    );
     setResetting(false);
     setResetConfirm(false);
   }
@@ -110,36 +82,21 @@ export function EditStateModal(props: Props) {
     setBusy(true);
     setError(null);
 
-    const resolvedDimensionality: number | number[] = isMultiAxis ? axes.map(axisSize) : axisSize(axes[0]);
-
-    const resolvedLabels: string[] | string[][] | null = (() => {
-      if (flatDim <= 1) return null;
-      if (isMultiAxis) {
-        return axes.map((ax, i) =>
-          Array.from({ length: axisSize(ax) }, (_, j) => ax.labels[j]?.trim() || `Axis ${i + 1} · ${j + 1}`)
-        );
-      }
-      const size = axisSize(axes[0]);
-      const flat = Array.from({ length: size }, (_, i) => axes[0].labels[i] ?? "");
-      return flat.some(l => l.trim()) ? flat : null;
-    })();
-
-    const resolvedDimensionDeviations = flatDim > 1 && dimensionDeviations.some(d => d !== undefined && d !== 0)
-      ? Array.from({ length: flatDim }, (_, i) => dimensionDeviations[i] ?? 0)
-      : null;
-
-    const resolvedAxisLabels: string[] | null = (() => {
-      const names = axes.map(ax => ax.name.trim());
-      return names.some(n => n) ? names : null;
-    })();
+    // An axis of one component is no axis at all — a model with none is a plain scalar model.
+    // Labels are sent only when the modeller wrote some; otherwise the axis carries just its size.
+    const resolvedAxes = flatDim <= 1 ? [] : axes.map((ax, i) => {
+      const size = axisSize(ax);
+      const written = Array.from({ length: size }, (_, j) => ax.labels[j]?.trim() ?? "");
+      return {
+        name: ax.name.trim() || `Axis ${i + 1}`,
+        ...(written.some(l => l) ? { labels: written.map((l, j) => l || `${j + 1}`) } : { size }),
+      };
+    });
 
     const body = {
       name: name.trim(),
       description: description.trim() || null,
-      dimensionality: resolvedDimensionality,
-      labels: resolvedLabels,
-      axis_labels: resolvedAxisLabels,
-      dimension_deviations: resolvedDimensionDeviations,
+      axes: resolvedAxes,
     };
 
     const result = isEdit
@@ -302,39 +259,10 @@ export function EditStateModal(props: Props) {
                               type="text"
                               value={ax.labels[slotIndex] ?? ""}
                               onChange={(e) => setAxisLabel(axisIndex, slotIndex, e.target.value)}
-                              placeholder={`Dimension ${slotIndex + 1}`}
+                              placeholder={`Component ${slotIndex + 1}`}
                               className="w-full h-[28px] rounded-lg px-3 text-[12px]"
                               style={inputStyle}
                             />
-                            {/* Per-slot deviation only for single-axis 1D */}
-                            {!isMultiAxis && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => toggleAdvancedSlot(slotIndex)}
-                                  className="text-[10px] font-medium px-1 transition-opacity"
-                                  style={{ color: "rgba(var(--fg-rgb),0.35)" }}
-                                >
-                                  Deviation {advancedOpenSlots.has(slotIndex) ? "▲" : "▼"}
-                                </button>
-                                {advancedOpenSlots.has(slotIndex) && (
-                                  <div className="flex items-center gap-2 pl-1">
-                                    <input
-                                      type="number"
-                                      value={dimensionDeviations[slotIndex] ?? ""}
-                                      onChange={(e) => setDimensionDeviation(slotIndex, e.target.value)}
-                                      placeholder="0.0"
-                                      step="0.01"
-                                      min="-1"
-                                      max="1"
-                                      className="w-20 h-[26px] rounded-lg px-2 text-[11px]"
-                                      style={inputStyle}
-                                    />
-                                    <InfoButton text="Deviation offset for this dimension, added on top of each variable's own deviation." align="center" />
-                                  </div>
-                                )}
-                              </>
-                            )}
                           </div>
                         ))}
                       </div>

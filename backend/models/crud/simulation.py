@@ -54,12 +54,13 @@ async def create_optimization(
         select(Parameter).where(
             Parameter.id == optimization_schema.target_parameter_id,
             Parameter.state_id == optimization_schema.state_id,
-            Parameter.kind == "stateful",
         )
     )
     db_target_parameter = target_parameter_result.scalar_one_or_none()
-    if not db_target_parameter:
-        raise HTTPException(status_code=404, detail="Target parameter not found or is not a stateful parameter")
+    # Checked after the query: statefulness is read off the formula, so there is no column to
+    # compare against in SQL.
+    if not db_target_parameter or not db_target_parameter.stateful:
+        raise HTTPException(status_code=404, detail="Target parameter not found or does not carry state")
 
     optimization_data = optimization_schema.model_dump(
         include={

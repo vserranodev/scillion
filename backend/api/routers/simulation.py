@@ -17,13 +17,12 @@ from services.agent.agent import (
 )
 from backend.database import get_db
 from backend.engine import (
-    Stateless as engine_stateless_parameter,
     Element as engine_element,
-    Stateful as engine_stateful_parameter,
+    Parameter as engine_parameter_class,
     display_value,
 )
 
-from services.state_builder import build_state_from_db as _build_state_from_db_service
+from services.state_builder import apply_constraints, build_state_from_db as _build_state_from_db_service
 from services.graph import build_model_graph
 from schemas.graph import ModelGraph
 from models.crud.simulation import (
@@ -82,25 +81,24 @@ async def _build_state_from_db(db_session: AsyncSession, state_id: int, user_id:
 
 
 def _get_simulation_target_parameter(
-    stateful_engine_by_id: dict[int, engine_stateful_parameter],
+    engine_by_id: dict[int, engine_parameter_class],
     target_parameter_id: int | None,
 ):
     if target_parameter_id is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="target_parameter_id is required")
-    target_parameter = stateful_engine_by_id.get(target_parameter_id)
+    target_parameter = engine_by_id.get(target_parameter_id)
     if not target_parameter:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target parameter not found in the state")
     return target_parameter
 
 
 def _get_simulation_parameters(
-    stateful_engine_by_id: dict[int, engine_stateful_parameter],
-    stateless_engine_by_id: dict[int, engine_stateless_parameter],
+    engine_by_id: dict[int, engine_parameter_class],
     parameter_ids: list[int],
 ):
     tunable_parameters = []
     for parameter_id in parameter_ids:
-        tunable_parameter = stateful_engine_by_id.get(parameter_id) or stateless_engine_by_id.get(parameter_id)
+        tunable_parameter = engine_by_id.get(parameter_id)
         if not tunable_parameter:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Parameter {parameter_id} not found in this state")
         tunable_parameters.append(tunable_parameter)
@@ -155,23 +153,22 @@ async def simulate_endpoint(
 
     try:
         logger.info("Building state from database...")
-        simulation_state, stateful_engine_by_id, stateless_engine_by_id = (
+        simulation_state, engine_by_id = (
             await _build_state_from_db(db_session, request.state_id, user_id=current_user.id)
         )
-        logger.info(f"State built successfully. Stateful: {len(stateful_engine_by_id)}, Stateless: {len(stateless_engine_by_id)}")
+        logger.info(f"State built successfully. Parameters: {len(engine_by_id)}")
 
         # Apply one-shot overrides (not persisted to DB)
         if request.parameter_overrides:
             for parameter_id, override_value in request.parameter_overrides.items():
-                engine_parameter = stateful_engine_by_id.get(parameter_id) or stateless_engine_by_id.get(parameter_id)
+                engine_parameter = engine_by_id.get(parameter_id)
                 if engine_parameter:
-                    existing = np.asarray(engine_parameter.initial_value.value if isinstance(engine_parameter, engine_stateful_parameter) else engine_parameter.value.value)
+                    # Both branches used to say the same thing twice — set the value at t=0 — and
+                    # only differed in which field the seed lived in per class. One class, one line.
+                    existing = np.asarray(engine_parameter.initial_value.value)
                     override_array = np.array(override_value, dtype=np.float64) if isinstance(override_value, list) else (np.ones_like(existing) * float(override_value) if existing.size > 1 else float(override_value))
-                    if isinstance(engine_parameter, engine_stateful_parameter):
-                        engine_parameter.initial_value = engine_element(override_array, label=engine_parameter.name)
-                        engine_parameter.reset()
-                    elif engine_parameter.operation is None:
-                        engine_parameter.value = engine_element(override_array, label=engine_parameter.name)
+                    engine_parameter.initial_value = engine_element(override_array, label=engine_parameter.name)
+                    engine_parameter.reset()
 
         logger.info(f"Running simulation for {request.steps} steps with dt={request.dt}")
         try:
@@ -179,7 +176,8 @@ async def simulate_endpoint(
             # must never keep the full-horizon autodiff graph in engine memory (cost grows with
             # steps × parameters and grinds large models to a halt). Gradients come from the single
             # graph-attached extra step below; the structure service computes its own Jacobian.
-            history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=False, constraints=_serialize_constraints(request.constraints))
+            apply_constraints(simulation_state, _serialize_constraints(request.constraints))
+            history = simulation_state.simulate(steps=request.steps, dt=request.dt, attach_graph=False)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         logger.info(f"Simulation completed successfully")
@@ -188,37 +186,32 @@ async def simulate_endpoint(
         # without keeping the full N-step computational graph in memory.
         simulation_state.step(dt=request.dt, attach_graph=True)
         gradient_matrix: dict = {}
-        all_stateless = list(stateless_engine_by_id.values())
-        all_stateful = list(stateful_engine_by_id.values())
+        all_parameters = list(engine_by_id.values())
 
         def gradients() -> dict:
-            return {
-                **{stateless.name: _scalar_grad(stateless.gradient) for stateless in all_stateless},
-                **{stateful.name: _scalar_grad(stateful.gradient) for stateful in all_stateful},
-            }
+            return {p.name: _scalar_grad(p.gradient) for p in all_parameters}
 
-        for stateful in all_stateful:
-            stateful.value.backprop()  # backprop from final accumulated value, not initial_value
-            gradient_matrix[stateful.name] = gradients()
-        for stateless in all_stateless:
-            if stateless.operation is not None and stateless.name not in gradient_matrix:
-                try:
-                    stateless.value.backprop()
-                    gradient_matrix[stateless.name] = gradients()
-                except Exception:
-                    pass
+        # One row per computed parameter. A parameter without a formula is a constant: nothing
+        # upstream of it to differentiate, so it has no row — only a column in everyone else's.
+        for parameter in all_parameters:
+            if parameter.operation is None:
+                continue
+            try:
+                parameter.value.backprop()
+                gradient_matrix[parameter.name] = gradients()
+            except Exception:
+                pass
 
         simulation_response = SimulationExecutionResponse(
             state_id=request.state_id,
             parameters={
                 parameter.name: display_value(parameter.value.value)
-                for parameter in list(stateful_engine_by_id.values()) + list(stateless_engine_by_id.values())
+                for parameter in all_parameters
                 if "_coefficient_" not in parameter.name
             },
             history=history,
             gradients={
-                stateless.name: display_value(stateless.gradient)
-                for stateless in stateless_engine_by_id.values()
+                parameter.name: display_value(parameter.gradient) for parameter in all_parameters
             } if request.attach_graph else {},
             gradient_matrix=gradient_matrix,
             constraints=request.constraints,
@@ -250,9 +243,9 @@ async def simulate_endpoint(
             context = SimulationContext(
                 source="simulate",
                 parameters={
-                    stateful.name: display_value(stateful.value.value)
-                    for stateful in stateful_engine_by_id.values()
-                    if isinstance(display_value(stateful.value.value), float)
+                    parameter.name: display_value(parameter.value.value)
+                    for parameter in all_parameters
+                    if isinstance(display_value(parameter.value.value), float)
                 },
                 optimization_history={},
                 target_value=0.0,
@@ -315,17 +308,14 @@ async def simulate_bulk_endpoint(
             name: str = str(state_obj.name) if state_obj.name else f"Model {state_id}"
             state_constraints = (request.constraints or {}).get(state_id)
             try:
-                simulation_state, stateful_by_id, stateless_by_id = await _build_state_from_db(
+                simulation_state, engine_by_id = await _build_state_from_db(
                     session, state_id, user_id=current_user.id
                 )
-                history = simulation_state.simulate(
-                    steps=request.steps,
-                    dt=request.dt,
-                    constraints=_serialize_constraints(state_constraints),
-                )
+                apply_constraints(simulation_state, _serialize_constraints(state_constraints))
+                history = simulation_state.simulate(steps=request.steps, dt=request.dt)
                 result = SimulationExecutionResponse(
                     state_id=state_id,
-                    parameters={p.name: display_value(p.value.value) for p in list(stateful_by_id.values()) + list(stateless_by_id.values()) if "_coefficient_" not in p.name},
+                    parameters={p.name: display_value(p.value.value) for p in engine_by_id.values() if "_coefficient_" not in p.name},
                     history=history,
                     gradients={},
                     gradient_matrix={},
@@ -439,17 +429,16 @@ async def optimize_endpoint(
     )
 
     try:
-        simulation_state, stateful_engine_by_id, stateless_engine_by_id = (
+        simulation_state, engine_by_id = (
             await _build_state_from_db(db_session, request.state_id, user_id=current_user.id)
         )
 
         target_parameter = _get_simulation_target_parameter(
-            stateful_engine_by_id,
+            engine_by_id,
             request.target_parameter_id,
         )
         tunable_parameters = _get_simulation_parameters(
-            stateful_engine_by_id,
-            stateless_engine_by_id,
+            engine_by_id,
             request.tunable_parameter_ids,
         )
 
@@ -496,9 +485,9 @@ async def optimize_endpoint(
             context = SimulationContext(
                 source="optimize",
                 parameters={
-                    stateful.name: display_value(stateful.value.value)
-                    for stateful in stateful_engine_by_id.values()
-                    if isinstance(display_value(stateful.value.value), float)
+                    parameter.name: display_value(parameter.value.value)
+                    for parameter in engine_by_id.values()
+                    if isinstance(display_value(parameter.value.value), float)
                 },
                 optimization_history={
                     key: [float(item) for item in values]

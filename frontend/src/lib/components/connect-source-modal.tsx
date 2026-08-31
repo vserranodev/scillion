@@ -8,6 +8,7 @@ import {
   type DataSourceConfig,
   type DataSourceTestResult,
 } from "@/lib/api";
+import { sameCoordinate } from "@/lib/utils";
 import { InfoButton } from "./ui";
 
 type AuthMethod = "none" | "api_key" | "bearer";
@@ -48,15 +49,16 @@ const ConnectSourceInfo = (
 );
 
 interface ConnectSourceModalProps {
-  kind: "parameter";
   entityId: number;
   entityName: string;
   stateId: number;
   currentSource: DataSourceConfig | null;
   onSaved: (source: DataSourceConfig | DataSourceConfig[] | null, fetchedValue?: number) => void;
   onClose: () => void;
-  dimensionIndex?: number;
-  dimensionLabel?: string;
+  /** Which component of the parameter this source feeds — one index per axis. Omitted binds the
+   *  parameter's whole value, which is the scalar case. */
+  coordinate?: number[];
+  coordinateLabel?: string;
   existingSources?: DataSourceConfig[];
 }
 
@@ -157,8 +159,8 @@ function JsonTreeNode({ value, path, depth, onSelect }: JsonTreeNodeProps) {
 // ── Modal ──────────────────────────────────────────────────────────────────────
 
 export function ConnectSourceModal({
-  kind, entityId, entityName, stateId, currentSource, onSaved, onClose,
-  dimensionIndex, dimensionLabel, existingSources,
+  entityId, entityName, stateId, currentSource, onSaved, onClose,
+  coordinate, coordinateLabel, existingSources,
 }: ConnectSourceModalProps) {
   const [step, setStep] = useState<1 | 2>(1);
 
@@ -241,14 +243,14 @@ export function ConnectSourceModal({
       ...(authMethod === "bearer" && bearerToken.trim() ? { token: bearerToken.trim() } : {}),
       ...(authMethod === "api_key" && apiKey.trim() ? { api_key: apiKey.trim(), api_key_param: apiKeyParam.trim() || "api_key" } : {}),
       ...(jsonPath.trim() ? { json_path: jsonPath.trim() } : {}),
-      ...(dimensionIndex !== undefined ? { dimension_index: dimensionIndex } : {}),
+      ...(coordinate !== undefined ? { coordinate } : {}),
       ...(Object.keys(activeHeaders).length > 0 ? { headers: activeHeaders } : {}),
       ...(refresh ? { refresh: true } : {}),
     };
 
     const dataSourcePayload: DataSourceConfig | DataSourceConfig[] =
-      dimensionIndex !== undefined
-        ? [...(existingSources ?? []).filter(s => s.dimension_index !== dimensionIndex), source]
+      coordinate !== undefined
+        ? [...(existingSources ?? []).filter(s => !sameCoordinate(s.coordinate, coordinate)), source]
         : source;
 
     const saveRes = await updateParameter({ path: { parameter_id: entityId }, body: { data_source: dataSourcePayload } });
@@ -257,8 +259,8 @@ export function ConnectSourceModal({
 
     const { data: results } = await loadExternalValues({ path: { state_id: stateId } });
     const hit = results?.find(r =>
-      r.kind === kind && r.name === entityName &&
-      (dimensionIndex === undefined || r.dimension_index === dimensionIndex)
+      r.name === entityName &&
+      (coordinate === undefined || sameCoordinate(r.coordinate, coordinate))
     );
 
     setSaving(false);
@@ -272,8 +274,8 @@ export function ConnectSourceModal({
   async function disconnect() {
     setSaving(true);
     let newDataSource: DataSourceConfig[] | null = null;
-    if (dimensionIndex !== undefined && existingSources) {
-      const remaining = existingSources.filter(s => s.dimension_index !== dimensionIndex);
+    if (coordinate !== undefined && existingSources) {
+      const remaining = existingSources.filter(s => !sameCoordinate(s.coordinate, coordinate));
       newDataSource = remaining.length > 0 ? remaining : null;
     }
     const res = await updateParameter({ path: { parameter_id: entityId }, body: { data_source: newDataSource } });
@@ -299,9 +301,9 @@ export function ConnectSourceModal({
                 Connect data source
               </h3>
               <InfoButton align="left" panelWidth="w-80">{ConnectSourceInfo}</InfoButton>
-              {dimensionLabel && (
+              {coordinateLabel && (
                 <span className="text-[10px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(var(--fg-rgb),0.06)", color: "rgba(var(--fg-rgb),0.5)" }}>
-                  {dimensionLabel}
+                  {coordinateLabel}
                 </span>
               )}
             </div>

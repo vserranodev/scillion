@@ -73,8 +73,9 @@ async def train_predictive_model(
     if not state:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model not found")
 
-    raw_dimensionality = getattr(state, "dimensionality", 1) or 1
-    dimensionality = math.prod(raw_dimensionality) if isinstance(raw_dimensionality, list) else raw_dimensionality
+    # ScillionNet trains on a flat realization axis, so the model's axes are multiplied out here —
+    # a 5 × 35 model is 175 columns to it. The shape stays intact in the model itself.
+    dimensionality = math.prod(axis["size"] for axis in (state.axes or [])) or 1
 
     # 2. Load requested simulations — must belong to this state and user
     sim_result = await db_session.execute(
@@ -131,19 +132,14 @@ async def train_predictive_model(
     sim_ids     = [sim.id for sim in simulations]
     logger.info(f"[TRAIN] {len(embeddings)} sim(s), {total_steps} steps, {n_vars} vars")
 
-    # 4. Build engine state — needed to classify parameters as stateful/stateless for bounds
-    engine_state, _, _ = await _build_state_from_db(db_session, request.state_id, current_user.id)
+    # 4. Build engine state — needed to tell derived parameters from the rest for bounds
+    engine_state, _ = await _build_state_from_db(db_session, request.state_id, current_user.id)
 
     # 4b. Build parameter bounds for prediction-time clipping.
-    # Stateful parameters default to min=0 — physically non-negative.
-    # Stateless parameters without an operation (constants) also default to min=0.
-    # Stateless parameters with an operation are unconstrained — derived quantities can go negative.
+    # Accumulators and constants default to min=0 — physically non-negative. A derived parameter is
+    # unconstrained, since a computed quantity may legitimately go negative.
     # User-set constraints stored on each simulation override the defaults.
-    stateful_names        = {s.name for s in engine_state.stateful_parameters}
-    fixed_parameter_names = {
-        a.name for a in engine_state.stateless_parameters
-        if a.operation is None
-    }
+    floored_names = {p.name for p in engine_state.parameters if p.stateful or p.operation is None}
     # Merge user-set constraints across all training simulations
     merged: dict[str, dict[str, float]] = {}
     for sim in simulations:
@@ -156,7 +152,7 @@ async def train_predictive_model(
 
     parameter_bounds: list[list[float | None]] = []
     for name in parameter_names:
-        if name in stateful_names or name in fixed_parameter_names:
+        if name in floored_names:
             c = merged.get(name, {})
             parameter_bounds.append([c.get("min", 0.0), c.get("max", None)])
         else:

@@ -787,12 +787,12 @@ function PredictCard({
               </div>
               {(() => {
                 const statefulNamesSet = new Set(stateful_parameters.map((s) => s.name));
-                const stateful_input_vars = selectedModel.parameter_names.filter((n) => statefulNamesSet.has(n));
-                const paramInputVars = selectedModel.parameter_names.filter((n) => !statefulNamesSet.has(n));
                 function renderInputField(name: string) {
                   return (
                     <div key={name} className="flex flex-col gap-1">
-                      <label className="text-[9px] text-white/30 truncate" title={name}>{name}</label>
+                      <label className="text-[9px] text-white/30 truncate" title={name}>
+                        {statefulNamesSet.has(name) && <span style={{ color: "rgba(var(--c-amber-rgb),0.8)" }} title="Builds on its own previous value">↻ </span>}{name}
+                      </label>
                       <input
                         type="number"
                         value={inputVector[name] ?? "0"}
@@ -805,23 +805,10 @@ function PredictCard({
                   );
                 }
                 return (
-                  <div className="max-h-[220px] overflow-y-auto pr-1 custom-scrollbar flex flex-col gap-3">
-                    {stateful_input_vars.length > 0 && (
-                      <div>
-                        <div className="text-[9px] font-bold text-amber-400/50 uppercase tracking-widest mb-2">Stateful</div>
-                        <div className="grid grid-cols-2 gap-2">
-                          {stateful_input_vars.map(renderInputField)}
-                        </div>
-                      </div>
-                    )}
-                    {paramInputVars.length > 0 && (
-                      <div>
-                        <div className="text-[9px] font-bold text-blue-400/50 uppercase tracking-widest mb-2">Parameters</div>
-                        <div className="grid grid-cols-2 gap-2">
-                          {paramInputVars.map(renderInputField)}
-                        </div>
-                      </div>
-                    )}
+                  <div className="max-h-[220px] overflow-y-auto pr-1 custom-scrollbar">
+                    <div className="grid grid-cols-2 gap-2">
+                      {selectedModel.parameter_names.map(renderInputField)}
+                    </div>
                   </div>
                 );
               })()}
@@ -886,9 +873,7 @@ function PredictCard({
           {/* Results */}
           {result && (() => {
             const statefulNames = new Set(stateful_parameters.map((s) => s.name));
-            const paramNames = new Set(parameters.filter((p) => !p.operation).map((p) => p.name));
-            const stateful_vars = result.parameter_names.map((name, i) => ({ name, i })).filter(({ name }) => statefulNames.has(name));
-            const paramVars = result.parameter_names.map((name, i) => ({ name, i })).filter(({ name }) => paramNames.has(name));
+            const forecastVars = result.parameter_names.map((name, i) => ({ name, i }));
 
             function renderVarCard({ name, i }: { name: string; i: number }) {
               const trajectory = result!.sequence.map((s) => s.prediction[i]);
@@ -903,7 +888,9 @@ function PredictCard({
               return (
                 <div key={name} className="rounded-xl bg-white/[0.02] border border-white/5 hover:border-white/10 transition-colors px-3 pt-2.5 pb-1">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[11px] font-medium text-white/70 truncate max-w-[55%]" title={name}>{name}</span>
+                    <span className="text-[11px] font-medium text-white/70 truncate max-w-[55%]" title={name}>
+                      {statefulNames.has(name) && <span style={{ color: "rgba(var(--c-amber-rgb),0.8)" }} title="Builds on its own previous value">↻ </span>}{name}
+                    </span>
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-mono" style={{ color: chartColor }}>{finalVal != null ? formatNumber(finalVal) : "—"}</span>
                       <div className="relative group">
@@ -938,19 +925,8 @@ function PredictCard({
                 <p className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-3">
                   {result.n_steps}-step forecast
                 </p>
-                <div className="flex flex-col gap-4 sm:max-h-[520px] sm:overflow-y-auto pr-1 custom-scrollbar">
-                  {stateful_vars.length > 0 && (
-                    <div className="flex flex-col gap-2">
-                      <p className="text-[9px] font-bold text-amber-500/50 uppercase tracking-widest px-1">Stateful</p>
-                      {stateful_vars.map(renderVarCard)}
-                    </div>
-                  )}
-                  {paramVars.length > 0 && (
-                    <div className="flex flex-col gap-2">
-                      <p className="text-[9px] font-bold text-blue-400/50 uppercase tracking-widest px-1">Parameters</p>
-                      {paramVars.map(renderVarCard)}
-                    </div>
-                  )}
+                <div className="flex flex-col gap-2 sm:max-h-[520px] sm:overflow-y-auto pr-1 custom-scrollbar">
+                  {forecastVars.map(renderVarCard)}
                 </div>
               </div>
             );
@@ -989,7 +965,7 @@ function PredictCard({
 
 // ── SyncResultMessage — expandable list inside a NoticeToast ──────────────────
 
-function SyncResultMessage({ items }: { items: { name: string; kind: string; value: number; domain?: string }[] }) {
+function SyncResultMessage({ items }: { items: { name: string; value: number; domain?: string }[] }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <span>
@@ -1013,15 +989,6 @@ function SyncResultMessage({ items }: { items: { name: string; kind: string; val
           {items.map(item => (
             <span key={item.name} className="flex items-center justify-between gap-4">
               <span className="flex items-center gap-1.5 min-w-0">
-                <span
-                  className="text-[8px] font-bold uppercase tracking-widest px-1 py-0.5 rounded shrink-0"
-                  style={item.kind === "stateful"
-                    ? { background: "rgba(245,158,11,0.1)", color: "rgba(245,158,11,0.75)", border: "1px solid rgba(245,158,11,0.2)" }
-                    : { background: "rgba(96,165,250,0.1)", color: "rgba(96,165,250,0.75)", border: "1px solid rgba(96,165,250,0.2)" }
-                  }
-                >
-                  {item.kind === "stateful" ? "stateful" : "stateless"}
-                </span>
                 <span className="text-[11px] truncate" style={{ color: "rgba(var(--fg-rgb),0.65)" }}>{item.name}</span>
                 {item.domain && (
                   <span className="text-[8px] font-mono shrink-0" style={{ color: "rgba(var(--c-teal-rgb),0.65)" }}>
@@ -1056,8 +1023,8 @@ export default function PlaygroundPage() {
   const [agentSessionId] = useState<string>("");
   const [availableStates, setAvailableStates] = useState<StateRead[]>([]);
   const [selectedSimRun, setSelectedSimRun] = useState<SimRun | null>(null);
-  const [syncSuccessItems, setSyncSuccessItems] = useState<{ name: string; kind: string; value: number; domain?: string }[] | null>(null);
-  const [sourceErrors, setSourceErrors] = useState<{ name: string; kind: string; id: number; error: string }[]>([]);
+  const [syncSuccessItems, setSyncSuccessItems] = useState<{ name: string; value: number; domain?: string }[] | null>(null);
+  const [sourceErrors, setSourceErrors] = useState<{ name: string; id: number; error: string }[]>([]);
   const [bulkErrors, setBulkErrors] = useState<string[]>([]);
   const [predictModelsVersion, setPredictModelsVersion] = useState(0);
   const [benchmarkModels, setBenchmarkModels] = useState<PlaygroundModelRead[] | null>(null);
@@ -1133,7 +1100,7 @@ export default function PlaygroundPage() {
     setSourceErrors([]);
     const { data, error: syncErr } = await loadExternalValues({ path: { state_id: stateId } });
     if (syncErr) {
-      setSourceErrors([{ name: "External sources", kind: "stateless", id: 0, error: "Could not reach the sync endpoint. Check your network connection." }]);
+      setSourceErrors([{ name: "External sources", id: 0, error: "Could not reach the sync endpoint. Check your network connection." }]);
       return;
     }
     if (data) {
@@ -1146,13 +1113,13 @@ export default function PlaygroundPage() {
           const url: string | undefined = Array.isArray(rawDataSource) ? rawDataSource[0]?.url : rawDataSource?.url;
           let domain: string | undefined;
           try { if (url) domain = new URL(url).hostname.split(".").at(-2) ?? undefined; } catch {}
-          return { name: r.name ?? "", kind: r.kind ?? "stateless", value: r.value ?? 0, domain };
+          return { name: r.name ?? "", value: r.value ?? 0, domain };
         }));
       }
       if (failed.length > 0) {
         setSourceErrors(failed.map(r => {
           const id = parameters.find(p => p.name === r.name)?.id ?? 0;
-          return { name: r.name ?? "", kind: r.kind ?? "stateless", id, error: r.error ?? "Fetch failed" };
+          return { name: r.name ?? "", id, error: r.error ?? "Fetch failed" };
         }));
       }
       setParameters(prev => prev.map(p => {
@@ -1309,9 +1276,6 @@ export default function PlaygroundPage() {
                 ) : (
                   <span className="font-semibold">{e.name}</span>
                 )}
-                <span className="ml-1.5 text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded-md" style={{ background: "rgba(var(--c-neg-rgb),0.15)", color: "rgba(var(--c-neg-rgb),0.8)" }}>
-                  {e.kind}
-                </span>
                 <span className="block mt-0.5 opacity-80 break-all">{e.error}</span>
               </span>
             }
@@ -1375,8 +1339,7 @@ export default function PlaygroundPage() {
           {/* Simulation */}
           <SimulationEngineCard
             stateId={stateId}
-            stateful_parameters={parameters.filter(p => p.kind === "stateful")}
-            stateless_parameters={parameters.filter(p => p.kind === "stateless")}
+            parameters={parameters}
             onSimulate={handleSimulateResult}
             onSimulateBulk={handleSimulateBulkResult}
             onError={(msg) => setError(msg)}
@@ -1386,11 +1349,10 @@ export default function PlaygroundPage() {
             hasExternalSources={hasExternalSources}
             onSyncSources={handleSyncSources}
             availableStates={availableStates}
-            initialConstraints={state?.constraints ?? undefined}
           />
 
           {/* Predict */}
-          <PredictCard stateId={stateId} stateful_parameters={parameters.filter(p => p.kind === "stateful")} parameters={parameters.filter(p => p.kind === "stateless")} refreshKey={predictModelsVersion} simHistory={simHistory[0]?.history ?? null} />
+          <PredictCard stateId={stateId} stateful_parameters={parameters.filter(p => p.stateful)} parameters={parameters.filter(p => !p.stateful)} refreshKey={predictModelsVersion} simHistory={simHistory[0]?.history ?? null} />
 
           {/* Optimization */}
           <div className="relative lg:col-span-2">
@@ -1408,7 +1370,7 @@ export default function PlaygroundPage() {
             <Card accentBorder="violet" className="bg-[#0a0c12] border-violet-500/10 shadow-2xl shadow-violet-500/5 flex flex-col">
               <div className="flex items-center gap-1">
                 <CardHeader label="Optimization engine" icon="◎" />
-                <InfoButton text="Find the stateless parameter values that maximize or minimize a target stateful parameter. Choose which stateless constants to tune, set the learning rate and epochs, and let the engine run gradient descent over repeated simulations to find the optimal configuration." />
+                <InfoButton text="Find the parameter values that maximise or minimise a target. Choose which constants to tune, set the learning rate and epochs, and let the engine run gradient descent over repeated simulations to find the optimal configuration." />
               </div>
               <form onSubmit={handleOptimize} className="mt-6 flex-1 flex flex-col space-y-4">
                 <div className="flex flex-col gap-5 mb-2">
@@ -1431,8 +1393,8 @@ export default function PlaygroundPage() {
                   <div>
                     <label className="text-[10px] font-bold text-white/40 uppercase tracking-widest mb-2 block">Target</label>
                     <select value={optTarget} onChange={(e) => setOptTarget(e.target.value)} className="w-full h-10 bg-white/5 border border-white/10 rounded-lg px-3 text-sm text-white outline-none focus:border-violet-500/50">
-                      <option value="">Stateful parameter</option>
-                      {parameters.filter(p => p.kind === "stateful").map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      <option value="">Target parameter</option>
+                      {parameters.filter(p => p.operation !== null).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                   </div>
                 </div>

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, type FormEvent as ReactFormEvent } from "react";
 import { createPortal } from "react-dom";
-import { simulateState, simulateBulk, getParameters, updateState, type ParameterRead, type StateRead, type SimulationExecutionRequest } from "@/lib/api";
+import { simulateState, simulateBulk, getParameters, updateParameter, type ParameterRead, type StateRead, type SimulationExecutionRequest } from "@/lib/api";
 import { Card, CardHeader, Input, GoldBtn, InfoButton } from "./ui";
 import { type SimRun } from "./simulation-results";
 import { NoticeToast } from "./notice-toast";
@@ -11,8 +11,7 @@ import { ModelStructureGraph } from "./model-structure-graph";
 
 interface SimulationEngineCardProps {
   stateId: number;
-  stateful_parameters: ParameterRead[];
-  stateless_parameters?: ParameterRead[];
+  parameters: ParameterRead[];
   onSimulate: (result: SimRun, suggestion: any) => void;
   onSimulateBulk?: (run: SimRun) => void;
   onError: (message: string) => void;
@@ -22,7 +21,6 @@ interface SimulationEngineCardProps {
   hasExternalSources?: boolean;
   onSyncSources?: () => Promise<void>;
   availableStates?: StateRead[];
-  initialConstraints?: Record<string, { min?: number | null; max?: number | null }>;
 }
 
 interface ConstraintInputProps {
@@ -101,8 +99,7 @@ function ConstraintInput({ name, value, onChange }: ConstraintInputProps) {
 
 export function SimulationEngineCard({
   stateId,
-  stateful_parameters,
-  stateless_parameters = [],
+  parameters,
   onSimulate,
   onSimulateBulk,
   onError,
@@ -112,7 +109,6 @@ export function SimulationEngineCard({
   hasExternalSources = false,
   onSyncSources,
   availableStates = [],
-  initialConstraints,
 }: SimulationEngineCardProps) {
   const [simName, setSimName] = useState("");
   const [simSteps, setSimSteps] = useState("10");
@@ -130,10 +126,13 @@ export function SimulationEngineCard({
   const [simConstraints, setSimConstraints] = useState<{
     [key: string]: { min?: number; max?: number };
   }>(() => {
+    // Bounds live on the parameter they bound, so they come straight off it.
     const defaults: { [key: string]: { min?: number; max?: number } } = {};
-    const norm = (c: { min?: number | null; max?: number | null }) => ({ min: c.min ?? undefined, max: c.max ?? undefined });
-    for (const s of stateful_parameters) defaults[s.name] = initialConstraints?.[s.name] ? norm(initialConstraints[s.name]) : { min: 0 };
-    for (const a of stateless_parameters) defaults[a.name] = initialConstraints?.[a.name] ? norm(initialConstraints[a.name]) : { min: 0 };
+    for (const p of parameters) {
+      defaults[p.name] = p.constraints
+        ? { min: p.constraints.min ?? undefined, max: p.constraints.max ?? undefined }
+        : { min: 0 };
+    }
     return defaults;
   });
   const [savingConstraints, setSavingConstraints] = useState(false);
@@ -149,23 +148,18 @@ export function SimulationEngineCard({
   const [bulkSelected, setBulkSelected] = useState<number[]>([]);
   const [bulkConstraints, setBulkConstraints] = useState<Record<number, Record<string, { min?: number; max?: number }>>>({});
   const [openConstraintsId, setOpenConstraintsId] = useState<number | null>(null);
-  const [stateVarsCache, setStateVarsCache] = useState<Record<number, { stateful_parameters: ParameterRead[]; stateless_parameters: ParameterRead[] }>>({});
+  const [stateVarsCache, setStateVarsCache] = useState<Record<number, ParameterRead[]>>({});
   const [loadingVarsId, setLoadingVarsId] = useState<number | null>(null);
 
   const otherStates = availableStates.filter(s => s.id !== stateId);
   const currentStateName = availableStates.find(s => s.id === stateId)?.name ?? `State ${stateId}`;
   const allBulkIds = [stateId, ...bulkSelected];
   const canRunBulk = bulkSelected.length >= 1;
-  const baseVarNames = new Set([
-    ...stateful_parameters.map(s => s.name),
-    ...stateless_parameters.filter(a => a.operation !== null).map(a => a.name),
-  ]);
+  // Two models are comparable when they carry the same parameters by name.
+  const baseVarNames = new Set(parameters.map(p => p.name));
 
-  function hasMismatchWith(cv: { stateful_parameters: ParameterRead[]; stateless_parameters: ParameterRead[] }) {
-    const otherNames = new Set([
-      ...cv.stateful_parameters.map(s => s.name),
-      ...cv.stateless_parameters.filter(a => a.operation !== null).map(a => a.name),
-    ]);
+  function hasMismatchWith(other: ParameterRead[]) {
+    const otherNames = new Set(other.map(p => p.name));
     if (otherNames.size !== baseVarNames.size) return true;
     for (const n of baseVarNames) if (!otherNames.has(n)) return true;
     return false;
@@ -186,16 +180,16 @@ export function SimulationEngineCard({
           const pr = await getParameters({ query: { state_id: id } });
           if (pr.data) {
             const allParams = pr.data;
-            setStateVarsCache(prev => ({ ...prev, [id]: { stateful_parameters: allParams.filter(p => p.kind === "stateful"), stateless_parameters: allParams.filter(p => p.kind === "stateless") } }));
+            setStateVarsCache(prev => ({ ...prev, [id]: allParams }));
           }
         } catch { /* silent */ }
       })();
     }
   }, [bulkSelected]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function getVars(id: number) {
-    if (id === stateId) return { stateful_parameters: stateful_parameters, stateless_parameters };
-    return stateVarsCache[id] ?? { stateful_parameters: [], stateless_parameters: [] };
+  function getVars(id: number): ParameterRead[] {
+    if (id === stateId) return parameters;
+    return stateVarsCache[id] ?? [];
   }
 
   function countConstraints(id: number) {
@@ -218,7 +212,7 @@ export function SimulationEngineCard({
       const pr = await getParameters({ query: { state_id: id } });
       if (pr.data) {
         const allParams = pr.data;
-        setStateVarsCache(prev => ({ ...prev, [id]: { stateful_parameters: allParams.filter(p => p.kind === "stateful"), stateless_parameters: allParams.filter(p => p.kind === "stateless") } }));
+        setStateVarsCache(prev => ({ ...prev, [id]: allParams }));
       }
     } finally {
       setLoadingVarsId(null);
@@ -251,16 +245,7 @@ export function SimulationEngineCard({
       simulationBody.constraints = constraintValues;
     }
 
-    const statefulIds = new Set(stateful_parameters.map(s => s.id));
-    const statefulOverrides: Record<number, number> = {};
-    const statelessOverrides: Record<number, number> = {};
-    for (const [idStr, val] of Object.entries(structureOverrides)) {
-      const id = Number(idStr);
-      if (statefulIds.has(id)) statefulOverrides[id] = val;
-      else statelessOverrides[id] = val;
-    }
-    const allOverrides = { ...statefulOverrides, ...statelessOverrides };
-    if (Object.keys(allOverrides).length > 0) simulationBody.parameter_overrides = allOverrides;
+    if (Object.keys(structureOverrides).length > 0) simulationBody.parameter_overrides = structureOverrides;
 
     const res = await simulateState({ body: simulationBody });
 
@@ -483,7 +468,8 @@ export function SimulationEngineCard({
                 const disabled = !isAnchor && !isSelected && bulkSelected.length >= 4;
                 const isOpen = openConstraintsId === s.id;
                 const nConstraints = countConstraints(s.id);
-                const { stateful_parameters: statefulVars, stateless_parameters: statelessVars } = getVars(s.id);
+                // Only a computed parameter can drift out of range during a run; a constant never moves.
+                const boundable = getVars(s.id).filter(p => p.operation !== null);
                 const isLoadingVars = loadingVarsId === s.id;
                 const cachedVars = stateVarsCache[s.id];
                 const hasMismatch = !isAnchor && isSelected && cachedVars !== undefined && hasMismatchWith(cachedVars);
@@ -584,30 +570,16 @@ export function SimulationEngineCard({
                               <span className="w-[72px] text-center text-[8px] font-bold uppercase tracking-wider" style={{ color: "rgba(var(--fg-rgb),0.2)" }}>Max</span>
                             </div>
                             <div className="space-y-1.5 max-h-[180px] overflow-y-auto">
-                              {statefulVars.length > 0 && (
-                                <div className="text-[8px] font-bold uppercase tracking-widest pb-0.5" style={{ color: "rgba(var(--fg-rgb),0.2)" }}>Stateful</div>
-                              )}
-                              {statefulVars.map(st => (
+                              {boundable.map(p => (
                                 <ConstraintInputCompact
-                                  key={st.id}
-                                  name={st.name}
-                                  value={(bulkConstraints[s.id] ?? {})[st.name]}
-                                  onChange={(min: number | undefined, max: number | undefined) => setBulkConstraint(s.id, st.name, min, max)}
+                                  key={p.id}
+                                  name={p.name}
+                                  value={(bulkConstraints[s.id] ?? {})[p.name]}
+                                  onChange={(min: number | undefined, max: number | undefined) => setBulkConstraint(s.id, p.name, min, max)}
                                 />
                               ))}
-                              {statelessVars.filter(a => a.operation !== null).length > 0 && (
-                                <div className="text-[8px] font-bold uppercase tracking-widest pb-0.5 pt-1.5" style={{ color: "rgba(var(--fg-rgb),0.2)" }}>Parameters</div>
-                              )}
-                              {statelessVars.filter(a => a.operation !== null).map(a => (
-                                <ConstraintInputCompact
-                                  key={a.id}
-                                  name={a.name}
-                                  value={(bulkConstraints[s.id] ?? {})[a.name]}
-                                  onChange={(min: number | undefined, max: number | undefined) => setBulkConstraint(s.id, a.name, min, max)}
-                                />
-                              ))}
-                              {statefulVars.length === 0 && statelessVars.filter(a => a.operation !== null).length === 0 && (
-                                <p className="text-[10px] py-1" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>No variables found.</p>
+                              {boundable.length === 0 && (
+                                <p className="text-[10px] py-1" style={{ color: "rgba(var(--fg-rgb),0.3)" }}>Nothing computed to bound.</p>
                               )}
                             </div>
                           </>
@@ -657,7 +629,7 @@ export function SimulationEngineCard({
                   <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-64 z-50">
                     <div className="mx-auto w-2 h-2 -mb-1 rotate-45" style={{ background: "var(--bg-overlay)", borderTop: "1px solid rgba(var(--fg-rgb),0.1)", borderLeft: "1px solid rgba(var(--fg-rgb),0.1)" }} />
                     <div className="rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-white/70" style={{ background: "var(--bg-overlay)", border: "1px solid var(--border-default)", boxShadow: "0 8px 32px rgba(0,0,0,0.4)" }}>
-                      Stateful and computed parameters appear here. Fixed parameters are excluded — they never change during the simulation. All variables are pre-filled with min=0 for convenience but you can adjust or clear them.
+                      Computed parameters appear here — a bound holds the value inside a range at every step. Constants are excluded: their value is already what you set. All are pre-filled with min=0 for convenience, and you can adjust or clear them.
                     </div>
                   </div>
                 )}
@@ -670,29 +642,13 @@ export function SimulationEngineCard({
             </div>
 
             <div className="space-y-1.5 max-h-[200px] overflow-y-auto">
-              {stateful_parameters.length > 0 && (
-                <div className="text-[9px] font-bold text-white/20 uppercase tracking-widest pb-1 pt-0.5">Stateful parameters</div>
-              )}
-              {stateful_parameters.map((stateful_parameter) => (
+              {parameters.filter(p => p.operation !== null).map((p) => (
                 <ConstraintInput
-                  key={`stateful-${stateful_parameter.id}`}
-                  name={stateful_parameter.name}
-                  value={simConstraints[stateful_parameter.name]}
+                  key={p.id}
+                  name={p.name}
+                  value={simConstraints[p.name]}
                   onChange={(min, max) =>
-                    setSimConstraints({ ...simConstraints, [stateful_parameter.name]: { min, max } })
-                  }
-                />
-              ))}
-              {stateless_parameters.filter(a => a.operation !== null).length > 0 && (
-                <div className="text-[9px] font-bold text-white/20 uppercase tracking-widest pb-1 pt-3">Parameters</div>
-              )}
-              {stateless_parameters.filter(a => a.operation !== null).map((statelessParam) => (
-                <ConstraintInput
-                  key={`stateless-${statelessParam.id}`}
-                  name={statelessParam.name}
-                  value={simConstraints[statelessParam.name]}
-                  onChange={(min, max) =>
-                    setSimConstraints({ ...simConstraints, [statelessParam.name]: { min, max } })
+                    setSimConstraints({ ...simConstraints, [p.name]: { min, max } })
                   }
                 />
               ))}
@@ -704,10 +660,16 @@ export function SimulationEngineCard({
                 onClick={async () => {
                   setSavingConstraints(true);
                   try {
-                    const constraintsToSave = Object.fromEntries(
-                      Object.entries(simConstraints).filter(([, v]) => v.min !== undefined || v.max !== undefined)
-                    );
-                    await updateState({ path: { state_id: stateId }, body: { constraints: constraintsToSave } });
+                    // A bound belongs to the parameter it bounds, so it is written there. Clearing
+                    // both ends removes the bound rather than storing an empty one.
+                    await Promise.all(parameters.map(p => {
+                      const bound = simConstraints[p.name];
+                      const set = bound && (bound.min !== undefined || bound.max !== undefined);
+                      return updateParameter({
+                        path: { parameter_id: p.id },
+                        body: { constraints: set ? { min: bound.min ?? null, max: bound.max ?? null } : null },
+                      });
+                    }));
                     setConstraintsSaved(true);
                     setTimeout(() => setConstraintsSaved(false), 2200);
                   } finally {
@@ -940,14 +902,13 @@ export function SimulationEngineCard({
           {!graphMinimized && (
             <>
               <p className="text-[9.5px] px-5 py-2 leading-relaxed flex-shrink-0" style={{ color: "rgba(var(--fg-rgb),0.35)", borderBottom: "1px solid rgba(var(--fg-rgb),0.04)" }}>
-                Click any stateful or stateless parameter node to temporarily override its value for this simulation run only.
+                Click any parameter node to temporarily override its value for this simulation run only.
               </p>
               <div className="flex-1 overflow-y-auto p-4">
                 <ModelStructureGraph
-                  stateful_parameters={stateful_parameters}
-                  stateless_parameters={stateless_parameters}
+                  parameters={parameters}
                   overrides={structureOverrides}
-                  onOverride={(kind, id, value) => {
+                  onOverride={(id, value) => {
                     if (value === null) {
                       setStructureOverrides(prev => { const next = { ...prev }; delete next[id]; return next; });
                     } else {

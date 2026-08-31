@@ -80,9 +80,7 @@ async def calibrate_from_simulation(
 
     # Load current state parameter values (for computing suggested adjustments)
     all_db_parameters = await get_parameters_by_state(db_session, state_id, user_id=current_user.id)
-
-    stateful_by_name = {p.name: p for p in all_db_parameters if p.kind == "stateful"}
-    leaf_parameter_by_name = {p.name: p for p in all_db_parameters if p.kind == "stateless" and p.operation is None}
+    parameter_by_name = {p.name: p for p in all_db_parameters}
 
     # ── Drift per observed parameter ──────────────────────────────────────────
     drift_by_name: dict[str, float] = {}       # signed fractional drift
@@ -118,7 +116,7 @@ async def calibrate_from_simulation(
         # here we run the full k-step graph per observation step so backprop
         # traces through every intermediate step → ∂parameter(k)/∂params exactly.
         n_steps_stored = max(len(v) for v in history.values()) - 1
-        sim_state_bptt, _, _ = await _build_state_from_db(db_session, state_id, user_id=current_user.id)
+        sim_state_bptt, _ = await _build_state_from_db(db_session, state_id, user_id=current_user.id)
         dt_bptt = float(getattr(db_sim, "dt", 1.0))
         exact_gm = _compute_bptt_gradients(sim_state_bptt, request.observed, n_steps_stored, dt_bptt)
         # Fall back to stored gradient_matrix for any parameter the BPTT run missed
@@ -129,12 +127,11 @@ async def calibrate_from_simulation(
             observed_final_by_name=observed_final_by_name,
             predicted_final_by_name=predicted_final_by_name,
             gradient_matrix=effective_gm,
-            stateful_by_name=stateful_by_name,
-            leaf_param_by_name=leaf_parameter_by_name,
+            parameter_by_name=parameter_by_name,
         )
         vd_list = [
             ParameterDrift(
-                name=d["name"], kind=d["kind"], rms_drift_pct=d["rms_drift_pct"],
+                name=d["name"], stateful=d["stateful"], rms_drift_pct=d["rms_drift_pct"],
                 components=[ComponentDrift(
                     component_index=0,
                     predicted_final=d["predicted_final"],
@@ -169,7 +166,7 @@ async def calibrate_from_simulation(
     # Build the engine state once from DB. We mutate in-memory values across
     # iterations without touching the DB — the final suggestions are the
     # accumulated delta that the user can then apply in one shot.
-    sim_state, stateful_engine_by_id, stateless_engine_by_id = await _build_state_from_db(
+    sim_state, engine_by_id = await _build_state_from_db(
         db_session, state_id, user_id=current_user.id
     )
 
@@ -177,17 +174,18 @@ async def calibrate_from_simulation(
     dt = float(getattr(db_sim, "dt", 1.0))
     damping = request.damping
 
-    # Candidate list: (name, db_id, kind, original_value, engine_obj)
-    iter_candidates: list[tuple[str, int, str, float, object]] = []
+    # Same tunability rule as the single-step path: free constants and free starting points.
+    iter_candidates: list[tuple[str, int, bool, float, object]] = []  # (name, id, stateful, original, engine_obj)
     for db_parameter in all_db_parameters:
-        if db_parameter.kind == "stateless" and db_parameter.operation is None:
-            engine_object = stateless_engine_by_id.get(db_parameter.id)
-            if engine_object is not None:
-                iter_candidates.append((db_parameter.name, db_parameter.id, "stateless", float(db_parameter.value if not isinstance(db_parameter.value, list) else db_parameter.value[0]), engine_object))
-        elif db_parameter.kind == "stateful" and db_parameter.name not in drift_by_name:
-            engine_object = stateful_engine_by_id.get(db_parameter.id)
-            if engine_object is not None:
-                iter_candidates.append((db_parameter.name, db_parameter.id, "stateful", float(db_parameter.value if not isinstance(db_parameter.value, list) else db_parameter.value[0]), engine_object))
+        if db_parameter.operation and not (db_parameter.stateful and db_parameter.name not in drift_by_name):
+            continue
+        engine_object = engine_by_id.get(db_parameter.id)
+        if engine_object is not None:
+            raw_value = db_parameter.value
+            iter_candidates.append((
+                db_parameter.name, db_parameter.id, db_parameter.stateful,
+                float(raw_value[0] if isinstance(raw_value, list) else raw_value), engine_object,
+            ))
 
     # Mutable current values — start from DB, accumulate deltas across iterations
     current_values: dict[str, float] = {
@@ -200,19 +198,13 @@ async def calibrate_from_simulation(
     final_history: dict = history
 
     for _ in range(request.n_iterations):
-        # 1. Push current values into engine objects 
-        for name, _, kind, _, engine_object in iter_candidates:
-            val = current_values[name]
-            if kind == "stateless":
-                engine_object.value = _EngineElement(val, label=name)
-            else:
-                engine_object.initial_value = _EngineElement(val, label=name)
-        for stateful_parameter in sim_state.stateful_parameters:
-            stateful_parameter.reset()
+        # 1. Push current values into the engine. initial_value is the knob for every parameter:
+        #    the reset inside simulate copies it into value, and one without a formula keeps it.
+        for name, _, _, _, engine_object in iter_candidates:
+            engine_object.initial_value = _EngineElement(current_values[name], label=name)
 
         # 2. Run simulation with full graph so backprop traces through all steps
-        _sim_result = sim_state.simulate(steps=n_steps, dt=dt, attach_graph=True, reset=False)  # statefuls reset above
-        new_history: dict = _sim_result[0] if isinstance(_sim_result, tuple) else _sim_result
+        new_history = sim_state.simulate(steps=n_steps, dt=dt, attach_graph=True)
 
         # 3. Compute drift for this iterationackend
         iter_drift_by_name: dict[str, float] = {}
@@ -243,29 +235,17 @@ async def calibrate_from_simulation(
         if iter_overall < 0.5:  # converged
             break
 
-        # 4. Backprop directly from the simulation end — exact BPTT gradient
-        all_stateless = sim_state.stateless_parameters
-        all_stateful = sim_state.stateful_parameters
-
-        def _get_grads() -> dict[str, float]:
-            return {
-                **{stateless.name: _scalar_grad(stateless.gradient) for stateless in all_stateless},
-                **{stateful.name: _scalar_grad(stateful.value.gradient) for stateful in all_stateful},
-            }
-
+        # 4. Backprop from each observed parameter — exact BPTT gradient at its starting value
+        obs_list = list(iter_drift_by_name.keys())
+        engine_by_name = {p.name: p for p in sim_state.parameters}
         iter_grad_matrix: dict[str, dict[str, float]] = {}
-        for stateful in all_stateful:
-            stateful.value.backprop()
-            iter_grad_matrix[stateful.name] = _get_grads()
         for obs_name in obs_list:
-            if obs_name not in iter_grad_matrix:
-                stateless_obj = next((s for s in sim_state.stateless_parameters if s.name == obs_name), None)
-                if stateless_obj is not None:
-                    stateless_obj.value.backprop()
-                    iter_grad_matrix[obs_name] = _get_grads()
+            observed_parameter = engine_by_name.get(obs_name)
+            if observed_parameter is not None:
+                observed_parameter.value.backprop()
+                iter_grad_matrix[obs_name] = {p.name: _scalar_grad(p.initial_value.gradient) for p in sim_state.parameters}
 
         # 5. Dimensionless lstsq solve — same scaling as _calibrate_pure
-        obs_list = list(iter_drift_by_name.keys())
         n_obs = len(obs_list)
         n_cand = len(iter_candidates)
         theta_scale_iter = np.array([abs(current_values[name]) + 1e-8 for name, _, _, _, _ in iter_candidates])
@@ -292,16 +272,16 @@ async def calibrate_from_simulation(
     total_delta = sum(abs(d) for d in deltas.values()) or 1.0
 
     final_suggestions_raw = sorted(
-        [(abs(deltas[name]), name, vid, kind, orig) for name, vid, kind, orig, _ in iter_candidates],
+        [(abs(deltas[name]), name, vid, stateful, orig) for name, vid, stateful, orig, _ in iter_candidates],
         reverse=True,
     )
     iter_suggestions: list[AdjustmentSuggestion] = []
-    for rank, (abs_delta, name, vid, kind, orig) in enumerate(final_suggestions_raw[:10]):
+    for rank, (abs_delta, name, vid, stateful, orig) in enumerate(final_suggestions_raw[:10]):
         if abs_delta < 1e-10:
             continue
         label: str = "high" if rank == 0 else ("medium" if rank < 3 else "low")
         iter_suggestions.append(AdjustmentSuggestion(
-            parameter_name=name, parameter_id=vid, kind=kind,
+            parameter_name=name, parameter_id=vid, stateful=stateful,
             current_value=orig,
             suggested_value=round(current_values[name], 6),
             impact_score=round(abs_delta / total_delta, 4),
@@ -311,9 +291,8 @@ async def calibrate_from_simulation(
     # Variable drifts from final iteration
     iter_parameter_drifts = []
     for obs_name, drift in final_drift.items():
-        kind = "stateful" if obs_name in stateful_by_name else "stateless"
         iter_parameter_drifts.append(ParameterDrift(
-            name=obs_name, kind=kind,
+            name=obs_name, stateful=parameter_by_name[obs_name].stateful,
             rms_drift_pct=abs(drift) * 100.0,
             components=[ComponentDrift(
                 component_index=0,
@@ -430,33 +409,25 @@ def _compute_bptt_gradients(
         step_groups.setdefault(step, []).append(obs_name)
 
     result_gm: dict[str, dict[str, float]] = {}
-    all_stateful = sim_state.stateful_parameters
-    all_stateless = sim_state.stateless_parameters
+    parameter_by_name = {p.name: p for p in sim_state.parameters}
 
     def _get_grads() -> dict[str, float]:
-        return {
-            **{stateless.name: _scalar_grad(stateless.gradient) for stateless in all_stateless},
-            **{stateful.name: _scalar_grad(stateful.value.gradient) for stateful in all_stateful},
-        }
+        # Read at the starting value, because that is the knob calibration turns. A parameter with
+        # no formula never leaves it; one that accumulates leaves it at step 0 and the chain runs
+        # from there, so this is ∂observed(k)/∂start for both.
+        return {p.name: _scalar_grad(p.initial_value.gradient) for p in sim_state.parameters}
 
     for target_step, obs_names in step_groups.items():
         if target_step < 1:
             continue  # can't backprop at step 0
-        for stateful in all_stateful:
-            stateful.reset()
-        # Full graph through all target_step steps — exact BPTT
-        sim_state.simulate(steps=target_step, dt=dt, attach_graph=True, reset=False)  # statefuls reset above
+        # attach_graph keeps the reset undetached, so step 0 is the initial_value node itself.
+        sim_state.simulate(steps=target_step, dt=dt, attach_graph=True)
 
         for obs_name in obs_names:
-            stateful_obj = next((s for s in all_stateful if s.name == obs_name), None)
-            if stateful_obj is not None:
-                stateful_obj.value.backprop()
+            observed_parameter = parameter_by_name.get(obs_name)
+            if observed_parameter is not None:
+                observed_parameter.value.backprop()
                 result_gm[obs_name] = _get_grads()
-            else:
-                stateless_obj = next((s for s in all_stateless if s.name == obs_name), None)
-                if stateless_obj is not None:
-                    stateless_obj.value.backprop()
-                    result_gm[obs_name] = _get_grads()
 
     return result_gm
 
@@ -466,8 +437,7 @@ def _calibrate_pure(
     observed_final_by_name: dict[str, float],
     predicted_final_by_name: dict[str, float],
     gradient_matrix: dict[str, dict[str, float]],
-    stateful_by_name: dict,
-    leaf_param_by_name: dict,
+    parameter_by_name: dict,
 ) -> dict:
     """Pure calibration math — no DB, no HTTP. Shared by the HTTP endpoint and the agent tool.
 
@@ -477,9 +447,8 @@ def _calibrate_pure(
     # ── Variable drift summary ────────────────────────────────────────────────
     parameter_drifts = []
     for name, drift in drift_by_name.items():
-        kind = "stateful" if name in stateful_by_name else "stateless"
         parameter_drifts.append({
-            "name": name, "kind": kind,
+            "name": name, "stateful": parameter_by_name[name].stateful,
             "rms_drift_pct": abs(drift) * 100.0,
             "predicted_final": predicted_final_by_name[name],
             "observed_final": observed_final_by_name[name],
@@ -500,11 +469,17 @@ def _calibrate_pure(
     # interactions (unlike the per-column independent solve used previously).
 
     obs_names = list(drift_by_name.keys())
-    candidates: list[tuple[str, int, str, float]] = []  # (name, id, kind, current_value)
-    for parameter in {**leaf_param_by_name, **{k: v for k, v in stateful_by_name.items() if k not in drift_by_name}}.values():
+    # What can be tuned: a parameter with no formula is a free constant, and one that accumulates
+    # has a free starting point. A derived parameter is fully determined by the others, so moving
+    # it means nothing. An accumulator that is itself observed is excluded — matching it by shifting
+    # its own initial value is degenerate, not a fit.
+    candidates: list[tuple[str, int, bool, float]] = []  # (name, id, stateful, current_value)
+    for parameter in parameter_by_name.values():
+        if parameter.operation and not (parameter.stateful and parameter.name not in drift_by_name):
+            continue
         raw_value = parameter.value
         scalar_value = float(raw_value[0] if isinstance(raw_value, list) else raw_value)
-        candidates.append((parameter.name, parameter.id, parameter.kind, scalar_value))
+        candidates.append((parameter.name, parameter.id, parameter.stateful, scalar_value))
 
     suggestions: list[dict] = []
     if candidates and obs_names:
@@ -547,7 +522,7 @@ def _calibrate_pure(
 
         order = np.argsort(impacts)[::-1]
         for rank, j in enumerate(order[:10]):
-            name, parameter_id, kind, current_value = candidates[j]
+            name, parameter_id, stateful, current_value = candidates[j]
             if impacts[j] < 1e-12:
                 continue  # zero-gradient parameter — skip
             norm_impact = float(impacts[j] / total_impact) if total_impact > 0 else 0.0
@@ -555,7 +530,7 @@ def _calibrate_pure(
             suggestions.append({
                 "parameter_name": name,
                 "parameter_id": parameter_id,
-                "kind": kind,
+                "stateful": stateful,
                 "current_value": current_value,
                 "suggested_value": round(float(current_value + delta_v[j]), 6),
                 "impact_score": norm_impact,

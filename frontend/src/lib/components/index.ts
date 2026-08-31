@@ -29,7 +29,6 @@ export { ParameterPicker } from "./parameter-picker";
 export { EditStateModal } from "./edit-state-modal";
 export { CreateOperationModal } from "./create-operation-modal";
 export { EditVariableModal } from "./edit-parameter-modal";
-export { PatternsModal } from "./patterns-modal";
 export { ChatManager } from "./chat-manager";
 export { AIChatWidget, type AIChatWidgetProps } from "./ai-chat-widget";
 export { UserSettingsWidget } from "./user-settings-widget";

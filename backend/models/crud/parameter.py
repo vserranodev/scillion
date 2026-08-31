@@ -12,7 +12,7 @@ from models.crud.operations_parsing.operations import (
     compile_operation,
     referenced_names,
 )
-from schemas.parameter import ParameterCreate, ParameterUpdate, ParameterKind
+from schemas.parameter import ParameterCreate, ParameterUpdate
 
 # The names an operation may use that are not parameters: the functions the grammar supports. Derived
 # from that grammar, so this list cannot offer the user something the engine then fails to evaluate.
@@ -77,15 +77,16 @@ async def create_parameter(db_session: AsyncSession, parameter_schema: Parameter
 
     parameter_data = parameter_schema.model_dump()
 
-    if parameter_data.get("operation"):
-        await _validate_operation_references(db_session, parameter_data["operation"], parameter_schema.state_id)
-
     if parameter_data.get("data_source"):
         _encrypt_data_source_credentials(parameter_data["data_source"])
 
     db_parameter = Parameter(**parameter_data)
     db_session.add(db_parameter)
     await db_session.flush()
+
+    if parameter_data.get("operation"):
+        await _validate_operation_references(db_session, parameter_data["operation"], parameter_schema.state_id)
+
     await db_session.refresh(db_parameter)
     return db_parameter
 
@@ -103,18 +104,16 @@ async def get_parameters_by_state(
     db_session: AsyncSession,
     state_id: int,
     user_id: int,
-    kind: ParameterKind | None = None,
 ) -> list[Parameter]:
-    query = (
+    # Filtered after the query, not in it: statefulness is read off the formula, so there is no
+    # column to compare against.
+    parameters_db = await db_session.execute(
         select(Parameter)
         .join(State, Parameter.state_id == State.id)
         .where(Parameter.state_id == state_id, State.user_id == user_id)
     )
-    if kind is not None:
-        query = query.where(Parameter.kind == kind.value)
-    result = await db_session.execute(query)
-    return list(result.scalars().all())
-
+    parameters = list(parameters_db.scalars().all())
+    return parameters 
 
 async def update_parameter(
     db_session: AsyncSession,

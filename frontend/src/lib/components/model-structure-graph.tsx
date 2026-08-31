@@ -45,17 +45,16 @@ const NODE_H = 36;
 const NODE_PAD = 80;
 
 interface Props {
-  stateful_parameters: ParameterRead[];
-  stateless_parameters: ParameterRead[];
+  parameters: ParameterRead[];
   overrides: Record<number, number>;
-  onOverride: (kind: "stateful" | "stateless", id: number, value: number | null) => void;
+  onOverride: (id: number, value: number | null) => void;
   readOnly?: boolean;
 }
 
 interface EditState { nodeId: string; value: string; originalValue: number; x: number; y: number }
 interface InfoState { nodeId: string; x: number; y: number }
 
-export function ModelStructureGraph({ stateful_parameters, stateless_parameters, overrides, onOverride, readOnly }: Props) {
+export function ModelStructureGraph({ parameters, overrides, onOverride, readOnly }: Props) {
   const svgRef    = useRef<SVGSVGElement>(null);
   const gRef      = useRef<SVGGElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -68,17 +67,13 @@ export function ModelStructureGraph({ stateful_parameters, stateless_parameters,
   const [selectedLink, setSelectedLink] = useState<string | null>(null);
 
   // ── nodes ─────────────────────────────────────────────────────────────────
-  const gnodes = useMemo<GNode[]>(() => [
-    ...stateful_parameters.map(s => ({
-      id: `s-${s.id}`, name: s.name, kind: "stateful" as NodeKind,
-      entityId: s.id, value: Array.isArray(s.value) ? Number(s.value[0] ?? 0) : Number(s.value ?? 0),
-    })),
-    ...stateless_parameters.map(p => ({
-      id: `p-${p.id}`, name: p.name,
-      kind: (p.operation === null ? "stateless" : "derived") as NodeKind,
-      entityId: p.id, value: Array.isArray(p.value) ? Number(p.value[0] ?? 0) : Number(p.value ?? 0), operation: p.operation ?? undefined,
-    })),
-  ], [stateful_parameters, stateless_parameters]);
+  // A node's kind is read off its formula: none at all, one that names the parameter itself, or one
+  // that does not.
+  const gnodes = useMemo<GNode[]>(() => parameters.map(p => ({
+    id: `p-${p.id}`, name: p.name,
+    kind: (!p.operation ? "stateless" : p.stateful ? "stateful" : "derived") as NodeKind,
+    entityId: p.id, value: Array.isArray(p.value) ? Number(p.value[0] ?? 0) : Number(p.value ?? 0), operation: p.operation ?? undefined,
+  })), [parameters]);
 
   // ── links ─────────────────────────────────────────────────────────────────
   const glinks = useMemo<GLink[]>(() => {
@@ -95,18 +90,13 @@ export function ModelStructureGraph({ stateful_parameters, stateless_parameters,
       seen.add(k);
       links.push({ id: k, source: s, target: t });
     }
-    for (const param of stateless_parameters) {
+    for (const param of parameters) {
       if (!param.operation) continue;
       const inputs = extractVarNames(param.operation, known);
       for (const inp of inputs) addEdge(inp, param.name);
     }
-    for (const stateful of stateful_parameters) {
-      if (!stateful.operation) continue;
-      const inputs = extractVarNames(stateful.operation, known);
-      for (const inp of inputs) addEdge(inp, stateful.name);
-    }
     return links;
-  }, [gnodes, stateful_parameters, stateless_parameters]);
+  }, [gnodes, parameters]);
 
   // ── force layout (centred at 0,0 — zoom handles viewport) ─────────────────
   const layoutNodes = useMemo<GNode[]>(() => {
@@ -164,7 +154,7 @@ export function ModelStructureGraph({ stateful_parameters, stateless_parameters,
     if (!node) { setEdit(null); return; }
     const parsed = parseFloat(edit.value);
     if (!isNaN(parsed) && parsed !== edit.originalValue) {
-      onOverride(node.kind === "stateful" ? "stateful" : "stateless", node.entityId, parsed);
+      onOverride(node.entityId, parsed);
     }
     setEdit(null);
   }
@@ -312,7 +302,7 @@ export function ModelStructureGraph({ stateful_parameters, stateless_parameters,
                 )}
                 {/* override reset badge */}
                 {isOverridden && (
-                  <g onClick={e => { e.stopPropagation(); onOverride(node.kind === "stateful" ? "stateful" : "stateless", node.entityId, null); }}>
+                  <g onClick={e => { e.stopPropagation(); onOverride(node.entityId, null); }}>
                     <circle cx={nx + NODE_W - 7} cy={ny + 7} r={6.5}
                       fill="rgba(234,179,8,0.15)" stroke="rgba(234,179,8,0.45)" strokeWidth="1" />
                     <text x={nx + NODE_W - 7} y={ny + 11} textAnchor="middle" fontSize={8} fill="rgba(234,179,8,0.9)">×</text>
@@ -376,10 +366,10 @@ export function ModelStructureGraph({ stateful_parameters, stateless_parameters,
         const left = Math.min(info.x + 8, containerW - popW - 8);
         const top  = info.y + 8;
         const kindMeta = node.kind === "stateful"
-          ? { label: "stateful",        bg: "rgba(234,179,8,0.12)",    color: "rgba(234,179,8,0.9)" }
+          ? { label: "names itself",    bg: "rgba(234,179,8,0.12)",    color: "rgba(234,179,8,0.9)" }
           : node.kind === "stateless"
-          ? { label: "stateless const", bg: "rgba(96,165,250,0.12)",   color: "rgba(96,165,250,0.9)" }
-          : { label: "stateless fn",    bg: "rgba(167,139,250,0.12)",  color: "rgba(167,139,250,0.9)" };
+          ? { label: "no formula",      bg: "rgba(96,165,250,0.12)",   color: "rgba(96,165,250,0.9)" }
+          : { label: "computed",        bg: "rgba(167,139,250,0.12)",  color: "rgba(167,139,250,0.9)" };
         return (
           <div
             key={node.id}
@@ -496,9 +486,9 @@ export function ModelStructureGraph({ stateful_parameters, stateless_parameters,
               <div className="flex flex-col gap-1.5">
                 <p className="text-[9px] font-bold uppercase tracking-widest mb-0.5" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>Node types</p>
                 {([
-                  { color: "rgba(234,179,8,0.85)",  label: "Stateful",             desc: "An accumulator that evolves over time — retains its value across steps and integrates its operation." },
-                  { color: "rgba(96,165,250,0.9)",   label: "Stateless constant",  desc: "A fixed value that feeds directly into other operations. Doesn't change between steps." },
-                  { color: "rgba(167,139,250,0.9)",  label: "Stateless function",  desc: "A value computed each step from other parameters via an algebraic operation." },
+                  { color: "rgba(234,179,8,0.85)",  label: "Names itself", desc: "Its formula reads its own previous value, so each step builds on the one before." },
+                  { color: "rgba(167,139,250,0.9)",  label: "Computed",     desc: "A value worked out each step from the parameters its formula names." },
+                  { color: "rgba(96,165,250,0.9)",   label: "No formula",   desc: "A fixed value that feeds into other formulas. Doesn't change between steps." },
                 ] as const).map(({ color, label, desc }) => (
                   <div key={label} className="flex items-start gap-2 py-1.5 px-2 rounded-lg" style={{ background: "rgba(var(--fg-rgb),0.03)" }}>
                     <span className="w-2 h-2 rounded-full mt-0.5 flex-shrink-0" style={{ background: color }} />
@@ -577,8 +567,8 @@ export function ModelStructureGraph({ stateful_parameters, stateless_parameters,
         {(["stateful", "stateless", "derived"] as NodeKind[]).map(k => (
           <div key={k} className="flex items-center gap-1">
             <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: KIND_COLOR[k] }} />
-            <span className="text-[8px] font-medium capitalize" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
-              {k === "stateless" ? "stateless const" : k === "derived" ? "stateless fn" : "stateful"}
+            <span className="text-[8px] font-medium" style={{ color: "rgba(var(--fg-rgb),0.35)" }}>
+              {k === "stateless" ? "no formula" : k === "derived" ? "computed" : "names itself"}
             </span>
           </div>
         ))}

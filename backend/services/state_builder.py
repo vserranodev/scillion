@@ -1,10 +1,16 @@
 """
-Shared state-building helpers used by both the HTTP simulation router and the
-Celery task runner. No FastAPI / fastapi_users / pysindy dependencies here.
+Shared state-building helpers used by both the HTTP simulation router and the Celery task runner.
+No FastAPI / fastapi_users / pysindy dependencies here.
+
+This module is the frontier between how a model is STORED and how it RUNS.
+
+It no longer translates. A formula is stored the way it runs, and whether a quantity carries state
+is read off it: a parameter whose own name is among its operands depends on its previous value,
+which is what carrying state means. `stock = stock + inflow - outflow` accumulates, `flow = a * b`
+does not, and no column anywhere declares which is which.
 """
-import math
-import re
 import logging
+import re
 
 import numpy as np
 from sqlalchemy import select
@@ -28,14 +34,30 @@ def display_value(value):
     return array.tolist()
 
 
-def _wrap_named_operation(operation: str, operands: list):
-    """Compile a parameter's operation against the operands it references, in the order the engine
-    passes them (`Stateless.update` / `Stateful.update` call `operation(*values)`).
+def apply_constraints(simulation_state, constraints: dict | None) -> None:
+    """Run-level bounds, written onto the parameters they belong to.
 
-    The grammar, its validation and its evaluation all live in operations_parsing — the only thing
-    this adds is the operand-to-name mapping.
+    A bound is a property of the quantity, so it lives on the parameter — it used to travel to
+    `simulate` as a dictionary keyed by name and get looked up again on every step. A request that
+    brings its own overrides the stored ones for that run only, since the state is rebuilt per
+    request and nothing survives into the next one.
     """
-    return compile_operation(operation, [operand.name for operand in operands])
+    bounds_by_name = constraints or {}
+    if not bounds_by_name:
+        return
+    for parameter in simulation_state.parameters:
+        if parameter.name in bounds_by_name:
+            parameter.constraints = bounds_by_name[parameter.name]
+
+
+def _axes_from_state(db_state, axis_class):
+    """The declared axes, straight across.
+
+    The stored shape and the engine's are the same shape now, so this is a constructor call per
+    axis and nothing else. It used to reconcile four columns that nothing kept in step.
+    """
+    return [axis_class(name=axis["name"], size=axis.get("size"), labels=axis.get("labels"))
+            for axis in (db_state.axes or [])]
 
 
 async def _load_state_with_parameters(db_session: AsyncSession, state_id: int, user_id: int):
@@ -50,14 +72,10 @@ async def _load_state_with_parameters(db_session: AsyncSession, state_id: int, u
 async def build_state_from_db(db_session: AsyncSession, state_id: int, user_id: int):
     """
     Load a State from the DB and build the runtime engine objects.
-    Returns (simulation_state, stateful_parameters_by_id, stateless_parameters_by_id).
+    Returns (simulation_state, parameters_by_id).
     Raises ValueError if not found or cannot be assembled.
     """
-    from backend.engine import (
-        Stateless as engine_stateless,
-        Stateful as engine_stateful,
-        State as engine_state,
-    )
+    from backend.engine import Axis as engine_axis, Parameter as engine_parameter, State as engine_state
 
     db_state = await _load_state_with_parameters(db_session, state_id, user_id=user_id)
     if not db_state:
@@ -65,128 +83,63 @@ async def build_state_from_db(db_session: AsyncSession, state_id: int, user_id: 
 
     try:
         all_parameters = db_state.parameters
-        known_parameter_names = {parameter.name for parameter in all_parameters}
+        known_names = {parameter.name for parameter in all_parameters}
 
-        # Guard: every identifier in an operation must resolve to a defined parameter — otherwise the
-        # engine hits a NameError at eval time. Surface it as a clear, user-facing error up front
-        # instead of a silent failure buried in a traceback. Allow the same reserved names (math
-        # functions, dt/t/step, pi/e) and keywords that create/update-time validation allows.
+        # Guard: every identifier in an operation must resolve to a defined parameter, or the engine
+        # hits a NameError at eval time. Surfaced here instead of failing part-way through a run.
         from models.crud.parameter import RESERVED_PARAMETER_NAMES
-        _allowed_non_params = RESERVED_PARAMETER_NAMES | {"True", "False", "None", "and", "or", "not", "if", "else"}
-        dangling_references: dict[str, list[str]] = {}
+        allowed = RESERVED_PARAMETER_NAMES | {"True", "False", "None", "and", "or", "not", "if", "else"}
+        dangling: dict[str, list[str]] = {}
         for parameter in all_parameters:
             if not parameter.operation:
                 continue
             identifiers = set(re.findall(r"\b[a-zA-Z_][a-zA-Z0-9_]*\b", parameter.operation))
-            missing = identifiers - known_parameter_names - _allowed_non_params
+            missing = identifiers - known_names - allowed
             if missing:
-                dangling_references[parameter.name] = sorted(missing)
-        if dangling_references:
-            detail = "; ".join(f"'{name}' → {', '.join(refs)}" for name, refs in dangling_references.items())
+                dangling[parameter.name] = sorted(missing)
+        if dangling:
+            detail = "; ".join(f"'{name}' → {', '.join(refs)}" for name, refs in dangling.items())
             raise ValueError(
                 f"Model has operation(s) referencing undefined parameter(s): {detail}. "
                 f"Create those parameters or fix the operation(s)."
             )
 
-        stateful_db_parameters = [parameter for parameter in all_parameters if parameter.kind == "stateful"]
-        stateless_db_parameters = [parameter for parameter in all_parameters if parameter.kind == "stateless"]
+        # Every parameter, one class, values whole. The value used to be truncated to its first
+        # component here, which silently discarded every element of a vector past the first.
+        # Bounds and the rate flag come off the parameter now; they used to be a dictionary on the
+        # state keyed by name, looked up again for every row that was already right there.
+        engine_by_id: dict = {}
+        engine_by_name: dict = {}
+        for db_parameter in all_parameters:
+            built = engine_parameter(
+                name=db_parameter.name,
+                value=db_parameter.value,
+                deviation=db_parameter.deviation if db_parameter.deviation is not None else 0.0,
+                constraints=db_parameter.constraints,
+                dt=db_parameter.dt,
+            )
+            engine_by_id[db_parameter.id] = built
+            engine_by_name[db_parameter.name] = built
 
-        # Step 1: Build stateful engine objects first (operation set later after stateless are built)
-        stateful_engine_by_id: dict = {}
-        stateful_engine_by_name: dict = {}
-        for db_parameter in stateful_db_parameters:
-            parameter_value = db_parameter.value
-            engine_parameter = engine_stateful(name=db_parameter.name, value=parameter_value)
-            if isinstance(parameter_value, list):
-                engine_parameter.initial_values = parameter_value
-            stateful_engine_by_id[db_parameter.id] = engine_parameter
-            stateful_engine_by_name[db_parameter.name] = engine_parameter
 
-        # Step 2: Build stateless engine objects in topological order
-        # (stateless parameters may reference other stateless OR stateful parameters)
-        stateless_engine_by_id: dict = {}
-        stateless_engine_by_name: dict = {}
-        stateless_db_by_id = {parameter.id: parameter for parameter in stateless_db_parameters}
-        pending_parameter_ids = set(stateless_db_by_id.keys())
-
-        while pending_parameter_ids:
-            progress_made = False
-            for parameter_id in list(pending_parameter_ids):
-                db_parameter = stateless_db_by_id[parameter_id]
-
-                if db_parameter.operation is None:
-                    # Constant parameter — no operand dependencies
-                    parameter_value = db_parameter.value
-                    engine_value = parameter_value[0] if isinstance(parameter_value, list) and len(parameter_value) == 1 else (parameter_value if not isinstance(parameter_value, list) else parameter_value[0])
-                    engine_parameter = engine_stateless(
-                        name=db_parameter.name,
-                        operands=[engine_value],
-                        operation=None,
-                    )
-                    if isinstance(parameter_value, list):
-                        engine_parameter.values = parameter_value
-                    stateless_engine_by_id[parameter_id] = engine_parameter
-                    stateless_engine_by_name[db_parameter.name] = engine_parameter
-                    pending_parameter_ids.remove(parameter_id)
-                    progress_made = True
-                    continue
-
-                # Computed parameter — resolve operands from formula
-                operand_names = referenced_names(db_parameter.operation, known_parameter_names)
-                resolved_operands = []
-                all_operands_available = True
-
-                for referenced_name in operand_names:
-                    if referenced_name in stateless_engine_by_name:
-                        resolved_operands.append(stateless_engine_by_name[referenced_name])
-                    elif referenced_name in stateful_engine_by_name:
-                        resolved_operands.append(stateful_engine_by_name[referenced_name])
-                    else:
-                        all_operands_available = False
-                        break
-
-                if not all_operands_available:
-                    continue
-
-                engine_parameter = engine_stateless(
-                    name=db_parameter.name,
-                    operands=resolved_operands,
-                    operation=_wrap_named_operation(db_parameter.operation, resolved_operands),
-                )
-                stateless_engine_by_id[parameter_id] = engine_parameter
-                stateless_engine_by_name[db_parameter.name] = engine_parameter
-                pending_parameter_ids.remove(parameter_id)
-                progress_made = True
-
-            if not progress_made:
-                unresolved_names = [stateless_db_by_id[parameter_id].name for parameter_id in pending_parameter_ids]
-                raise ValueError(f"Circular dependency detected among stateless parameters: {unresolved_names}")
-
-        # Step 3: Set operations on stateful parameters now that all stateless are built
-        all_engine_by_name = {**stateful_engine_by_name, **stateless_engine_by_name}
-        for db_parameter in stateful_db_parameters:
-            if db_parameter.operation:
-                operand_names = referenced_names(db_parameter.operation, set(all_engine_by_name.keys()))
-                resolved_operands = [all_engine_by_name[name] for name in operand_names if name in all_engine_by_name]
-                engine_parameter = stateful_engine_by_id[db_parameter.id]
-                engine_parameter.operation = _wrap_named_operation(db_parameter.operation, resolved_operands)
-                engine_parameter.operands = resolved_operands
-
-        deviations = {
-            parameter.name: parameter.deviation
-            for parameter in all_parameters
-            if parameter.deviation is not None
-        }
+        for db_parameter in all_parameters:
+            operation = db_parameter.operation
+            if not operation:
+                continue
+            operand_names = referenced_names(operation, known_names)
+            operands = [engine_by_name[name] for name in operand_names if name in engine_by_name]
+            built = engine_by_id[db_parameter.id]
+            built.operation = compile_operation(operation, [operand.name for operand in operands])
+            built.operands = operands
 
         simulation_state = engine_state(
-            stateful_parameters=list(stateful_engine_by_id.values()),
-            stateless_parameters=list(stateless_engine_by_id.values()),
-            dimensionality=math.prod(db_state.dimensionality) if isinstance(db_state.dimensionality, list) else (db_state.dimensionality or 1),
-            deviations=deviations,
-            labels=db_state.labels,
-            dimension_deviations=db_state.dimension_deviations,
+            list(engine_by_id.values()),
+            axes=_axes_from_state(db_state, engine_axis),
         )
-        return simulation_state, stateful_engine_by_id, stateless_engine_by_id
+
+        simulation_state.labels = [axis.labels for axis in simulation_state.axes if axis.labels]
+
+        return simulation_state, engine_by_id
 
     except ValueError:
         raise

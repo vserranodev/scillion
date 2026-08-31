@@ -1,16 +1,5 @@
-import sys
-import logging
 import numpy as np
-from pysindy import SINDy, STLSQ, PolynomialLibrary, FiniteDifference
-from pysindy.differentiation import SINDyDerivative
-from pysindy.optimizers import EnsembleOptimizer
-from sklearn.ensemble import IsolationForest
-from sklearn.preprocessing import StandardScaler
-import ast
-import re
 from collections.abc import Callable
-
-logger = logging.getLogger(__name__)
 
 class Element: 
     def __init__(self, value, operands: tuple = (), operation: str | None = "", label=""):
@@ -313,270 +302,161 @@ class Element:
         return gradient.reshape(target_shape)
 
     def __repr__(self):
-        result = f"Label: {self.label}, Value: {self.value}"
+        result = f"Value: {self.value}"
         if self.operands:
             result += f", Operands: {self.operands}"
         if self.operation is not None:
             result += f", Operation: {self.operation}"
         return result
 
-class Stateless:
-    """Stateless parameter — recomputes its value each step from its operation, or holds a constant if operation is None."""
-    def __init__(self, name: str, operation: Callable | None = None, operands=None):
-        self.name = name
-        self.operation = operation
-        self.operands = operands if isinstance(operands, (list, tuple)) else [operands]
 
-        if operation is None:
-            if not self.operands or self.operands[0] is None:
-                raise ValueError(f"Stateless parameter '{name}' with no operation requires at least one operand as its constant value.")
-            value = self.operands[0]
-            self.value = value if isinstance(value, Element) else Element(value, label=self.name)
-        else:
-            self.operands = [
-                operand if isinstance(operand, Stateless) or (
-                    hasattr(operand, "value") and not isinstance(operand, Element)
-                )
-                else Stateless(name=f"{self.name}_coefficient_{index}", operands=[operand], operation=None)
-                for index, operand in enumerate(self.operands)
-            ]
-            
-            self.update()
-
-    def update(self, operands=None, dt=1.0, attach_graph=False):
-        if self.operation is None:
-            return self.value
-
-        if operands is not None:
-            _operands = operands if isinstance(operands, (list, tuple)) else [operands]
-            self.operands = [
-                operand if isinstance(operand, Stateless) or (
-                    hasattr(operand, "value") and not isinstance(operand, Element)
-                )
-                else Stateless(name=f"{self.name}_coefficient_{index}", operands=[operand], operation=None)
-                for index, operand in enumerate(_operands)
-            ]
-        
-        values = [
-            operand if isinstance(operand, Element) 
-            else (operand.value if hasattr(operand, "value") else operand) 
-            for operand in self.operands
-        ]
-
-        value = self.operation(*values)
-
-        if attach_graph:
-            self.value = value if isinstance(value, Element) else Element(value, label=self.name)
-        else:
-            raw_value = value.value if isinstance(value, Element) else value
-            self.value = Element(raw_value, label=self.name)
-
-    def reset(self, dt=1.0, detach=True):
-        """Recompute the value for a new run (op) — mirrors Stateful.reset(). Constants are left as-is."""
-        if self.operation is not None:
-            self.update(dt=dt, attach_graph=not detach)
+class Parameter:
+    def __init__(self, name, value, operation: callable = None, operands=None, deviation=0.0, constraints=None, dt:bool = False):
+            self.name = name
+            self.initial_value = value if isinstance(value, Element) else Element(value, label=name)
+            self.value = self.initial_value
+            self.operation = operation
+            self.operands = operands or []
+            self.deviation = deviation
+            self.constraints = constraints
+            self.dt = dt
 
     @property
-    def gradient(self):
-        return self.value.gradient
+    def stateful(self) -> bool:
+        """A parameter that is its own operand reads its previous value to compute the next one.
+        That is what carrying state means, and it is the whole definition — nothing declares it."""
+        return self in self.operands
 
-class Stateful:
-    def __init__(self, name, value, operation=None, operands=None):
-        self.name = name
-        self.initial_value = value if isinstance(value, Element) else Element(value, label=name)
-        self.value = self.initial_value
-        self.operation = operation      
-        self.operands = operands or []
-        self.reset()
-
-    def update(self, dt=1.0, attach_graph=False):
+    def update(self, attach_graph=False, dt=1.0):
         if self.operation is None:
+            if self.dt is True: 
+                self.value = self.initial_value * dt
             return
 
         operand_values = [operand.value if hasattr(operand, "value") else operand for operand in self.operands]
-        increment = self.operation(*operand_values)
-        increment = increment if isinstance(increment, Element) else Element(increment, label=self.name)
-        new_value = self.value + (increment * dt)
+        compute_value = self.operation(*operand_values)
+        compute_value = compute_value if isinstance(compute_value, Element) else Element(compute_value, label=self.name)
+        value = (compute_value) * dt if self.dt is True else (compute_value) 
+
+        if self.constraints:
+            value_copy = value.value
+            if "min" in self.constraints:
+                value_copy = np.maximum(value_copy, self.constraints["min"])
+            if "max" in self.constraints:
+                value_copy = np.minimum(value_copy, self.constraints["max"])
+            if not np.array_equal(value_copy, value.value):
+                value = Element(value_copy, label=self.name)
 
         if attach_graph:
-            self.value = new_value
+            self.value = value
         else:
-            self.value = Element(new_value.value, label=self.name)
+            self.value = Element(value.value, label=self.name)
 
-    def reset(self, dt=1.0, detach=True):
-        """Resets to initial value to prepare for a new run. dt is accepted for a uniform
-        reset signature with Stateless.reset, but the seed does not depend on dt."""
+    
+    def reset(self, detach=True):
         if detach:
             self.value = Element(self.initial_value.value.copy(), label=self.name)
         else:
             self.value = self.initial_value
 
+
+    def __repr__(self):
+        return f"self.value.value"
+        #return f"Name: {self.name}, Value: {self.value}"
+    
     @property
     def gradient(self):
         return self.value.gradient
 
+class Axis:
+    def __init__(self, name, size=None, labels=None):
+        if size is None and labels is None:
+            raise ValueError(f"Axis '{name}' needs a size or its labels.")
+        if labels is not None and size is not None and len(labels) != size:
+            raise ValueError(f"Axis '{name}' declares size {size} but carries {len(labels)} labels.")
+        self.name = name
+        self.labels = list(labels) if labels is not None else None
+        self.size = size if size is not None else len(labels)
+
+        def __iter__(self):
+            return self
+        def __next__(self):
+            self.idx += 1
+            try:
+                return self.data[self.idx-1]
+            except IndexError:
+                self.idx = 0
+                raise StopIteration 
+
+    def __repr__(self):
+        return f"Axis({self.name}, size={self.size})"
+
 class State:
-    def __init__(self, stateful_parameters, stateless_parameters, dimensionality=1, deviations: dict | None = None, labels: list | None = None, dimension_deviations: list | None = None):
-        self.stateful_parameters = stateful_parameters if isinstance(stateful_parameters, list) else [stateful_parameters]
-        self.labels = labels
-        self.dimension_deviations = dimension_deviations
-        self.dimensionality = dimensionality
-        stateless_parameter_list = stateless_parameters if isinstance(stateless_parameters, list) else [stateless_parameters]
+    def __init__(self, parameters, axes:list=()):
+        self.parameters = parameters if isinstance(parameters, list) else [parameters]
+        self.axes = axes 
+        self.shape = tuple(axis.size for axis in self.axes)
+        self.dynamics = None
 
-        def get_deviation(parameter_name):
-            return (deviations or {}).get(parameter_name, 0.0)
+        for parameter in self.parameters:
+            if parameter.operation and not parameter.stateful:
+                continue
+            seed = np.broadcast_to(np.asarray(parameter.initial_value.value, float), self.shape).copy()
+            deviation = np.broadcast_to(np.asarray(parameter.deviation, float), self.shape)
+            parameter.initial_value = Element(np.random.normal(seed, np.abs(seed) * deviation) if np.any(deviation) else seed, label=parameter.name)
+            parameter.reset()
 
-        def compute_dimension_deviations(parameter_deviation: float | list, size: int) -> np.ndarray:
-            raw = np.array(parameter_deviation, dtype=np.float64) if isinstance(parameter_deviation, list) else None
-            if raw is not None:
-                combined = raw + np.array(self.dimension_deviations, dtype=np.float64) if self.dimension_deviations else raw
-                flat = combined.reshape(-1)
-                if flat.shape[0] != size:
-                    logger.warning(
-                        "Deviation list length %d does not match dimensionality %d — resizing.",
-                        flat.shape[0], size,
-                    )
-                    flat = np.resize(flat, size)
-                return flat
-            axis_deviations: list[float] = self.dimension_deviations or []
-            return np.array([
-                float(parameter_deviation) + (float(axis_deviations[index]) if axis_deviations else 0.0)
-                for index in range(size)
-            ], dtype=np.float64)
+        self.parameters = self._topological_order(parameters)
 
-        if dimensionality > 1:
-            for stateful_parameter in self.stateful_parameters:
-                parameter_deviation = get_deviation(stateful_parameter.name)
-                per_dimension_deviations = compute_dimension_deviations(parameter_deviation, dimensionality)
+        for parameter in self.parameters:
+            if parameter.operation and not parameter.stateful:
+                parameter.update()
 
-                initial_values = getattr(stateful_parameter, "initial_values", None)
-                if initial_values is not None:
-                    base_value = np.array(initial_values, dtype=np.float64).reshape(-1)
-                    if base_value.shape[0] != dimensionality:
-                        base_value = np.resize(base_value, dimensionality)
-                else:
-                    base_value = np.ones(dimensionality) * stateful_parameter.initial_value.value
-
-                deviated_value = (
-                    np.random.normal(base_value, np.abs(base_value) * per_dimension_deviations)
-                    if np.any(per_dimension_deviations > 0) else base_value.copy()
-                )
-                stateful_parameter.initial_value = Element(deviated_value, label=stateful_parameter.name)
-                stateful_parameter.reset()
-
-            for stateless_parameter in stateless_parameter_list:
-                if stateless_parameter.operation is None:
-                    parameter_deviation = get_deviation(stateless_parameter.name)
-                    per_dimension_deviations = compute_dimension_deviations(parameter_deviation, dimensionality)
-
-                    initial_values = getattr(stateless_parameter, "values", None)
-                    if initial_values is not None:
-                        base_value = np.array(initial_values, dtype=np.float64).reshape(-1)
-                        if base_value.shape[0] != dimensionality:
-                            base_value = np.resize(base_value, dimensionality)
-                    else:
-                        base_value = np.ones(dimensionality) * stateless_parameter.value.value
-
-                    stateless_parameter.value = Element(
-                        np.random.normal(base_value, np.abs(base_value) * per_dimension_deviations)
-                        if np.any(per_dimension_deviations > 0) else base_value.copy(),
-                        label=stateless_parameter.name
-                    )
-
-            for stateless_parameter in self._topological_order(stateless_parameter_list):
-                if stateless_parameter.operation is not None:
-                    stateless_parameter.update()
-
-        self.stateless_parameters = self._topological_order(stateless_parameter_list)
-
-    def _topological_order(self, stateless_parameter_list):
+    def _topological_order(self, parameters):
         ordered = []
         visited = set()
 
-        def visit(stateless_parameter):
-            if stateless_parameter not in visited:
-                visited.add(stateless_parameter)
-                if hasattr(stateless_parameter, "operands"):
-                    for operand in stateless_parameter.operands:
-                        if isinstance(operand, Stateless):
+        def visit(parameter):
+            if parameter not in visited:
+                visited.add(parameter)
+                if hasattr(parameter, "operands"):
+                    for operand in parameter.operands:
+                        if isinstance(operand, Parameter):
                             visit(operand)
-                ordered.append(stateless_parameter)
+                ordered.append(parameter)
 
-        for stateless_parameter in stateless_parameter_list:
-            visit(stateless_parameter)
+        for parameter in parameters:
+            visit(parameter)
         return ordered
 
-    def reset(self, dt=1.0, detach=True):
-        """Reset every parameter to its t=0 value for a new run — statefuls to their initial
-        value, statelesss recomputed (op). Stateless are already topologically ordered, so
-        derived ones read their updated upstream values."""
-        for stateful_parameter in self.stateful_parameters:
-            stateful_parameter.reset(dt=dt, detach=detach)
-        for stateless_parameter in self.stateless_parameters:
-            stateless_parameter.reset(dt=dt, detach=detach)
+    def reset(self, detach=True):
+        for parameter in self.parameters:
+            parameter.reset(detach=detach)
+            if parameter.operation and not parameter.stateful:
+                parameter.update()
 
-    def step(self, dt=1.0, attach_graph=False):
-        for stateless_parameter in self.stateless_parameters:
-            stateless_parameter.update(dt=dt, attach_graph=attach_graph)
+    def step(self, attach_graph=False, dt=1.0):
+        for parameter in self.parameters:
+            parameter.update(attach_graph=attach_graph, dt=dt)
 
-        for stateful_parameter in self.stateful_parameters:
-            stateful_parameter.update(dt=dt, attach_graph=attach_graph)
+    def simulate(self, steps, dt=1.0, attach_graph=False, reset=True) -> dict:
+        """The trajectory of every parameter from step 0 to `steps`.
 
-    def simulate(self, steps, dt=1.0, attach_graph=False, constraints: dict | None = None, embed: bool = False, reset=True):
-        parameter_names = [parameter.name for parameter in self.stateful_parameters + self.stateless_parameters]
-        seen, duplicates = set(), set()
-        for parameter_name in parameter_names:
-            if parameter_name in seen:
-                duplicates.add(parameter_name)
-            seen.add(parameter_name)
-        if duplicates:
-            raise ValueError(f"Duplicate parameter names in state — each parameter must have a unique name. Duplicates: {sorted(duplicates)}")
-
-
+        The state it ended in is `self.embedding`, read when a caller wants it — returning it here
+        as well would make the return type depend on an argument for no gain."""
         if reset:
-            self.reset(dt=dt, detach=not attach_graph)
+            self.reset(detach=not attach_graph)
 
-        history = {}
-        for stateful_parameter in self.stateful_parameters:
-            history[stateful_parameter.name] = [display_value(stateful_parameter.value.value)]
-        for stateless_parameter in self.stateless_parameters:
-            if "_coefficient_" not in stateless_parameter.name:
-                history[stateless_parameter.name] = [display_value(stateless_parameter.value.value)]
+        dynamics = {p.name: [display_value(p.value.value)] for p in self.parameters if "_coefficient_" not in p.name}
 
         for _ in range(steps):
-            self.step(dt, attach_graph=attach_graph)
+            self.step(attach_graph=attach_graph, dt=dt)
+            for parameter in self.parameters:
+                if parameter.name in dynamics:
+                    dynamics[parameter.name].append(display_value(parameter.value.value))
 
-            if constraints:
-                for stateful_parameter in self.stateful_parameters:
-                    if stateful_parameter.name in constraints:
-                        boundaries = constraints[stateful_parameter.name]
-                        if "min" in boundaries:
-                            stateful_parameter.value.value = np.maximum(stateful_parameter.value.value, boundaries["min"])
-                        if "max" in boundaries:
-                            stateful_parameter.value.value = np.minimum(stateful_parameter.value.value, boundaries["max"])
-
-                for stateless_parameter in self.stateless_parameters:
-                    if stateless_parameter.name in constraints:
-                        boundaries = constraints[stateless_parameter.name]
-                        if "min" in boundaries:
-                            stateless_parameter.value.value = np.maximum(stateless_parameter.value.value, boundaries["min"])
-                        if "max" in boundaries:
-                            stateless_parameter.value.value = np.minimum(stateless_parameter.value.value, boundaries["max"])
-
-            for stateful_parameter in self.stateful_parameters:
-                history[stateful_parameter.name].append(display_value(stateful_parameter.value.value))
-            for stateless_parameter in self.stateless_parameters:
-                if "_coefficient_" not in stateless_parameter.name:
-                    history[stateless_parameter.name].append(display_value(stateless_parameter.value.value))
-
-        if embed:
-            from backend.scillion_net import Embedding
-            parameter_names = (
-                [stateful_parameter.name for stateful_parameter in self.stateful_parameters]
-                + [stateless_parameter.name for stateless_parameter in self.stateless_parameters if "_coefficient_" not in stateless_parameter.name]
-            )
-            return history, Embedding.builder(history, parameter_names, dimensionality=self.dimensionality)
-        return history
+        self.dynamics = dynamics
+        return dynamics
 
     def optimize(self, steps, target_parameter, tunable_parameters, mode, learning_rate=0.001, epochs=20, dt=1.0,
                  beta=0.9, beta_=0.999, epsilon=1e-8):
@@ -590,31 +470,30 @@ class State:
 
         direction = 1.0 if mode == "maximize" else -1.0
 
-        mean     = [np.zeros_like((tp.initial_value if isinstance(tp, Stateful) else tp.value).value) for tp in tunable_parameters]
-        variance = [np.zeros_like((tp.initial_value if isinstance(tp, Stateful) else tp.value).value) for tp in tunable_parameters]
+        mean     = [np.zeros_like(tp.initial_value.value) for tp in tunable_parameters]
+        variance = [np.zeros_like(tp.initial_value.value) for tp in tunable_parameters]
 
         epoch_history = {target_parameter.name: []}
         for tunable_parameter in tunable_parameters:
             epoch_history[tunable_parameter.name] = []
 
-        tunable_stateful_names = {p.name for p in tunable_parameters if isinstance(p, Stateful)}
+        tunable_names = {p.name for p in tunable_parameters}
 
         for epoch in range(epochs):
-            for stateful_parameter in self.stateful_parameters:
-                stateful_parameter.reset(detach=stateful_parameter.name not in tunable_stateful_names)
+            for parameter in self.parameters:
+                parameter.reset(detach=parameter.name not in tunable_names)
 
-            self.simulate(steps=steps, dt=dt, attach_graph=True, reset=False) 
+            self.simulate(steps=steps, dt=dt, attach_graph=True, reset=False)
 
             epoch_history[target_parameter.name].append(display_value(target_parameter.value.value))
             for tunable_parameter in tunable_parameters:
-                optimized = tunable_parameter.initial_value if isinstance(tunable_parameter, Stateful) else tunable_parameter.value
-                epoch_history[tunable_parameter.name].append(display_value(optimized.value))
+                epoch_history[tunable_parameter.name].append(display_value(tunable_parameter.initial_value.value))
 
             target_parameter.value.backprop()
 
             t = epoch + 1
             for index, tunable_parameter in enumerate(tunable_parameters):
-                optimized = tunable_parameter.initial_value if isinstance(tunable_parameter, Stateful) else tunable_parameter.value
+                optimized = tunable_parameter.initial_value
                 grad = direction * optimized.gradient
 
                 mean[index] = beta * mean[index] + (1 - beta) * grad
@@ -627,6 +506,15 @@ class State:
                 optimized.gradient = np.zeros_like(optimized.gradient)
 
         return epoch_history
+
+    @property 
+    def embedding_init(self):
+        return np.stack([np.broadcast_to(p.initial_value.value, self.shape) for p in self.parameters])
+    
+    @property
+    def embedding(self):
+        return np.stack([np.broadcast_to(p.value.value, self.shape) for p in self.parameters])
+          
 
 
 def display_value(value):
@@ -641,24 +529,33 @@ def display_value(value):
 
 class Model:
     def __init__(self):
-        self.stateful_parameters = {}
-        self.stateless_parameters = {}
+        self.parameters = {} or dict()
 
-    def stateful(self, name: str, initial_value):
-        stateful_parameter = Stateful(name, initial_value)
-        self.stateful_parameters[name] = stateful_parameter
-        return stateful_parameter
+    def parameter(self, name: str, value, operation: callable = None, operands=None, deviation=0.0, constraints=None, dt=False):
+        parameter = Parameter(name, value, operation=operation, operands=operands, deviation=deviation, constraints=constraints, dt=dt)
+        self.parameters[name] = parameter
+        return parameter
 
-    def stateless(self, name: str, operation: callable = None, operands=None):
-        stateless_parameter = Stateless(name, operation=operation, operands=operands)
-        self.stateless_parameters[name] = stateless_parameter
-        return stateless_parameter
+    def build(self, axes=()):
+        return State(list(self.parameters.values()), axes=axes)
 
-    def patterns(self, data):
-        self._patterns.fit_sindy(data)
 
-    def build(self):
-        return State(
-            stateful_parameters=list(self.stateful_parameters.values()),
-            stateless_parameters=list(self.stateless_parameters.values())
-        )
+
+if __name__ == "__main__":
+
+    # height(cm),  maturity(1-10), age
+
+   axis_people = Axis(name="People", size=10, labels=["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"])
+
+   height = Parameter(name="height", value=150)
+   weight = Parameter(name="weight", value=150)
+
+   state = State(
+       parameters=[height, weight], 
+       axes=[axis_people]
+       )
+
+   height.value.value = 120
+   
+   print(f"{state.embedding_init} \n \n ")
+   print(state.embedding)

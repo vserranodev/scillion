@@ -534,8 +534,7 @@ export function ActionModal({
                         style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(var(--fg-rgb),0.85)" }}
                       >
                         <option value="">Select parameter…</option>
-                        {[...modelParameters.filter(p => p.kind === "stateful"), ...modelParameters.filter(p => p.kind === "stateless")]
-                          .map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
+                        {modelParameters.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
                       </select>
                       <div className="flex gap-1 flex-shrink-0">
                         {([">", "<", ">=", "<=", "==", "!="] as TriggerOperator[]).map((op) => (
@@ -574,7 +573,7 @@ export function ActionModal({
                           className="flex-1 h-9 rounded-lg px-2 text-[12px] outline-none appearance-none"
                           style={{ background: "var(--bg-surface)", border: "1px solid var(--border-subtle)", color: "rgba(var(--fg-rgb),0.85)" }}>
                           <option value="">Compare against…</option>
-                          {[...modelParameters.filter(p => p.kind === "stateful"), ...modelParameters.filter(p => p.kind === "stateless")]
+                          {modelParameters
                             .filter(p => p.name !== triggerParameter)
                             .map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
                         </select>
@@ -879,27 +878,24 @@ export function ActionModal({
                         Insert live value →
                       </p>
                       <div className="flex flex-wrap gap-1.5 overflow-y-auto custom-scrollbar" style={{ maxHeight: 96 }}>
-                        {[...modelParameters.filter(p => p.kind === "stateful"), ...modelParameters.filter(p => p.kind === "stateless")].map((p) => {
-                          const isStateful = p.kind === "stateful";
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => insertParameterPlaceholder(p.name)}
-                              className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono transition-all hover:scale-105"
-                              style={{
-                                background: isStateful ? "rgba(var(--c-amber-rgb),0.08)" : "rgba(var(--c-blue-rgb),0.07)",
-                                border: `1px solid ${isStateful ? "rgba(var(--c-amber-rgb),0.2)" : "rgba(var(--c-blue-rgb),0.18)"}`,
-                                color: isStateful ? "rgba(var(--c-amber-rgb),0.85)" : "rgba(var(--c-blue-rgb),0.8)",
-                              }}
-                              title={`Insert {{${p.name}}}`}
-                            >
-                              <span style={{ opacity: 0.5 }}>{"{{"}</span>
-                              {p.name}
-                              <span style={{ opacity: 0.5 }}>{"}}"}</span>
-                            </button>
-                          );
-                        })}
+                        {modelParameters.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => insertParameterPlaceholder(p.name)}
+                            className="flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono transition-all hover:scale-105"
+                            style={{
+                              background: "rgba(var(--c-amber-rgb),0.08)",
+                              border: "1px solid rgba(var(--c-amber-rgb),0.2)",
+                              color: "rgba(var(--c-amber-rgb),0.85)",
+                            }}
+                            title={p.stateful ? `Insert {{${p.name}}} — builds on its own previous value` : `Insert {{${p.name}}}`}
+                          >
+                            <span style={{ opacity: 0.5 }}>{"{{"}</span>
+                            {p.stateful && "↻ "}{p.name}
+                            <span style={{ opacity: 0.5 }}>{"}}"}</span>
+                          </button>
+                        ))}
                       </div>
                     </div>
                   )}

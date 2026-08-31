@@ -223,6 +223,9 @@ function MasterGraphCore({
    * volatility, for a network the number of connections, for a portfolio the what-if response. The
    * reader knows which; the component should not decide for them. */
   const [laneOrder, setLaneOrder] = useState<string>("causal");
+  // Whether the marks are held open into their components regardless of how far the reader has
+  // zoomed. Off by default: a field of eighty-times-more marks is not a resting state.
+  const [componentsOpen, setComponentsOpen] = useState(false);
   /* One step, held still.
    *
    * A cloud of marks across a whole run is hard to read as behaviour, so a reader can pin a single
@@ -705,6 +708,25 @@ function MasterGraphCore({
 
   const h = useMemo(() => flattenHistory(rawHistory), [rawHistory]);
 
+  /* The components behind each averaged point.
+   *
+   * `h` is one number per step — the mean over a parameter's components — which is what the layout
+   * needs to place a mark. But a parameter over 8 × 10 has eighty values behind every one of those
+   * marks, and the mean alone cannot say whether they agree or disagree wildly. Kept alongside
+   * rather than instead: the mark stays where it was, and the components are what it opens into. */
+  const componentHistory = useMemo(() => {
+    const numbersIn = (v: unknown): number[] =>
+      Array.isArray(v) ? v.flatMap(numbersIn) : (typeof v === "number" && Number.isFinite(v) ? [v] : []);
+    const out = new Map<string, number[][]>();
+    for (const [name, series] of Object.entries(rawHistory ?? {})) {
+      if (!Array.isArray(series) || series.length === 0) continue;
+      const perStep = (series as unknown[]).map(numbersIn);
+      if (perStep.every(step => step.length <= 1)) continue;   // a scalar parameter opens into nothing
+      out.set(name, perStep);
+    }
+    return out;
+  }, [rawHistory]);
+
   /* A whole ranking, exactly as the structure service published it.
    *
    * The SDK types `rankings` as an open map (the Pydantic schema is `dict[str, list[dict[str,
@@ -801,6 +823,75 @@ function MasterGraphCore({
     // `graph` belongs here now that the wiring is read from it: without it, editing a formula would
     // leave the canvas drawing the previous model's edges.
   }, [stateful_parameters, parameters, h, gradientMatrix, graph]);
+
+  /* ── Influence as a trajectory ─────────────────────────────────────────────────────────────
+   *
+   * One Jacobian says which parameters matter at one instant. The structure service now measures
+   * it at several points along the run, and a lever that dominates early and fades is a different
+   * animal from one that never mattered — a distinction a single matrix cannot express.
+   *
+   * A parameter's influence at a step is the backend's own `sensitivity_out`, recomputed here from
+   * the sampled matrix so the two never drift: the column sum of the absolute Jacobian, restricted
+   * to edges that actually exist. Summing over the whole column would count derivatives between
+   * unrelated quantities that the chain rule happens to make non-zero.
+   */
+  const influenceSeries = useMemo(() => {
+    const samples = graph?.jacobian_series;
+    const names = graph?.names;
+    if (!Array.isArray(samples) || !samples.length || !Array.isArray(names)) return null;
+
+    const indexOf = new Map(names.map((name, index) => [name, index]));
+    const nameOfNode = new Map(gnodes.map(node => [node.id, node.name]));
+    // Which (target, source) pairs are real edges — the same mask the backend applies.
+    const wired = new Set(
+      glinks.map(link => {
+        const source = nameOfNode.get(link.source as string);
+        const target = nameOfNode.get(link.target as string);
+        return `${target}→${source}`;
+      }),
+    );
+
+    const byNode = new Map<string, { step: number; value: number }[]>();
+    for (const sample of samples) {
+      const step = Number((sample as { step?: unknown }).step);
+      const matrix = (sample as { jacobian?: unknown }).jacobian as number[][] | undefined;
+      if (!Array.isArray(matrix) || !Number.isFinite(step)) continue;
+      for (const node of gnodes) {
+        const column = indexOf.get(node.name);
+        if (column == null) continue;
+        let total = 0;
+        for (let row = 0; row < matrix.length; row++) {
+          if (!wired.has(`${names[row]}→${node.name}`)) continue;
+          total += Math.abs(matrix[row]?.[column] ?? 0);
+        }
+        const series = byNode.get(node.id) ?? [];
+        series.push({ step, value: total });
+        byNode.set(node.id, series);
+      }
+    }
+    for (const series of byNode.values()) series.sort((a, b) => a.step - b.step);
+
+    const peak = Math.max(1e-12, ...[...byNode.values()].flatMap(s => s.map(p => p.value)));
+    return { byNode, peak };
+  }, [graph, gnodes, glinks]);
+
+  /* What a parameter's influence is at a step the run was not sampled at — the samples are a
+   * budget, not a resolution, so everything between them is read off the line joining two. */
+  const influenceAt = (nodeId: string, step: number): number => {
+    const series = influenceSeries?.byNode.get(nodeId);
+    if (!series || series.length === 0) return 0;
+    if (step <= series[0].step) return series[0].value;
+    const last = series[series.length - 1];
+    if (step >= last.step) return last.value;
+    for (let i = 1; i < series.length; i++) {
+      const before = series[i - 1], after = series[i];
+      if (step <= after.step) {
+        const span = after.step - before.step || 1;
+        return before.value + (after.value - before.value) * ((step - before.step) / span);
+      }
+    }
+    return last.value;
+  };
 
   /* ── Structural layout — the model drawn as the thing it actually is ──────────────────────
    *
@@ -1491,26 +1582,44 @@ function MasterGraphCore({
     const constantCount = transformed.length - moving.length;
     const laneOf = new Map(moving.map(({ node }, index) => [node.id, (index - (moving.length - 1) / 2) * LANE_GAP]));
 
-    /* Axes assigned for how a terrain is READ. Value goes up, and the two axes that remain — which
-     * parameter, and when — form the ground it stands on. The previous arrangement put value
-     * sideways, which makes a curtain of horizontal wiggles rather than a landscape; people read
-     * relief natively and read curtains not at all. */
-    // A snapshot has no depth, so the value axis is the only thing giving the scene a second
-    // dimension — at the run's usual span it would be a ribbon a dozen times longer than it is
-    // tall. Widened to match the lanes, it reads as a plot rather than a stripe.
+    /* ── Axes: time across, influence up, value into the scene ──────────────────────────────
+     *
+     * Three quantities and three axes, so nothing is left encoding identity — a thread is told
+     * apart by its colour and its label, not by a lane reserved for it. The cost is real and
+     * accepted: two parameters at the same influence and the same value on the same step land on
+     * the same point.
+     *
+     * Influence goes up because it is the question the view exists to answer, and because it now
+     * MOVES: the structure service measures it at several points along the run, so a lever that
+     * dominates early and fades climbs and then falls, which is a shape rather than a number. Zero
+     * sits on the ground and height is magnitude, so what matters rises out of what does not.
+     */
+    // A snapshot has no run to spread along, so the scene is widened the other way instead.
     const valueSpan = snapshot ? Math.max(VALUE_SPAN, moving.length * LANE_GAP * 0.55) : VALUE_SPAN;
+    const lastStep = Math.max(0, ...moving.map(({ values }) => values.length - 1));
+    const timeSpan = Math.max(1, lastStep) * timeGap;
+    const influencePeak = influenceSeries?.peak ?? 0;
 
     const threads = moving.map(({ node, values }) => {
-      const points = values.map((value, step) => ({
-        x: laneOf.get(node.id) ?? 0,
-        y: -((value ?? 0) / widest) * (valueSpan / 2),   // screen Y grows downward, so height is negative
-        // Step 0 is NOW — the run begins from the model's current values — and it belongs at the
-        // front, with the projection receding away from the reader. It used to be the other way
-        // round, which put the furthest forecast nearest and labelled it "now": the arrangement
-        // said these were past observations when every one of them is a prediction.
-        z: -step * timeGap,
-      }));
-      return { node, points, constant: false };
+      const components = componentHistory.get(node.name) ?? null;
+      const depthOfValue = (value: number) => (value / widest) * (valueSpan / 2);
+      const points = values.map((value, step) => {
+        const z = depthOfValue(value ?? 0);
+        // Where each component would sit if the mark were opened. Held next to the mark rather
+        // than replacing it, so collapsing and expanding are the same geometry at two extremes.
+        const spread = components?.[step]?.map(depthOfValue) ?? null;
+        return {
+          // Step 0 is NOW — the run begins from the model's current values — and it sits at the
+          // left, reading forward the way every other chart in the panel does.
+          x: step * timeGap - timeSpan / 2,
+          // Screen Y grows downward, so height is negative. No influence data yet (a model whose
+          // graph has not returned) leaves every thread on the ground rather than inventing a height.
+          y: influencePeak > 0 ? -(influenceAt(node.id, step) / influencePeak) * VALUE_SPAN : 0,
+          z,
+          spread,
+        };
+      });
+      return { node, points, constant: false, componentCount: components?.[0]?.length ?? 1 };
     });
 
     // Honest about a snapshot: one step means one step, and the depth of the scene collapses to
@@ -1519,16 +1628,44 @@ function MasterGraphCore({
     return {
       threads, stepCount, constantCount, snapshot, valueSpan,
       lanes: laneOf,
-      minLane: -((moving.length - 1) / 2) * LANE_GAP,
-      maxLane: ((moving.length - 1) / 2) * LANE_GAP,
-      farZ: -(stepCount - 1) * timeGap,
+      // Time now runs across, so the scene's horizontal extent is the run itself.
+      startX: -timeSpan / 2,
+      endX: timeSpan / 2,
+      farZ: valueSpan / 2,
     };
     // `graph?.rankings` rather than `graph`: the lane order depends on the rankings alone, and the
     // graph object is replaced whenever the background second-order poll returns.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layoutMode, structure, h, timeGap, valueScale, laneOrder, graph?.rankings]);
+  }, [layoutMode, structure, h, componentHistory, influenceSeries, timeGap, valueScale, laneOrder, graph?.rankings]);
 
   const threads = timeLayout?.threads ?? [];
+
+  /* ── How far a mark is opened ──────────────────────────────────────────────────────────────
+   *
+   * A mark over eighty components is those components compressed into their mean. Opening it is
+   * not a different picture — it is the same one, less compressed: every component moves from the
+   * mean towards where it actually belongs, and at full spread each sits at its own value. Nothing
+   * is invented at either end, which is what lets the transition be continuous rather than a
+   * switch between two drawings.
+   *
+   * Two things drive it, and they compose. Zoom opens everything gradually, because pulling closer
+   * IS asking for more detail and having to click for it would be a second, redundant gesture. A
+   * click pins one parameter open regardless of zoom, for the reader who wants one thing resolved
+   * while the rest of the field stays calm.
+   */
+  const ZOOM_OPENS_AT = 1.6, ZOOM_FULLY_OPEN_AT = 4.5;
+  // Held open by the control, or opened by how close the reader has pulled in. The larger of the
+  // two wins, so zooming out of a held-open scene does not fold it back under the reader.
+  const zoomSpread = componentsOpen ? 1 : Math.max(0, Math.min(1,
+    (viewTransform.k - ZOOM_OPENS_AT) / (ZOOM_FULLY_OPEN_AT - ZOOM_OPENS_AT)));
+
+  const spreadOf = (nodeId: string) =>
+    pinned.has(nodeId) || focusIds.includes(nodeId) ? 1 : zoomSpread;
+
+  // How many components the widest parameter is holding — what the control offers to open.
+  const foldedComponents = useMemo(
+    () => Math.max(1, ...(timeLayout?.threads ?? []).map(thread => thread.componentCount ?? 1)),
+    [timeLayout]);
 
   /* Every dot of every slice, projected once and used for two jobs: drawing them, and working out
    * which one the cursor means. Sharing the same array guarantees the target is exactly where the
@@ -1538,18 +1675,50 @@ function MasterGraphCore({
     if (!timeLayout) return [];
     // Positions only. Behaviour is deliberately left out: it is read from a helper declared
     // further down, and reaching for it here would touch the binding before it exists.
-    const dots: Array<{ x: number; y: number; scale: number; step: number; node: GNode }> = [];
-    for (let step = 0; step < timeLayout.stepCount; step++) {
-      for (const thread of timeLayout.threads) {
+    const dots: Array<{
+      x: number; y: number; scale: number; step: number; node: GNode;
+      // A mark that still holds components inside it, and how many — what the halo is drawn from.
+      folded: number;
+    }> = [];
+
+    /* Opening every mark of every parameter at once is 193 × 22 × 80 marks, which no frame can
+     * carry. So the budget is spent where the reader is looking: whatever they pinned or chose
+     * opens first and always, and only what is left over goes to the rest of the field. Running
+     * out is not a failure state — a mark that stays folded still says, by its halo, that there is
+     * something inside it. */
+    const COMPONENT_BUDGET = 6000;
+    const order = [...timeLayout.threads].sort((first, second) =>
+      Number(spreadOf(second.node.id) === 1) - Number(spreadOf(first.node.id) === 1));
+    let budget = COMPONENT_BUDGET;
+
+    for (const thread of order) {
+      const spread = spreadOf(thread.node.id);
+      const componentCount = thread.componentCount ?? 1;
+      // Opening is worth a mark's cost only once it has visibly begun; below that the components
+      // sit on top of each other and cost a thousand marks to draw one.
+      const opens = spread > 0.02 && componentCount > 1
+        && budget >= componentCount * timeLayout.stepCount;
+      if (opens) budget -= componentCount * timeLayout.stepCount;
+
+      for (let step = 0; step < timeLayout.stepCount; step++) {
         const point = thread.points[step];
         if (!point) continue;
-        const at = project(point.x, point.y, point.z);
-        dots.push({ x: at.x, y: at.y, scale: at.scale, step, node: thread.node });
+        if (opens && point.spread) {
+          // Each component travels from the shared mean towards its own value, in proportion. At
+          // spread 0 they are the mark; at 1 they are exactly where the model put them.
+          for (const componentZ of point.spread) {
+            const at = project(point.x, point.y, point.z + (componentZ - point.z) * spread);
+            dots.push({ x: at.x, y: at.y, scale: at.scale, step, node: thread.node, folded: 0 });
+          }
+        } else {
+          const at = project(point.x, point.y, point.z);
+          dots.push({ x: at.x, y: at.y, scale: at.scale, step, node: thread.node, folded: componentCount });
+        }
       }
     }
     return dots;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLayout, rotation, pivot]);
+  }, [timeLayout, rotation, pivot, zoomSpread, pinned, focusIds]);
   /* What the cursor can claim, in whichever spatial scene is on screen.
    *
    * Nearest-mark targeting is not a property of the terrain — it is what any dense field of marks
@@ -1574,9 +1743,9 @@ function MasterGraphCore({
   const timeFrame = useMemo(() => {
     if (!timeLayout) return null;
     return {
-      minX: timeLayout.minLane - 60, maxX: timeLayout.maxLane + 60,   // the lanes run across
-      minY: -timeLayout.valueSpan / 2 - 40,                           // the peak of the relief
-      floorY: timeLayout.valueSpan / 2 + 40,                          // and its trough
+      minX: timeLayout.startX - 60, maxX: timeLayout.endX + 60,   // the run reads left to right
+      minY: -VALUE_SPAN - 40,                                     // the most influential
+      floorY: 40,                                                 // and the ground, where influence is nil
       stepCount: timeLayout.stepCount, farZ: timeLayout.farZ,
     };
   }, [timeLayout]);
@@ -1904,7 +2073,7 @@ function MasterGraphCore({
   if (stateful_parameters.length === 0 || parameters.length === 0) {
     return (
       <div className="flex items-center justify-center py-10 text-[12px]" style={{ color: "rgba(var(--fg-rgb),0.4)" }}>
-        Add stateful and stateless parameters to see the influence graph.
+        Add parameters to see your model's structure.
       </div>
     );
   }
@@ -2504,32 +2673,29 @@ function MasterGraphCore({
                 ))}
             </select>
           )}
-          {/* What the across-axis MEANS.
+          {/* Opening the marks, said out loud.
            *
-           * The terrain was built as though causal order were the only sensible arrangement, which
-           * quietly asserts that influence is what matters about every model. It is not: this
-           * engine models supply chains, physical systems, networks and portfolios, and which
-           * quantity deserves the axis is a property of the model, not of this component. So the
-           * reader picks, from the lenses the backend actually ranked for this run. */}
-          {layoutMode === "time" && (
-            <select
-              value={laneOrder}
-              onChange={event => setLaneOrder(event.target.value)}
-              title="Which quantity decides where each parameter sits across the terrain"
-              className="h-[24px] rounded-full pl-2 pr-1 text-[9px] font-semibold outline-none cursor-pointer"
-              style={laneOrder === "causal"
-                ? { background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.6)" }
-                : { background: "rgba(var(--accent-rgb),0.12)", border: "1px solid rgba(var(--accent-rgb),0.35)", color: "rgba(var(--accent-rgb),0.9)" }}
+           * Zoom already opens them, and clicking one opens that parameter — but a mechanism with
+           * no name is a mechanism nobody finds. So the same continuum gets a control: it says how
+           * many components are folded away, which is the fact that makes the gesture worth making,
+           * and it can be held open when the reader does not want to hold a zoom level to keep it.
+           *
+           * Only shown when there is something to open. On a scalar model every mark is already
+           * the whole truth, and offering to unfold it would be offering nothing. */}
+          {layoutMode === "time" && foldedComponents > 1 && (
+            <button
+              type="button"
+              onClick={() => setComponentsOpen(open => !open)}
+              title={componentsOpen
+                ? "Fold each parameter back into the mean of its components"
+                : `Open every parameter into its ${foldedComponents} components — or just zoom in`}
+              className="h-[24px] rounded-full px-2.5 text-[9px] font-semibold outline-none cursor-pointer transition-colors"
+              style={componentsOpen
+                ? { background: "rgba(var(--accent-rgb),0.12)", border: "1px solid rgba(var(--accent-rgb),0.35)", color: "rgba(var(--accent-rgb),0.9)" }
+                : { background: "rgba(var(--fg-rgb),0.05)", border: "1px solid rgba(var(--fg-rgb),0.12)", color: "rgba(var(--fg-rgb),0.6)" }}
             >
-              <option value="causal" title="The order the model computes in — inputs first, conclusions last. The one arrangement that is a property of the model rather than a measurement taken on it.">
-                Across · Causal order
-              </option>
-              {availableLenses.map(lens => (
-                <option key={lens} value={lens} title={`Strongest by ${lensLabel(lens).toLowerCase()} nearest, as ranked by the backend`}>
-                  Across · {lensLabel(lens)}
-                </option>
-              ))}
-            </select>
+              {componentsOpen ? "▾ Components" : `▸ ${foldedComponents} components`}
+            </button>
           )}
           {/* Releasing a pinned step. Pinning happens on the axis itself, where the steps are, but
               a mode you can forget you are in needs a way out that does not require finding the
@@ -3072,9 +3238,9 @@ function MasterGraphCore({
                       colour and an arrow saying which way it grows, and each is named for what it
                       measures — a letter alone tells you an axis exists, not what it is. */}
                   {([
-                    { label: "X (causal order)", to: [maxX, floorY, 0] as const, colour: "var(--c-teal-rgb)" },
-                    { label: "Y (value)", to: [minX, minY, 0] as const, colour: "var(--c-blue-rgb)" },
-                    { label: "Z (time)", to: [minX, floorY, farZ] as const, colour: "var(--accent-rgb)" },
+                    { label: "X (time)", to: [maxX, floorY, 0] as [number, number, number], colour: "var(--accent-rgb)" },
+                    { label: "Y (influence)", to: [minX, minY, 0] as [number, number, number], colour: "var(--c-teal-rgb)" },
+                    { label: "Z (value)", to: [minX, floorY, farZ] as [number, number, number], colour: "var(--c-blue-rgb)" },
                   ]).map(({ label, to, colour }) => {
                     const start = at(minX, floorY, 0);
                     const end = at(...to);
@@ -3264,6 +3430,9 @@ function MasterGraphCore({
               // more identically-coloured dot per step in a field of hundreds — which is exactly
               // why picking one did not feel like it did anything.
               const chosen: string[] = [];
+              // Marks that still hold components inside them, so the halo can be drawn once for
+              // all of them rather than as one element apiece.
+              const folded: string[] = [];
               let scaleSum = 0, marked = 0;
               // Read from the same projected array the cursor is matched against, so a mark and
               // its target can never drift apart.
@@ -3283,6 +3452,10 @@ function MasterGraphCore({
                 // view goes. Depth still varies it, because that is the slice's own distance.
                 (byTrend.get(colour) ?? byTrend.set(colour, []).get(colour)!)
                   .push(`M${at.x.toFixed(1)},${at.y.toFixed(1)}h0.01`);
+                // A mark still holding its components says so with a ring around it — quiet enough
+                // to ignore, present enough that the reader knows there is something to open. It
+                // fades out exactly as the mark opens, so the two never appear at once.
+                if (at.folded > 1) folded.push(`M${at.x.toFixed(1)},${at.y.toFixed(1)}h0.01`);
               }
               if (byTrend.size === 0) return null;
               const size = Math.max(2.6, Math.min(5.4, 4.2 * (scaleSum / Math.max(1, marked))));
@@ -3295,11 +3468,19 @@ function MasterGraphCore({
                * With a parameter chosen but no step pinned, the field steps back so the chosen
                * trajectory can be seen through it. */
               const pinned = focusStep != null;
-              const opacity = pinned ? (step === focusStep ? 1 : 0.09)
-                : focusIds.length > 0 ? 0.28
+              const opacity = pinned ? (step === focusStep ? 1 : 0.22)
+                : focusIds.length > 0 ? 0.5
                 : 0.9;
               return (
                 <g key={`slice-${step}`} style={{ pointerEvents: "none" }}>
+                  {/* Under the marks, never over: the halo says "there is more here", and a hint
+                      that obscures the thing it is hinting about has defeated itself. Its weight
+                      falls away as the marks open, so at full spread it is gone entirely. */}
+                  {folded.length > 0 && zoomSpread < 1 && (
+                    <path d={folded.join("")} fill="none" stroke="rgba(var(--fg-rgb),1)"
+                          strokeWidth={size * 2.6} strokeLinecap="round" vectorEffect="non-scaling-stroke"
+                          opacity={opacity * 0.16 * (1 - zoomSpread)} />
+                  )}
                   <g opacity={opacity}>
                     {[...byTrend].map(([colour, dots]) => (
                       <path key={colour} d={dots.join("")} fill="none" stroke={colour}
@@ -3929,7 +4110,7 @@ function MasterGraphCore({
               <div className="rounded-xl p-3 mb-4" style={{ background: "rgba(var(--accent-rgb),0.04)", border: "1px solid rgba(var(--accent-rgb),0.12)" }}>
                 <p className="text-[9px] font-bold uppercase tracking-widest mb-2" style={{ color: "var(--accent)" }}>How influence is measured</p>
                 <p className="text-[11px] leading-relaxed mb-2" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
-                  The simulation engine is fully <strong style={{ color: "var(--fg)" }}>differentiable</strong>. Every formula — stateless computations, stateful integrations — is evaluated as a node in a computational graph that tracks partial derivatives automatically, the same principle used in deep learning frameworks.
+                  The simulation engine is fully <strong style={{ color: "var(--fg)" }}>differentiable</strong>. Every formula is evaluated as a node in a computational graph that tracks partial derivatives automatically, the same principle used in deep learning frameworks.
                 </p>
                 <p className="text-[11px] leading-relaxed" style={{ color: "rgba(var(--fg-rgb),0.55)" }}>
                   The engine performs a <strong style={{ color: "var(--fg)" }}>backward pass</strong> (reverse-mode autodiff) from each target variable back through the full formula graph. The result is the exact <strong style={{ color: "var(--fg)" }}>gradient</strong> — ∂(target)/∂(variable) — the rate at which a small change in any upstream variable propagates to the output. This is an analytic derivative, not a statistical estimate.
@@ -3986,11 +4167,11 @@ function MasterGraphCore({
               {/* Visual legend */}
               <div className="flex flex-col gap-3.5">
                 {([
-                  ["Node colour", "Amber = stateful (accumulates value over time, e.g. AUM, headcount). Blue = stateless (constant or derived — drives the integration formulas, e.g. interest rate, churn rate)."],
+                  ["Node colour", "Amber = names itself in its formula, so it builds on its own past (e.g. AUM, headcount). Blue = worked out from other parameters (e.g. interest rate, churn rate)."],
                   ["Arrow direction", "A → B means A appears directly in B's formula. Follow the arrows to trace how a variable propagates through the model."],
                   ["Arrow colour", "Green = positive gradient: increasing A increases B. Red = negative: increasing A decreases B. The sign comes from ∂B/∂A — the analytic derivative from the backward pass. Use this to distinguish drivers from drags."],
                   ["Arrow thickness", "Proportional to |Pearson r| — how tightly the two variables co-vary over the full simulation horizon. Thick = strong linear co-movement. Thin = weak or indirect. High r with low gradient means co-movement through a shared upstream cause, not a direct link."],
-                  ["% in detail labels", "Share of the target's total incoming influence from this specific source — normalised across all inputs. 100% means sole driver. Use this to rank which parameters matter most for a given stateful parameter."],
+                  ["% in detail labels", "Share of the target's total incoming influence from this specific source — normalised across all inputs. 100% means sole driver. Use this to rank which parameters matter most for a given target."],
                   ["0% influence", "Structurally connected (A is in B's formula) but the gradient was zero during this run — common when a threshold, conditional, or gate was never triggered at this operating point."],
                   ["Interact", "Click any node to pin a detail card showing all connections with their gradient share and Pearson r. Drag to reposition, resize from any edge. Ctrl+scroll or pinch to zoom. ⊙ resets the view."],
                 ] as [string, string][]).map(([label, desc]) => (
@@ -4719,10 +4900,10 @@ export function MasterModelGraph({ states }: { states: StateRead[] }) {
     resimulate({}, steps);
   };
 
-  // Constants (stateless, no formula) are the SyntheSim handles — everything else derives.
-  const constants = parameters.filter((p) => p.kind === "stateless" && p.operation == null && typeof p.value === "number");
-  const statefulParams = parameters.filter((p) => p.kind === "stateful");
-  const statelessParams = parameters.filter((p) => p.kind === "stateless");
+  // Constants — no formula — are the SyntheSim handles; everything else derives.
+  const constants = parameters.filter((p) => p.operation == null && typeof p.value === "number");
+  const statefulParams = parameters.filter((p) => p.stateful);
+  const statelessParams = parameters.filter((p) => !p.stateful);
   const modelName = states.find((s) => s.id === stateId)?.name ?? "";
   const overrideCount = Object.keys(overrides).length;
 

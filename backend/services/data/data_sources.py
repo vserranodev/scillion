@@ -3,7 +3,7 @@ import logging
 import math
 import os
 from datetime import date as _date, datetime, timezone
-
+import numpy as np
 import httpx
 
 logger = logging.getLogger(__name__)
@@ -14,7 +14,8 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from models.parameter import Parameter
 from models.crud.state import get_state
-from schemas.state import DataSourceTestRequest, DataSourceTestResult, ExternalLoadRequest
+from schemas.state import ExternalLoadRequest
+from schemas.parameter import DataSourceTestRequest, DataSourceTestResult
 from services.cryptography.crypto import decrypt_token
 
 
@@ -81,13 +82,13 @@ async def test_data_source(request: DataSourceTestRequest) -> DataSourceTestResu
         return DataSourceTestResult(status_code=0, content_type="", raw_body="", extraction_error=str(exc))
 
 
-async def fetch_data_sources(obj, kind: str, cfg: dict, flat_dimensionality: int) -> ExternalLoadRequest:
+async def fetch_data_sources(obj, cfg: dict) -> ExternalLoadRequest:
     url = cfg.get("url", "")
     json_path = cfg.get("json_path")
     raw_token = cfg.get("token")
     raw_api_key = cfg.get("api_key")
     api_key_param = cfg.get("api_key_param") or "api_key"
-    dimension_index = cfg.get("dimension_index")
+    coordinate = cfg.get("coordinate")
     if raw_token and raw_token.startswith("${") and raw_token.endswith("}"):
         token = os.environ.get(raw_token[2:-1])
     else:
@@ -124,16 +125,20 @@ async def fetch_data_sources(obj, kind: str, cfg: dict, flat_dimensionality: int
                         value = float(len(matches))
         else:
             value = float(response.text.strip())
-        if dimension_index is not None:
-            existing_value = obj.value if isinstance(obj.value, list) else [float(obj.value)] * flat_dimensionality
-            if 0 <= dimension_index < len(existing_value):
-                existing_value[dimension_index] = value
-                obj.value = existing_value
+        if coordinate is not None:
+            # One index per axis. A short coordinate would select a whole sub-block and fill it, so
+            # its length is checked here — numpy raises on an out-of-range index but not on a short
+            # one. The value keeps its shape: a source feeds one cell, not a row.
+            existing = np.asarray(obj.value, dtype=float)
+            if len(coordinate) != existing.ndim:
+                raise ValueError(f"Coordinate {coordinate} has {len(coordinate)} indices for a value of {existing.ndim} axes.")
+            existing[tuple(coordinate)] = value
+            obj.value = existing.tolist()
         else:
             obj.value = value
-        return ExternalLoadRequest(name=obj.name, kind=kind, value=value, status="ok", dimension_index=dimension_index)
+        return ExternalLoadRequest(name=obj.name, stateful=obj.stateful, value=value, status="ok", coordinate=coordinate)
     except Exception as exc:
-        return ExternalLoadRequest(name=obj.name, kind=kind, value=None, status="error", error=str(exc), dimension_index=dimension_index)
+        return ExternalLoadRequest(name=obj.name, stateful=obj.stateful, value=None, status="error", error=str(exc), coordinate=coordinate)
 
 
 async def load_data_sources(
@@ -154,20 +159,17 @@ async def load_data_sources(
         await db_session.execute(select(Parameter).where(*conditions))
     ).scalars().all()
 
-    raw_dimensionality = state.dimensionality or 1
-    flat_dimensionality = math.prod(raw_dimensionality) if isinstance(raw_dimensionality, list) else raw_dimensionality
-
     targets: list[tuple] = []
     for parameter in parameters:
         configs = parameter.data_source if isinstance(parameter.data_source, list) else [parameter.data_source]
         for cfg in configs:
             if cfg is not None:
-                targets.append((parameter, parameter.kind, cfg))
+                targets.append((parameter, cfg))
 
-    results = await asyncio.gather(*[fetch_data_sources(obj, kind, cfg, flat_dimensionality) for obj, kind, cfg in targets])
+    results = await asyncio.gather(*[fetch_data_sources(obj, cfg) for obj, cfg in targets])
     # Stamp the last successful fetch time onto each source config (JSONB) so tiles/UI can show it.
     now_iso = datetime.now(timezone.utc).isoformat()
-    for (parameter, _kind, cfg), result in zip(targets, results):
+    for (parameter, cfg), result in zip(targets, results):
         if result.status == "ok":
             cfg["last_synced"] = now_iso
             flag_modified(parameter, "data_source")

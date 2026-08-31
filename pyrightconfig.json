@@ -3,12 +3,12 @@
   "venv": ".venv",
   "pythonVersion": "3.11",
   "extraPaths": ["backend"],
+  "exclude": ["**/node_modules", "**/__pycache__", "**/.venv", "backend/legacy"],
   "reportIncompatibleMethodOverride": "none",
   "reportGeneralTypeIssues": "none",
   "reportArgumentType": "none",
   "reportOptionalMemberAccess": "none",
   "reportCallIssue": "none",
   "reportAttributeAccessIssue": "none",
-  "reportPossiblyUnbound": "none",
   "reportPossiblyUnboundVariable": "none"
 }

@@ -461,7 +461,7 @@ export default function DemoPage() {
               </thead>
               <tbody>
                 {([
-                  // dataset col → aggregation → stateful parameter (direct forecasts)
+                  // dataset col → aggregation → parameter (direct forecasts)
                   { var: "sales → total_sales",                          sd: 17.85, best: 18.74, bestModel: "AR",          tag: "win",  proxy: false },
                   { var: "order_item_discount_rate → avg_discount_rate", sd: 17.17, best: 17.27, bestModel: "AR",          tag: "win",  proxy: false },
                   { var: "order_item_quantity → avg_order_quantity",     sd: 18.57, best: 18.58, bestModel: "AR",          tag: "tie",  proxy: false },

@@ -2,18 +2,24 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from schemas.parameter import ParameterKind
-from schemas.simulation import ValueConstraints
-from schemas.state import DataSourceConfig
+from schemas.parameter import DataSourceConfig, ValueConstraints
+from schemas.state import Axis
 
 
 class BlueprintParameter(BaseModel):
     name:        str = Field(min_length=1, max_length=120)
-    kind:        ParameterKind
     description: str | None = None
     value:       float | list = 0.0
     deviation:   float | list | None = None
     operation:   str | None = Field(default=None, max_length=500)
+    constraints: ValueConstraints | None = Field(
+        default=None,
+        description="The bounds this quantity is held within on every run: {min, max}.",
+    )
+    dt:          bool = Field(
+        default=False,
+        description="Whether this value is per unit of time, and so scales with the run's resolution.",
+    )
     data_source: DataSourceConfig | list[DataSourceConfig] | None = None
 
 
@@ -22,14 +28,8 @@ class Blueprint(BaseModel):
     name:                str = Field(min_length=1, max_length=120)
     description:         str | None = None
     category:            str = "general"
-    dimensionality:      int | list[int] = Field(default=1)
+    axes:                list[Axis] = Field(default_factory=list)
     parameters:          list[BlueprintParameter] = Field(default_factory=list)
-    constraints:         dict[str, ValueConstraints] | None = Field(
-        default=None,
-        description="Parameter constraints applied on every simulation run: {parameter_name: {min: float, max: float}}",
-    )
-    labels:              list[str] | list[list[str]] | None = None
-    dimension_deviations: list[float] | None = None
     restricted:          bool = False
     inherit:             str | None = None
 
