@@ -50,7 +50,6 @@ uv.lock
 pyproject.toml
 # Uploaded source files (Source mode) — local dev
 source_files_directory/
-docs/
 
 */backend/legacy
 *legacy/

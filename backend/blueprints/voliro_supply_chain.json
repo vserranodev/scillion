@@ -1,0 +1,427 @@
+{
+  "id": "voliro_supply_chain",
+  "name": "Voliro — Supply chain",
+  "description": "Component supply across the five products that ship together: the Voliro T drone, and the RTK base, remote control, inspection tablet and prop guard that go with it. WHAT IS REAL — the axis, per-product quantities, unit costs, vendors and single-sourcing, read from five Odoo BoM exports (Voliro T v6.1.0, RTK-Base v3.0.0 [000003], RC v3.0.0 [000031], Inspection Tablet v3.0.0 [000078], Prop Guard 3.1.0): the 39 components carrying 80.4% of the 19,318 CHF full-set value; and the demand rates, from 265 production tickets in the twelve months to Aug 2026. WHAT IS AUTHORED — every dynamic here: the three-leg transit pipeline, the (s,S) reorder policy, the lead times, safety stock, yield and opening stock. A bill of materials is a static document and contains no dynamics at all, so the behaviour is a modelling choice, not a reading. One axis rather than five models, because 32 parts are shared between products and their demand has to sum. That sharing is the model's main structural finding: 41% of set value sits in four sole-sourced part numbers, led by the 2.4 GHz Doodle Labs router, which appears once each in the drone, RTK base, RC and inspection tablet — 4,264 CHF of the set, sole-sourced from Singapore. The demand side is capacity-constrained rather than additive: the line builds about 0.8 drones a week and new-customer, service and upgrade demand compete for that output, so the shortfall surfaces as backlog instead of inflating the part draw. Two facts the engine cannot express, because it cannot reduce across the component axis: US content is 0.6% of BoM value against the 65% US-made threshold for unconditional US approval, and Eurocircuits supplies 18% of drone BoM value across 13 parts.",
+  "category": "operations",
+  "axes": [
+    {
+      "name": "component",
+      "labels": [
+        "doodle_router_24ghz",
+        "samsung_tab_s11_5g",
+        "dynamixel_roll_pitch_servo",
+        "rc_baseboard_pcb",
+        "mission_board",
+        "jetson_xavier_nx",
+        "flight_board",
+        "modem_5g",
+        "case_peli_im2950",
+        "power_board",
+        "illumination_led_carrier",
+        "main_motor_mad5008",
+        "gas_sensor_nevadanano",
+        "bumper_led_left",
+        "bumper_led_right",
+        "gnss_antenna",
+        "camera_pilot_imx900",
+        "rtk_baseboard_pcb",
+        "ssd_mission_board",
+        "illumination_led_driver",
+        "camera_inspection_imx412c",
+        "voliroflow_connector_board",
+        "foam_padding",
+        "esc_blitz_e80",
+        "tof_camera_scube",
+        "voliroflow_sensor_board",
+        "rc_mount_arm_cnc",
+        "doodle_nano_adapter",
+        "rc_boxer_radiomaster",
+        "arm_cfk_tube",
+        "pixhawk_6x",
+        "voliro_t_cover",
+        "rotor_cw_16x6",
+        "rotor_ccw_16x6",
+        "cfk_plate_top",
+        "rear_wall_flap",
+        "rc_battery_bay_pcb",
+        "rtk_stackboard_pcb",
+        "cfk_plate_bottom"
+      ]
+    }
+  ],
+  "parameters": [
+    {
+      "name": "week_index",
+      "description": "Weeks elapsed since the run began. Self-referencing because the engine has no nameable time index, so a model that needs the step count has to accumulate it.",
+      "value": 0.0,
+      "operation": "week_index + 1"
+    },
+
+    {
+      "name": "bom_qty_per_voliro_t",
+      "description": "Units of each component per Voliro T drone. REAL, from the Voliro T BoM export (v6.1.0), summed across assemblies — the Dynamixel servo, MAD motor, Blitz ESC and arm bearing block each appear on both arms, and the VoliroFlow boards across four positions.",
+      "value": [1.0, 0.0, 4.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 4.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 6.0, 1.0, 4.0, 1.0, 6.0, 0.0, 1.0, 0.0, 2.0, 1.0, 1.0, 2.0, 2.0, 1.0, 1.0, 0.0, 0.0, 1.0]
+    },
+    {
+      "name": "bom_qty_per_prop_guard",
+      "description": "Units of each component per prop guard. REAL, from the Prop Guard BoM export (3.1.0) — a flat 19-component bill totalling 1,382 CHF, dominated by the two LED bumper halves at 242 each, the NevadaNano flammable-gas sensor at 254, and four illumination LED carriers.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    },
+    {
+      "name": "bom_qty_per_rtk_base",
+      "description": "Units of each component per RTK base. REAL, from the RTK-Base BoM export (v3.0.0, item 000003) — 1,544 CHF, of which the Doodle Labs router alone is 1,066. Also contains an Imaginarium-supplied top cover, so the observed Imaginarium lead-time slip touches two products, not one.",
+      "value": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+    },
+    {
+      "name": "bom_qty_per_rc",
+      "description": "Units of each component per remote control. REAL, from the RC BoM export (v3.0.0, item 000031), 3,369 CHF. Carries its own Samsung Galaxy Tab S11 5G, RC-Baseboard PCB and Doodle router, all of which the inspection tablet also carries — the two are separate products built on a shared electronics platform, confirmed by the item numbers matching the two distinct serial prefixes in the fleet tracker. The export's second root block, 'Assembly Doodle Stackboard (Drone Side)', is deliberately excluded: it is the drone's stackboard and is already counted inside the Voliro T bill.",
+      "value": [1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    },
+    {
+      "name": "bom_qty_per_insp_tablet",
+      "description": "Units of each component per inspection tablet. REAL, from the Inspection Tablet BoM export (v3.0.0, item 000078), 2,843 CHF. Shares the Samsung tablet, RC-Baseboard PCB, RC-Battery Bay PCB and Doodle router with the RC, but has its own housing — backing, electronics casing and battery compartment lid. Its second root block is the drone-side Doodle stackboard and is excluded for the same reason as in the RC export.",
+      "value": [1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    },
+    {
+      "name": "unit_cost",
+      "description": "Purchase cost per unit, CHF. REAL, from the BoM exports. The Doodle Labs router at 1066.10 and the Samsung tablet at 1009.00 are the two largest single line items in the set, and both appear in more than one product.",
+      "value": [1066.1, 1009.0, 217.43, 423.95, 529.72, 458.0, 443.46, 389.0, 356.0, 319.76, 65.97, 64.0, 254.0, 242.0, 242.0, 239.0, 219.99, 216.57, 204.45, 100.85, 199.99, 32.91, 188.0, 43.0, 164.0, 26.18, 155.51, 152.0, 139.99, 65.98, 126.99, 126.81, 61.5, 61.5, 119.07, 106.88, 53.07, 105.16, 98.28]
+    },
+    {
+      "name": "single_source",
+      "description": "1 where the BoM records exactly one vendor, 0 where a second is named. REAL. 28 of these 39 components have no alternate vendor — and the four largest by set value are all among them: the Doodle router, the Samsung tablet, the Dynamixel servos and the RC-Baseboard PCB, together 41% of set value with no second source.",
+      "value": [1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    },
+    {
+      "name": "supplier_lead_time_weeks",
+      "description": "Quoted weeks from purchase order to goods received. SYNTHETIC, assigned per vendor rather than per part because a vendor-level estimate is defensible where a per-part one would be invented: PCB fabricators (Eurocircuits, Canastra) 10, Swiss and German machining and cases 8, local 3D printing and Swiss retail 4, Asian motors, servos, propellers and radios 12–14, allocation-constrained silicon and sensors 16–20 (Jetson 20, 5G modem 18, camera modules, SSD, ToF and gas sensor 16). Replace wholesale with Odoo's per-part terms when available.",
+      "value": [14.0, 4.0, 14.0, 10.0, 10.0, 20.0, 10.0, 18.0, 8.0, 10.0, 10.0, 14.0, 16.0, 8.0, 8.0, 12.0, 16.0, 10.0, 16.0, 10.0, 16.0, 10.0, 8.0, 12.0, 16.0, 10.0, 4.0, 14.0, 12.0, 8.0, 14.0, 8.0, 12.0, 12.0, 8.0, 8.0, 10.0, 10.0, 8.0]
+    },
+    {
+      "name": "actual_lead_time_weeks",
+      "description": "Lead time currently being observed. Equal to the quoted figure everywhere except the Voliro T cover from Imaginarium, which carries a REAL +5 week increase recorded in production planning on 19 Aug 2026 (8 → 13). This is the parameter calibration should be allowed to move, because supplier slippage is what this model exists to catch.",
+      "value": [14.0, 4.0, 14.0, 10.0, 10.0, 20.0, 10.0, 18.0, 8.0, 10.0, 10.0, 14.0, 16.0, 8.0, 8.0, 12.0, 16.0, 10.0, 16.0, 10.0, 16.0, 10.0, 8.0, 12.0, 16.0, 10.0, 4.0, 14.0, 12.0, 8.0, 14.0, 13.0, 12.0, 12.0, 8.0, 8.0, 10.0, 10.0, 8.0]
+    },
+    {
+      "name": "minimum_order_quantity",
+      "description": "SYNTHETIC uniform floor of 5 units. The one real order size known is the Doodle Labs purchase of 140 units in progress, but that is an order quantity rather than a stated supplier minimum, so it is not asserted here. It does serve as a check on the demand side: at the capacity-constrained draw of 3.33 routers a week, 140 units is about 42 weeks of cover, which is a plausible annual buy for a sole-sourced 14-week part. An earlier version of this model put that draw at 13.98 a week, implying the same order covered only 10 weeks — a purchasing decision nobody would make, and the clue that the demand structure was wrong.",
+      "value": 5.0
+    },
+    {
+      "name": "incoming_quality_yield",
+      "description": "Fraction of received goods passing incoming inspection. SYNTHETIC 0.98 uniform. Production planning names Microhard, Mission Boards and CNC parts specifically as the sources of faulty material, so this should become per-component once scrap is quantified — a uniform yield hides exactly the concentration that matters.",
+      "value": 0.98
+    },
+
+    {
+      "name": "drone_build_capacity_per_week",
+      "description": "Drones the line actually produces per week. REAL: 8 drones built by mid-March 2026 (4× v5.0.2, 4× v6) over roughly ten weeks. This is the binding constraint on component draw — every full bill of materials consumed goes through it. Demand does not add to it, it competes for it.",
+      "value": 0.8
+    },
+    {
+      "name": "new_customer_orders_per_week",
+      "description": "Drones demanded by new customers per week. SYNTHETIC 0.5, inferred as the residual after service and upgrades against an observed build of roughly 42 a year. Not read from any record — the order book is not in the sources available here, and this is the parameter most worth replacing with a real figure.",
+      "value": 0.5
+    },
+    {
+      "name": "service_net_units_per_week",
+      "description": "Units that leave permanently through service and are never returned. REAL and much smaller than it looks: across 265 tickets in the twelve months to Aug 2026, only 9 recorded a serial shipped out with none coming back. 112 tickets were return-and-repair (same unit goes back), 11 were swaps (pool-neutral), and 21 were wont_fix. Service is a circulating pool, not consumption, which is why this is 0.17 and not the 1.15 an earlier version of this model asserted.",
+      "value": 0.17
+    },
+    {
+      "name": "upgrade_conversion_capacity",
+      "description": "HW5→HW6 conversions per week the service side wants to run. REAL for June 2026 — six kits shipped that month — but a single month of a campaign, so treat as an upper bound rather than a sustained rate. The kit ships a newly built v6 drone from Houston plus gas sensor bumper, and batteries, chargers, recertified UT and EMAT payloads and the v6 LPS attachment from Zurich, so it does draw a full bill of materials.",
+      "value": 1.4
+    },
+    {
+      "name": "hw5_fleet_remaining",
+      "description": "HW5 units still in the field awaiting conversion. SYNTHETIC 40 — the installed base is not recorded anywhere readable. Modelled as a depleting campaign rather than a constant rate, because a fixed conversion rate would keep ordering upgrade parts forever. Floors at zero.",
+      "value": 40.0,
+      "operation": "hw5_fleet_remaining - upgrade_conversions_realized",
+      "constraints": { "min": 0.0 }
+    },
+    {
+      "name": "upgrade_demand_per_week",
+      "description": "Conversions wanted this week: the campaign's capacity until the HW5 fleet runs out, then nothing.",
+      "value": 0.0,
+      "operation": "min(upgrade_conversion_capacity, hw5_fleet_remaining)"
+    },
+    {
+      "name": "drone_demand_per_week",
+      "description": "Total demand on the drone line: new customers, permanent service replacements, and upgrade conversions. This is what is wanted, not what gets built.",
+      "value": 0.0,
+      "operation": "new_customer_orders_per_week + service_net_units_per_week + upgrade_demand_per_week"
+    },
+    {
+      "name": "drone_builds_per_week",
+      "description": "Drones actually built: demand, capped by what the line can produce. The min() is the whole point — an earlier version summed the demand streams and produced 174 bill-of-materials explosions a year against a real build of about 42, inflating every component figure roughly fourfold.",
+      "value": 0.0,
+      "operation": "min(drone_build_capacity_per_week, drone_demand_per_week)"
+    },
+    {
+      "name": "drone_backlog",
+      "description": "Drones demanded and not yet built. Grows whenever demand exceeds capacity, which on the current figures it does by about 1.3 a week. This is the honest output of a capacity-constrained line — the shortfall shows up as customers waiting rather than as parts being consumed.",
+      "value": 0.0,
+      "operation": "drone_backlog + drone_demand_per_week - drone_builds_per_week",
+      "constraints": { "min": 0.0 }
+    },
+    {
+      "name": "upgrade_conversions_realized",
+      "description": "Conversions actually completed: the share of scarce build capacity that upgrade demand commands, allocated proportionally against the other demand streams. Depletes the HW5 fleet.",
+      "value": 0.0,
+      "operation": "drone_builds_per_week * upgrade_demand_per_week / max(drone_demand_per_week, 0.001)"
+    },
+
+    {
+      "name": "rtk_base_per_voliro_t",
+      "description": "RTK bases per drone. REAL, confirmed: one per drone.",
+      "value": 1.0
+    },
+    {
+      "name": "rc_per_voliro_t",
+      "description": "Remote controls per drone. REAL, confirmed: one per drone.",
+      "value": 1.0
+    },
+    {
+      "name": "insp_tablet_per_voliro_t",
+      "description": "Inspection tablets per drone. REAL, confirmed: one per drone, separate from the RC. This is why the Samsung tablet and the RC-Baseboard PCB are each consumed twice per drone shipped.",
+      "value": 1.0
+    },
+    {
+      "name": "prop_guard_per_voliro_t",
+      "description": "Prop guards per drone. ASSUMED 1.0 and NOT yet confirmed. Ticket records show gas sensor bumpers shipped separately from drones and customers declining bumpers they already hold, so this coefficient may be below 1. Worth confirming — the prop guard carries the 254 CHF gas sensor and two 242 CHF LED bumper halves.",
+      "value": 1.0
+    },
+    {
+      "name": "replace_rtk_service",
+      "description": "RTK bases shipped per week from service. REAL, from the twelve months to Aug 2026: 1 shipped against 5 repaired. Gross shipped, so an upper bound on net consumption — some of these are swaps whose returned unit is refurbished.",
+      "value": 0.019
+    },
+    {
+      "name": "replace_rc_service",
+      "description": "Remote controls shipped per week from service. REAL, twelve months to Aug 2026: 2 shipped against 7 repaired. Gross shipped, so an upper bound.",
+      "value": 0.038
+    },
+    {
+      "name": "replace_insp_tablet_service",
+      "description": "Inspection tablets shipped per week from service. REAL, twelve months to Aug 2026: 4 shipped against 4 repaired. Gross shipped, so an upper bound. The v1→v2 tablet upgrade recorded in the fleet tracker sits inside this.",
+      "value": 0.077
+    },
+    {
+      "name": "replace_prop_guard_service",
+      "description": "Prop guards and bumpers shipped per week from service. REAL, twelve months to Aug 2026: 11 shipped against 5 repaired — the most frequently shipped accessory, consistent with 53 of 265 tickets describing a crash, fall or impact.",
+      "value": 0.212
+    },
+    {
+      "name": "rtk_base_builds_per_week",
+      "description": "RTK bases built per week: one per drone shipped, plus service replacements.",
+      "value": 0.0,
+      "operation": "drone_builds_per_week * rtk_base_per_voliro_t + replace_rtk_service"
+    },
+    {
+      "name": "rc_builds_per_week",
+      "description": "Remote controls built per week: one per drone shipped, plus service replacements.",
+      "value": 0.0,
+      "operation": "drone_builds_per_week * rc_per_voliro_t + replace_rc_service"
+    },
+    {
+      "name": "insp_tablet_builds_per_week",
+      "description": "Inspection tablets built per week: one per drone shipped, plus service replacements.",
+      "value": 0.0,
+      "operation": "drone_builds_per_week * insp_tablet_per_voliro_t + replace_insp_tablet_service"
+    },
+    {
+      "name": "prop_guard_builds_per_week",
+      "description": "Prop guards built per week: the assumed one per drone, plus service replacements.",
+      "value": 0.0,
+      "operation": "drone_builds_per_week * prop_guard_per_voliro_t + replace_prop_guard_service"
+    },
+    {
+      "name": "repair_returns_per_week",
+      "description": "Units returned by customers for repair and sent back to them. REAL: 112 of 265 tickets in the twelve months to Aug 2026 recorded a serial coming in with none going out. These consume specific broken parts, not bills of materials — a repair replaces what is broken, and 26 tickets describe a loose connector or unlatched wire that consumed nothing at all.",
+      "value": 2.154
+    },
+    {
+      "name": "impact_damage_events_per_week",
+      "description": "Tickets describing a crash, fall, drop or impact. REAL: 53 of 265 in the twelve months to Aug 2026, so a fifth of all service work is physical damage. Recorded because impact damage lands on structural parts — bumpers, walls, covers, arms, propellers — which is a different part population from the value-weighted axis this model carries.",
+      "value": 1.019
+    },
+    {
+      "name": "wont_fix_per_week",
+      "description": "Tickets closed without repair, mostly not reproducible. REAL: 21 of 265 in the twelve months to Aug 2026. Consumes no parts, and recorded so that the ticket count is not mistaken for a parts-demand count.",
+      "value": 0.404
+    },
+    {
+      "name": "repair_parts_per_return",
+      "description": "KNOWN GAP, deliberately left at zero. Units of each component consumed by one returned unit's repair. The ticket database records what came back at product level ('Voliro T', 'LPS Cable') but never which components were fitted, so this bill does not exist in any source available here. It is wired into consumption so that the day the data exists only these values need filling. Leaving it at zero understates component draw; filling it with a guess would have been worse, because the parts repairs actually consume — bumpers, walls, covers, cables, connectors — are cheap and mostly absent from this value-weighted axis.",
+      "value": 0.0
+    },
+    {
+      "name": "consumption",
+      "description": "Units of each component drawn per week: the bill-of-materials explosion of what the line actually builds, plus the accessories that ship with each drone, plus repair parts once that bill is known. Shared parts show their true exposure here — the Doodle router draws 3.33 a week across drone, RTK base, RC and inspection tablet, and the Samsung tablet 1.72 across RC and inspection tablet. Two caveats. Odoo offsets component need to the work-order date, so a part feeding a sub-assembly three weeks out is not needed today; this model pulls everything forward to the build week. And the repair term is zero until repair_parts_per_return is populated, so component draw is understated by whatever 112 repairs a year actually consume.",
+      "value": 0.0,
+      "operation": "drone_builds_per_week * bom_qty_per_voliro_t + prop_guard_builds_per_week * bom_qty_per_prop_guard + rtk_base_builds_per_week * bom_qty_per_rtk_base + rc_builds_per_week * bom_qty_per_rc + insp_tablet_builds_per_week * bom_qty_per_insp_tablet + repair_returns_per_week * repair_parts_per_return"
+    },
+
+    {
+      "name": "planning_lead_time_weeks",
+      "description": "Lead time used for planning, floored at 3 weeks because the transit pipeline is three legs and cannot deliver faster than it is modelled to move. Without the floor a short lead time drains a leg more than once per step and inventory appears from nowhere.",
+      "value": 0.0,
+      "operation": "max(actual_lead_time_weeks, 3)"
+    },
+    {
+      "name": "in_transit_leg_1",
+      "description": "First third of the transit pipeline. Three legs in series spread arrivals over time instead of landing a whole order on one date.",
+      "value": 0.0,
+      "operation": "in_transit_leg_1 + order_quantity - transit_handoff_leg_1_to_2",
+      "constraints": { "min": 0.0 }
+    },
+    {
+      "name": "in_transit_leg_2",
+      "description": "Second third of the transit pipeline.",
+      "value": 0.0,
+      "operation": "in_transit_leg_2 + transit_handoff_leg_1_to_2 - transit_handoff_leg_2_to_3",
+      "constraints": { "min": 0.0 }
+    },
+    {
+      "name": "in_transit_leg_3",
+      "description": "Final third of the transit pipeline.",
+      "value": 0.0,
+      "operation": "in_transit_leg_3 + transit_handoff_leg_2_to_3 - goods_received",
+      "constraints": { "min": 0.0 }
+    },
+    {
+      "name": "transit_handoff_leg_1_to_2",
+      "description": "Flow from the first leg to the second. The min() caps the flow at what the leg actually holds.",
+      "value": 0.0,
+      "operation": "min(in_transit_leg_1 * 3 / planning_lead_time_weeks, in_transit_leg_1)"
+    },
+    {
+      "name": "transit_handoff_leg_2_to_3",
+      "description": "Flow from the second leg to the third.",
+      "value": 0.0,
+      "operation": "min(in_transit_leg_2 * 3 / planning_lead_time_weeks, in_transit_leg_2)"
+    },
+    {
+      "name": "goods_received",
+      "description": "Units arriving at the dock per week.",
+      "value": 0.0,
+      "operation": "min(in_transit_leg_3 * 3 / planning_lead_time_weeks, in_transit_leg_3)"
+    },
+    {
+      "name": "goods_accepted",
+      "description": "Units passing incoming inspection and entering stock.",
+      "value": 0.0,
+      "operation": "goods_received * incoming_quality_yield"
+    },
+    {
+      "name": "in_transit_total",
+      "description": "Everything on order and not yet received, across all three legs.",
+      "value": 0.0,
+      "operation": "in_transit_leg_1 + in_transit_leg_2 + in_transit_leg_3"
+    },
+
+    {
+      "name": "stock_on_hand",
+      "description": "Units held. SYNTHETIC opening value: eight weeks of the capacity-constrained five-product draw, so nothing starts stocked out and the first weeks are not a startup artefact. Replace with Odoo on-hand — note that weeks_of_cover is only as real as this number, and while it is synthetic that metric is a restatement of the assumed lead times rather than a measurement.",
+      "value": [26.7, 13.7, 25.6, 13.7, 6.4, 6.4, 6.4, 6.4, 6.4, 6.4, 32.4, 25.6, 8.1, 8.1, 8.1, 6.4, 6.4, 6.6, 6.4, 16.2, 6.4, 38.4, 6.4, 25.6, 6.4, 38.4, 6.7, 6.4, 6.7, 12.8, 6.4, 6.4, 12.8, 12.8, 6.4, 6.4, 13.7, 6.6, 6.4],
+      "operation": "stock_on_hand + goods_accepted - consumption",
+      "constraints": { "min": 0.0 }
+    },
+    {
+      "name": "safety_stock_weeks",
+      "description": "Weeks of cover held against demand and lead-time variability. SYNTHETIC 5 uniform.",
+      "value": 5.0
+    },
+    {
+      "name": "review_period_weeks",
+      "description": "Weeks between purchasing reviews. SYNTHETIC 2.",
+      "value": 2.0
+    },
+    {
+      "name": "safety_stock_units",
+      "description": "Safety stock expressed in units of each component.",
+      "value": 0.0,
+      "operation": "consumption * safety_stock_weeks"
+    },
+    {
+      "name": "inventory_position",
+      "description": "Stock on hand plus everything on order. This, not stock alone, is what a reorder decision is made against.",
+      "value": 0.0,
+      "operation": "stock_on_hand + in_transit_total"
+    },
+    {
+      "name": "reorder_point",
+      "description": "The inventory position at which an order must be placed to cover the lead time without eating into safety stock.",
+      "value": 0.0,
+      "operation": "consumption * planning_lead_time_weeks + safety_stock_units"
+    },
+    {
+      "name": "order_up_to_level",
+      "description": "The level an order brings the inventory position back up to.",
+      "value": 0.0,
+      "operation": "consumption * (planning_lead_time_weeks + safety_stock_weeks + review_period_weeks)"
+    },
+    {
+      "name": "order_quantity",
+      "description": "Units to order this week: nothing unless the inventory position has fallen through the reorder point, then the gap up to the order-up-to level, floored at the minimum order quantity.",
+      "value": 0.0,
+      "operation": "(inventory_position < reorder_point) * max(order_up_to_level - inventory_position, minimum_order_quantity)"
+    },
+    {
+      "name": "order_value",
+      "description": "Cost of this week's order for each component, CHF.",
+      "value": 0.0,
+      "operation": "order_quantity * unit_cost"
+    },
+
+    {
+      "name": "weeks_of_cover",
+      "description": "Weeks of production the stock on hand supports at the current draw.",
+      "value": 0.0,
+      "operation": "stock_on_hand / max(consumption, 0.001)"
+    },
+    {
+      "name": "weeks_until_order_due",
+      "description": "Weeks before an order has to be placed. Negative means it is already late. This is the number the model exists to produce, and the one an alert should watch.",
+      "value": 0.0,
+      "operation": "(inventory_position - safety_stock_units) / max(consumption, 0.001) - planning_lead_time_weeks"
+    },
+    {
+      "name": "lead_time_drift_weeks",
+      "description": "Observed lead time minus quoted. Positive means a supplier has slipped and every reorder point downstream of it is now wrong. Currently non-zero only for the Imaginarium-supplied Voliro T cover.",
+      "value": 0.0,
+      "operation": "actual_lead_time_weeks - supplier_lead_time_weeks"
+    },
+    {
+      "name": "unmet_requirement",
+      "description": "Demand that could not be met from stock this week.",
+      "value": 0.0,
+      "operation": "(stock_on_hand <= 0) * consumption"
+    },
+    {
+      "name": "cumulative_unmet_requirement",
+      "description": "Total demand missed since the run began, per component.",
+      "value": 0.0,
+      "operation": "cumulative_unmet_requirement + unmet_requirement"
+    },
+    {
+      "name": "cumulative_purchase_commitment",
+      "description": "Total committed spend since the run began, CHF per component.",
+      "value": 0.0,
+      "operation": "cumulative_purchase_commitment + order_value"
+    },
+    {
+      "name": "single_source_exposure",
+      "description": "Weeks of cover on the single-sourced components only, zero elsewhere. A single-sourced part running thin is a different problem from the same cover on a dual-sourced part, because there is no second vendor to expedite from.",
+      "value": 0.0,
+      "operation": "single_source * weeks_of_cover"
+    },
+    {
+      "name": "weekly_exposure_chf",
+      "description": "Value of each component consumed per week, CHF. Ranks components by what a week of shortage actually costs rather than by unit price, which is what makes the Doodle router and the Samsung tablet visible as the dominant risks on the axis.",
+      "value": 0.0,
+      "operation": "consumption * unit_cost"
+    }
+  ]
+}

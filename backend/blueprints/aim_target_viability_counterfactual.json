@@ -1,0 +1,374 @@
+{
+  "id": "aim_target_viability_counterfactual",
+  "name": "AIM target viability — counterfactual template",
+  "description": "A reusable post-flight template that re-decides AIM target viability from recorded geometry under several gate configurations at once, and validates itself against what the drone actually decided. HOW IT WORKS. Two axes: `variant` carries one gate configuration per row, `sample` carries one recorded (target, frame) observation per column. Recorded geometry is given as a plain per-sample list and broadcasts across every variant; thresholds are given as one-element-per-variant columns and broadcast across every sample. One run therefore evaluates every configuration against every observation, and `get_last_simulation` reports the result per variant. WHY IT IS EXACT. AIM's viability decision is memoryless — `viable = f(geometry, thresholds)` with no state carried between frames — so replaying it under different thresholds is arithmetic on recorded fields, not a simulation. The gate logic here mirrors `aim_common/src/target_viability.cc` exactly, including strict `>` comparisons, `sqrt(y^2 + z^2)` for lateral offset, and the activation scoping that keeps bearing-only targets from failing checks they have no data for. WHERE IT STOPS. Anything downstream of selection is out of scope: a different viability changes which target is selected, hysteresis resists the change, the planner flies elsewhere, and every later recorded frame becomes invalid. This template answers 'how many observations would have passed, and which gate was binding' — never 'would the mission have completed'. HOW TO REUSE. Replace the twelve per-sample input arrays with your own flight's ingest and keep everything else. All arrays must share one length and one ordering. Set `is_lps_payload` to match the payload fitted. Baseline thresholds are the deployed values from `aim_perception_node/config/aim_config.yaml`; the dev overlay does not modify `viability_checks`, so they apply to dev recordings too. The sample data shipped here is 40 stratified observations from rec_0eZnSw9AvRMBL4wn (DEV-0162, 2026-08-27), chosen so that every gate is exercised.",
+  "category": "engineering",
+  "axes": [
+    {
+      "name": "variant",
+      "labels": [
+        "production",
+        "proximity_5m",
+        "prealign_30deg",
+        "proximity_and_prealign",
+        "accept_bearing_only",
+        "all_geometry_gates_off"
+      ]
+    },
+    {
+      "name": "sample",
+      "size": 40
+    }
+  ],
+  "parameters": [
+
+    {
+      "name": "distance_m",
+      "description": "INPUT, per sample. Recorded `euclidean_distance_m` from `aim/app_targets`. The source computes this as `EE_t_EE_IP.norm()`, the full 3D distance from end-effector to interaction point.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3187, 0.1605, 0.258, 0.0013, 0.4067, 0.0022, 0.2993, 0.0, 0.2174, 2.2114, 2.6112, 2.6095, 2.8088, 2.2134, 2.8103, 2.4104, 3.1039, 3.1035, 3.2369, 3.2366, 0.1564, 23.9015, 23.976, 23.9718, 24.0094, 23.9057, 24.0135, 15.9308, 16.084, 16.08, 16.1578, 15.9348, 16.1618]
+    },
+    {
+      "name": "delta_y_m",
+      "description": "INPUT, per sample. Recorded `EE_delta_y_m`. Half of the lateral offset — the source takes the norm of the y and z components together, so this is never compared to a threshold on its own.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.0007, 2.1993, 2.5993, 2.5993, 2.7993, 2.1993, 2.7993, 2.3993, -1.2802, -1.278, -1.4722, -1.4701, 0.0016, -15.2232, -14.9655, -14.9723, -14.8468, -15.2164, -14.84, -2.0562, -2.446, -2.4439, -2.6377, -2.0584, -2.6399]
+    },
+    {
+      "name": "delta_z_m",
+      "description": "INPUT, per sample. Recorded `EE_delta_z_m`. The other half of the lateral offset. Omitting it — comparing `delta_y_m` alone against `max_lateral_offset_m` — silently understates the offset and was the first thing this template got wrong before the source was read.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0615, 0.0647, 0.1153, 0.0653, 0.0656, 0.1147, 0.1156, 0.065, -0.1125, -0.1624, -0.1228, -0.1728, 0.0314, 6.0125, 6.0611, 6.0118, 6.0115, 6.0618, 6.0607, 3.7106, 3.7593, 3.7101, 3.7098, 3.7599, 3.7591]
+    },
+    {
+      "name": "delta_yaw_rad",
+      "description": "INPUT, per sample. Recorded `EE_delta_yaw_rad` — the approach-offset yaw from `ComputeApproachOffsetAngles`. Signed as recorded; the model takes the absolute value, as the source does. Ingest note: where the source finds no decomposable offset it substitutes 180 degrees as a guaranteed failure, so an ingest that cannot recover this angle should write 3.14159265 rather than zero.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.213901, 0.021881, 0.016754, 0.009252, 0.038102, 0.005952, 0.016279, 0.015126, 0.024941, 0.001975, 0.001975, 0.001975, 0.001975, 0.001975, 0.001975, 0.001975, 0.279032, 0.279032, 0.279032, 0.279032, 0.010246, -0.882382, -0.882382, -0.882382, -0.882382, -0.882382, -0.882382, 2.33417, 2.33417, 2.33417, 2.33417, 2.33417, 2.33417]
+    },
+    {
+      "name": "delta_pitch_rad",
+      "description": "INPUT, per sample. Recorded `EE_delta_pitch_rad`, the approach-offset pitch. Same signing and same 180-degree fallback as the yaw.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.676555, -0.006828, -0.005389, -0.004455, -0.038517, -0.04698, -0.017666, -0.010586, 0.004153, -0.001061, -0.001061, -0.001061, -0.001061, -0.001061, -0.001061, -0.001061, 0.02383, 0.02383, 0.02383, 0.02383, -0.001402, -0.199606, -0.199606, -0.199606, -0.199606, -0.199606, -0.199606, -1.620784, -1.620784, -1.620784, -1.620784, -1.620784, -1.620784]
+    },
+    {
+      "name": "W_pitch_rad",
+      "description": "INPUT, per sample. Recorded `W_pitch_rad` — the approach-direction elevation in the gravity-aligned frame, where minus ninety degrees is straight down and plus ninety is straight up. Kept signed, because the absolute-pitch check is a two-sided band rather than a magnitude.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.673137, -0.171958, -0.171511, -0.186245, -0.204999, -0.211836, -0.181642, -0.17906, -0.16096, -0.166268, -0.166268, -0.166268, -0.166268, -0.166268, -0.166268, -0.166268, -0.166759, -0.166759, -0.166759, -0.166759, -0.166268, -0.166268, -0.166268, -0.166268, -0.166268, -0.166268, -0.166268, -0.166342, -0.166342, -0.166342, -0.166342, -0.166342, -0.166342]
+    },
+    {
+      "name": "localization_type",
+      "description": "INPUT, per sample. Recorded `type` as its integer ladder value: 1 GNSS_ORIENTATION, 2 GNSS_LOCATION_WITH_ORIENTATION, 10 BEARING, 11 POSITION, 12 POSE, 13 SURFACE. The gap between 2 and 10 is deliberate in the source — the GNSS levels are standalone world-frame facts numbered below the cumulative end-effector levels so a GNSS-only target can never satisfy an end-effector level check by accident. This template's samples are 7 bearing, 24 pose and 9 surface.",
+      "value": [10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0, 13.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0, 12.0]
+    },
+    {
+      "name": "occluded",
+      "description": "INPUT, per sample, 0 or 1. Whether the occlusion guard fired. This is a hardcoded test in `EvaluateTargetViability` — `EE_approach_direction.x() < 0.0`, reported as 'Target surface faces away from drone (>90 deg)' — not a configurable check, so it is ingested as an outcome rather than recomputed from a threshold. Derive it either from the recorded OCCLUSION reason or from the sign of the approach direction rebuilt from `EE_normal`.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    },
+    {
+      "name": "deviation_rejected",
+      "description": "INPUT, per sample, 0 or 1. Whether the reference-deviation guard fired — the surface was not measured where GNSS expected it, or was rejected for deviating too far. Also hardcoded, and deliberately so: the source comments that YAML edits must not be able to disarm surface verification of a seeded reference. Derive from `surface_deviation.result` being anything other than APPLIED, or from the recorded REFERENCE_DEVIATION reason.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    },
+    {
+      "name": "is_person",
+      "description": "INPUT, per sample, 0 or 1. Whether the detection class is one the production config refuses outright — `target_classes: [person]` with `always_fail: true`, reported as 'Can't measure this target type'. Zero throughout this template's samples, because the flight is a GNSS-seeded inspection grid with no detector classes. Populate from `class_id` in `aim/app_target_details` when the detector is running.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    },
+
+    {
+      "name": "observed_viable",
+      "description": "GROUND TRUTH, per sample, 0 or 1. What the drone actually decided: recorded `viability` equal to TARGET_VIABILITY_VIABLE. Never read by the gate logic — only by the validation parameters, so the model cannot accidentally fit to it.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    },
+    {
+      "name": "observed_evaluated",
+      "description": "GROUND TRUTH, per sample, 0 or 1. Whether viability was evaluated at all — zero where the recorded enum is TARGET_VIABILITY_UNSPECIFIED. Two populations sit behind that: targets not yet judged, and DIRECT body-fixed payload-ray targets, which the source routes past the tracker, the viability checks and selection entirely. Both must be excluded from any validation count, which is what this mask is for. Fifteen of this template's forty samples are unevaluated.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    },
+    {
+      "name": "observed_fail_prealign",
+      "description": "GROUND TRUTH, per sample, 0 or 1. Whether the recorded reasons include INSUFFICIENT_SURFACE_PRE_ALIGNMENT. Used to check gate attribution, not just the overall verdict — a model that gets the right answer for the wrong reason is not validated.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    },
+    {
+      "name": "observed_fail_proximity",
+      "description": "GROUND TRUTH, per sample, 0 or 1. Whether the recorded reasons include INSUFFICIENT_PROXIMITY. On the full flight this was the single largest rejection cause at 53,908 of 126,613 reason instances.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+    },
+    {
+      "name": "observed_fail_localization",
+      "description": "GROUND TRUTH, per sample, 0 or 1. Whether the recorded reasons include INSUFFICIENT_LOCALIZATION. Zero across all forty samples here, so this particular check's attribution is untested by the shipped data — the seven bearing-only samples are all DIRECT payload-ray targets that bypass viability rather than fail it. Worth knowing before trusting a green validation number: on the full flight localization fired 1,620 times, so a broader sample does exercise it.",
+      "value": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    },
+
+    {
+      "name": "max_distance_m",
+      "description": "GATE, per variant. Production is 3.0 m, from the `insufficient_proximity` check in aim_config.yaml. Note the deployed config has one global proximity check; the examples file additionally shows a tighter 1.0 m variant scoped to LPS payloads, so a per-payload sweep is a legitimate extension. The last variant uses 1e9 rather than infinity because JSON has no literal for it, and the source treats any non-finite value as 'check disabled' via `kViabilityCheckDisabled`.",
+      "value": [[3.0], [5.0], [3.0], [5.0], [3.0], [1000000000.0]]
+    },
+    {
+      "name": "max_lateral_offset_m",
+      "description": "GATE, per variant. Production is 3.0 m. Compared against `sqrt(delta_y_m^2 + delta_z_m^2)`, not against either component alone.",
+      "value": [[3.0], [5.0], [3.0], [5.0], [3.0], [1000000000.0]]
+    },
+    {
+      "name": "max_delta_yaw_deg",
+      "description": "GATE, per variant. Production is 15.0 degrees, from the `insufficient_surface_pre_alignment` check. Requires pose or better; the source fails the check outright when the target has no pose, which is why its activation is scoped.",
+      "value": [[15.0], [15.0], [30.0], [30.0], [15.0], [1000000000.0]]
+    },
+    {
+      "name": "max_delta_pitch_deg",
+      "description": "GATE, per variant. Production is 15.0 degrees. Evaluated alongside the yaw in the same check, so either one breaching produces one INSUFFICIENT_SURFACE_PRE_ALIGNMENT reason rather than two.",
+      "value": [[15.0], [15.0], [30.0], [30.0], [15.0], [1000000000.0]]
+    },
+    {
+      "name": "min_absolute_pitch_deg",
+      "description": "GATE, per variant. Production is -15.0 degrees, the lower edge of the LPS tether band, reported as 'Surface too steep for the tether'. Only active for LPS payloads on pose-or-better targets.",
+      "value": [[-15.0], [-15.0], [-15.0], [-15.0], [-15.0], [-1000000000.0]]
+    },
+    {
+      "name": "max_absolute_pitch_deg",
+      "description": "GATE, per variant. Production is 15.0 degrees, the upper edge of the same tether band.",
+      "value": [[15.0], [15.0], [15.0], [15.0], [15.0], [1000000000.0]]
+    },
+    {
+      "name": "min_localization_type",
+      "description": "GATE, per variant. Production requires 11, POSITION — 'Move closer and centre the target'. The `accept_bearing_only` variant lowers it to 10 to price what bearing-only targets would be worth; the last variant sets 0, which disables the check as `kUnspecified` does in the source.",
+      "value": [[11.0], [11.0], [11.0], [11.0], [10.0], [0.0]]
+    },
+    {
+      "name": "class_guard_enabled",
+      "description": "SWITCH, per variant. Whether the refused-class check applies. A switch and not a threshold, because the production config expresses it as `always_fail` on a class list rather than a numeric bound.",
+      "value": [[1.0], [1.0], [1.0], [1.0], [1.0], [0.0]]
+    },
+    {
+      "name": "occlusion_guard_enabled",
+      "description": "SWITCH, per variant. Whether the occlusion guard applies. Only ever a switch: the guard is a hardcoded sign test on the approach direction, so there is no threshold to move and presenting one would invent a knob the system does not have. Turning it off answers a real question anyway — on the full flight occlusion accounted for 25,440 reason instances.",
+      "value": [[1.0], [1.0], [1.0], [1.0], [1.0], [0.0]]
+    },
+    {
+      "name": "deviation_guard_enabled",
+      "description": "SWITCH, per variant. Whether the reference-deviation guard applies. Switch-only for the same reason, and with an added caution: the source states outright that configuration must not be able to disarm it. Disabling it here is a measurement of what it costs, not a proposal.",
+      "value": [[1.0], [1.0], [1.0], [1.0], [1.0], [0.0]]
+    },
+
+    {
+      "name": "is_baseline_variant",
+      "description": "SWITCH, per variant. Marks the one row whose thresholds are the deployed configuration. Every validation parameter is multiplied by it, so validation reads zero on the counterfactual rows by construction. Without this the counterfactual rows report large 'mismatches' against ground truth — which is their intended effect, not an error — and the number invites exactly the wrong conclusion. Validation is a statement about the baseline only; a counterfactual has nothing to be validated against.",
+      "value": [[1.0], [0.0], [0.0], [0.0], [0.0], [0.0]]
+    },
+    {
+      "name": "is_lps_payload",
+      "description": "FLIGHT CONSTANT. 1 when an LPS-family payload was fitted (lps, lps_simulator, lps_legacy, lps_v3), which is the only condition under which the absolute-pitch tether band applies. Zero for this template's flight. Set per recording — the payload type is not carried in `aim/app_targets` and has to come from the recording metadata or the pipeline status.",
+      "value": 0.0
+    },
+    {
+      "name": "activation_min_localization_geom",
+      "description": "ACTIVATION SCOPE, fixed at 11. The pre-alignment and proximity checks are scoped in aim_config.yaml to `localization_types: [position, pose, surface]`, and that scope is a separate thing from the tunable `min_localization_type`. The comment in the config explains why it exists: for bearing-only targets these checks would fail only because the data is missing, drowning the one informative reason in misleading ones. Kept as a named constant rather than a literal so the distinction is visible, and deliberately not varied per variant.",
+      "value": 11.0
+    },
+    {
+      "name": "activation_min_localization_pitch",
+      "description": "ACTIVATION SCOPE, fixed at 12. The absolute-pitch check is scoped to `[pose, surface]`, one rung higher than the others, because the gravity-aligned pitch is only computable once the target has an orientation.",
+      "value": 12.0
+    },
+    {
+      "name": "deg_per_rad",
+      "description": "Unit conversion, 180/pi. Recorded angles are radians; every configured threshold is degrees. Converting inside the model rather than at ingest keeps the inputs identical to the recording and makes the mismatch visible instead of buried in a parser.",
+      "value": 57.29577951308232
+    },
+
+    {
+      "name": "lateral_offset_m",
+      "description": "DERIVED. `sqrt(delta_y_m^2 + delta_z_m^2)`, exactly as the source computes it before comparing against `max_lateral_offset_m`.",
+      "value": 0.0,
+      "operation": "sqrt(delta_y_m * delta_y_m + delta_z_m * delta_z_m)"
+    },
+    {
+      "name": "delta_yaw_deg",
+      "description": "DERIVED. Absolute approach-offset yaw in degrees. The source compares the magnitude, so the sign is discarded here.",
+      "value": 0.0,
+      "operation": "abs(delta_yaw_rad) * deg_per_rad"
+    },
+    {
+      "name": "delta_pitch_deg",
+      "description": "DERIVED. Absolute approach-offset pitch in degrees.",
+      "value": 0.0,
+      "operation": "abs(delta_pitch_rad) * deg_per_rad"
+    },
+    {
+      "name": "W_pitch_deg",
+      "description": "DERIVED. Gravity-aligned approach elevation in degrees, signed — the band is two-sided, so taking a magnitude here would collapse 'too far down' and 'too far up' into one and misattribute both.",
+      "value": 0.0,
+      "operation": "W_pitch_rad * deg_per_rad"
+    },
+    {
+      "name": "active_geometry",
+      "description": "DERIVED, 0 or 1. Whether the pre-alignment and proximity checks apply to this observation at all, per their configured activation scope.",
+      "value": 0.0,
+      "operation": "localization_type >= activation_min_localization_geom"
+    },
+    {
+      "name": "active_pitch",
+      "description": "DERIVED, 0 or 1. Whether the LPS tether pitch band applies: pose or better, and an LPS payload fitted. Both conditions come from the same activation block in the config, so they multiply.",
+      "value": 0.0,
+      "operation": "(localization_type >= activation_min_localization_pitch) * is_lps_payload"
+    },
+
+    {
+      "name": "fail_class",
+      "description": "GATE OUTCOME, 0 or 1. The refused-class check.",
+      "value": 0.0,
+      "operation": "is_person * class_guard_enabled"
+    },
+    {
+      "name": "fail_localization",
+      "description": "GATE OUTCOME, 0 or 1. Fails when the localization ladder sits below the configured minimum. Strict `<`, matching the source: a target exactly at the minimum passes.",
+      "value": 0.0,
+      "operation": "localization_type < min_localization_type"
+    },
+    {
+      "name": "fail_prealign",
+      "description": "GATE OUTCOME, 0 or 1. Fails when either approach-offset angle exceeds its bound, and only where the check is active. `max()` over the two comparisons is a boolean OR on 0/1 masks — one reason is reported however many of the pair breached, which is what the source does by grouping both thresholds into a single check.",
+      "value": 0.0,
+      "operation": "active_geometry * max(delta_yaw_deg > max_delta_yaw_deg, delta_pitch_deg > max_delta_pitch_deg)"
+    },
+    {
+      "name": "fail_proximity",
+      "description": "GATE OUTCOME, 0 or 1. Fails when distance or lateral offset exceeds its bound, where active. Strict `>` throughout, so an observation exactly at 3.0 m passes.",
+      "value": 0.0,
+      "operation": "active_geometry * max(distance_m > max_distance_m, lateral_offset_m > max_lateral_offset_m)"
+    },
+    {
+      "name": "fail_pitch",
+      "description": "GATE OUTCOME, 0 or 1. Fails when the gravity-aligned approach elevation leaves the tether band on either side, where active.",
+      "value": 0.0,
+      "operation": "active_pitch * max(W_pitch_deg < min_absolute_pitch_deg, W_pitch_deg > max_absolute_pitch_deg)"
+    },
+    {
+      "name": "fail_occlusion",
+      "description": "GATE OUTCOME, 0 or 1. The hardcoded occlusion guard, gated by its switch.",
+      "value": 0.0,
+      "operation": "occluded * occlusion_guard_enabled"
+    },
+    {
+      "name": "fail_deviation",
+      "description": "GATE OUTCOME, 0 or 1. The hardcoded reference-deviation guard, gated by its switch.",
+      "value": 0.0,
+      "operation": "deviation_rejected * deviation_guard_enabled"
+    },
+    {
+      "name": "fail_count",
+      "description": "DERIVED. How many gates rejected this observation. The source evaluates every active check without short-circuiting, precisely so the interface can report all of them, and on the full flight non-viable observations carried about 2.25 reasons each. Summing them here reproduces that and makes multi-cause rejections visible instead of collapsing them to the first hit.",
+      "value": 0.0,
+      "operation": "fail_class + fail_localization + fail_prealign + fail_proximity + fail_pitch + fail_occlusion + fail_deviation"
+    },
+    {
+      "name": "predicted_viable",
+      "description": "THE ANSWER, 0 or 1. Viable when no gate rejected. A product of complements rather than a comparison on `fail_count`, so that each gate's contribution stays individually traceable in the graph.",
+      "value": 0.0,
+      "operation": "(1 - fail_class) * (1 - fail_localization) * (1 - fail_prealign) * (1 - fail_proximity) * (1 - fail_pitch) * (1 - fail_occlusion) * (1 - fail_deviation)"
+    },
+
+    {
+      "name": "validation_match",
+      "description": "VALIDATION. 1 where the prediction agrees with what the drone decided, 0 where it disagrees, and 0 for observations that were never evaluated. Sum this across the `production` variant row and divide by the sum of `observed_evaluated`: that ratio is the model's credibility, and every other variant's output is worth exactly as much as it. Anything below about 0.98 means the gate logic or the ingest is wrong and the counterfactuals should not be read.",
+      "value": 0.0,
+      "operation": "is_baseline_variant * observed_evaluated * (1 - abs(predicted_viable - observed_viable))"
+    },
+    {
+      "name": "validation_mismatch",
+      "description": "VALIDATION. The complement — 1 exactly where an evaluated observation was predicted wrongly. Kept as its own parameter because the mismatching samples are the ones worth inspecting individually, and a mask points straight at them.",
+      "value": 0.0,
+      "operation": "is_baseline_variant * observed_evaluated * abs(predicted_viable - observed_viable)"
+    },
+    {
+      "name": "validation_prealign_match",
+      "description": "VALIDATION, per gate. Whether the pre-alignment attribution agrees with the recorded reason. A correct verdict reached through the wrong gate is not a validated model, and only per-gate checks catch that — which is exactly what happened here. MEASURED RESULT ON THE SHIPPED DATA: 21 of 25, against 25 of 25 for the overall verdict and for proximity. The four disagreements all sit at a recorded yaw of 15.99 degrees against a 15.0 degree bound: this model calls them failures, the drone did not. Every case further from the bound agrees, including yaw at 50.6 and 133.7 degrees. That pattern says the recorded `EE_delta_yaw_rad` is close to but not identical to the angle the check actually evaluates — the source derives it from the pose rotation inside `ComputeApproachOffsetAngles`, which need not be the same instant or the same transform as the published field. CONSEQUENCE: the overall verdict is unaffected, because those four fail proximity regardless, but pre-alignment attribution within roughly a degree of its bound should be read as uncertain, and any claim of the form 'relaxing the yaw bound would recover N targets' inherits that uncertainty. Do not tune the threshold to close this gap; it would be fitting the model to a field mismatch.",
+      "value": 0.0,
+      "operation": "is_baseline_variant * observed_evaluated * (1 - abs(fail_prealign - observed_fail_prealign))"
+    },
+    {
+      "name": "validation_proximity_match",
+      "description": "VALIDATION, per gate. Whether the proximity attribution agrees with the recorded reason.",
+      "value": 0.0,
+      "operation": "is_baseline_variant * observed_evaluated * (1 - abs(fail_proximity - observed_fail_proximity))"
+    },
+    {
+      "name": "validation_localization_match",
+      "description": "VALIDATION, per gate. Whether the localization attribution agrees. Vacuously 1 across the shipped samples, since none of them recorded that reason — a green result here means untested, not correct, until a broader sample is ingested.",
+      "value": 0.0,
+      "operation": "is_baseline_variant * observed_evaluated * (1 - abs(fail_localization - observed_fail_localization))"
+    },
+
+    {
+      "name": "soft_steepness_per_m",
+      "description": "Steepness of the differentiable surrogate gates on the metre-valued bounds. Comparisons return 0 or 1 with no gradient, so any question of the form 'how far must this threshold move' dies at a hard gate. A `tanh` band restores the derivative. Higher values approach the hard gate and flatten the gradient; 4.0 keeps a usable slope across roughly half a metre either side of the bound.",
+      "value": 4.0
+    },
+    {
+      "name": "soft_steepness_per_deg",
+      "description": "The same, for the degree-valued bounds. Separate from the metre steepness because a shared constant would make one of the two either meaninglessly sharp or uselessly flat.",
+      "value": 0.5
+    },
+    {
+      "name": "soft_pass_distance",
+      "description": "DIFFERENTIABLE SURROGATE, 0 to 1. Approaches the hard distance gate as steepness rises. Written as `(1 + tanh(...)) / 2` so it is a smooth pass probability rather than a step.",
+      "value": 0.0,
+      "operation": "1 - active_geometry * (1 - (1 + tanh((max_distance_m - distance_m) * soft_steepness_per_m)) / 2)"
+    },
+    {
+      "name": "soft_pass_lateral",
+      "description": "DIFFERENTIABLE SURROGATE for the lateral-offset gate.",
+      "value": 0.0,
+      "operation": "1 - active_geometry * (1 - (1 + tanh((max_lateral_offset_m - lateral_offset_m) * soft_steepness_per_m)) / 2)"
+    },
+    {
+      "name": "soft_pass_yaw",
+      "description": "DIFFERENTIABLE SURROGATE for the approach-yaw gate.",
+      "value": 0.0,
+      "operation": "1 - active_geometry * (1 - (1 + tanh((max_delta_yaw_deg - delta_yaw_deg) * soft_steepness_per_deg)) / 2)"
+    },
+    {
+      "name": "soft_pass_pitch",
+      "description": "DIFFERENTIABLE SURROGATE for the approach-pitch gate.",
+      "value": 0.0,
+      "operation": "1 - active_geometry * (1 - (1 + tanh((max_delta_pitch_deg - delta_pitch_deg) * soft_steepness_per_deg)) / 2)"
+    },
+    {
+      "name": "soft_viable",
+      "description": "DIFFERENTIABLE SURROGATE for `predicted_viable`. The four tunable geometry bounds enter smoothly; the class, localization, occlusion and deviation gates stay hard, because none of them has a continuous threshold to differentiate against. Use this as the target of `optimize` when the question is 'which bounds maximise viable observations', and read `predicted_viable` when the question is 'how many exactly'. Backprop seeds ones over the component grid, so differentiating this optimises the total across every sample and variant — which is the portfolio question, and the reason no explicit sum is needed.",
+      "value": 0.0,
+      "operation": "(1 - fail_class) * (1 - fail_localization) * (1 - fail_occlusion) * (1 - fail_deviation) * (1 - fail_pitch) * soft_pass_distance * soft_pass_lateral * soft_pass_yaw * soft_pass_pitch"
+    },
+
+    {
+      "name": "predicted_viable_evaluated",
+      "description": "READOUT. `predicted_viable` masked to observations the drone actually judged. Sum this per variant, not `predicted_viable` — the unmasked total includes samples where viability was never evaluated (DIRECT payload-ray targets and not-yet-judged ones), and on this template's data that inflates every variant's count by seven. Comparing a masked count against an unmasked one is the easiest way to draw a wrong conclusion from this model.",
+      "value": 0.0,
+      "operation": "predicted_viable * observed_evaluated"
+    },
+    {
+      "name": "recovered_vs_production",
+      "description": "READOUT. 1 where a variant makes an observation viable that production rejected, -1 where it loses one production accepted, 0 where they agree. Sum across a variant row for the net change in usable targets — the number a gate-tuning decision actually turns on. Requires the `production` row to be variant index 0, which the axis labels fix.",
+      "value": 0.0,
+      "operation": "observed_evaluated * (predicted_viable - observed_viable)"
+    },
+    {
+      "name": "binding_gate_is_proximity",
+      "description": "READOUT, 0 or 1. Marks observations that proximity alone rejected — no other gate fired. These are the ones a proximity change would actually recover, as against those that would still fail on something else, and separating the two is the difference between a real estimate and an optimistic one.",
+      "value": 0.0,
+      "operation": "fail_proximity * (fail_count <= 1)"
+    },
+    {
+      "name": "binding_gate_is_prealign",
+      "description": "READOUT, 0 or 1. Observations that pre-alignment alone rejected.",
+      "value": 0.0,
+      "operation": "fail_prealign * (fail_count <= 1)"
+    },
+    {
+      "name": "binding_gate_is_occlusion",
+      "description": "READOUT, 0 or 1. Observations that occlusion alone rejected. Worth reading before proposing any geometry change: occlusion is not tunable, so anything it alone blocks is unrecoverable by threshold work.",
+      "value": 0.0,
+      "operation": "fail_occlusion * (fail_count <= 1)"
+    }
+  ]
+}
